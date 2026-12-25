@@ -17,8 +17,8 @@ const v4 = (): Record<string, unknown> =>
   >;
 
 describe('save version 5', () => {
-  it('is version 6 and has a v4 -> v5 step', () => {
-    expect(COLONY_VERSION).toBe(6);
+  it('is version 5 or later and has a v4 -> v5 step', () => {
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(5);
     expect(MIGRATIONS[4]).toBeTypeOf('function');
   });
 
@@ -30,7 +30,12 @@ describe('save version 5', () => {
     const oldRes = old.resources as Record<string, number>;
     expect(out.resources).toEqual({ ...oldRes, salvage: 0 });
     expect(out.rooms).toEqual(old.rooms);
-    expect(out.colonists).toEqual(old.colonists);
+    // Everyone is kept; v8 only adds K-03's officers, who came home with Hale.
+    const oldPeople = old.colonists as unknown[];
+    expect(out.colonists.slice(0, oldPeople.length)).toEqual(oldPeople);
+    expect(out.colonists.slice(oldPeople.length).every((c) => c.kindling?.id === 'K-03')).toBe(
+      true,
+    );
     expect(out.eden).toMatchObject({ hexes: (old.eden as { hexes: unknown }).hexes });
     expect(out.research).toEqual({ done: [], active: [], queue: [], breakthroughs: [] });
     const oldTrust = (old.campaign as { trust: Record<string, number> }).trust;
@@ -77,6 +82,8 @@ describe('save version 5', () => {
     const s = researchColony(2);
     s.research.done.push('hydroponics_ii');
     s.research.breakthroughs.push({ id: 'shield_theory', minute: 4, act: 1 });
+    s.vault.unlocks.push('point_defense'); // a colony in chapter 4 or later has it
+    s.campaign.unlocks.push('point_defense');
     expect(migrateColony(serializeColony(s))).toEqual(s);
     expect(migrateColony(s)).toEqual(s);
   });

@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { t, type MessageVars } from '../../i18n';
+import { speaks, spokenText } from '../access/model';
 import { DPR } from './display';
 import { HoloRect } from './holo';
-import { COLORS, FONT_DISPLAY, MIN_TAP } from './theme';
+import { COLORS, FONT_DISPLAY, MIN_TAP, fontPx } from './theme';
 
 export interface ButtonOptions {
   labelKey: string;
@@ -17,6 +18,8 @@ export interface ButtonOptions {
   width?: number;
   primary?: boolean;
   danger?: boolean;
+  /** What a screen reader calls it, when the words on it are a symbol. */
+  spoken?: () => string;
 }
 
 /** Tappable button with a hit area of at least MIN_TAP x MIN_TAP. Text comes from a string key. */
@@ -41,7 +44,7 @@ export class Button extends Phaser.GameObjects.Container {
       .text(0, 0, t(this.labelKey, this.vars), {
         fontFamily: FONT_DISPLAY,
         fontStyle: 'bold',
-        fontSize: `${Math.round((opts.fontSize ?? 20) * 1.12)}px`,
+        fontSize: fontPx(Math.round((opts.fontSize ?? 20) * 1.12)),
         letterSpacing: 1.5,
         color: opts.primary ? COLORS.textOnAccent : COLORS.text,
       })
@@ -57,6 +60,20 @@ export class Button extends Phaser.GameObjects.Container {
     });
     scene.add.existing(this);
     this.refresh();
+    speaks(this, () => ({
+      id: this,
+      label: opts.spoken?.() ?? spokenText(this.label.text),
+      enabled: this.enabled,
+      press: () => {
+        if (this.enabled) opts.onClick();
+      },
+      rect: () => {
+        const m = this.getWorldTransformMatrix?.();
+        const x = m ? m.tx : this.x;
+        const y = m ? m.ty : this.y;
+        return { x: x - this.width / 2, y: y - this.height / 2, w: this.width, h: this.height };
+      },
+    }));
   }
 
   setLabel(key: string, vars?: MessageVars): this {
@@ -80,9 +97,22 @@ export class Button extends Phaser.GameObjects.Container {
     return this.refresh();
   }
 
+  /** Fix the width, wrapping the label inside it (undefined: as wide as the words again). */
+  setWrap(width: number | undefined): this {
+    if (width === this.opts.width) return this;
+    this.opts.width = width;
+    return this.refresh();
+  }
+
   /** Change the minimum width (for buttons that share a row) and re-fit. */
   setMinWidth(w: number): this {
     this.opts.minWidth = w;
+    return this.refresh();
+  }
+
+  /** Change the minimum height (for buttons that share a row and should match the tallest) and re-fit. */
+  setMinHeight(h: number): this {
+    this.opts.minHeight = h;
     return this.refresh();
   }
 

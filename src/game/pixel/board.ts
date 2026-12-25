@@ -26,6 +26,7 @@ import {
 import { rotateMask, runVariants, type PropKind, type RunKind } from './boardProps';
 import { frameBuffer, type TileAtlas } from './tileAtlas';
 import { DARKER, FOGGED } from './remap';
+import type { BoardTheme } from './boardThemes';
 import { OUTLINE, TRANSPARENT } from './palette';
 import { GROUND_STAMPS, hash } from './tiles';
 import {
@@ -101,6 +102,8 @@ export class PixelBoard {
     readonly biome: ArtBiome,
     overlay?: readonly string[] | null,
     buildings?: readonly BuildingDef[] | null,
+    /** A P7 theme over the biome (boardThemes.ts: the crash site, the Anvil range). */
+    private readonly theme?: BoardTheme | null,
   ) {
     for (const a of atlases)
       for (const [k, f] of Object.entries(a.file.frames)) this.frames.set(k, { a, f });
@@ -125,6 +128,8 @@ export class PixelBoard {
   /** The piece standing on a cover tile for a camera rotation, or null. */
   pieceFor(type: TileType, x: number, y: number, rot: Rotation): PieceRef | null {
     if (type !== 'half' && type !== 'full' && type !== 'destructible') return null;
+    const themed = this.theme?.piece?.(type, x, y, rot);
+    if (themed) return themed;
     const tag = buildingTag(this.surf, type, x, y, this.tiles, this.biome);
     const prop = (k: PropKind, along = false): PieceRef => ({
       frame: `p:${k}:${(rot + (along ? 1 : 0)) % 4}`,
@@ -233,6 +238,8 @@ export class PixelBoard {
   // ------------------------------------------------------------------ ground
 
   private surfTex(x: number, y: number): SurfaceTex {
+    const themed = this.theme?.surface?.(x, y);
+    if (themed) return themed;
     const s = this.surf[y]?.[x] ?? 'dust';
     switch (s) {
       case 'road':

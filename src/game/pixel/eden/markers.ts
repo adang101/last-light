@@ -18,9 +18,9 @@ import {
   GUN,
   HULL,
   LAMP,
+  OLIVE_PLATE,
   ORANGE,
   OUTLINE,
-  PAINT,
   PEARL,
   RED,
   SHADOW,
@@ -32,6 +32,7 @@ import {
 } from '../palette';
 import type { Prim } from '../rig';
 import { AF, SQ, planDisc, planRing, tn } from './inks';
+import { PLATE } from '../ember/side';
 import { box, cap, ell, place, renderModel, strut } from './sculpt';
 
 const M = AF.model;
@@ -234,8 +235,9 @@ function hull(len: number, body: Ramp, stripe: Ramp, name: string): Prim[] {
 }
 
 export function shuttleCraft(): PixelBuffer {
-  const ps = hull(8, PAINT, ORANGE, 'shut');
-  ps.push(box([-9, 0, 3], [2, 0.4, 2.4], PAINT, 'shut.fin', { rim: true }));
+  // the Ember's shuttle in the flagship's gunmetal and hazard orange (P7)
+  const ps = hull(8, PLATE, ORANGE, 'shut');
+  ps.push(box([-9, 0, 3], [2, 0.4, 2.4], PLATE, 'shut.fin', { rim: true }));
   ps.push(ell([-10.4, 0, 0], [0.8, 1.6, 1], FLASH, 'shut.burn', { glow: 2 }));
   return renderModel(place(ps, -0.5), {
     frame: S,
@@ -243,6 +245,76 @@ export function shuttleCraft(): PixelBuffer {
     lift: 13,
     yaw: 0,
   });
+}
+
+/**
+ * The second shuttle (M4f): a settler hauler, nothing like the first. A slab-sided olive cargo box slung between two
+ * tail booms, a high wing with a rotor pod at each tip, a gold stripe and a loading ramp; its nose points the other way.
+ */
+export function secondShuttleCraft(): PixelBuffer {
+  const ps: Prim[] = [
+    box([0, 0, 0], [7, 4, 3], OLIVE_PLATE, 'haul.box', { rim: true, round: 0.8, bias: 1 }),
+    box([-0.5, 0, 0.6], [5.6, 4.3, 0.6], GOLD, 'haul.stripe', { round: 0.2 }),
+    ell([7.4, 0, 0.8], [3, 3, 2.4], OLIVE_PLATE, 'haul.nose', { rim: true, bias: 1 }),
+    ell([8.6, 0, 1.8], [2, 2.2, 1.2], VISOR, 'haul.glass', { glow: 2 }),
+    box([1, 0, 3.6], [2, 12, 0.6], HULL, 'haul.wing', { rim: true, round: 0.3 }),
+    strut([-4, 4.4, 1.8], [-14, 4.4, 2.4], 1, PLATE, 'haul.boom1', { rim: true }),
+    strut([-4, -4.4, 1.8], [-14, -4.4, 2.4], 1, PLATE, 'haul.boom2', { rim: true }),
+    box([-14, 0, 4.2], [1.3, 6, 0.5], GOLD, 'haul.tail', { rim: true, round: 0.3 }),
+  ];
+  for (const y of [-12, 12]) {
+    ps.push(cap([1, y, 3], 2.2, 1.6, GUN, `haul.pod${y}`, { rim: true }));
+    ps.push(ell([1, y, 0.4], [1.3, 1.3, 1], FLASH, `haul.burn${y}`, { glow: 2 }));
+  }
+  return renderModel(place(ps, Math.PI + 0.45), {
+    frame: S,
+    shadow: [10, 7],
+    lift: 13,
+    yaw: 0,
+  });
+}
+
+/**
+ * Covering fire (M4c), over the shuttle marker: Point Defense tracers streaking down past the craft from the ship
+ * above and flak bursts on its pursuers behind it. Two frames (alternate ~120 ms) while a run flies with it.
+ */
+export function coveringFire(frame: number): PixelBuffer {
+  const b = new PixelBuffer(S.w, S.h);
+  const f = frame % 2;
+  // tracer streaks: dashes along three diagonals, shifted each frame
+  for (const [x0, len] of [
+    [2, 22],
+    [12, 26],
+    [24, 16],
+  ] as const)
+    for (let i = 0; i < len; i++) {
+      if ((i + f * 3) % 6 > 2) continue;
+      b.set(x0 + Math.round(i * 0.45), i, (i + f * 3) % 6 === 0 ? tn(FLASH, 3) : tn(AMBER, 1));
+    }
+  // flak bursts behind the craft: a flash and a fireball, swapping each frame
+  const bursts: [number, number][] = [
+    [7, 8],
+    [29, 6],
+  ];
+  bursts.forEach(([x, y], i) => {
+    if ((i + f) % 2 === 0) {
+      b.rect(x - 1, y - 1, 3, 3, tn(FLASH, 3));
+      for (const [dx, dy] of [
+        [0, -2],
+        [0, 2],
+        [-2, 0],
+        [2, 0],
+      ] as const)
+        b.set(x + dx, y + dy, tn(FLASH, 2));
+    } else {
+      b.rect(x - 2, y - 1, 5, 3, tn(EMBER, 3));
+      b.rect(x - 1, y - 2, 3, 5, tn(EMBER, 3));
+      b.set(x, y, tn(FLASH, 3));
+      b.set(x + 2, y - 2, tn(SUIT, 2));
+      b.set(x - 2, y + 2, tn(SUIT, 2));
+    }
+  });
+  return b;
 }
 
 export function dropshipCraft(): PixelBuffer {

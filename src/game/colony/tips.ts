@@ -9,6 +9,10 @@ import { MORALE_STRIKE, RATIONS_PER_COLONIST_HOUR } from '../../data/colony/bala
 import { bedCount, buildRuntime, fullRatePerHour } from '../../shared/colony/core';
 import { isCrew } from '../../shared/colony/colonists';
 import { powerStatus } from '../../shared/colony/power';
+import { belowAMine, nothingMining } from '../../shared/eden/income';
+import { hasFlag } from '../../shared/campaign/state';
+import { WREN_SIGNAL_FLAG } from '../../shared/signal/actions';
+import { signalOn } from '../../shared/signal/state';
 import type { ColonyState } from '../../shared/colony/types';
 import { isWrecked } from '../../shared/vault/rooms';
 import { roomStatuses } from './roomStatus';
@@ -25,6 +29,8 @@ export const WELCOME_DELAY_MS = 1500;
 export const TAP_ROOM_DELAY_MS = 20_000;
 
 export type TipId =
+  | 'signal'
+  | 'calls'
   | 'welcome'
   | 'tap_room'
   | 'power_short'
@@ -32,6 +38,7 @@ export type TipId =
   | 'rations'
   | 'strike'
   | 'beds'
+  | 'alloys'
   | 'trays'
   | 'idle'
   | 'power_close'
@@ -51,6 +58,13 @@ export interface TipContext {
 
 export interface TipDef {
   id: TipId;
+  /** The view must have been up this long before the tip shows. A tip that is not yet due does not hold the others back. */
+  delayMs?: number;
+  /**
+   * A story beat the colony remembers (a campaign flag its `when` reads), not the device: it is not on the device's seen
+   * list and "Skip tips" does not silence it.
+   */
+  colonyBeat?: boolean;
   /** String key of the text (`colony.tip.<id>`). */
   key: string;
   when: (state: ColonyState, ctx: TipContext) => boolean;
@@ -78,11 +92,35 @@ export function openWorkstations(state: ColonyState): number {
   return open;
 }
 
-const tip = (id: TipId, when: TipDef['when']): TipDef => ({ id, key: `colony.tip.${id}`, when });
+/**
+ * No money and none coming: fewer Alloys than a Mine costs and nothing mining. Only once missions are open, since the
+ * way out the tip names is a Gather mission.
+ */
+export function alloysDry(s: ColonyState): boolean {
+  if (s.campaign.mode === 'story' && !s.campaign.unlocks.includes('missions')) return false;
+  return belowAMine(s.resources.alloys) && nothingMining(s);
+}
+
+const tip = (id: TipId, when: TipDef['when'], delayMs?: number, colonyBeat = false): TipDef => ({
+  id,
+  key: `colony.tip.${id}`,
+  when,
+  ...(delayMs === undefined ? {} : { delayMs }),
+  ...(colonyBeat ? { colonyBeat: true } : {}),
+});
 
 /** In priority order: when several are due, the first one wins. */
 export const TIPS: readonly TipDef[] = [
   tip('welcome', (_s, c) => c.elapsedMs >= WELCOME_DELAY_MS),
+  // Wren's first word about the Signal (M4d): once for the colony (a campaign flag), when Act II has begun.
+  tip(
+    'signal',
+    (s) => signalOn(s) && !hasFlag(s.campaign, WREN_SIGNAL_FLAG),
+    WELCOME_DELAY_MS,
+    true,
+  ),
+  // Wren's word on calls from Eden (M4k): an ordinary tip, once on the device, at the first open call.
+  tip('calls', (s) => (s.calls?.open.length ?? 0) > 0),
   // a wrecked Reactor is repaired, not built again
   tip('power_wrecked', (s) => {
     const p = powerStatus(s);
@@ -100,6 +138,7 @@ export const TIPS: readonly TipDef[] = [
   }),
   tip('strike', (s) => s.colonists.some((c) => c.morale < MORALE_STRIKE)),
   tip('beds', (s) => s.colonists.filter((c) => c.settlementId === null).length > bedCount(s.rooms)),
+  tip('alloys', alloysDry),
   tip('trays', (s) => {
     for (const st of roomStatuses(s).values()) if (st.fill !== null && st.fill >= 0.5) return true;
     return false;
@@ -170,11 +209,17 @@ export class TipEngine {
    * passed, starts the first due tip that has not been seen. Returns the active tip.
    */
   update(state: ColonyState, ctx: TipContext, nowMs: number): TipDef | null {
-    if (this.off) return null;
     if (this.current && nowMs - this.current.at > TIP_LIFETIME_MS) this.dismiss(nowMs);
     if (this.current || ctx.busy || nowMs - this.endedAt < TIP_GAP_MS) return this.active;
     for (const def of TIPS) {
-      if (this.seen.has(def.id) || !def.when(state, ctx)) continue;
+      // A colony's story beat is on its own: not on the device's seen list, and not silenced by "Skip tips".
+      if (
+        def.colonyBeat
+          ? !def.when(state, ctx)
+          : this.off || this.seen.has(def.id) || !def.when(state, ctx)
+      )
+        continue;
+      if (def.delayMs !== undefined && ctx.elapsedMs < def.delayMs) continue; // not yet: the others go on
       this.start(def, nowMs);
       break;
     }
@@ -219,6 +264,7 @@ export class TipEngine {
 
   private start(def: TipDef, nowMs: number): void {
     this.current = { def, at: nowMs };
+    if (def.colonyBeat) return;
     this.seen.add(def.id);
     this.write(TIPS_SEEN_KEY, JSON.stringify([...this.seen]));
   }

@@ -13,8 +13,10 @@ import {
   ALERT,
   AMBER,
   ARMOR,
+  BILE,
   CHARCOAL,
   DUSTER,
+  EMBER,
   FABRIC,
   GOLD,
   GREEN,
@@ -55,6 +57,14 @@ export type Outfit =
   | { kind: 'jacket'; cloth: Ramp; trim: Ramp; shirt: Ramp }
   | { kind: 'labcoat'; coat: Ramp; sweater: Ramp }
   | { kind: 'bomber'; leather: Ramp; collar: Ramp; tee: Ramp }
+  /** Act II: a long field coat, its collar turned up, a scarf at the throat. */
+  | { kind: 'coat'; cloth: Ramp; scarf: Ramp; trim: Ramp }
+  /** Act II: an ash-field parka with a deep hood lying back and a respirator hanging at the neck. */
+  | { kind: 'parka'; shell: Ramp; lining: Ramp; mask: Ramp }
+  /** Act II: a hazard harness over rolled work sleeves, tools at the chest. */
+  | { kind: 'harness'; shirt: Ramp; webbing: Ramp; tools: Ramp }
+  /** Act II: Cinder drop armour: a scorched ring collar, ablative shoulders, ember lines. */
+  | { kind: 'cinder'; plate: Ramp; suit: Ramp; glow: Ramp }
   | {
       kind: 'armor';
       plate: Ramp;
@@ -149,7 +159,15 @@ function legendFor(f: FaceSpec): Legend {
           ? [o.coat, o.sweater, o.sweater]
           : o.kind === 'bomber'
             ? [o.leather, o.tee, o.collar]
-            : [o.plate, o.suit, o.accent];
+            : o.kind === 'coat'
+              ? [o.cloth, o.scarf, o.trim]
+              : o.kind === 'parka'
+                ? [o.shell, o.lining, o.mask]
+                : o.kind === 'harness'
+                  ? [o.shirt, o.webbing, o.tools]
+                  : o.kind === 'cinder'
+                    ? [o.plate, o.suit, o.glow]
+                    : [o.plate, o.suit, o.accent];
   return {
     '@': f.skin,
     '%': f.hairRamp,
@@ -266,8 +284,88 @@ function body(sk: Sketch, f: FaceSpec): void {
         y,
         ';',
       );
+  } else if (o.kind === 'coat') {
+    open(53, 4, 0.2, ':');
+    // the scarf wound twice, its end down the front
+    for (let y = 50; y < 58; y++)
+      for (let x = CX - 9; x < CX + 9; x++)
+        if (y > 51 + Math.abs(x + 0.5 - CX) * 0.2) sk.set(x, y, ':');
+    sk.line(CX - 8, 54, CX + 7, 56, '#');
+    sk.rect(CX + 1, 58, 5, 9, ':');
+    // the collar standing up on both sides, edged in the trim
+    for (const s of [-1, 1])
+      for (let y = 45; y < 62; y++) {
+        const x0 = CX + s * (10 + Math.max(0, 50 - y) * 0.3);
+        for (let i = 0; i < 7; i++) sk.set(Math.floor(x0 + s * i), y + Math.floor(i / 2), '=');
+        sk.set(Math.floor(x0), y, ';');
+      }
+    // rank tabs and the double row of buttons
+    for (const s of [-1, 1]) {
+      sk.rect(CX + s * 19 - 2, 60, 5, 2, ';');
+      sk.set(CX + s * 8, 65, ';').set(CX + s * 8, 70, ';');
+    }
+  } else if (o.kind === 'parka') {
+    open(54, 4, 0.3, ':');
+    // the hood, a thick roll behind the neck and over the shoulders, fleece inside
+    for (let x = CX - 20; x < CX + 20; x++) {
+      const d = Math.abs(x + 0.5 - CX);
+      if (d < 7) continue;
+      const top = 45 + Math.floor(((d - 7) / 13) ** 2 * 10);
+      for (let y = top; y < 60 - Math.floor(d / 6); y++)
+        sk.set(x, y, d < 11 || y < top + 2 ? ':' : '=');
+    }
+    // storm flap and zip
+    sk.line(CX - 6, 60, CX - 6, PORTRAIT_PX.h - 1, '#');
+    // the respirator on its straps: two filters and a grille
+    sk.line(CX - 11, 56, CX - 6, 62, '#').line(CX + 10, 56, CX + 5, 62, '#');
+    sk.disc(CX - 0.5, 63.5, 5, ';');
+    sk.disc(CX - 7, 66, 3, '&').disc(CX + 6, 66, 3, '&');
+    sk.set(CX - 8, 65, '1').set(CX + 5, 65, '1');
+    for (const y of [62, 64, 66]) sk.rect(CX - 3, y, 5, 1, '#');
+  } else if (o.kind === 'harness') {
+    // an open collar, the webbing in a wide V with a cross strap and a buckle
+    open(53, 4, 0.15, '@');
+    for (const s of [-1, 1])
+      for (let y = 53; y < PORTRAIT_PX.h; y++)
+        for (let i = 0; i < 5; i++)
+          sk.set(CX + s * Math.floor(17 - (y - 53) * 0.35 + i) - (s < 0 ? 1 : 0), y, ':');
+    sk.rect(CX - 12, 64, 24, 3, ':');
+    sk.rect(CX - 3, 63, 6, 5, '&').rect(CX - 1, 64, 2, 3, ';');
+    // tools in the straps: a spanner's jaw, a driver's grip
+    sk.rect(CX - 18, 60, 2, 9, '&')
+      .set(CX - 19, 59, '&')
+      .set(CX - 16, 59, '&');
+    sk.rect(CX + 16, 58, 3, 6, ';').rect(CX + 17, 64, 1, 5, '&');
+  } else if (o.kind === 'cinder') {
+    // the drop suit's ring collar, its seal lit
+    for (let y = 50; y < 57; y++)
+      for (let x = CX - 13; x < CX + 13; x++) {
+        const d = Math.abs(x + 0.5 - CX);
+        if (y > 55 - Math.sqrt(Math.max(0, 169 - d * d)) * 0.45) sk.set(x, y, ':');
+      }
+    for (let x = CX - 10; x < CX + 10; x++) sk.set(x, 56, x % 3 ? ';' : '#');
+    // the breastplate, split by a spine, an ember line down each side
+    for (let y = 58; y < PORTRAIT_PX.h; y++)
+      for (let x = CX - 14; x < CX + 14; x++) sk.set(x, y, '=');
+    sk.line(CX - 13, 58, CX - 5, 64, '#').line(CX + 12, 58, CX + 4, 64, '#');
+    sk.rect(CX - 1, 60, 2, 12, '#');
+    for (const s of [-1, 1]) sk.line(CX + s * 8, 66, CX + s * 8, 71, ';');
+    // ablative pauldrons: two stacked plates a side, scorched at the edge, a fin standing off each
+    for (const s of [-1, 1]) {
+      for (let y = 49; y < 68; y++)
+        for (let x = 0; x < PORTRAIT_PX.w; x++) {
+          const dx = (x + 0.5 - (CX + s * 23)) * s;
+          const dy = y + 0.5 - 59;
+          if ((dx / 9) ** 2 + (dy / 8) ** 2 <= 1 && dy < 6)
+            sk.set(x, y, dy > 0 && dy < 1 ? '#' : '=');
+        }
+      sk.line(CX + s * 25, 43, CX + s * 20, 52, '&').line(CX + s * 26, 43, CX + s * 22, 52, '&');
+      sk.line(CX + s * 17, 62, CX + s * 28, 62, ';');
+    }
   } else {
-    // armour: suit collar, a chest plate, and pauldrons in the class accent
+    // armour: suit collar, a chest plate, and pauldrons in the class accent (as the battle figure wears them: the
+    // Heavy's red over a second plate, the Scout has one)
+    const cls = f.outfit.kind === 'armor' ? f.outfit.cls : undefined;
     open(52, 5, 0.0, ':');
     for (let y = 57; y < PORTRAIT_PX.h; y++) {
       const w = Math.min(13, 9 + Math.floor((y - 57) * 0.6));
@@ -279,7 +377,8 @@ function body(sk: Sketch, f: FaceSpec): void {
         for (let x = 0; x < 67; x++) {
           const dx = x + 0.5 - (CX + s * 22);
           const dy = y + 0.5 - 60;
-          if ((dx / 8) ** 2 + (dy / 5.5) ** 2 <= 1 && dy < 4) sk.set(x, y, ';');
+          if ((dx / 8) ** 2 + (dy / 5.5) ** 2 <= 1 && dy < 4)
+            sk.set(x, y, (cls === 'heavy' && dy > 1.5) || (cls === 'scout' && s < 0) ? '=' : ';');
         }
     // a cord of the suit at the throat
     sk.rect(CX - 1, 52, 2, 5, ':');
@@ -544,7 +643,9 @@ function helmet(sk: Sketch, cls: string): void {
     sk.disc(CX - 4.5, vy + 2, 1.6, '$').disc(CX + 4.5, vy + 2, 1.6, '$');
     sk.rect(CX - 3, vy + 7, 6, 4, '&');
     // the brim
-    for (let x = CX - RX - 4; x < CX + RX + 4; x++) sk.set(x, CY - 9, ';');
+    for (let y = 0; y < 3; y++)
+      for (let x = CX - RX - 3 - y * 2; x < CX + RX + 3 + y * 2; x++)
+        sk.set(x, CY - 10 + y, y === 2 ? '#' : y ? '=' : ';');
   } else if (cls === 'medic') {
     sk.rect(CX - 8, vy - 1, 16, 8, '$');
     sk.rect(CX - 1, CY - 12, 2, 5, ';').rect(CX - 2.5 + 0.5, CY - 11, 5, 2, ';');
@@ -677,6 +778,50 @@ export const CAST_FACES: Readonly<Record<Exclude<CastId, 'wren'>, FaceSpec>> = {
   },
 };
 
+/** Act II's looks (M4g): the same faces, dressed for the frontier. Act I keeps `CAST_FACES`. */
+export const CAST_FACES_ACT_TWO: Readonly<Record<Exclude<CastId, 'wren'>, FaceSpec>> = {
+  // Hale, the first Cinder: out of the headset, into the drop suit; the fall left him another scar
+  hale: {
+    ...CAST_FACES.hale,
+    kit: [],
+    facialHair: 'stubble',
+    outfit: { kind: 'cinder', plate: CHARCOAL, suit: GUN, glow: EMBER },
+    panel: ORANGE,
+  },
+  okafor_reyes: {
+    ...CAST_FACES.okafor_reyes,
+    outfit: { kind: 'coat', cloth: FABRIC, scarf: RED, trim: GOLD },
+  },
+  takeda: {
+    ...CAST_FACES.takeda,
+    hair: 'bun',
+    outfit: { kind: 'parka', shell: IVORY, lining: KHAKI, mask: TEAL },
+  },
+  moreau: {
+    ...CAST_FACES.moreau,
+    facialHair: 'beard',
+    outfit: { kind: 'harness', shirt: CHARCOAL, webbing: DUSTER, tools: ORANGE },
+  },
+};
+
+/**
+ * Wren in Act II: the same lens, and round it what she now listens to, the sweep's arc in the Pale's bile (a longer
+ * one when she is stern, only a trace when she is grave).
+ */
+function wrenActTwo(e: Expression): PixelBuffer {
+  const b = wrenPortrait(e);
+  const span = e === 'stern' ? 1.15 : e === 'grave' ? 0.4 : e === 'warm' ? 0.55 : 0.8;
+  for (let i = 0; i < 2; i++)
+    for (let y = 0; y < b.h; y++)
+      for (let x = 0; x < b.w; x++) {
+        const d = Math.hypot(x + 0.5 - CX, y + 0.5 - (CY + 1));
+        const a = Math.atan2(y + 0.5 - (CY + 1), x + 0.5 - CX) + Math.PI / 4;
+        if (Math.abs(d - (25 + i * 3)) > 0.6 || Math.abs(a) > span - i * 0.2) continue;
+        b.set(x, y, BILE[i ? 2 : 4] ?? (BILE[BILE.length - 1] as number));
+      }
+  return b;
+}
+
 /** Wren: a lens in nested rings over a voice trace; her expressions are states of the rings. */
 export function wrenPortrait(e: Expression): PixelBuffer {
   const ramp = e === 'stern' ? AMBER : VISOR;
@@ -736,8 +881,9 @@ export function wrenPortrait(e: Expression): PixelBuffer {
   return b;
 }
 
-export function castPortrait(who: CastId, e: Expression): PixelBuffer {
-  return who === 'wren' ? wrenPortrait(e) : portrait(CAST_FACES[who], e);
+export function castPortrait(who: CastId, e: Expression, act: 1 | 2 = 1): PixelBuffer {
+  if (who === 'wren') return act === 2 ? wrenActTwo(e) : wrenPortrait(e);
+  return portrait((act === 2 ? CAST_FACES_ACT_TWO : CAST_FACES)[who], e);
 }
 
 // --- soldiers ------------------------------------------------------------------------------------------------

@@ -292,15 +292,15 @@ describe('housing', () => {
   it('is 12 plus 6 per finished Habitat on its land, at most 30', () => {
     const { s } = founded(1);
     const st = s.eden.settlements[0]!;
-    expect(housingOf(s.eden, st)).toBe(HOUSING_BASE);
+    expect(housingOf(s, st)).toBe(HOUSING_BASE);
     hexOf(s, RING1[0] as string).improvement = 'habitat';
-    expect(housingOf(s.eden, st)).toBe(HOUSING_BASE + 6);
+    expect(housingOf(s, st)).toBe(HOUSING_BASE + 6);
     for (const k of RING1) hexOf(s, k).improvement = 'habitat';
-    expect(housingOf(s.eden, st)).toBe(HOUSING_MAX); // 12 + 36 capped
+    expect(housingOf(s, st)).toBe(HOUSING_MAX); // 12 + 36 capped
     // A Habitat on land nobody holds does not count.
     for (const k of RING1) delete hexOf(s, k).improvement;
     const far = s.eden.hexes.find((h) => hexDistance(h, { q: 0, r: 0 }) === 4)!;
     far.improvement = 'habitat';
-    expect(housingOf(s.eden, st)).toBe(HOUSING_BASE);
+    expect(housingOf(s, st)).toBe(HOUSING_BASE);
   });
 });

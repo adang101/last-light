@@ -122,3 +122,14 @@ export function abilityTiles(state: BattleState, unitId: string, abilityId: stri
   }
   return out;
 }
+
+/** The bar's slot width in CSS px (the ability frame's) and the space between two slots where there is room. */
+export const BAR_SLOT = 56;
+export const SLOT_GAP = 6;
+
+/** Where a full bar stands across a screen `w` px wide: centred, its slots drawn closer where they would not all fit. */
+export function barFit(w: number): { x: number; gap: number } {
+  const spare = (w - 8 - BAR_MAX * BAR_SLOT) / (BAR_MAX - 1);
+  const gap = Math.max(0, Math.min(SLOT_GAP, Math.floor(spare)));
+  return { x: Math.round((w - BAR_MAX * BAR_SLOT - (BAR_MAX - 1) * gap) / 2), gap };
+}

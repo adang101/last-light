@@ -3,7 +3,7 @@
  * written by scripts/build-pixel.mjs) plus a JSON table (<kind>.json). DOM-free, so the build script,
  * the tests and the browser's dev fallback (bake on demand when a file is missing) share it.
  *
- * Sheet layout: the 8 x 14 frame grid of atlas.ts, then one extra strip under it holding the unit's
+ * Sheet layout: the 8 x 17 frame grid of atlas.ts, then one extra strip under it holding the unit's
  * contact shadow (the `shadow` frame; frames carry no shadow of their own, see unitShadow).
  */
 import { PixelBuffer } from './buffer';
@@ -53,7 +53,7 @@ export function buildAtlasFile(a: PixelAtlas): { sheet: PixelBuffer; file: Atlas
   const frames: AtlasFile['frames'] = {};
   for (const f of a.frames) frames[f.name] = [f.x, f.y, f.w, f.h];
   frames[SHADOW_FRAME] = [0, stripY, sh.buf.w, sh.buf.h];
-  const headTop = measureHeadTop(a);
+  const headTop = a.spec.marks?.head ?? measureHeadTop(a);
   return {
     sheet,
     file: {
@@ -65,7 +65,7 @@ export function buildAtlasFile(a: PixelAtlas): { sheet: PixelBuffer; file: Atlas
       anchor: { ...a.anchor },
       shadowAnchor: { x: sh.ax, y: sh.ay },
       headTop,
-      chest: Math.round(headTop * CHEST_FRACTION),
+      chest: a.spec.marks?.chest ?? Math.round(headTop * CHEST_FRACTION),
       frames,
     },
   };

@@ -22,7 +22,7 @@ import type {
 } from '../colony/types';
 import { isAboard } from '../colony/colonists';
 import { MAX_SQUAD } from '../../data/missions/balance';
-import { applyPick, pickRefusal, respecCost } from './ranks';
+import { TRAINING_CAP_XP, applyPick, pickRefusal, respecCost } from './ranks';
 import {
   cancelCraft,
   convertSalvage,
@@ -142,10 +142,15 @@ export function performSoldier(s: ColonyState, a: SoldierAction): SoldierOutcome
       }
       if (rec.missionId !== null || !isAboard(s, c)) return fail('colony.error.soldier_not_aboard');
       if (roomTier(s, 'training_range') === 0) return fail('colony.error.soldier_no_range');
+      if (rec.xp >= TRAINING_CAP_XP) return fail('colony.error.soldier_range_capped');
       if (rec.training) return ok();
       // a trainee away on a mission does not hold a seat (the hourly step skips them too)
       const training = s.colonists.filter(
-        (x) => x.soldier?.training && x.soldier.missionId === null && isAboard(s, x),
+        (x) =>
+          x.soldier?.training &&
+          x.soldier.xp < TRAINING_CAP_XP &&
+          x.soldier.missionId === null &&
+          isAboard(s, x),
       ).length;
       if (training >= rangeCapacity(s)) return fail('colony.error.soldier_range_full');
       rec.training = true;

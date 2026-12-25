@@ -3,6 +3,7 @@
  * be bought has a Buy button (the rules' own `canPerform` says whether the Alloys are there); one that waits for
  * research or Precursor salvage is dimmed with the padlock on it and says what it waits for.
  */
+import { rebuildWouldStrand } from '../../shared/eden/income';
 import {
   REBUILD_ALLOYS,
   REBUILD_MINUTES,
@@ -18,8 +19,12 @@ import { getNode } from '../../data/research/nodes';
 import { upgradeNode, upgradeUnlocked } from '../../shared/research/upgrades';
 import { spanText } from '../squads/squadText';
 import { hullAction, hullRows } from '../soldiers/armoryModel';
+import { SHUTTLE_CARRY_CAP } from '../../data/eden/balance';
+import { carryCap } from '../../shared/eden/shuttle';
+import { colonyKeys } from '../colony/art';
+import { actTwoOn } from './actTwoSheet';
 import { edenKeys } from './art';
-import { orderOptions } from './shuttleStrip';
+import { hullStatus, hullsOf, oddsLines, orderOptions } from './shuttleStrip';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -36,6 +41,12 @@ export function upgradeLock(
     : t('ui.eden.bay.locked_research');
 }
 
+/** Why the salvage rebuild is there: the purse is short, or (in the story) paying in full would strand the ship. */
+const salvageKey = (state: ColonyState): string =>
+  state.resources.alloys >= REBUILD_ALLOYS && rebuildWouldStrand(state)
+    ? 'ui.eden.bay.salvage_strand'
+    : 'ui.eden.bay.salvage';
+
 /** A rebuild the player cannot pay says how far short they are ("Need 300 Alloys; you have 120."), not a generic refusal. */
 function rebuildShortfall(state: ColonyState): { reasonKey?: string; reasonVars?: MessageVars } {
   const have = Math.floor(state.resources.alloys);
@@ -46,18 +57,42 @@ function rebuildShortfall(state: ColonyState): { reasonKey?: string; reasonVars?
 
 export function shuttleBayModel(state: ColonyState, minute: number): SheetModel {
   const shuttle = state.eden.shuttle;
+  const hulls = hullsOf(state);
+  const lost = hulls.some((h) => h.destroyed);
+  const act2 = actTwoOn(state);
+  const icon = (id: 'bay.shuttle' | 'shuttle_first' | 'shuttle_second') => ({
+    art: { key: colonyKeys.regionIcon(id) },
+  });
   const rows: Row[] = [
-    { kind: 'title', text: t('ui.eden.bay.title') },
-    {
-      kind: 'sub',
-      text: shuttle.destroyed
-        ? t('ui.eden.bay.state_down')
-        : shuttle.readyAt > minute
-          ? t('ui.eden.bay.state_repair', { span: spanText(shuttle.readyAt - minute) })
-          : t('ui.eden.bay.state_ready'),
-    },
+    { kind: 'title', text: t('ui.eden.bay.title'), ...(act2 ? icon('bay.shuttle') : {}) },
   ];
-  if (shuttle.destroyed) {
+  for (const hull of hulls) {
+    // A held shuttle is worded by the strip's own rule, so the two never disagree (it numbers itself when there are two).
+    const held = hull.destroyed ? null : hullStatus(state, hull, minute, false);
+    const text = hull.destroyed
+      ? t(hulls.every((h) => h.destroyed) ? 'ui.eden.bay.state_down' : 'ui.eden.bay.state_lost')
+      : t('ui.eden.bay.state_ready');
+    rows.push({
+      kind: 'sub',
+      text:
+        held ??
+        (hulls.length > 1 ? t('ui.eden.shuttle.numbered', { no: hull.no, status: text }) : text),
+      ...(act2 ? icon(hull.no === 1 ? 'shuttle_first' : 'shuttle_second') : {}),
+    });
+  }
+  // Act II (M4f): the bay's tier is what one run can carry
+  const carry = carryCap(state);
+  if (Number.isFinite(carry)) {
+    const [t1, t2, t3] = SHUTTLE_CARRY_CAP;
+    rows.push({
+      kind: 'kv',
+      text: t('ui.eden.bay.carry'),
+      value: t('ui.eden.bay.carry_value', { n: carry }),
+    });
+    rows.push({ kind: 'dim', text: t('ui.eden.bay.carry_tiers', { t1, t2, t3 }) });
+    if (!shuttle.second) rows.push({ kind: 'dim', text: t('ui.eden.bay.second_note') });
+  }
+  if (lost) {
     rows.push({
       kind: 'warn',
       text: t('ui.eden.bay.rebuild', {
@@ -66,11 +101,9 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
         have: Math.floor(state.resources.alloys),
       }),
     });
-  }
-  if (shuttle.destroyed) {
     rows.push({
       kind: 'dim',
-      text: t('ui.eden.bay.salvage', {
+      text: t(salvageKey(state), {
         full: REBUILD_ALLOYS,
         alloys: SALVAGE_REBUILD_ALLOYS,
         span: spanText(SALVAGE_REBUILD_MINUTES),
@@ -78,7 +111,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     });
   }
   const actions: SheetAction[] = [];
-  if (shuttle.destroyed) {
+  if (lost) {
     const action = { type: 'rebuildShuttle' as const };
     actions.push({
       id: 'rebuild',
@@ -91,7 +124,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
     });
     const salvage = { type: 'rebuildShuttle' as const, salvage: true };
     const have = Math.floor(state.resources.alloys);
-    const offered = have < REBUILD_ALLOYS;
+    const offered = have < REBUILD_ALLOYS || rebuildWouldStrand(state);
     actions.push({
       id: 'salvage_rebuild',
       labelKey: 'ui.eden.bay.salvage_button',
@@ -111,6 +144,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
   }
   const carries = shuttle.up.length + shuttle.down.length > 0;
   rows.push({ kind: 'head', text: t('ui.eden.bay.orders') });
+  for (const line of oddsLines(state, carries)) rows.push({ kind: 'dim', text: line });
   for (const o of orderOptions(state, shuttle.nextRun, carries)) {
     rows.push({ kind: 'kv', text: o.name, value: o.selected ? t('ui.eden.bay.chosen') : o.detail });
     if (o.selected || !o.enabled) continue;
@@ -124,6 +158,7 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
   }
   rows.push({ kind: 'head', text: t('ui.eden.bay.upgrades') });
   for (const u of SHUTTLE_UPGRADES) {
+    if (u.id === 'second_shuttle' && !act2) continue; // Act II's (Settler Charter): not listed before
     const owned = shuttle.upgrades.includes(u.id);
     const lock = owned ? null : upgradeLock(state, u.id);
     const name = t(u.nameKey);
@@ -156,8 +191,11 @@ export function shuttleBayModel(state: ColonyState, minute: number): SheetModel 
       command: { kind: 'dispatch', action },
     });
   }
-  // M4b: the Shuttle Bay's own tier (the fixed room's upgrade, 500 Alloys then 1,500 and 20 salvage)
-  rows.push(...hullRows(state, 'shuttle_bay'));
-  actions.push(hullAction(state, 'shuttle_bay', minute));
+  // M4b: the Shuttle Bay's own tier (the fixed room's upgrade, 500 Alloys then 1,500 and 20 salvage). All it raises is
+  // the carry cap, which Act I does not have, so the tier is not offered there.
+  if (act2) {
+    rows.push(...hullRows(state, 'shuttle_bay'));
+    actions.push(hullAction(state, 'shuttle_bay', minute));
+  }
   return { rows, actions };
 }

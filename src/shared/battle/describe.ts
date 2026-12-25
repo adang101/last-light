@@ -95,8 +95,18 @@ export function describeEvent(
       return translate('battle.log.enemy_fleeing', { unit: name(e.unitId) });
     case 'interacted':
       return translate('battle.log.interacted', { unit: name(e.unitId) });
+    case 'survivor_following':
+      return translate('battle.log.survivor_following');
+    case 'survivor_moved':
+      return null;
+    case 'survivor_out':
+      return translate('battle.log.survivor_out');
     case 'objective_complete':
-      return translate('battle.log.objective_complete');
+      return translate(
+        state.mission?.type === 'kindling_recovery'
+          ? 'battle.log.objective_complete_box'
+          : 'battle.log.objective_complete',
+      );
     case 'evacuated':
       return translate('battle.log.evacuated', { unit: name(e.unitId) });
     case 'ability_used':

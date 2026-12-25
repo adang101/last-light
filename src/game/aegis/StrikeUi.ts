@@ -3,24 +3,23 @@
  * mission banner. An inbound strike has Defend, Auto and Leave under its words, with the odds; a landed force or an
  * open battle has Fight (Continue) and Show. The words and the buttons come from `strikeText.ts`; this only places
  * them. At most two cards show (one on a narrow screen); the rest wait behind a "+1 more". While a sheet is open a
- * card shrinks to a one-line chip, so a sheet never covers live buttons. Leave takes two taps ("Confirm leave" for
- * three seconds), since it cedes the hex.
+ * card shrinks to a one-line chip, so a sheet never covers live buttons. Leave opens a confirm sheet, since it
+ * cedes the hex.
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import type { StrikeActionId, StrikeLine } from './strikeText';
+import { mute, objectRect, speaks } from '../access/model';
+import { announce } from '../access/announce';
 
 const MAX_CARDS = 2;
 const PAD = 10;
 const GAP = 6;
 const BTN_GAP = 6;
-/** Leave must be tapped twice within this long. */
-export const LEAVE_CONFIRM_MS = 3000;
-
 export interface StrikePlace {
   /** A narrow screen: one card only, the rest behind "+N more". */
   narrow?: boolean;
@@ -35,10 +34,12 @@ export interface StrikeUiHost {
   fight(attackId: string): void;
   /** Go to the target hex on the Map tab. */
   show(hex: string): void;
+  /** Open the drop sheet for this warning on the Map tab (M4e). */
+  dropDefend(attackId: string): void;
   /** The chip was tapped: close the sheets so the cards come back. */
   expand(): void;
-  /** Something about the cards changed on its own (a Leave armed or expired): lay them out again. */
-  changed(): void;
+  /** Leave was tapped: ask on a sheet, which answers with `respond` (M4h: no timed second tap). */
+  confirmLeave(line: StrikeLine): void;
 }
 
 interface Card {
@@ -58,8 +59,6 @@ const toneCss = (tone: StrikeLine['tone']): string =>
 export class StrikeUi {
   private readonly cards: Card[] = [];
   private lines: StrikeLine[] = [];
-  /** The strike whose Leave was tapped once: a second tap before `until` confirms. */
-  private armed: { id: string; until: number } | null = null;
   /** Screen rectangle the cards take (zero height while hidden). */
   rect = { x: 0, y: 0, w: 0, h: 0 };
 
@@ -74,7 +73,7 @@ export class StrikeUi {
   private makeCard(): Card {
     const scene = this.scene;
     const bg = scene.add
-      .rectangle(0, 0, 10, 40, 0x2a0f0c, 0.95)
+      .rectangle(0, 0, 10, 40, COLORS.dangerPanel, lineAlpha(0.95))
       .setOrigin(0, 0)
       .setStrokeStyle(2, COLORS.danger, 0.95)
       .setDepth(HUD_DEPTH + 6)
@@ -84,14 +83,14 @@ export class StrikeUi {
       text: scene.add
         .text(0, 0, '', {
           fontFamily: FONT_DISPLAY,
-          fontSize: '15px',
+          fontSize: fontPx(15),
           fontStyle: 'bold',
           color: COLORS.dangerCss,
         })
         .setResolution(DPR)
         .setDepth(HUD_DEPTH + 7),
       detail: scene.add
-        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '11px', color: COLORS.textDim })
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(11), color: COLORS.textDim })
         .setResolution(DPR)
         .setDepth(HUD_DEPTH + 7),
       buttons: [],
@@ -100,35 +99,36 @@ export class StrikeUi {
       wrapW: 0,
       chip: false,
     };
-    bg.on('pointerup', () => {
+    const open = (): void => {
       if (card.chip) {
         this.host.expand();
         return;
       }
       const tap = card.line?.tap;
       if (card.line && tap) this.run(card.line, tap);
-    });
+    };
+    bg.on('pointerup', open);
+    // the card is an action while a tap on it does something; its words are read beside it
+    speaks(bg, () =>
+      card.chip || card.line?.tap
+        ? {
+            id: bg,
+            label: t('ui.access.open_strike'),
+            enabled: true,
+            press: open,
+            rect: () => objectRect(bg),
+          }
+        : null,
+    );
+    mute(bg);
     return card;
   }
 
   private run(line: StrikeLine, id: StrikeActionId): void {
-    if (id === 'leave') {
-      const now = this.scene.time.now;
-      if (this.armed?.id !== line.attackId || now >= this.armed.until) {
-        this.armed = { id: line.attackId, until: now + LEAVE_CONFIRM_MS };
-        this.host.changed();
-        this.scene.time.delayedCall(LEAVE_CONFIRM_MS, () => {
-          if (this.armed && this.scene.time.now >= this.armed.until) {
-            this.armed = null;
-            this.host.changed();
-          }
-        });
-        return;
-      }
-      this.armed = null;
-    }
-    if (id === 'fight') this.host.fight(line.attackId);
+    if (id === 'leave') this.host.confirmLeave(line);
+    else if (id === 'fight') this.host.fight(line.attackId);
     else if (id === 'show') this.host.show(line.hex);
+    else if (id === 'drop') this.host.dropDefend(line.attackId);
     else this.host.respond(line.attackId, id);
   }
 
@@ -172,6 +172,11 @@ export class StrikeUi {
         )
         .join('\n');
     const changed = sig(lines) !== sig(this.lines);
+    // a warning is said when it arrives and when it moves on, not as its clock counts down
+    for (const l of lines) {
+      if (!this.lines.some((o) => o.attackId === l.attackId && o.status === l.status))
+        announce(l.text, 'assertive');
+    }
     this.lines = lines;
     if (lines.length === 0) this.hideAll();
     return changed;
@@ -211,7 +216,7 @@ export class StrikeUi {
         if (textSig !== card.sig) {
           card.sig = textSig;
           card.text
-            .setFontSize(13)
+            .setFontSize(textPx(13))
             .setText(line.chip + tail)
             .setColor(toneCss(line.tone))
             .setWordWrapWidth(w - PAD * 2);
@@ -233,7 +238,7 @@ export class StrikeUi {
       if (textSig !== card.sig) {
         card.sig = textSig;
         card.text
-          .setFontSize(15)
+          .setFontSize(textPx(15))
           .setText(line.text)
           .setColor(toneCss(line.tone))
           .setWordWrapWidth(w - PAD * 2);
@@ -250,16 +255,23 @@ export class StrikeUi {
       const bw = Math.floor((w - PAD * 2 - BTN_GAP * (n - 1)) / n);
       line.actions.forEach((a, k) => {
         const b = this.button(card, k);
-        const arming = a.id === 'leave' && this.armed?.id === line.attackId;
-        b.setLabel(arming ? 'ui.strike.action.leave_confirm' : a.labelKey)
+        b.setLabel(a.labelKey)
           .setStyle({
             ...(a.primary !== undefined ? { primary: a.primary } : {}),
             ...(a.danger !== undefined ? { danger: a.danger } : {}),
             width: bw,
           })
+          .setMinHeight(40)
           .setEnabled(a.enabled)
-          .setPosition(x + PAD + bw / 2 + k * (bw + BTN_GAP), cy + h + b.height / 2)
           .setVisible(true);
+      });
+      // one height for the row (a label that wraps makes its button taller than the others)
+      const rowH = Math.max(40, ...line.actions.map((_, k) => card.buttons[k]!.height));
+      line.actions.forEach((_, k) => {
+        card.buttons[k]!.setMinHeight(rowH).setPosition(
+          x + PAD + bw / 2 + k * (bw + BTN_GAP),
+          cy + h + rowH / 2,
+        );
       });
       for (let k = n; k < card.buttons.length; k++) card.buttons[k]!.setVisible(false);
       const bh = card.buttons[0]?.height ?? 44;

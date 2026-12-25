@@ -8,6 +8,7 @@ import type {
   Colonist,
   FeatureId,
   Mission,
+  MissionKind,
   TerrainId,
 } from '../../src/shared/colony/types';
 import { hexKey } from '../../src/shared/eden/hex';
@@ -53,7 +54,7 @@ export function target(
 }
 
 export function launch(
-  kind: 'scout' | 'gather' | 'capture' | 'assault',
+  kind: MissionKind,
   hex: string,
   soldierIds: string[],
   mode: 'auto' | 'manual' = 'auto',

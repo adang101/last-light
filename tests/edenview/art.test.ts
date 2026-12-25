@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ARCHETYPES } from '../../src/data/calls';
 import { FEATURE_IDS, TERRAIN_IDS } from '../../src/data/eden/terrain';
 import { IMPROVEMENT_IDS } from '../../src/data/eden/improvements';
 import { HEX_DIRECTIONS } from '../../src/shared/eden/hex';
@@ -26,6 +27,7 @@ import {
   screenToHex,
   terrainVariant,
   type AlertTierGlyph,
+  type TerrainLook,
 } from '../../src/game/eden/art';
 import { placeholderEdenSpecs } from '../../src/game/eden/placeholderArt';
 
@@ -52,9 +54,12 @@ function contractKeys(): string[] {
   );
   // Missions on the war table.
   keys.push(edenKeys.squad, edenKeys.dropship, edenKeys.battleBeacon);
+  // M4c: Covering fire over the shuttle.
+  keys.push(edenKeys.covering(0), edenKeys.covering(1));
   for (const k of MISSION_KINDS) keys.push(edenKeys.target(k));
   keys.push(edenKeys.intel('partial'), edenKeys.intel('full'));
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.route(d));
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.strikeRoute(d)); // M4h
   keys.push(edenKeys.pod('unknown'), edenKeys.pod('known'));
   // The Aegis answers (M3d).
   for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.wallSegment(d));
@@ -70,8 +75,46 @@ function contractKeys(): string[] {
   for (const id of ['escape_pod', 'lander_wreck', 'sentinel_line'] as const)
     keys.push(edenKeys.storySite(id));
   keys.push(edenKeys.storyBeacon);
+  // M4g: Act II's sites, the probe wreck's states, the Long Convoy and its two routes.
+  for (const id of ['survey_team', 'plough', 'plough_down'] as const)
+    keys.push(edenKeys.actTwoSite(id));
+  for (const p of ['skiff', 'stripped', 'buried'] as const) keys.push(edenKeys.probe(p));
+  for (const l of ['ready', 'halted', 'ambushed', 'arrived'] as const)
+    keys.push(edenKeys.convoy(l));
+  for (const f of [0, 1]) for (const w of [false, true]) keys.push(edenKeys.convoy('moving', f, w));
+  for (const r of ['river', 'highway'] as const)
+    for (let d = 0; d < HEX_DIRECTIONS.length; d++) keys.push(edenKeys.convoyRoute(r, d));
   // M4a: Precursor salvage on Dig Sites and vault hexes.
   keys.push(edenKeys.salvageSite, edenKeys.salvagePickup);
+  // M4j: the Kindlings' wreck markers (sixteen numbers, two pulse frames) and the beacon fix.
+  for (let n = 1; n <= 16; n++) for (let f = 0; f < 2; f++) keys.push(edenKeys.kindlingWreck(n, f));
+  keys.push(edenKeys.kindlingFix);
+  // M4d: the Signal: pulses by level, quiet washes and edges, the Pylon's field, the sweep and the recon craft.
+  for (let l = 1; l <= 4; l++) for (let f = 0; f < 3; f++) keys.push(edenKeys.signalPulse(l, f));
+  for (let l = 1; l <= 3; l++) keys.push(edenKeys.signalQuiet(l));
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.signalEdge(d));
+  for (let f = 0; f < 2; f++) keys.push(edenKeys.pylonField(f));
+  for (let f = 0; f < 4; f++) keys.push(edenKeys.sweep(f));
+  for (let f = 0; f < 2; f++) keys.push(edenKeys.recon(f));
+  // M4e: the ground war: the orbital strike, the Cinder drop, the destroyed Foundry.
+  for (let f = 0; f < 4; f++) keys.push(edenKeys.orbitalStrike(f));
+  for (let f = 0; f < 4; f++) keys.push(edenKeys.cinderDrop(f));
+  keys.push(edenKeys.foundryRuin);
+  // M4f: the Act II regions: regional looks, the Silverrun, a road past a building, restoration, the second shuttle.
+  for (const [look, n] of Object.entries({ farmland: 6, meadow: 3, fused: 6, rim: 3, restored: 3 }))
+    for (let v = 0; v <= n; v++)
+      keys.push(
+        v < n ? edenKeys.look(look as TerrainLook, v) : edenKeys.lookSite(look as TerrainLook),
+      );
+  for (let d = 0; d < HEX_DIRS; d++) keys.push(edenKeys.broadRiver(d));
+  for (let st = 0; st < 3; st++) keys.push(edenKeys.restoring(st));
+  keys.push(edenKeys.roadLoop, edenKeys.uplinkSilent, edenKeys.restorable, edenKeys.shuttleSecond);
+  // M4k: the calls from Eden: ten markers (two pulse frames, and spent), the time ring and its last hours, two marks.
+  for (const { id } of ARCHETYPES)
+    keys.push(edenKeys.callMarker(id, 0), edenKeys.callMarker(id, 1), edenKeys.callSpent(id));
+  for (let n = 0; n <= 12; n++) keys.push(edenKeys.callRing(n));
+  for (let n = 1; n <= 4; n++) keys.push(edenKeys.callRingLast(n, 0), edenKeys.callRingLast(n, 1));
+  keys.push(edenKeys.callLink, edenKeys.callLead);
   return keys;
 }
 

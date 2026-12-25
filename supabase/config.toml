@@ -4,3 +4,10 @@ project_id = "sfmdvjwrkfdtmhdnyhlm"
 [functions.colony-sync]
 # The function authenticates the caller itself (auth.getUser), which also works with publishable keys.
 verify_jwt = false
+
+# The store's callbacks are called by providers, with no player session; each checks the provider's own proof.
+[functions.purchase-receipt]
+verify_jwt = false
+
+[functions.ad-reward]
+verify_jwt = false

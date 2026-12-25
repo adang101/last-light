@@ -3,6 +3,8 @@
 // All logic lives in processSync; this file only does I/O.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { SyncError, listSlots, parseColonyRequest, processSync } from '../_shared/colony.js';
+import { colonyLock, markApplied, readStore, storeEnabled } from '../_shared/storeDb.ts';
+import { adVerifier, purchaseVerifier } from '../_shared/verifier.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -55,7 +57,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     const { data: stored, error: readError } = await db
       .from('colonies')
-      .select('state, minute, seq, version, updated_at')
+      // Every column, so this works before the revision column exists too.
+      .select('*')
       .eq('user_id', userId)
       .eq('slot', request.slot)
       .maybeSingle();
@@ -63,7 +66,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     const serverMs = Date.now();
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
-    const { row, response } = processSync(stored ?? null, request, serverMs, seed);
+    // The store (M4i): the switch is this server's. Grants are read after the colony (the order `applyGrants`
+    // relies on).
+    const store = await readStore(
+      db,
+      {
+        userId,
+        slot: request.slot,
+        day: Math.floor(serverMs / 86_400_000),
+        state: stored?.state ?? null,
+      },
+      { on: storeEnabled(), buy: purchaseVerifier !== null, ads: adVerifier !== null },
+    );
+    const { row, response } = processSync(stored ?? null, request, serverMs, seed, store, () =>
+      Date.now(),
+    );
     const now = new Date(serverMs).toISOString();
 
     if (stored) {
@@ -73,7 +90,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .update({ ...row, updated_at: now })
         .eq('user_id', userId)
         .eq('slot', request.slot)
-        .eq('updated_at', stored.updated_at)
+        .eq(...colonyLock(stored))
         .select('id');
       if (error) throw error;
       if (!updated || updated.length === 0) return json({ error: 'conflict, retry' }, 409);
@@ -85,6 +102,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (error.code === '23505') return json({ error: 'conflict, retry' }, 409);
         throw error;
       }
+    }
+    // Only now that the colony holding them is stored.
+    if (store.grants) await markApplied(db, store.grants);
+    if (response.battleFlags) {
+      console.warn('unproven battle', userId, request.slot, JSON.stringify(response.battleFlags));
     }
     return json(response);
   } catch (err) {

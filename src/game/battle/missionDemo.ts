@@ -18,9 +18,13 @@ const DEMO_SEED = 4242;
 const HISTORY_MINUTES = 600;
 
 export interface DemoOptions {
-  kind: Extract<MissionKind, 'capture' | 'assault'>;
+  kind: Extract<MissionKind, 'capture' | 'assault' | 'sabotage'>;
+  /** A Sabotage's target: the Foundry or an Aegis pylon (the pylon when absent). */
+  feature?: 'foundry' | 'pylon';
   intel: IntelLevel;
   nowMinute: number;
+  /** The squad goes down as Cinders in drop pods (M4e). */
+  drop?: boolean;
 }
 
 const SQUAD: ClassId[] = ['rifleman', 'marksman', 'engineer', 'medic'];
@@ -32,6 +36,24 @@ function must(s: ColonyState, a: ColonyAction): ColonyState {
 }
 
 /** The demo colony: base founded, squad enlisted, a manual mission arrived, its battle opened, all in the past. */
+/** Act II with a Drop Bay on the hull ring and these soldiers through the Cinder course. */
+function readyForDrops(s: ColonyState, ids: readonly string[]): void {
+  s.aegis.act = 2;
+  s.campaign.act = 2;
+  s.vault.unlocks.push('drop_bay');
+  s.rooms.push({
+    id: 'demo_drop_bay',
+    type: 'drop_bay',
+    layer: 0,
+    x: 8,
+    cells: 2,
+    tier: 1,
+    tray: 0,
+    powered: true,
+  });
+  for (const c of s.colonists) if (ids.includes(c.id) && c.soldier) c.soldier.cinder = true;
+}
+
 export function buildMissionDemo(o: DemoOptions): { state: ColonyState; missionId: string } {
   const start = o.nowMinute - HISTORY_MINUTES;
   let s = createColony(DEMO_SEED, start);
@@ -47,15 +69,18 @@ export function buildMissionDemo(o: DemoOptions): { state: ColonyState; missionI
   if (!hex) throw new Error('demo: no target hex');
   hex.terrain = 'canyon';
   hex.revealed = true;
-  hex.feature = o.kind === 'capture' ? 'relay' : 'stronghold';
+  hex.feature =
+    o.kind === 'capture' ? 'relay' : o.kind === 'sabotage' ? (o.feature ?? 'pylon') : 'stronghold';
   delete hex.improvement;
   const ids = s.colonists.filter((c) => c.soldier?.active).map((c) => c.id);
+  if (o.drop) readyForDrops(s, ids);
   s = must(s, {
     type: 'launchMission',
     kind: o.kind,
     hex: key,
     soldierIds: ids,
     mode: 'manual',
+    ...(o.drop ? { drop: true } : {}),
   });
   const m = s.missions[0];
   if (!m) throw new Error('demo: no mission');
@@ -90,12 +115,17 @@ export async function seedMissionDemo(
     return null;
   }
   const q = new URLSearchParams(search);
-  const kind = q.get('missionKind') === 'assault' ? 'assault' : 'capture';
+  const kindParam = q.get('missionKind');
+  const kind =
+    kindParam === 'assault' || kindParam === 'sabotage' ? kindParam : ('capture' as const);
+  const feature = q.get('missionFeature') === 'foundry' ? 'foundry' : 'pylon';
   const intelParam = q.get('intel');
   const intel: IntelLevel = intelParam === 'none' || intelParam === 'partial' ? intelParam : 'full';
   const { state, missionId } = buildMissionDemo({
     kind,
+    feature,
     intel,
+    drop: q.get('missionDrop') === '1',
     nowMinute: Math.floor(nowMs / 60_000),
   });
   await backend.writeSave(DEMO_SLOT, {

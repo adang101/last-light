@@ -1,13 +1,14 @@
 /**
- * An Aegis Sentinel (engine id `warden`) for the pixel style test. Bible: "smooth pearl and violet
- * shells with no hard edges, teal glowing seams and eyes ... Sentinel (tall, a shield gauntlet and a
- * long head crest)". Everything is ellipsoids and capsules (the Marines are rounded boxes), it stands
- * on digitigrade legs, its shoulder shells float free of the body, and it glows teal, not cyan.
+ * The Aegis kit and the Aegis Sentinel (engine id `warden`). The Aegis are ancient precision machines: layered pearl
+ * plates hung over a dark violet inner frame, light in the gaps between them, digitigrade legs, blades that taper.
+ * What makes them read as machines and not as toys is the value range: the frame is never lit past a dull violet, the
+ * plates are mid pearl, and only their upper left edges reach white.
  *
- * Second pass: plates are sharp-edged blades (boxes with small rounding) rather than stacked
- * ellipsoids, joined by violet joints and teal seams; ellipsoids are kept for joints and glow nodes.
+ * The kit (used by constructs.ts and plough.ts): `plate` (a tapering shell plate), `strut` (the frame), `light` and
+ * `seam` (what shows in the gaps), `aegisLeg`, the walk (`step`, `stepBob`: from a phase of 0 to 1, so a walk may have
+ * any number of frames) and the older `blade` and `pod`.
  *
- * Idle: 4 frames. The floating shells and head bob 1 px, the core and seams pulse.
+ * The Sentinel is a wall with a lance: a kite shield nearly as tall as its body, broad shoulders, a long swept crest.
  */
 import type { Grid, PixelBuffer } from './buffer';
 import { PEARL, TEAL, VIOLET, type Ramp } from './palette';
@@ -32,6 +33,7 @@ import {
   type Shape,
   type V3,
 } from './rig';
+import { AEGIS_SHADE, SHELL_BANDS, shadeOf } from './shade';
 import { UNIT_CELL, UNIT_SCALE, facingFrame, type Facing } from './soldier';
 
 export const SENTINEL_FRAMES = 4;
@@ -97,182 +99,449 @@ export function seam(a: V3, b: V3, name: string, tone: number, r = 0.45): Prim {
   });
 }
 
-/** Hex lattice on the shield face (hand-authored). */
-const G_HEX: Grid = {
-  rows: ['.t.t.', 't.t.t', '.t.t.'],
-  key: { t: TEAL[2] as number },
-};
+/** A tapering plate from `a` to `b`: half width `w` across, half thickness `t` along `up`, `taper` left at `b`. */
+export function plate(
+  a: V3,
+  b: V3,
+  w: number,
+  t: number,
+  taper: number | readonly [number, number],
+  name: string,
+  up: V3 = [1, 0, 0],
+  x: Partial<Prim> = {},
+): Prim {
+  return p('box', mul(add(a, b), 0.5), [w, t, len(sub(b, a)) / 2], PEARL, name, {
+    rot: alongZ(sub(b, a), up),
+    round: Math.min(w, t) * 0.35,
+    rim: true,
+    under: true,
+    endScale: taper,
+    ...x,
+  });
+}
+
+/** The inner frame: a dark violet strut, never lit past a dull mid tone, so the shell reads as a shell. */
+export function strut(a: V3, b: V3, r: number, name: string, x: Partial<Prim> = {}): Prim {
+  return p('cap', mul(add(a, b), 0.5), [r, len(sub(b, a)) / 2, 0], VIOLET, name, {
+    rot: alongZ(sub(b, a)),
+    hi: 2,
+    ...x,
+  });
+}
+
+/** A block of the inner frame. */
+export const frameBox = (c: V3, size: V3, name: string, x: Partial<Prim> = {}): Prim =>
+  p('box', c, size, VIOLET, name, { hi: 2, round: Math.min(...size) * 0.4, ...x });
+
+/** A slab of teal light behind the plates: it shows as the shape of the gap between them. */
+export function light(c: V3, size: V3, name: string, tone: number, x: Partial<Prim> = {}): Prim {
+  return p('box', c, size, TEAL, name, { glow: tone, round: 0.2, ...x });
+}
+
+/** Turns a primitive about its own middle (`r` before its own rotation). */
+export const turn = (q: Prim, r: M3): Prim => ({ ...q, rot: mm(r, q.rot) });
+
+/** Places locally built parts: rotate by `r`, then move to `t`. */
+export const place = (ps: readonly Prim[], r: M3, t: V3): Prim[] =>
+  ps.map((q) => ({ ...q, c: add(mv(r, q.c), t), rot: mm(r, q.rot) }));
 
 /** The arc rifle's discharge (emissive overlay). */
 export const ARC_FLASH: Grid = {
-  rows: ['..a..', '.bcb.', 'acdca', '.bcb.', '..a..'],
+  rows: ['...a...', '.a.b.a.', '..cdc..', 'abdddba', '..cdc..', '.a.b.a.', '...a...'],
   key: { a: TEAL[1] as number, b: TEAL[2] as number, c: TEAL[3] as number, d: TEAL[4] as number },
 };
 
-interface Model {
+export interface Model {
   prims: Prim[];
   decals: Decal[];
   overlays?: Overlay[];
 }
 
-/** Battle poses of the Sentinel body (P1): idle, a 4-frame walk, the lance raised, and firing. */
+/** Battle poses of the Sentinel body (P1): idle, a walk of any number of frames, the lance raised, and firing. */
 export type SentinelPose = 'idle' | 'walk' | 'aim' | 'shoot';
 
-export function sentinel(frame: number, pose: SentinelPose = 'idle'): Model {
-  const walking = pose === 'walk';
-  const aiming = pose === 'aim' || pose === 'shoot';
-  const bob = walking
-    ? frame % 2 === 0
-      ? Z_PER_PX
-      : 0
-    : aiming
-      ? 0
-      : frame === 1 || frame === 2
-        ? Z_PER_PX
-        : 0;
-  const pulse = pose === 'shoot' && frame === 0 ? 4 : frame === 2 || frame === 3 ? 3 : 2;
-  const out: Prim[] = [];
-  const decals: Decal[] = [];
-  const hi = (v: V3): V3 => [v[0], v[1], v[2] - bob * 0.5];
+export interface Step {
+  /** The foot, ahead of or behind the hip. */
+  dx: number;
+  lift: number;
+  /** 0 (planted) to 1 (highest). */
+  up: number;
+}
 
-  // Digitigrade legs: hip -> knee (forward) -> ankle (back) -> toe (forward), blade plates over
-  // violet joints, a seam down each thigh plate.
-  for (const side of [-1, 1] as const) {
-    const s = side < 0 ? 'R' : 'L';
-    const hip: V3 = [-1, side * 6, 30];
-    let knee: V3 = [5, side * 7, 20];
-    let ankle: V3 = [-3, side * 7.5, 8];
-    let toe: V3 = [7.5, side * 7.5, 1.4];
-    if (walking || aiming) {
-      // Walk: contact, pass, contact, pass (the passing foot lifts); aim: a braced stagger.
-      const ph = side < 0 ? frame % 4 : (frame + 2) % 4;
-      const dx = walking ? ([5, 0, -5, 0][ph] as number) : side < 0 ? -3 : 3;
-      const lift = walking && ph === 3 ? 3.2 : 0;
-      knee = [5 + dx * 0.5 + lift * 0.4, side * 7, 20 + lift * 0.5];
-      ankle = [-3 + dx, side * 7.5, 8 + lift];
-      toe = [7.5 + dx, side * 7.5, 1.4 + lift];
-    }
+/**
+ * Where a foot is at `phase` (0 to 1 is one full stride of both legs; add 0.5 for the other leg). The foot is planted
+ * for `stance` of the stride, sliding back under the body, then swings forward. `snap` over 1 makes the swing late and
+ * quick: the Aegis hold and snap, the Pale drag and twitch.
+ */
+export function step(phase: number, reach: number, lift: number, stance = 0.56, snap = 1.5): Step {
+  const t = ((phase % 1) + 1) % 1;
+  if (t < stance) return { dx: reach * (1 - (2 * t) / stance), lift: 0, up: 0 };
+  const u = (t - stance) / (1 - stance);
+  const e = u ** snap;
+  const k = e / (e + (1 - u) ** snap);
+  const up = Math.sin(Math.PI * u);
+  return { dx: reach * (2 * k - 1), lift: lift * up, up };
+}
+
+/** The body's drop at `phase`, 0 or 1 art px: down as each foot lands, up as the legs pass. */
+export const stepBob = (phase: number): number =>
+  Math.cos(4 * Math.PI * phase) > 0.01 ? Z_PER_PX : 0;
+
+/** A clean breathing bob for a frame of the 4-frame idle, in art px (0, 1, 1, 0). */
+export const idleBob = (frame: number): number =>
+  frame % 4 === 1 || frame % 4 === 2 ? Z_PER_PX : 0;
+
+/** Seam brightness for a pose. */
+export const pulseAt = (pose: SentinelPose, frame: number): number =>
+  pose === 'shoot' && frame === 0
+    ? 4
+    : pose === 'aim' || pose === 'shoot'
+      ? 3
+      : pose === 'idle' && frame % 4 >= 2
+        ? 3
+        : 2;
+
+/** Recoil of a shot, 1 on the discharge and gone by the third frame (however many the pose has). */
+export const recoil = (pose: SentinelPose, frame: number): number =>
+  pose === 'shoot' ? ([1, 0.45][frame] ?? 0.1) : 0;
+
+export interface LegLook {
+  hip: V3;
+  /** How far out the knee and the foot stand. */
+  out: number;
+  /** Size of the whole leg and girth of its plates. */
+  k: number;
+  w: number;
+  pulse: number;
+  /** Tone shift of the thigh and the greave (default -1: the legs sit darker than the body). */
+  shade?: number;
+}
+
+/**
+ * An armoured digitigrade leg: thigh plate, knee cop, flared greave, a hock spur and a tapering hoof over a dark strut
+ * frame, with light in the knee.
+ */
+export function aegisLeg(side: -1 | 1, st: Step, l: LegLook, name = ''): Prim[] {
+  const s = `${name}${side < 0 ? 'R' : 'L'}`;
+  const { k, w } = l;
+  const hip = l.hip;
+  const knee: V3 = [
+    hip[0] + 6.4 * k + st.dx * 0.55 + st.up * 2,
+    side * l.out,
+    19 * k + st.lift * 0.7,
+  ];
+  const ankle: V3 = [hip[0] - 3 * k + st.dx - st.up * 1.4, side * (l.out + 0.8), 8 * k + st.lift];
+  const toe: V3 = [ankle[0] + 11 * k, ankle[1] + side * 0.8, 1.5 + st.lift * 0.8];
+  return [
+    strut(hip, knee, 2.5 * w, `thighbone${s}`),
+    strut(knee, ankle, 2 * w, `shinbone${s}`),
+    strut(ankle, add(toe, [-6 * k, 0, 1.6]), 1.9 * w, `pastern${s}`),
+    plate(
+      add(hip, [2.2 * w, side * 0.8, 2]),
+      add(knee, [0.8, side * 0.4, 3.4]),
+      4.4 * w,
+      2.6 * w,
+      [0.62, 0.7],
+      `thigh${s}`,
+      [1, 0, 0],
+      { bias: l.shade ?? -1 },
+    ),
+    plate(
+      add(hip, [-3 * w, side * 0.8, -0.6]),
+      add(knee, [-3.6 * w, side * 0.4, 3]),
+      3.2 * w,
+      1.2 * w,
+      [0.6, 0.8],
+      `ham${s}`,
+    ),
+    plate(
+      add(knee, [-3 * w, 0, -2.4]),
+      add(ankle, [-2 * w, 0, 3]),
+      2.4 * w,
+      1 * w,
+      [0.6, 0.8],
+      `calf${s}`,
+    ),
+    p(
+      'ell',
+      add(knee, [0.2, side * 1.7 * w, 0.2]),
+      [2.1 * w, 1.7 * w, 2.1 * w],
+      TEAL,
+      `kneeglow${s}`,
+      { glow: l.pulse },
+    ),
+    plate(
+      add(knee, [2.7 * w, 0, 3]),
+      add(knee, [1 * w, 0, -3.6]),
+      2.5 * w,
+      1.5 * w,
+      [0.55, 0.8],
+      `cop${s}`,
+      [1, 0, 0],
+      { bias: 1 },
+    ),
+    plate(
+      add(knee, [-0.4, 0, -3.8]),
+      add(ankle, [2.6 * w, 0, -1.6]),
+      2.1 * w,
+      1.8 * w,
+      [1.6, 1.1],
+      `greave${s}`,
+      [1, 0, 0],
+      { bias: l.shade ?? -1 },
+    ),
+    plate(
+      add(ankle, [-1.6, 0, 0]),
+      add(ankle, [-5.4 * k, 0, 8 * k]),
+      1.6 * w,
+      1.7 * w,
+      [0.5, 0.15],
+      `spur${s}`,
+      [1, 0, 1],
+    ),
+    plate(add(ankle, [1.4, 0, -4 * k]), toe, 3.4 * w, 2 * w, [0.42, 0.4], `foot${s}`, [0, 0, 1]),
+  ];
+}
+
+/** Kite shield, built facing +x with its middle at the origin: two angled halves in two tiers over a dark core. */
+function kite(pulse: number): Prim[] {
+  const out: Prim[] = [];
+  for (const h of [-1, 1] as const) {
+    const fold = rotZ(h * 0.42);
     out.push(
-      blade(hip, knee, 4, 4.8, PEARL, `thigh${s}`, [1, 0, 0]),
-      seam(add(hip, [2.6, 0, -2]), add(knee, [2.4, 0, 1.5]), `thighseam${s}`, pulse, 0.4),
-      pod(knee, ankle, 2.4, 2.4, VIOLET, `shin${s}`),
-      blade(add(knee, [1.6, 0, -1]), add(ankle, [1.4, 0, 3]), 1.4, 3, PEARL, `shinblade${s}`),
-      blade(ankle, toe, 1.8, 3.4, PEARL, `foot${s}`, [0, 0, 1], { bias: -1 }),
-      p('ell', knee, [2.1, 2.1, 2.1], TEAL, `kneeglow${s}`, { glow: pulse }),
-      p('ell', ankle, [1.7, 1.7, 1.7], VIOLET, `ankle${s}`),
+      turn(plate([0, h * 4.8, 1], [-1.4, h * 5.4, 18], 4.2, 1.1, [0.9, 1], `kite${h}`), fold),
+      turn(plate([0, h * 4.8, -1.4], [0.8, h * 1.8, -21], 4.2, 1.1, [0.2, 1], `kitelow${h}`), fold),
     );
   }
-
-  // Pelvis keel and the segmented violet waist.
   out.push(
-    p('box', [-1, 0, 30], [4.6, 7.4, 3.2], PEARL, 'pelvis', {
-      rot: rotY(0.2),
-      round: 1,
-      bias: -1,
-      rim: true,
-    }),
-    p('box', [-1, 0, 34], [3.6, 5.2, 1.1], VIOLET, 'waist', { round: 0.8 }),
-    p('box', [-1, 0, 36.2], [4, 5.8, 1.1], VIOLET, 'waist2', { round: 0.8 }),
+    frameBox([-1.8, 0, 1], [1, 5, 15], 'kiteback'),
+    light([0.6, 0, 9.4], [0.8, 1.9, 7], 'kiteglow', pulse),
+    light([0.9, 0, -8], [0.6, 1.1, 5], 'kiteglow', pulse),
+    plate([2.2, 0, 3.4], [2, 0, -4.6], 2.6, 1.2, [0.3, 0.8], 'kiteboss', [1, 0, 0], { bias: 1 }),
   );
+  return out;
+}
 
-  // Torso: two angled breast plates meeting at a glowing keel, a teal core, a violet spine.
-  const chest = hi([0, 0, 44]);
-  for (const side of [-1, 1] as const)
-    out.push(
-      p('box', add(chest, [1.4, side * 4.4, 0]), [3.6, 5.4, 7.2], PEARL, `breast${side}`, {
-        rot: mm(rotZ(side * 0.42), rotX(side * -0.12)),
-        round: 1.2,
-        rim: true,
-      }),
-    );
-  out.push(
-    seam(add(chest, [5.4, 0, -6]), add(chest, [5.4, 0, 5.6]), 'keel', pulse),
-    p('box', add(chest, [5.6, 0, 1.4]), [1, 1.8, 1.8], TEAL, 'core', {
-      glow: pulse + 1,
-      round: 0.4,
-      rot: rotX(Math.PI / 4),
-    }),
-    p('box', add(chest, [-4.4, 0, 0.5]), [3.4, 6, 7.4], VIOLET, 'spine', { round: 2 }),
-    p('box', add(chest, [-1, 0, -7.6]), [3.6, 5.4, 2.2], PEARL, 'belly', { round: 1, rim: true }),
-  );
-
-  // Head: a narrow faceted helm, a single eye slit in a violet face band, a long crest blade.
-  const head = hi([1.4, 0, 56.5 - bob * 0.5]);
-  out.push(
-    p('cap', add(head, [0, 0, -3.6]), [2.2, 1.6, 0], VIOLET, 'neck'),
-    p('box', head, [4.6, 3.4, 3.6], PEARL, 'head', { rot: rotY(0.25), round: 1.4, rim: true }),
-    p('box', add(head, [3.6, 0, 0.1]), [1.6, 3.4, 1.6], VIOLET, 'face', {
-      round: 0.4,
-      lo: 1,
-      hi: 2,
-    }),
-    p('box', add(head, [5.1, 0, 0.3]), [0.6, 3, 0.85], TEAL, 'eye', { glow: 4, round: 0.2 }),
-    blade(add(head, [1, 0, 2.6]), add(head, [-17, 0, 4.6]), 0.9, 2.6, PEARL, 'crest', [0, 0, 1], {
+/**
+ * A shoulder shell, built from its inner edge at the origin outward along +y (or -y): three lames, each steeper and
+ * narrower than the one above it, over a dark core, with light under the first.
+ */
+export function shoulder(side: -1 | 1, name: string, pulse: number, k: number): Prim[] {
+  const at = (x: number, y: number, z: number): V3 => [x * k, side * y * k, z * k];
+  return [
+    frameBox(at(0, 5, -4.4), [4 * k, 4 * k, 3 * k], `${name}in`),
+    plate(at(0, 0, 0), at(0, 10.4, -3), 6 * k, 1.6 * k, [0.7, 0.9], `${name}1`, [0, 0, 1]),
+    plate(at(0, 1, 1.4), at(0, 11.6, -2), 1.4 * k, 1.4 * k, [0.7, 0.6], `${name}ridge`, [0, 0, 1], {
       bias: 1,
     }),
-    seam(add(head, [-2, 0, 4.1]), add(head, [-15.5, 0, 5.4]), 'crestglow', pulse, 0.4),
-  );
+    light(at(0, 7.6, -5), [4.4 * k, 2.6 * k, 0.9 * k], `${name}glow`, pulse),
+    plate(at(0, 8.4, -4.6), at(0, 12.4, -10.4), 5 * k, 1.3 * k, [0.8, 1], `${name}2`, [
+      0,
+      side,
+      0.6,
+    ]),
+    plate(at(0, 10.6, -10.6), at(0, 10.8, -18), 3.8 * k, 1.1 * k, [0.2, 0.8], `${name}3`, [
+      0,
+      side,
+      0,
+    ]),
+  ];
+}
 
-  // Floating shoulder blades (they hover clear of the torso), a seam on each underside.
+/** The Sentinel's body; `prime` leaves off the crest and the arms, which Kel-Vas has of its own (constructs.ts). */
+export function sentinel(
+  frame: number,
+  pose: SentinelPose = 'idle',
+  phase = frame / 4,
+  prime = false,
+): Model {
+  const walking = pose === 'walk';
+  const aiming = pose === 'aim' || pose === 'shoot';
+  const kick = recoil(pose, frame) * 2;
+  const bob = walking ? stepBob(phase) : pose === 'idle' ? idleBob(frame) : 1;
+  const pulse = pulseAt(pose, frame);
+  const out: Prim[] = [];
+  const hi = (v: V3): V3 => [v[0] - kick * 0.5, v[1], v[2] - bob];
+
   for (const side of [-1, 1] as const) {
-    const s = side < 0 ? 'R' : 'L';
-    const c = hi([-0.6, side * 13.2, 51 - bob * 0.5]);
-    const r = rotX(side * -0.6);
+    const st: Step = walking
+      ? step(phase + (side < 0 ? 0 : 0.5), 6, 3.6)
+      : { dx: aiming ? side * 3.4 : side * 1.2, lift: 0, up: 0 };
     out.push(
-      p('box', c, [6.4, 1.3, 4.6], PEARL, `shell${s}`, { rot: r, round: 0.6, rim: true }),
-      p('box', add(c, mv(r, [0, side * -1.3, -0.6])), [5.6, 0.5, 3.6], TEAL, `shellglow${s}`, {
-        rot: r,
-        glow: pulse - 1,
-        round: 0.3,
+      ...aegisLeg(side, st, {
+        hip: [-1, side * 5.4, 30 - bob * 0.5],
+        out: 7.8,
+        k: 1,
+        w: 1,
+        pulse,
       }),
     );
   }
 
-  // Arms: slender violet upper arms; the right forearm is a lance emitter, the left carries the
-  // shield gauntlet (a broad diamond plate with a teal rim and a hex lattice).
-  const shR = hi([-1, -10.5, 47]);
-  const elR = aiming ? hi([5, -13, 41]) : hi([3, -12, 37]);
-  const handR = aiming ? hi([15, -9, 44]) : hi([11, -10, 33]);
+  // Hips and waist: a thin dark waist between a keel of hanging plates and the breastplate.
   out.push(
-    pod(shR, elR, 2, 2, VIOLET, 'upperR'),
-    blade(elR, handR, 2.4, 2.8, PEARL, 'foreR', [0, 0, 1]),
-    p('ell', add(handR, mul(sub(handR, elR), 0.2)), [1.5, 1.5, 1.5], TEAL, 'lance', {
-      glow: pulse + 1,
+    frameBox(hi([-1, 0, 31]), [3.6, 6.4, 2.6], 'pelvis'),
+    strut(hi([-1.6, 0, 31]), hi([-0.8, 0, 40]), 3.4, 'waist'),
+    plate(hi([3, 0, 34.6]), hi([5, 0, 22]), 3.2, 1.3, [0.35, 0.8], 'tasset', [1, 0, 0], {
+      bias: -1,
     }),
+    plate(hi([-4, 0, 34.6]), hi([-6, 0, 24]), 3.4, 1.2, [0.4, 0.8], 'tail'),
   );
-  const shL = hi([-1, 10.5, 47]);
-  const elL = aiming ? hi([5, 13, 39]) : hi([2, 13, 37]);
-  const handL = aiming ? hi([12, 9, 39]) : hi([9, 11, 35]);
+  for (const side of [-1, 1] as const)
+    out.push(
+      plate(
+        hi([-1.6, side * 6, 35]),
+        hi([-2.4, side * 10, 24.6]),
+        3.6,
+        1.2,
+        [0.5, 0.8],
+        `hipplate${side}`,
+        [0, side, 0],
+        { bias: -1 },
+      ),
+    );
+
+  // Torso: two breastplates raked off a glowing keel, over a black-violet drum.
+  const chest = hi([0, 0, 45]);
   out.push(
-    pod(shL, elL, 2, 2, VIOLET, 'upperL'),
-    blade(elL, handL, 2.4, 2.6, PEARL, 'foreL', [0, 0, 1]),
+    frameBox(add(chest, [-0.8, 0, 0]), [4, 7, 6.6], 'drum', { round: 2 }),
+    light(add(chest, [4.6, 0, 1.6]), [0.9, 2.1, 4.8], 'keel', pulse + 1),
+    light(add(chest, [-4.8, 0, 1]), [0.8, 1.3, 4.6], 'backglow', pulse),
   );
-  const shieldRot: M3 = mm(rotY(-0.25), [
-    [0, Math.SQRT1_2, Math.SQRT1_2],
-    [-1, 0, 0],
-    [0, -Math.SQRT1_2, Math.SQRT1_2],
-  ]);
-  const sc = add(handL, [1.8, 3.2, 1]);
+  for (const side of [-1, 1] as const)
+    out.push(
+      turn(
+        plate(
+          add(chest, [2.2, side * 6, 7]),
+          add(chest, [4.6, side * 3.4, -6.6]),
+          4.6,
+          2,
+          [0.45, 0.8],
+          `breast${side}`,
+        ),
+        rotZ(side * 0.3),
+      ),
+      plate(
+        add(chest, [-4.4, side * 4.8, 6.6]),
+        add(chest, [-4.8, side * 3, -6.4]),
+        3.6,
+        1.6,
+        [0.5, 0.8],
+        `backplate${side}`,
+      ),
+      plate(
+        add(chest, [2.6, side * 2.8, 9.6]),
+        add(chest, [-1.6, side * 7, 7.6]),
+        2.6,
+        1.3,
+        [0.7, 0.8],
+        `collar${side}`,
+        [0, 0, 1],
+      ),
+    );
+
+  // Head: a broad helm with a black face, and across it a chevron of light, two slits raked down to the middle: it
+  // scowls from the front and shows a hard slash from the side. The crest starts behind the brow and sweeps back.
+  const head = hi([2.4, 0, 57.6]);
   out.push(
-    p('box', sc, [6.4, 0.9, 6.4], PEARL, 'shield', { rot: shieldRot, round: 0.6, rim: true }),
-    p('box', add(sc, mv(shieldRot, [0, 0.8, 0])), [7.2, 0.5, 7.2], TEAL, 'shieldrim', {
-      rot: shieldRot,
-      glow: pulse - 1,
-      round: 0.3,
+    strut(add(head, [-1.6, 0, -6]), add(head, [-0.6, 0, -1]), 2.2, 'neck'),
+    frameBox(add(head, [0.6, 0, -0.6]), [3.4, 4, 3.8], 'face', { hi: 1 }),
+    plate(
+      add(head, [4, 0, 3.8]),
+      add(head, [-5.6, 0, 4]),
+      4.4,
+      1.7,
+      [0.9, 1.1],
+      'helm',
+      [0, 0, 1],
+      { bias: 1 },
+    ),
+    plate(add(head, [4.6, 0, -2.6]), add(head, [3, 0, -7]), 2.2, 1.2, [0.4, 0.8], 'chin'),
+    plate(
+      add(head, [-0.6, 0, 5]),
+      add(head, [-14.4, 0, 9.6]),
+      1.3,
+      3.2,
+      [0.5, 0.2],
+      'crest',
+      [0, 0, 1],
+      { bias: 1 },
+    ),
+  );
+  for (const side of [-1, 1] as const)
+    out.push(
+      light(add(head, [4.3, side * 2, 0.5]), [0.7, 2.3, 1.05], 'eye', 2, {
+        rot: rotX(side * 0.5),
+      }),
+      plate(
+        add(head, [1.4, side * 4.2, 2.6]),
+        add(head, [1, side * 3.6, -5.6]),
+        2.8,
+        0.9,
+        [0.55, 0.8],
+        `cheek${side}`,
+        [0, side, 0],
+      ),
+    );
+
+  // Pauldrons: they hang clear of the body, and open a little as the machine draws power.
+  const flare = pose === 'idle' && frame % 4 === 2 ? 0.8 : 0;
+  for (const side of [-1, 1] as const)
+    out.push(
+      ...place(
+        shoulder(side, side < 0 ? 'shellR' : 'shellL', pulse, 1),
+        I3,
+        hi([-0.8, side * (8 + flare), 54.6]),
+      ),
+    );
+
+  if (prime) return { prims: out.filter((q) => q.part !== part('crest')), decals: [] };
+
+  // Right arm: the arc lance, two long prongs closing on a bar of light.
+  const shR = hi([-1, -11, 49]);
+  const elR = aiming ? hi([0, -14, 41]) : hi([-1, -14.4, 39]);
+  const grip = aiming ? hi([8 - kick, -10.6, 43]) : hi([7, -12.6, 33]);
+  const dir: V3 = aiming ? [1, 0.06, 0.02] : [0.9, 0.1, -0.42];
+  const g = (t: number, y = 0, z = 0): V3 => add(add(grip, mul(dir, t)), [0, y, z]);
+  out.push(
+    strut(shR, elR, 2.1, 'upperR'),
+    strut(elR, grip, 1.9, 'lowerR'),
+    plate(
+      add(elR, [-1, -0.6, 1.4]),
+      add(grip, [-1, -0.8, 1.6]),
+      2.8,
+      2.2,
+      [0.8, 0.8],
+      'foreR',
+      [0, 0, 1],
+    ),
+    p('box', g(1), [2.2, 2.7, 4.4], VIOLET, 'lancebody', {
+      rot: alongZ(dir),
+      round: 0.7,
+      hi: 2,
+      rim: true,
     }),
+    plate(g(-2, 0, 2.7), g(18, 0, 1.6), 1.8, 1.5, [0.5, 0.5], 'prong', [0, 0, 1]),
+    plate(g(0, 0, -2.7), g(13, 0, -2), 1.5, 1.2, [0.5, 0.5], 'prong2', [0, 0, 1]),
+    seam(g(3, 0, -0.2), g(14, 0, -0.2), 'lance', pulse + 1, 1),
   );
-  decals.push({
-    at: add(sc, mv(shieldRot, [0, -1, 0])),
-    n: mv(shieldRot, [0, -1, 0]),
-    grid: G_HEX,
-  });
-  if (pose === 'shoot' && frame === 0)
-    return {
-      prims: out,
-      decals,
-      overlays: [{ at: add(handR, mul(sub(handR, elR), 0.45)), grid: ARC_FLASH }],
-    };
-  return { prims: out, decals };
+
+  // Left arm: the shield, a kite nearly as tall as the body, carried across it; swung aside to fire.
+  const shL = hi([-1, 11, 49]);
+  const elL = aiming ? hi([1, 15, 40]) : hi([2, 14.4, 39]);
+  const handL = aiming ? hi([7, 14, 36]) : hi([8, 11, 35]);
+  out.push(
+    strut(shL, elL, 2.1, 'upperL'),
+    strut(elL, handL, 2, 'lowerL'),
+    ...place(
+      kite(pulse),
+      mm(rotZ(aiming ? 0.7 : 0.36), rotY(-0.12)),
+      add(handL, aiming ? [2.6, 2, -1] : [3.6, 1.4, -3]),
+    ),
+  );
+  const m: Model = { prims: out, decals: [] };
+  if (pose === 'shoot' && frame === 0) m.overlays = [{ at: g(20), grid: ARC_FLASH }];
+  return m;
 }
 
 export function sentinelPrims(f: Facing, frame = 0): Prim[] {
@@ -280,12 +549,7 @@ export function sentinelPrims(f: Facing, frame = 0): Prim[] {
 }
 
 function sentinelModel(f: Facing, frame: number): Model {
-  const r = facingFrame(f);
-  const m = sentinel(frame);
-  return {
-    prims: m.prims.map((q) => ({ ...q, c: mv(r, q.c), rot: mm(r, q.rot) })),
-    decals: m.decals.map((d) => ({ ...d, at: mv(r, d.at), n: mv(r, d.n) })),
-  };
+  return { prims: place(sentinel(frame).prims, facingFrame(f), [0, 0, 0]), decals: [] };
 }
 
 export function sentinelFrame(f: Facing, frame = 0): PixelBuffer {
@@ -297,5 +561,7 @@ export function sentinelFrame(f: Facing, frame = 0): PixelBuffer {
     oy: SENTINEL_ANCHOR.y,
     scale: UNIT_SCALE,
     decals: m.decals,
+    bands: SHELL_BANDS,
+    shade: shadeOf(m.prims, AEGIS_SHADE),
   });
 }

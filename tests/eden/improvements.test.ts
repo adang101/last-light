@@ -39,6 +39,7 @@ describe('improvement catalog', () => {
       'dig_site',
       'turret_nest',
       'wall',
+      'dampener_pylon',
     ]);
     expect(row('farm')).toEqual([80, 60]);
     expect(row('mine')).toEqual([120, 90]);
@@ -49,6 +50,7 @@ describe('improvement catalog', () => {
     expect(row('dig_site')).toEqual([100, 60]);
     expect(row('turret_nest')).toEqual([150, 120]);
     expect(row('wall')).toEqual([60, 45]);
+    expect(row('dampener_pylon')).toEqual([250, 150]);
   });
 
   it('crews of 2 for Farms, Mines, Dig Sites and Turret Nests only, in that default priority', () => {
@@ -222,12 +224,9 @@ describe('building', () => {
     setTerrain(s, H, 'canyon');
     const built = simulate(must(s, improve(id, H, 'habitat')), 120).state;
     expect(hexOf(built, H).improvement).toBe('habitat');
-    expect(housingOf(built.eden, built.eden.settlements[0]!)).toBe(18);
+    expect(housingOf(built, built.eden.settlements[0]!)).toBe(18);
     expect(
-      housingOf(
-        simulate(must(s, improve(id, H, 'habitat')), 119).state.eden,
-        s.eden.settlements[0]!,
-      ),
+      housingOf(simulate(must(s, improve(id, H, 'habitat')), 119).state, s.eden.settlements[0]!),
     ).toBe(12);
   });
 

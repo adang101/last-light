@@ -9,7 +9,7 @@ import type { SheetModel } from '../eden/sheetModel';
 import { classFit, CLASS_SKILLS, lossText, roomLoss } from './enlistPlan';
 import { rowText } from './rosterText';
 import { soldierRow } from './rosterModel';
-import { spanText } from './squadText';
+import { spanText, kindName } from './squadText';
 import { colonistName } from '../../shared/colony/colonists';
 import { jobText } from '../colony/colonyText';
 import { soldierKeys } from '../soldiers/art';
@@ -27,6 +27,7 @@ import {
   treeRows,
 } from '../soldiers/soldierPages';
 import type { SoldierPage } from '../soldiers/soldierPages';
+import { cinderActions, cinderRows } from '../ground/groundModel';
 
 export type { SoldierPage };
 
@@ -99,6 +100,7 @@ export function soldierSheetModel(
       }),
     });
   }
+  if (row.convoy) rows.push({ kind: 'warn', text: t('ui.act2.job_convoy') });
   if (row.status === 'wounded') {
     rows.push({
       kind: 'warn',
@@ -108,13 +110,14 @@ export function soldierSheetModel(
   rows.push(...readinessRows(rec, minute));
   const prompt = pickPrompt(state, colonistId, rec, minute);
   rows.splice(2, 0, ...prompt.rows);
+  rows.push(...cinderRows(state, c, minute));
   const stand = { type: 'standDown', colonistId } as const;
-  const actions: SheetModel['actions'] = [...prompt.actions];
+  const actions: SheetModel['actions'] = [...prompt.actions, ...cinderActions(state, c, minute)];
   if (row.mission) {
     actions.push({
       id: 'open_mission',
       labelKey: 'ui.squads.action.open_mission',
-      vars: { kind: t(`mission.kind.${row.mission.kind}`) },
+      vars: { kind: kindName(row.mission) },
       enabled: true,
       primary: true,
       command: { kind: 'mission', missionId: row.mission.id },

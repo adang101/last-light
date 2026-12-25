@@ -239,11 +239,41 @@ function assaultTarget(g: Ctx): void {
   });
 }
 
+/** A Kindling recovery: a ring round the wreck with a plus in the badge (placeholder until the P7 wreck marker lands). */
+function recoveryTarget(g: Ctx): void {
+  g.beginPath();
+  g.arc(0, 0, EDGE_R * 0.7, 0, Math.PI * 2);
+  inked(g, 2.4);
+  badge(g, () => {
+    g.beginPath();
+    g.moveTo(-6, 0);
+    g.lineTo(6, 0);
+    g.moveTo(0, -6);
+    g.lineTo(0, 6);
+    g.stroke();
+  });
+}
+
+/** A pod pickup: a small ring (the pods are weaker than a wreck's beacon). */
+function pickupTarget(g: Ctx): void {
+  g.beginPath();
+  g.arc(0, 0, EDGE_R * 0.45, 0, Math.PI * 2);
+  inked(g, 1.8);
+  badge(g, () => {
+    circle(g, 0, 0, 3);
+    g.fill();
+  });
+}
+
 const TARGETS: Record<MissionKind, (g: Ctx) => void> = {
   scout: scoutTarget,
   gather: gatherTarget,
   capture: captureTarget,
   assault: assaultTarget,
+  // M4e: a Sabotage's target reads like an Assault's until its own art lands.
+  sabotage: assaultTarget,
+  recovery: recoveryTarget,
+  pickup: pickupTarget,
 };
 
 /** DECAL. A mission target, white for tinting. */
@@ -310,8 +340,8 @@ export function paintIntel(g: Ctx, s: number, level: IntelOverlay): void {
 const ROUTE_CELL = APOTHEM / 4;
 const ROUTE_DASH = 7;
 
-/** DECAL. A dashed route leg from the centre to edge `d`, white for tinting; dashes meet across edges. */
-export function paintRouteArm(g: Ctx, s: number, d: number): void {
+/** DECAL. A dashed route leg from the centre to edge `d`, white for tinting; dashes meet across edges. A strike lane's (M4h) are barbed. */
+export function paintRouteArm(g: Ctx, s: number, d: number, strike = false): void {
   onGround(g, s, DECAL, () => {
     const pts = armPath(d, APOTHEM, 0);
     g.beginPath();
@@ -319,6 +349,17 @@ export function paintRouteArm(g: Ctx, s: number, d: number): void {
     const gap = ROUTE_CELL - ROUTE_DASH;
     // Start mid-gap, so every cell (and the edge between two hexes) has a dash centred in it.
     inked(g, 3.2, [ROUTE_DASH, gap], ROUTE_DASH + gap / 2);
+    if (strike) {
+      const [x1, z1] = pts[pts.length - 1]!;
+      for (let i = 0; i < 4; i++) {
+        const k = (i + 0.5) / 4;
+        const n = 4.5 / APOTHEM;
+        g.beginPath();
+        g.moveTo(x1 * k - z1 * n, z1 * k + x1 * n);
+        g.lineTo(x1 * k + z1 * n, z1 * k - x1 * n);
+        inked(g, 2.6, [], 0);
+      }
+    }
     // The waypoint at the hex centre (identical in every arm, so overlaps are invisible).
     circle(g, 0, 0, 3.6);
     g.fillStyle = 'rgba(6,10,14,0.7)';

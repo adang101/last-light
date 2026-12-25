@@ -5,6 +5,7 @@
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
+import { regionName } from '../../data/eden/regions';
 import { t } from '../../i18n';
 import { placeLabel, settlementName, settlementNameAt } from './placeText';
 import { storyVars } from './storyText';
@@ -20,6 +21,7 @@ import type {
 } from '../../shared/colony';
 import type { ColonyReport, ReportEntry } from '../../shared/colony/report';
 import { colonistName } from '../../shared/colony/colonists';
+import { kindName } from '../squads/squadText';
 
 const MS_PER_MINUTE = 60_000;
 /** Strike lines name the colonists up to this many; beyond it they give a count. */
@@ -104,6 +106,32 @@ export interface ReportLine {
   warn: boolean;
 }
 
+/** A call's line (M4k): that it came, or how it ended and what that cost. */
+function callEntry(
+  e: Extract<ReportEntry, { kind: 'call' }>,
+  withDay: boolean,
+): { text: string; warn: boolean } {
+  const call = t(`call.${e.archetype}.name`);
+  if (e.what === 'opened' || e.what === 'lead') {
+    return {
+      text: t(`colony.report.call_${e.what}`, {
+        call,
+        until: formatClock(e.closesAt ?? e.minute, withDay),
+      }),
+      warn: false,
+    };
+  }
+  if (e.what === 'won' || e.what === 'partial') {
+    const line = t(`call.result.${e.what}`, { call });
+    const people = e.colonists > 0 ? ` ${t('call.result.people', { count: e.colonists })}` : '';
+    const lead = e.lead ? ` ${t('call.result.lead')}` : '';
+    return { text: `${line}${people}${lead}`, warn: false };
+  }
+  // What it cost, at half strength when nobody was there to decide.
+  const line = t(`call.result.${e.what}${e.away ? '_away' : ''}`, { call });
+  return { text: `${line} ${t(`call.${e.archetype}.cost`)}`, warn: true };
+}
+
 /** The text of one timeline entry. `withDay` puts the weekday on the "until" times. */
 export function entryText(
   e: ReportEntry,
@@ -149,6 +177,28 @@ export function entryText(
         warn: true,
       };
     }
+    case 'wake':
+      return { text: t('colony.report.wake', { n: e.n }), warn: false };
+    case 'restored':
+      return {
+        text: t('colony.report.restored', {
+          place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+        }),
+        warn: false,
+      };
+    case 'vigil_silenced':
+      return {
+        text: t('colony.report.vigil_silenced', { region: t(regionName(e.region)) }),
+        warn: false,
+      };
+    case 'link':
+      return {
+        text: t(e.formed ? 'colony.report.linked' : 'colony.report.unlinked', {
+          a: settlementName(e.a, lookup.settlements),
+          b: settlementName(e.b, lookup.settlements),
+        }),
+        warn: !e.formed,
+      };
     case 'improve_done':
       return {
         text: t('colony.report.improve_done', {
@@ -158,6 +208,15 @@ export function entryText(
         warn: false,
       };
     case 'mission': {
+      if (e.extracted) {
+        return {
+          text: t('colony.report.mission_extracted', {
+            kind: kindName({ kind: e.missionKind, callKind: e.callKind }),
+            place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
+          }),
+          warn: false,
+        };
+      }
       const list = STOCK_IDS.filter((id) => (e.loot[id] ?? 0) > 0)
         .map((id) =>
           t('colony.report.made', { amount: e.loot[id], resource: t(`resource.${id}.name`) }),
@@ -165,7 +224,7 @@ export function entryText(
         .join(', ');
       return {
         text: t('colony.report.mission', {
-          kind: t(`mission.kind.${e.missionKind}`),
+          kind: kindName({ kind: e.missionKind, callKind: e.callKind }),
           place: lookup.eden ? placeLabel({ eden: lookup.eden }, e.hex) : e.hex,
           outcome: t(`mission.outcome.${e.outcome}`),
           injured: e.injured,
@@ -238,11 +297,61 @@ export function entryText(
         }),
         warn: !e.blocked,
       };
+    case 'boarding':
+      return {
+        text:
+          e.roomType === null
+            ? t('colony.report.boarding_stopped')
+            : t('colony.report.boarding', { room: t(`room.${e.roomType}.name`) }),
+        warn: !e.stopped,
+      };
+    case 'covering':
+      return {
+        text: t('colony.report.covering', { time: formatClock(e.until) }),
+        warn: false,
+      };
+    case 'fallen':
+      return {
+        text: t('colony.report.fallen', { name: `${t(e.givenKey)} ${t(e.familyKey)}` }),
+        warn: true,
+      };
     case 'room_repaired':
       return {
         text: t('colony.report.room_repaired', { room: t(`room.${e.roomType}.name`) }),
         warn: false,
       };
+    case 'spike':
+      // At the act's cap nothing more is added: say so instead of "Detection +0".
+      if (Math.round(e.added * 10) / 10 === 0) {
+        return {
+          text: t('colony.report.spike_capped', { source: t(`signal.spike.${e.source}`) }),
+          warn: false,
+        };
+      }
+      return {
+        text: t(e.doubled ? 'colony.report.spike_doubled' : 'colony.report.spike', {
+          added: Math.round(e.added * 10) / 10,
+          source: t(`signal.spike.${e.source}`),
+        }),
+        warn: false,
+      };
+    case 'sweep':
+      return {
+        text: t('colony.report.sweep', { until: formatClock(e.until, withDay) }),
+        warn: true,
+      };
+    case 'riled':
+      return {
+        text: t('colony.report.riled', {
+          region: t(regionName(e.region)),
+          until: formatClock(e.until, withDay),
+        }),
+        warn: true,
+      };
+    case 'noticed':
+      return { text: t('colony.report.noticed'), warn: true };
+    case 'call':
+      return callEntry(e, withDay);
     case 'research':
       return {
         text: t(
@@ -341,6 +450,8 @@ export interface ReportModel {
   /** What the shuttle did while away; null when it did not fly. */
   shuttle: ShuttleModel | null;
   morale: { before: number; after: number };
+  /** "26 to 31" (Detection when the report began and ended, M4d); null in Act I, where nothing of the Signal shows. */
+  detection: string | null;
   lines: ReportLine[];
 }
 
@@ -377,6 +488,12 @@ export function reportModel(report: ColonyReport, lookup: ReportLookup): ReportM
                   }),
           },
     morale: { before: report.moraleBefore, after: report.moraleAfter },
+    detection: report.signal
+      ? t('colony.report.detection_value', {
+          before: Math.floor(report.signal.detectionBefore + 1e-9),
+          after: Math.floor(report.signal.detectionAfter + 1e-9),
+        })
+      : null,
     lines: report.entries.map((e) => ({
       time: formatClock(e.minute, withDay),
       after: formatAfter(e.minute - report.fromMinute),

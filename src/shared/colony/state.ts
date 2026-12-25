@@ -9,6 +9,10 @@ import {
 import { generateEden } from '../eden/generate';
 import { newAegis } from '../aegis/schedule';
 import { cloneCampaign, newCampaign } from '../campaign/state';
+import { cloneCalls } from '../calls/state';
+import { cloneSignal } from '../signal/state';
+import { cloneGround, newGround } from '../ground/state';
+import { cloneKindlings, emptyKindlings } from '../kindlings/state';
 import { cloneResearch, newResearch } from '../research/state';
 import { cloneMilitary, newMilitary } from '../soldiers/state';
 import { cloneVault, newVault } from '../vault/state';
@@ -59,6 +63,8 @@ export function createColony(seed: number, minute: number): ColonyState {
     campaign: newCampaign('unstarted'),
     research: newResearch(),
     military: newMilitary(),
+    kindlings: emptyKindlings(),
+    ground: newGround(),
   };
   autoAssignColonists(state); // the starting rooms are staffed from minute 0
   return state;
@@ -71,6 +77,13 @@ function cloneColonist(c: Colonist): Colonist {
 
 function cloneMission(m: Mission): Mission {
   const out: Mission = { ...m, soldierIds: [...m.soldierIds] };
+  if (m.modifiers) out.modifiers = [...m.modifiers];
+  if (m.event) out.event = { ...m.event, ...(m.event.done ? { done: { ...m.event.done } } : {}) };
+  if (m.support)
+    out.support = {
+      ...m.support,
+      ...(m.support.reinforce ? { reinforce: [...m.support.reinforce] } : {}),
+    };
   if (m.result) {
     out.result = {
       ...m.result,
@@ -89,6 +102,7 @@ function cloneAegis(a: AegisState): AegisState {
     ...a,
     attacks: a.attacks.map((x) => {
       const out: Attack = { ...x, soldierIds: [...x.soldierIds] };
+      if (x.dropIds) out.dropIds = [...x.dropIds];
       if (x.pendingResult) {
         out.pendingResult = {
           ...x.pendingResult,
@@ -125,6 +139,7 @@ function cloneEden(e: EdenState): EdenState {
       bound: { ...e.shuttle.bound },
       up: [...e.shuttle.up],
       upgrades: [...e.shuttle.upgrades],
+      ...(e.shuttle.second ? { second: { ...e.shuttle.second } } : {}),
     },
   };
 }
@@ -144,7 +159,13 @@ export function cloneState(s: ColonyState): ColonyState {
     campaign: cloneCampaign(s.campaign),
     research: cloneResearch(s.research),
     military: cloneMilitary(s.military),
+    kindlings: cloneKindlings(s.kindlings),
+    ground: cloneGround(s.ground),
   };
+  if (s.signal) out.signal = cloneSignal(s.signal);
+  if (s.met) out.met = [...s.met];
+  if (s.calls) out.calls = cloneCalls(s.calls);
+  if (s.priorities) out.priorities = [...s.priorities];
   if (s.dig) out.dig = { ...s.dig };
   else delete out.dig;
   return out;

@@ -2,7 +2,7 @@
 import { t } from '../../i18n';
 import type { Mission } from '../../shared/colony';
 import type { SoldierRow } from './rosterModel';
-import { spanText } from './squadText';
+import { spanText, kindName } from './squadText';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
@@ -34,7 +34,7 @@ export function rowText(row: SoldierRow): RowText {
   let tone: Tone = 'ok';
   if (row.status === 'on_mission' && row.mission) {
     status = t('ui.squads.status_mission', {
-      kind: t(`mission.kind.${row.mission.kind}`),
+      kind: kindName(row.mission),
       place: row.mission.place,
       state: t(missionStatusKey(row.mission)),
     });
@@ -42,6 +42,12 @@ export function rowText(row: SoldierRow): RowText {
       row.mission.status === 'awaiting_battle' || row.mission.status === 'in_battle'
         ? 'warn'
         : 'dim';
+  } else if (row.convoy) {
+    status = t('ui.act2.job_convoy');
+    tone = 'dim';
+  } else if (row.returnMinutes > 0) {
+    status = t('ui.squads.status_returning', { time: spanText(row.returnMinutes) });
+    tone = 'dim';
   } else if (row.status === 'wounded') {
     status = t('ui.squads.status_wounded', { time: spanText(row.woundMinutes) });
     tone = 'warn';
@@ -65,12 +71,14 @@ export function rowText(row: SoldierRow): RowText {
     }
   }
   if (row.picks > 0) status += ` ${t('ui.squads.status_pick')}`;
+  const tag = t('ui.squads.class_rank', {
+    class: t(`class.${row.classId}.name`),
+    rank: t(`rank.${row.rank}.name`),
+  });
   return {
     name: row.name,
-    tag: t('ui.squads.class_rank', {
-      class: t(`class.${row.classId}.name`),
-      rank: t(`rank.${row.rank}.name`),
-    }),
+    // a Cinder carries the badge (M4e, Act II)
+    tag: row.cinder === 'cinder' ? t('ui.ground.cinder.tag', { tag }) : tag,
     detail: t('ui.squads.row_detail', { xp, hp: row.hp, max: row.maxHp }),
     status,
     tone,

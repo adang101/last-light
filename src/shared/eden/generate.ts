@@ -12,19 +12,21 @@ import {
   MAP_RADIUS,
   RIVER_FLATS_PER_SIDE,
   SHUTTLE_PERIOD_MINUTES,
+  SECOND_SHUTTLE_OFFSET,
   START_REVEAL_RADIUS,
   TERRAIN_MIX,
 } from '../../data/eden/balance';
+import { START_REGION } from '../../data/eden/regions';
 import { Rng } from '../rng';
-import type { EdenHex, EdenState, FeatureId, TerrainId } from '../colony/types';
+import type { EdenHex, EdenState, FeatureId, ShuttleState, TerrainId } from '../colony/types';
 import { HEX_DIRECTIONS, hex, hexDistance, hexKey, range, ring } from './hex';
 import type { Axial } from './hex';
 
 const LANDING: Axial = hex(0, 0);
 
-/** The next shuttle run strictly after `minute`. */
-export function nextShuttleRun(minute: number): number {
-  return (Math.floor(minute / SHUTTLE_PERIOD_MINUTES) + 1) * SHUTTLE_PERIOD_MINUTES;
+/** The next shuttle run strictly after `minute` (`period`: the minutes between runs; a pilot at the stick shortens it). */
+export function nextShuttleRun(minute: number, period: number = SHUTTLE_PERIOD_MINUTES): number {
+  return (Math.floor(minute / period) + 1) * period;
 }
 
 /**
@@ -34,11 +36,42 @@ export function nextShuttleRun(minute: number): number {
 export function nextRunOf(
   shuttle: { flyAt?: number | null; readyAt?: number },
   minute: number,
+  period: number = SHUTTLE_PERIOD_MINUTES,
 ): number {
   if (shuttle.flyAt != null) return shuttle.flyAt;
-  const next = nextShuttleRun(minute);
+  const next = nextShuttleRun(minute, period);
   const ready = shuttle.readyAt ?? 0;
-  return ready > next ? Math.ceil(ready / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES : next;
+  return ready > next ? Math.ceil(ready / period) * period : next;
+}
+
+/** The second shuttle's next regular run strictly after `minute`: the first's schedule, 90 minutes on. */
+export function nextSecondRun(minute: number): number {
+  return (
+    nextShuttleRun(minute - SECOND_SHUTTLE_OFFSET, SHUTTLE_PERIOD_MINUTES) + SECOND_SHUTTLE_OFFSET
+  );
+}
+
+/** The minute the second shuttle will next fly, as of `minute` (see `nextRunOf`). */
+export function nextRunOfSecond(
+  hull: { flyAt: number | null; readyAt: number },
+  minute: number,
+): number {
+  if (hull.flyAt !== null) return hull.flyAt;
+  const next = nextSecondRun(minute);
+  return hull.readyAt > next ? nextSecondRun(hull.readyAt - 1) : next;
+}
+
+/** The minute the next shuttle leaves, with either hull (a shot-down one is not counted while the other flies). */
+export function nextDeparture(
+  shuttle: Pick<ShuttleState, 'flyAt' | 'readyAt' | 'destroyed' | 'second'>,
+  minute: number,
+  period: number = SHUTTLE_PERIOD_MINUTES,
+): number {
+  const first = nextRunOf(shuttle, minute, period);
+  const second = shuttle.second;
+  if (!second || second.destroyed) return first;
+  const other = nextRunOfSecond(second, minute);
+  return shuttle.destroyed ? other : Math.min(first, other);
 }
 
 /** The region's hex coordinates: radius 3 plus three hexes in the middle of one side of the next ring. */
@@ -84,6 +117,7 @@ export function generateEden(seed: number, minute: number): EdenState {
     return {
       q: c.q,
       r: c.r,
+      region: START_REGION,
       terrain,
       river: riverKeys.has(key),
       revealed: hexDistance(c, LANDING) <= START_REVEAL_RADIUS,
@@ -124,6 +158,7 @@ export function generateEden(seed: number, minute: number): EdenState {
       readyAt: 0,
       destroyed: false,
       upgrades: [],
+      pilot: null,
     },
   };
 }

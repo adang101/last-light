@@ -11,6 +11,7 @@ import { validateMap } from '../battle/mapcheck';
 import type { LightMood, MapDef } from '../battle/types';
 import { Rng } from '../rng';
 import { dress } from './dressing';
+import { reinforcementSpawns } from './mission';
 import { fillParcels, placeLandingZone } from './parcels';
 import { runPlot } from './plot';
 import type {
@@ -72,10 +73,10 @@ function moodFor(params: MapGenParams, biome: BiomeDef): LightMood {
 }
 
 /** Sockets the mission wants, with one spare each so the mission stage has a choice. */
-function poiNeeds(mission: MissionTypeDef): Partial<Record<PoiTag, number>> {
+function poiNeeds(mission: MissionTypeDef, params: MapGenParams): Partial<Record<PoiTag, number>> {
   const needs: Partial<Record<PoiTag, number>> = {};
-  for (const req of mission.pois)
-    if (!req.atLz) needs[req.tag] = Math.max(needs[req.tag] ?? 0, req.count + 1);
+  for (const req of mission.poisFor?.(params) ?? mission.pois)
+    if (!req.atLz && !req.near) needs[req.tag] = Math.max(needs[req.tag] ?? 0, req.count + 1);
   return needs;
 }
 
@@ -131,7 +132,7 @@ export function generateMapReport(params: MapGenParams, deps: MapGenDeps): Gener
     try {
       bp = runPlot(plot, params, stage('plot'), mood);
       step = 'parcels';
-      fillParcels(bp, biome, deps.registry.parcels, stage('parcels'), poiNeeds(mission));
+      fillParcels(bp, biome, deps.registry.parcels, stage('parcels'), poiNeeds(mission, params));
       step = 'lz';
       placeLandingZone(bp);
       step = 'mission';
@@ -150,8 +151,26 @@ export function generateMapReport(params: MapGenParams, deps: MapGenDeps): Gener
         const def = blueprintToMap(bp, `gen_${biome.id}_${params.seed}`, biome.nameKey);
         problems.push(...validateMap(def));
         if (problems.length === 0) {
+          const wave = bp.mission?.reinforce;
+          const spawns = wave ? reinforcementSpawns(bp, wave.count + 3) : [];
+          if (wave && spawns.length < wave.count) {
+            failures.push([`[${plot.id}] reinforcements: only ${spawns.length} drop tiles`]);
+            continue;
+          }
           const map: GeneratedMap = {
             ...def,
+            ...(wave
+              ? {
+                  reinforcements: {
+                    firstTurn: wave.every,
+                    every: wave.every,
+                    maxWaves: wave.maxWaves,
+                    defId: wave.defId,
+                    count: wave.count,
+                    spawns,
+                  },
+                }
+              : {}),
             pois: bp.pois,
             mission: bp.mission,
             gen: {

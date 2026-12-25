@@ -57,6 +57,13 @@ export function missionVictory(state: BattleState): boolean {
   if (o.kind === 'eliminate') return livingEnemies(state).length === 0;
   if (!state.objectiveDone) return false;
   if (!o.thenExtract) return true;
+  // A crash site, a held crew's pen and a Sabotage that carries a Rescue are won with the objective done and every
+  // survivor at the extraction point. A Cinder drop has none: every survivor only has to have been reached (they ride
+  // the next shuttle with the squad).
+  const zone = evacZone(state);
+  if ((state.survivors ?? []).some((s) => (zone ? s.status !== 'out' : s.status === 'waiting'))) {
+    return false;
+  }
   return livingEnemies(state).length === 0;
 }
 

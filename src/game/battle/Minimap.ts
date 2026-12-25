@@ -6,9 +6,12 @@ import {
   type BattleState,
   type TileType,
 } from '../../shared/battle';
-import { PALETTE } from '../ui/theme';
-import { pointerXY } from '../ui/display';
+import { knownLandmarks } from '../../shared/battle/plough';
+import { t } from '../../i18n';
+import { COLORS, FONT_MONO, PALETTE, fontPx } from '../ui/theme';
+import { DPR, pointerXY } from '../ui/display';
 import { rotatePoint, unrotatePoint, type GridDims, type Rotation, type Vec2 } from './iso';
+import { mute } from '../access/model';
 
 const TILE_COLOR: Record<TileType, number> = {
   open: 0x6b5a4a,
@@ -19,6 +22,7 @@ const TILE_COLOR: Record<TileType, number> = {
   destructible: 0x5a4a58,
 };
 const UNEXPLORED = 0x05070d;
+const LANDMARK_COLOR = 0x7ff0e2;
 const DEPTH = 900;
 
 export interface MinimapHooks {
@@ -34,6 +38,8 @@ export interface MinimapHooks {
 export class Minimap {
   private readonly base: Phaser.GameObjects.Graphics;
   private readonly dyn: Phaser.GameObjects.Graphics;
+  /** The map's north, shown while a bearing is being given (M4g). */
+  private readonly north: Phaser.GameObjects.Text;
   private readonly zone: Phaser.GameObjects.Zone;
   private x = 0;
   private y = 0;
@@ -55,11 +61,23 @@ export class Minimap {
   ) {
     this.base = scene.add.graphics().setDepth(DEPTH);
     this.dyn = scene.add.graphics().setDepth(DEPTH + 1);
+    this.north = scene.add
+      .text(0, 0, t('battle.dir.n_mark'), {
+        fontFamily: FONT_MONO,
+        fontSize: fontPx(11),
+        color: '#ffffff',
+      })
+      .setOrigin(0.5)
+      .setResolution(Math.max(2, DPR * 1.5))
+      .setStroke('#05101a', 3)
+      .setDepth(DEPTH + 1)
+      .setVisible(false);
     this.zone = scene.add
       .zone(0, 0, 10, 10)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 2)
       .setInteractive();
+    mute(this.zone);
     const jump = (p: Phaser.Input.Pointer) => {
       const q = pointerXY(p);
       const g = this.toGrid(q.x, q.y);
@@ -79,6 +97,7 @@ export class Minimap {
     this.shown = on;
     this.base.setVisible(on);
     this.dyn.setVisible(on);
+    if (!on) this.north.setVisible(false);
     if (on) this.zone.setInteractive();
     else this.zone.disableInteractive();
     this.baseSig = '';
@@ -174,12 +193,45 @@ export class Minimap {
       if (u.status === 'dead' || u.status === 'evacuated') continue;
       if (u.team === 'enemy' && !(visible[u.pos.y]?.[u.pos.x] ?? false)) continue;
       const c = this.toMini(u.pos.x + 0.5, u.pos.y + 0.5);
-      const col = u.team === 'player' ? (u.id === selectedId ? 0x6fd6ff : 0x6a8aa0) : 0xd8473b;
+      const col =
+        u.team === 'player' ? (u.id === selectedId ? PALETTE.squad : 0x6a8aa0) : COLORS.danger;
+      // the squad's soldiers are squares, their enemies diamonds, as on the health strips
+      if (u.team === 'enemy') {
+        const r = dot * 0.75;
+        const diamond = (k: number) =>
+          d
+            .fillTriangle(c.x - k, c.y, c.x, c.y - k, c.x + k, c.y)
+            .fillTriangle(c.x - k, c.y, c.x, c.y + k, c.x + k, c.y);
+        d.fillStyle(0x000000, 0.7);
+        diamond(r + 1.5);
+        d.fillStyle(col, 1);
+        diamond(r);
+        continue;
+      }
       d.fillStyle(0x000000, 0.7);
       d.fillRect(c.x - dot / 2 - 1, c.y - dot / 2 - 1, dot + 2, dot + 2);
       d.fillStyle(col, 1);
       d.fillRect(c.x - dot / 2, c.y - dot / 2, dot, dot);
     }
+    // Landmarks (M4g: the Plough): always marked, seen or not, in a shape of their own, with the map's north.
+    const marks = knownLandmarks(state);
+    for (const mark of marks) {
+      const c = this.toMini(mark.pos.x + 0.5, mark.pos.y + 0.5);
+      const r = Math.max(6, this.cell * 2.5);
+      d.lineStyle(4, 0x000000, 0.8).strokeCircle(c.x, c.y, r);
+      d.lineStyle(2, LANDMARK_COLOR, 1).strokeCircle(c.x, c.y, r);
+      d.lineBetween(c.x - r - 3, c.y, c.x - r + 3, c.y);
+      d.lineBetween(c.x + r - 3, c.y, c.x + r + 3, c.y);
+      d.lineBetween(c.x, c.y - r - 3, c.x, c.y - r + 3);
+      d.lineBetween(c.x, c.y + r - 3, c.x, c.y + r + 3);
+      d.fillStyle(LANDMARK_COLOR, 1).fillRect(c.x - 2, c.y - 2, 4, 4);
+    }
+    const north = this.toMini(dims.w / 2, 0);
+    this.north.setVisible(this.shown && marks.length > 0);
+    this.north.setPosition(
+      Phaser.Math.Clamp(north.x, this.x + 7, this.x + this.size - 7),
+      Phaser.Math.Clamp(north.y, this.y + 7, this.y + this.size - 7),
+    );
     // Points of interest the squad has seen: the extraction zone outlined, the objective as a diamond.
     const phase = objectivePhase(state);
     for (const pod of this.intel.pods) {
@@ -235,6 +287,7 @@ export class Minimap {
   destroy(): void {
     this.base.destroy();
     this.dyn.destroy();
+    this.north.destroy();
     this.zone.destroy();
   }
 }

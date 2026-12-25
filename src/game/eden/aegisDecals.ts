@@ -20,10 +20,12 @@ import {
   ICON,
   MODEL,
   SQUASH,
+  edenKeys,
   type AlertTierGlyph,
   type InterceptOutcome,
 } from './art';
 import { EDGE_R, corner, css, hexPath } from './decals';
+import { paintRegionPiece } from './regionDecals';
 import type { RunOrder, ShuttleUpgradeId } from '../../shared/colony/types';
 
 type Ctx = CanvasRenderingContext2D;
@@ -806,6 +808,8 @@ const ORDER_ICONS: Record<RunOrder, (g: Ctx) => void> = {
     }
     shuttleTop(g, 32, 16, 0.95);
   },
+  // Covering fire (M4c): the screens slice draws its own; until then it borrows the Chaff icon.
+  covering: (g) => ORDER_ICONS.chaff(g),
 };
 
 const UPGRADE_ICON: Record<ShuttleUpgradeId, (g: Ctx) => void> = {
@@ -954,6 +958,8 @@ const UPGRADE_ICON: Record<ShuttleUpgradeId, (g: Ctx) => void> = {
     g.lineTo(34, 16);
     line(g, 2, PALETTE.amber);
   },
+  // M4f: the second shuttle's icon is the pixel one in every source.
+  second_shuttle: () => undefined,
 };
 
 function onIcon(g: Ctx, s: number, draw: () => void): void {
@@ -970,6 +976,7 @@ export function paintRunOrderIcon(g: Ctx, s: number, order: RunOrder): void {
 
 /** ICON. A transport upgrade. */
 export function paintUpgradeIcon(g: Ctx, s: number, id: ShuttleUpgradeId): void {
+  if (paintRegionPiece(g, s, edenKeys.upgrade(id))) return;
   onIcon(g, s, () => UPGRADE_ICON[id](g));
 }
 

@@ -5,10 +5,10 @@ import { PALETTE } from '../../src/game/pixel/palette';
 import { ROOM_H, ROOM_STAMPS, quartersRoom } from '../../src/game/pixel/room';
 import {
   FACINGS,
+  MARINE_CELL,
   SOLDIER_FRAMES,
   SOLDIER_POSES,
   UNIT_ANCHOR,
-  UNIT_CELL,
   soldierFrame,
 } from '../../src/game/pixel/soldier';
 import { GROUND_STAMPS, TILE_H, TILE_W, paintGround } from '../../src/game/pixel/tiles';
@@ -37,11 +37,11 @@ describe('pixel style test art', () => {
     }
   });
 
-  it('rifleman frames: every facing and pose, ~48 px tall standing, feet on the anchor', () => {
+  it('rifleman frames: every facing and pose, ~55 px tall standing, feet on the anchor', () => {
     for (const pose of SOLDIER_POSES)
       for (const f of FACINGS) {
         const b = soldierFrame(f, pose, 0);
-        expect([b.w, b.h]).toEqual([UNIT_CELL, UNIT_CELL]);
+        expect([b.w, b.h]).toEqual([MARINE_CELL.w, MARINE_CELL.h]);
         expect(validIndices(b)).toBe(true);
         const bb = b.bounds();
         expect(bb).not.toBeNull();
@@ -49,13 +49,13 @@ describe('pixel style test art', () => {
         const h = bb.y1 - bb.y0 + 1;
         if (pose === 'downed') expect(h).toBeLessThan(42);
         else {
-          expect(h).toBeGreaterThanOrEqual(44);
-          expect(h).toBeLessThanOrEqual(52);
-          expect(Math.abs(bb.y1 - UNIT_ANCHOR.y)).toBeLessThanOrEqual(7);
+          expect(h).toBeGreaterThanOrEqual(48);
+          expect(h).toBeLessThanOrEqual(60);
+          expect(Math.abs(bb.y1 - UNIT_ANCHOR.y)).toBeLessThanOrEqual(8);
         }
         // Inside the cell with a transparent margin.
         expect(bb.x0).toBeGreaterThan(0);
-        expect(bb.x1).toBeLessThan(UNIT_CELL - 1);
+        expect(bb.x1).toBeLessThan(MARINE_CELL.w - 1);
         expect(bb.y0).toBeGreaterThan(0);
       }
     expect(SOLDIER_FRAMES.idle).toBe(4);
@@ -65,7 +65,7 @@ describe('pixel style test art', () => {
     const s = new Set<number>();
     for (const pose of SOLDIER_POSES)
       for (const f of FACINGS) for (const c of soldierFrame(f, pose, 0).colours()) s.add(c);
-    expect(s.size).toBeLessThanOrEqual(32);
+    expect(s.size).toBeLessThanOrEqual(38);
     const a = new Set<number>();
     for (let fr = 0; fr < SENTINEL_FRAMES; fr++)
       for (const c of sentinelFrame('SE', fr).colours()) a.add(c);

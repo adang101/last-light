@@ -3,9 +3,8 @@
 Sci-fi survival strategy as an installable web game. Run humanity's last flagship, the UTSC _Ember in the
 Dark_, like a Fallout Shelter vault; claim the living world of Eden hex by hex, Civilization style; fight the
 Aegis, the automated defenses of an extinct precursor race, in XCOM-style squad battles; and stop the Pale's
-silent probes in real-time-with-pause ship combat, all without making enough noise to be harvested. The
-playable slices today are the M2 colony (to become the _Ember_'s vault) and the M1 battle. Names live in the
-string table. The design source of truth is [`docs/design-bible.md`](docs/design-bible.md).
+silent probes in real-time-with-pause ship combat, all without making enough noise to be harvested. Acts I
+and II of the campaign are playable. Names live in the string table. The design source of truth is [`docs/design-bible.md`](docs/design-bible.md).
 
 Stack: Vite, TypeScript (strict), Phaser 4, `intl-messageformat`, Vitest, optional Supabase.
 
@@ -57,6 +56,11 @@ Rule: every word on screen comes from a string key. Add text to `src/i18n/locale
 
 ## Milestones
 
-- M0 Foundations: done (this build)
-- M1 Battle prototype: playable (Start on the title screen; Continue resumes the start-of-turn autosave)
-- M2 to M7: see the production plan in the design bible
+The plan and each milestone's gate are in the design bible ("Production plan").
+
+- M0 Foundations: done
+- M1 Battle prototype: done (Skirmish on the title screen)
+- M2 Colony prototype: done (it became the _Ember_'s vault)
+- M3 First playable: done (the campaign through Act I)
+- M4 Core complete: built (the campaign through Act II); the store is off and has no payment provider yet
+- M5 Soft launch, M6 Launch, M7 Live and app stores: to come

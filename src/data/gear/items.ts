@@ -111,8 +111,12 @@ export const GEAR: readonly GearDef[] = [
   ...['scope', 'extended_mag', 'stock', 'laser_sight', 'suppressor'].map((id) =>
     small(id, 'attachment'),
   ),
-  small('recon_drone', 'support', 'fabricator', NO_EFFECT_YET),
-  small('turret_kit', 'support', 'fabricator', NO_EFFECT_YET),
+  // M4e: the support units. The drone and the turret kit come from the Fabricator, the Mule and the Bulldog from the
+  // Fabricator once a Hangar stands; all four are held (and repaired) by the Hangar.
+  small('recon_drone', 'support'),
+  small('turret_kit', 'support'),
+  small('mule', 'support'),
+  small('bulldog', 'support'),
 ];
 
 export const getGear = (id: string): GearDef | undefined => GEAR.find((g) => g.id === id);
@@ -148,9 +152,17 @@ export const SMALL_COST: Readonly<
   support: { alloys: 150, salvage: 0, minutes: 30 },
 };
 
+/** The vehicles cost more than a drone or a kit (bible: the Mule and the Bulldog are the Hangar's own work). */
+export const VEHICLE_COST: Readonly<Record<string, CraftCost>> = {
+  mule: { alloys: 400, salvage: 0, minutes: 60 },
+  bulldog: { alloys: 800, salvage: 20, minutes: 120 },
+};
+
 export function craftCost(id: string, mark: number): CraftCost | null {
   const def = getGear(id);
   if (!def || mark < 1 || mark > def.marks) return null;
+  const vehicle = VEHICLE_COST[id];
+  if (vehicle) return vehicle;
   if (def.kind === 'weapon' || def.kind === 'armor') return MARK_COST[mark as 1 | 2 | 3];
   return SMALL_COST[def.kind];
 }

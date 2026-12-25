@@ -4,8 +4,10 @@
  * Hold the Landfall's night and its sacrifice chooser, and the Act I ending. Every number and flag is read from the
  * state through the campaign selectors; nothing here changes it. An existing colony (sandbox) has no story screens.
  */
+import { soldiersOutRows } from '../calls/model';
 import { HOLD_SACRIFICE_FROM_WAVE, REARGUARD_MINUTES } from '../../data/campaign/balance';
 import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
+import { ACT_TWO_EVENTS } from '../../data/campaign/actTwo';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import type { MessageVars } from '../../i18n';
@@ -26,8 +28,9 @@ import { edenIndex, isCentre } from '../../shared/eden/rules';
 import { PROLOGUE_AUTO_MINUTES } from '../../data/vault/balance';
 import type { Row } from '../colony/colonyText';
 import { placeLabel, spanText } from '../squads/squadText';
-import { storyKeys } from './art';
-import type { ChapterCard, PortraitExpression, StoryCast } from './art';
+import { actTwoChip, actTwoWren, eventTrust, nextActTwoCard } from './actTwoModel';
+import { portraitKey, storyKeys } from './art';
+import type { ActTwoCard, ChapterCard, PortraitExpression, StoryCast } from './art';
 
 /** Who tells each Act I event (their portrait is on its card). */
 export const EVENT_SPEAKER: Readonly<Record<string, StoryCast>> = {
@@ -43,6 +46,20 @@ export const EVENT_SPEAKER: Readonly<Record<string, StoryCast>> = {
   faint_beacon: 'wren',
   ash_rain: 'takeda',
   hale_tags: 'hale',
+  // Act II (M4g)
+  sweep_echo: 'wren',
+  lamp_order: 'wren',
+  river_seed: 'takeda',
+  dampener_hum: 'moreau',
+  high_command_ping: 'okafor_reyes',
+  glass_storm: 'moreau',
+  wreck_dreams: 'takeda',
+  cinder_oath: 'hale',
+  home_letters: 'okafor_reyes',
+  grey_patient: 'takeda',
+  watching_mote: 'moreau',
+  first_harvest: 'takeda',
+  courier_case: 'okafor_reyes',
 };
 
 /** A button on a story sheet: the colony action it sends, or a step inside the sheet. */
@@ -66,12 +83,19 @@ export interface StoryAction {
 export interface StorySheet {
   rows: Row[];
   actions: StoryAction[];
+  /** The buttons sit under the title, above the details (a long sheet whose choices must not be scrolled for). */
+  actionsFirst?: boolean;
 }
 
-const portrait = (who: StoryCast, expr: PortraitExpression = 'neutral') => ({
-  key: storyKeys.portrait(who, expr),
+const portrait = (who: StoryCast, expr: PortraitExpression = 'neutral', act: number = 1) => ({
+  key: portraitKey(who, expr, act),
   large: true,
 });
+
+const ACT_TWO_EVENT_IDS: ReadonlySet<string> = new Set([
+  ...ACT_TWO_EVENTS.map((e) => e.id),
+  'courier_case',
+]);
 
 /** The name of a speaker as the cast table gives it ("Wren", "Cmdr. Okafor-Reyes"). */
 export const speakerName = (who: StoryCast): string => t(`ui.story.speaker.${who}`);
@@ -121,8 +145,13 @@ export function wrenChip(state: ColonyState, minute: number): ChipModel | null {
       tone: left === null ? 'plain' : 'alert',
     };
   }
+  if (c.canBeginActTwo) return { text: t('campaign.act2.begin'), tone: 'alert' };
   if (c.complete) return { text: t('ui.story.chip.done'), tone: 'plain' };
   if (shuttleGrounded(state)) return { text: t('ui.story.chip.grounded'), tone: 'alert' };
+  if (c.act >= 2) {
+    const chip = actTwoChip(state);
+    if (chip) return chip;
+  }
   if (c.phase === 'hold') {
     const h = holdView(state);
     return {
@@ -150,7 +179,7 @@ export function eventChip(state: ColonyState): ChipModel | null {
 export function wrenSheet(state: ColonyState, minute: number): StorySheet {
   const view = campaignView(state);
   const rows: Row[] = [
-    { kind: 'title', text: t('campaign.wren.title'), art: portrait('wren', 'neutral') },
+    { kind: 'title', text: t('campaign.wren.title'), art: portrait('wren', 'neutral', view.act) },
   ];
   const actions: StoryAction[] = [];
   if (view.phase === 'prologue') {
@@ -185,7 +214,11 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
       command: { kind: 'step', id: 'event' },
     });
   }
-  if (view.phase === 'chapter') {
+  if (view.act >= 2) {
+    const two = actTwoWren(state, minute);
+    rows.push(...two.rows);
+    actions.push(...two.actions);
+  } else if (view.phase === 'chapter') {
     rows.push({ kind: 'head', text: t('campaign.wren.objectives') });
     for (const g of objectives(state)) {
       rows.push({
@@ -232,6 +265,15 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
     rows.push({ kind: 'text', text: t('campaign.chapter.5.intro.boss') });
   } else if (view.complete) {
     rows.push({ kind: 'text', text: t('campaign.ending.tbc.text') });
+    if (view.canBeginActTwo) {
+      actions.push({
+        id: 'begin_act2',
+        labelKey: 'campaign.act2.begin',
+        enabled: true,
+        primary: true,
+        command: { kind: 'dispatch', action: { type: 'beginActTwo' } },
+      });
+    }
     actions.push({
       id: 'ending',
       labelKey: 'ui.story.replay_ending',
@@ -239,7 +281,8 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
       command: { kind: 'step', id: 'ending' },
     });
   }
-  return { rows, actions };
+  // Act II's panel is long (its goals, what they wait on, trust): the jumps sit at the top of it
+  return view.act >= 2 ? { rows, actions, actionsFirst: true } : { rows, actions };
 }
 
 // --- event cards -------------------------------------------------------------------------------------------------
@@ -250,15 +293,29 @@ export function eventSheet(state: ColonyState): StorySheet | null {
   if (!ev) return null;
   const who = EVENT_SPEAKER[ev.id];
   const rows: Row[] = [
-    { kind: 'title', text: t(ev.titleKey), ...(who ? { art: portrait(who) } : {}) },
+    {
+      kind: 'title',
+      text: t(ev.titleKey),
+      ...(who ? { art: portrait(who, 'neutral', state.campaign.act) } : {}),
+    },
     { kind: 'sub', text: who ? speakerName(who) : t('campaign.event.title') },
     { kind: 'text', text: t(ev.textKey) },
     { kind: 'dim', text: t('campaign.event.safe') },
   ];
+  const trust = state.campaign.act >= 2 ? eventTrust(state) : [];
   const actions: StoryAction[] = ev.choices.map((ch) => ({
     id: `choice_${ch.index}`,
-    labelKey: ch.safe ? 'ui.story.choice_safe' : 'ui.story.choice',
-    vars: { text: t(ch.labelKey) },
+    labelKey: trust[ch.index]
+      ? 'ui.act2.event.choice'
+      : ch.safe
+        ? 'ui.story.choice_safe'
+        : 'ui.story.choice',
+    vars: trust[ch.index]
+      ? {
+          text: t(ch.safe ? 'ui.story.choice_safe' : 'ui.story.choice', { text: t(ch.labelKey) }),
+          trust: trust[ch.index]!,
+        }
+      : { text: t(ch.labelKey) },
     enabled: ch.affordable,
     ...(ch.affordable ? {} : { reasonKey: 'campaign.event.afford' }),
     primary: ch.safe,
@@ -278,7 +335,7 @@ export function eventResultSheet(eventId: string, choice: number): StorySheet {
       {
         kind: 'title',
         text: t(`campaign.event.${eventId}.title`),
-        ...(who ? { art: portrait(who, 'warm') } : {}),
+        ...(who ? { art: portrait(who, 'warm', ACT_TWO_EVENT_IDS.has(eventId) ? 2 : 1) } : {}),
       },
       { kind: 'sub', text: who ? speakerName(who) : t('campaign.event.title') },
       { kind: 'text', text: t(`campaign.event.${eventId}.result.${choice}`) },
@@ -306,16 +363,23 @@ export interface CardModel {
   kind: 'chapter' | 'portrait';
   /** Who speaks the lines (their small portrait sits beside them on a chapter card). */
   speaker: StoryCast;
+  /** The act whose look the speaker wears (Act I when absent). */
+  act?: number;
   kicker: string;
   title: string;
   lines: string[];
   /** The goal line under the title (chapter cards). */
   goals: string[];
   buttonKey: string;
+  /** What the button leads on to, once the card is read (Act II's moments). */
+  then?: string;
 }
 
-const chapterCardKey = (n: number): string =>
-  storyKeys.chapter(Math.max(0, Math.min(5, n)) as ChapterCard);
+/** A chapter's card: Act I's 0 to 5, Act II's 5 to 9 (9 is its finale). */
+export const chapterCardKey = (n: number, act: number = 1): string =>
+  act >= 2
+    ? storyKeys.actTwoCard(`chapter${Math.max(5, Math.min(9, n))}` as ActTwoCard)
+    : storyKeys.chapter(Math.max(0, Math.min(5, n)) as ChapterCard);
 
 /** The previous chapter's outro line, said at the start of the next one. */
 function outroOf(n: number, state: ColonyState): string | null {
@@ -333,32 +397,20 @@ function goalLines(state: ColonyState): string[] {
   return objectives(state).map((g) => t(g.nameKey));
 }
 
-/** The opening card: the story only begins (and the prologue clock only starts) when the player taps Begin on it. */
-const prologueCard = (): CardModel => ({
-  id: 'prologue',
-  art: chapterCardKey(0),
-  kind: 'chapter',
-  speaker: 'wren',
-  kicker: t('ui.story.card.prologue'),
-  title: t('campaign.prologue.title'),
-  lines: [t('campaign.prologue.text')],
-  goals: [],
-  buttonKey: 'ui.story.card.begin',
-});
-
 /**
- * The next card to show, or null: the prologue first, then the chapter that has begun (with the last chapter's outro),
+ * The next card to show, or null: the chapter that has begun (with the last chapter's outro),
  * Hale's arrival, and the ending. `seen` is what the player has already read.
  */
 export function nextCard(state: ColonyState, seen: (id: string) => boolean): CardModel | null {
   const view = campaignView(state);
-  if (view.mode === 'unstarted' && !seen('prologue')) return prologueCard();
+  // the prologue's own captions and cards are the prologue screens' (src/game/prologue); the story's first card is chapter 1's
   if (view.mode !== 'story') return null;
-  if (view.phase === 'prologue' && !seen('prologue')) return prologueCard();
-  if (view.phase === 'chapter' && view.chapter >= 1 && !seen(`chapter:${view.chapter}`)) {
+  if (view.act >= 2) return nextActTwoCard(state, seen);
+  const chapterId = `chapter:${view.chapter}`;
+  if (view.phase === 'chapter' && view.chapter >= 1 && !seen(chapterId)) {
     const outro = outroOf(view.chapter - 1, state);
     return {
-      id: `chapter:${view.chapter}`,
+      id: chapterId,
       art: chapterCardKey(view.chapter),
       kind: 'chapter',
       speaker: 'wren',
@@ -572,6 +624,7 @@ export function holdSheet(state: ColonyState, minute: number, step: HoldStep): S
           })
         : t('ui.story.hold.no_base'),
     });
+    rows.push(...soldiersOutRows(state));
     actions.push({
       id: 'start_hold',
       labelKey: 'campaign.hold.call',

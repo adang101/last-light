@@ -82,7 +82,7 @@ describe('launching: who, where and how', () => {
     expect(errorOf(s, launch('scavenge' as never, key, sq))).toBe(
       'colony.error.mission_bad_target',
     );
-    expect(errorOf(s, launch('gather', key, sq, 'auto', { doctrine: 'silent' as never }))).toBe(
+    expect(errorOf(s, launch('gather', key, sq, 'auto', { doctrine: 'reckless' as never }))).toBe(
       'colony.error.mission_bad_target',
     );
     expect(errorOf(s, launch('gather', key, sq, 'auto', { supportId: 'tank' }))).toBe(

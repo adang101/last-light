@@ -73,7 +73,9 @@ export function fillParcels(
   needs: Readonly<Partial<Record<PoiTag, number>>> = {},
 ): void {
   const rng = new Rng(seed);
-  const lib = library.filter((p) => p.biomes.includes(biome.id));
+  const lib = library.filter(
+    (p) => p.biomes.includes(biome.id) && (!p.onlyForPoi || (needs[p.onlyForPoi] ?? 0) > 0),
+  );
   const priority = (z: Zone) => (z.tags.includes('plaza') ? 0 : z.tags.includes('lz') ? 1 : 2);
   const order = [...rng.shuffle(bp.zones)].sort((a, b) => priority(a) - priority(b));
 

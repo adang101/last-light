@@ -8,300 +8,45 @@
  * Mapping of the colony's mission kinds to battle mission types (the spec's `missionType`, from
  * `BATTLE_MISSION` in src/data/missions/garrison.ts):
  *   Capture -> capture_node (hack the node console, the battle is won on the spot),
- *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type).
+ *   Assault -> eliminate (clear the stronghold's pods), Scout and Gather -> eliminate (the closest type),
+ *   Recovery -> kindling_recovery (the crash site: pull the black box, bring the survivors out).
  */
-import { MAPGEN_REGISTRY } from '../../data/mapgen';
-import { MISSIONS } from '../../data/mapgen/missions';
-import { POD_TEMPLATES } from '../../data/mapgen/podTemplates';
-import { CLASSES, ENEMIES, RANKS } from '../../data';
-import { BOSS_UNITS } from '../../data/enemies';
-import type { Pod as GarrisonPod } from '../../data/missions/garrison';
+import { nobodyOut } from '../../shared/calls/mission';
+import type { ArchetypeId } from '../../data/calls';
+import { getSite } from '../../data/campaign/chapters';
+import { isSuccess } from '../../shared/missions/autoresolve';
+import { ENEMIES } from '../../data';
+import { BOSS_UNITS, PLOUGH_UNITS } from '../../data/enemies';
 import type { BattleResult, BattleSoldierResult, SoldierRecord } from '../../shared/colony';
 import type { ClassId, RankId } from '../../shared/types';
 import type { BattleSpec } from '../../shared/missions';
-import {
-  applyAction,
-  createBattle,
-  defenseFortify,
-  isWalkable,
-  parseMap,
-  type Action,
-  type BattleEvent,
-  type BattleState,
-  type BattleUnit,
-  type Grid,
-  type MapDef,
-  type MapPodDef,
-  type Pos,
-  type SquadMember,
-} from '../../shared/battle';
-import { generateMapReport } from '../../shared/mapgen/generate';
-import { missionStage } from '../../shared/mapgen/mission';
-import { podStage } from '../../shared/mapgen/pods';
+import { type BattleState, type BattleUnit, type Pos } from '../../shared/battle';
 import { promotedRank } from '../../shared/missions';
+import { kindlingById } from '../../shared/kindlings';
 import { applyAction as applyColonyAction, holdView } from '../../shared/colony';
-import { LANDFALL_NIGHT } from '../story/art';
 import { defenseMinMinutes } from '../../shared/aegis';
-import {
-  DEFENSE_OPEN_MAX_MINUTES,
-  TIER_HP_FROM,
-  TIER_HP_MULT,
-  TIER_LANCER_CLOAK_FROM,
-  TIER_WARDEN_SHIELD,
-  TIER_WARDEN_SHIELD_FROM,
-} from '../../data/aegis/balance';
+import { DEFENSE_OPEN_MAX_MINUTES } from '../../data/aegis/balance';
 import type { ColonyState } from '../../shared/colony';
 import { BATTLE_MAX_MINUTES, MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 
-// ------------------------------------------------------------------------------------------------ mapping tables
-
-/** Pods come out of the generator at its hardest difficulty so the map has the most pod positions to choose from. */
-const GEN_DIFFICULTY = 5;
-/** A pod's units stand within this many tiles of its leader (at most). */
-const POD_RADIUS = 4;
-/** No pod unit stands closer than this (Chebyshev) to the landing zone: the generator's rule. */
-const MIN_LZ_DIST = 14;
-
-// ------------------------------------------------------------------------------------------------ the map
-
-let mapCache: { key: string; map: MapDef } | null = null;
-
-const mapKey = (spec: BattleSpec, night: boolean): string =>
-  [
-    spec.battleSeed,
-    spec.biome,
-    spec.missionType,
-    spec.mapSize.width,
-    spec.mapSize.height,
-    spec.pods.map((p) => p.join('.')).join('|'),
-    spec.defense ? `${spec.defense.turrets}/${spec.defense.walls}` : '',
-    night ? 'night' : '',
-  ].join(':');
+import { AMBUSH_POD, SquadNames } from '../../shared/missions/handBattle';
+export {
+  buildMissionMap,
+  withSpawns,
+  placeGarrison,
+  AMBUSH_POD,
+  placeAmbush,
+  squadFromSpec,
+  applyAlertTier,
+  buildMissionBattle,
+  killsFromLog,
+  battleResultFrom,
+  type SquadNames,
+} from '../../shared/missions/handBattle';
 
 /** Hold the Landfall's fights are at night: a hand-played defense while the night runs (M3e). */
 export const holdNight = (state: ColonyState, spec: BattleSpec): boolean =>
   spec.kind === 'defense' && holdView(state)?.status === 'running';
-
-/**
- * The map of a mission battle: the generator's map for the battle seed, the hex's biome and the mission type at
- * the spec's size, with the garrison's pods (as battle enemies) put on the generator's pod positions. The same
- * spec always gives the same map. The result is cached (one entry), as the scene asks for it twice.
- */
-export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
-  const key = mapKey(spec, night);
-  if (mapCache?.key === key) return mapCache.map;
-  const report = generateMapReport(
-    {
-      seed: spec.battleSeed,
-      biome: spec.biome,
-      missionType: spec.missionType,
-      difficulty: GEN_DIFFICULTY,
-      size: spec.mapSize,
-    },
-    {
-      registry: MAPGEN_REGISTRY,
-      missions: MISSIONS,
-      podTemplates: POD_TEMPLATES,
-      missionStage,
-      podStage,
-    },
-  );
-  const generated = report.map;
-  const garrison = placeGarrison(generated, spec.pods);
-  const placed: MapDef = {
-    ...generated,
-    // Unique per mission and seed: the saved battle and the 3D bake cache are keyed by map id.
-    id: `${generated.id}_${spec.missionType}_${spec.missionId}`,
-    pods: garrison,
-  };
-  // A defense is fought behind what the hex has built: its turrets and walls, and the pods come to it.
-  const map =
-    spec.kind === 'defense'
-      ? defenseFortify(placed, spec.defense ?? { turrets: 0, walls: 0 })
-      : placed;
-  const lit: MapDef = night
-    ? { ...map, id: `${map.id}_night`, mood: LANDFALL_NIGHT.battleMood }
-    : map;
-  mapCache = { key, map: lit };
-  return lit;
-}
-
-/**
- * Put the garrison's pods on the generated pod positions. Guard pods (those of the objective) take the strongest
- * pods, the rest go weakest-first by distance from the landing zone (the generator lists pods nearest first), the
- * way the pod stage does. Fewer garrison pods than positions: guards stay, the others are spread evenly across the
- * remaining positions. More pods than positions: the extra pods' units join the nearest pods.
- */
-export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): MapPodDef[] {
-  const grid = parseMap(map);
-  const lz = map.landingZone ?? map.soldierSpawns;
-  const taken = new Set<string>();
-  for (const pod of map.pods) for (const u of pod.units) taken.add(posKey(u.pos));
-  for (const p of map.soldierSpawns) taken.add(posKey(p));
-  for (const p of lz) taken.add(posKey(p));
-  const value = (p: GarrisonPod) => p.reduce((n, id) => n + (UNIT_VALUE[id] ?? 0), 0);
-  const strongest = [...garrison].sort((a, b) => value(b) - value(a));
-  const guards = map.pods.filter((p) => p.guard);
-  const rest = map.pods.filter((p) => !p.guard);
-
-  const wantGuards = Math.min(guards.length, strongest.length);
-  const keptGuards = guards.slice(0, wantGuards);
-  const roomForRest = Math.max(0, Math.min(rest.length, strongest.length - wantGuards));
-  const keptRest = spread(rest, roomForRest);
-  const chosen = [...keptGuards, ...keptRest];
-  if (chosen.length === 0 && map.pods[0]) chosen.push(map.pods[0]);
-
-  // Guards get the strongest pods; the rest the next ones, the weakest nearest the landing zone.
-  const forGuards = strongest.slice(0, keptGuards.length);
-  const forRest = strongest.slice(keptGuards.length, keptGuards.length + keptRest.length).reverse();
-  const spill = strongest.slice(keptGuards.length + keptRest.length);
-  const assigned: { def: MapPodDef; units: string[] }[] = [
-    ...keptGuards.map((def, i) => ({ def, units: [...(forGuards[i] ?? [])] })),
-    ...keptRest.map((def, i) => ({ def, units: [...(forRest[i] ?? [])] })),
-  ];
-  // Pods that did not get a position of their own join the nearest ones, a unit at a time.
-  for (const pod of spill) {
-    const host = assigned[assigned.length - 1 - (spill.indexOf(pod) % assigned.length)];
-    if (host) host.units.push(...pod);
-  }
-
-  const out: MapPodDef[] = assigned.map((a, i) => {
-    const leader = a.def.units[0]?.pos ?? map.soldierSpawns[0] ?? { x: 0, y: 0 };
-    const stand: Pos[] = a.def.units.map((u) => ({ ...u.pos }));
-    for (const p of stand) taken.add(posKey(p));
-    while (stand.length < a.units.length) {
-      const next = freeTileNear(grid, leader, taken, lz);
-      if (!next) break;
-      taken.add(posKey(next));
-      stand.push(next);
-    }
-    const units = a.units.slice(0, stand.length).map((id, k) => ({
-      defId: id,
-      pos: { ...(stand[k] as Pos) },
-      ...(k === 0 ? { leader: true } : {}),
-    }));
-    return {
-      id: `pod${i + 1}`,
-      units,
-      ...(a.def.patrol ? { patrol: a.def.patrol.map((p) => ({ ...p })) } : {}),
-      ...(a.def.guard ? { guard: { ...a.def.guard } } : {}),
-    };
-  });
-  return out;
-}
-
-const UNIT_VALUE: Readonly<Record<string, number>> = {
-  mote: 8,
-  skitter: 10,
-  sentry: 18,
-  warden: 20,
-  stalker: 22,
-  skiff: 35,
-  colossus: 22.5,
-  walker: 50,
-  hierarch: 60,
-  kel_vas: 100,
-};
-
-const posKey = (p: Pos): string => `${p.x},${p.y}`;
-
-/** `n` of the items, evenly spread over the list (the first and the last included when n >= 2). */
-function spread<T>(items: readonly T[], n: number): T[] {
-  if (n >= items.length) return [...items];
-  if (n <= 0) return [];
-  if (n === 1) return [items[0] as T];
-  const out: T[] = [];
-  for (let i = 0; i < n; i++) out.push(items[Math.round((i * (items.length - 1)) / (n - 1))] as T);
-  return out;
-}
-
-/** The nearest open, standable tile to `from` that nothing stands on and that is far from the landing zone. */
-function freeTileNear(
-  grid: Grid,
-  from: Pos,
-  taken: ReadonlySet<string>,
-  lz: readonly Pos[],
-): Pos | null {
-  for (let r = 1; r <= POD_RADIUS + 3; r++) {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const p = { x: from.x + dx, y: from.y + dy };
-        if (!grid.tiles[p.y]?.[p.x] || !isWalkable(grid, p) || taken.has(posKey(p))) continue;
-        if (lz.some((l) => Math.max(Math.abs(l.x - p.x), Math.abs(l.y - p.y)) < MIN_LZ_DIST))
-          continue;
-        return p;
-      }
-    }
-  }
-  return null;
-}
-
-// ------------------------------------------------------------------------------------------------ the squad
-
-/** What the battle needs to know about each soldier beyond the spec (their names are text, not rules). */
-export type SquadNames = Readonly<Record<string, string>>;
-
-/** The battle's squad: real soldiers with their class (or the close one the battle has), name and weapon. */
-export function squadFromSpec(spec: BattleSpec, names: SquadNames): SquadMember[] {
-  return spec.squad.map((s) => {
-    return {
-      id: s.id,
-      callsign: names[s.id] ?? s.id,
-      classId: s.classId,
-      rank: RANKS.findIndex((r) => r.id === s.rank) + 1,
-      weaponMark: s.weaponMark,
-      armorMark: s.armorMark,
-      ...(s.picks ? { picks: s.picks } : {}),
-      ...(s.weaponId ? { weaponId: s.weaponId } : {}),
-      ...(s.attachments ? { attachments: s.attachments } : {}),
-      ...(s.utility ? { utility: s.utility } : {}),
-    };
-  });
-}
-
-/**
- * The escalation table's per-tier rows on the Aegis's units at the battle's start: Sentinels +2 shield from tier 2,
- * Lancers cloaked from tier 3, all units +20% HP at tier 5 (the boss keeps his own numbers).
- */
-export function applyAlertTier(state: BattleState, tier: number): void {
-  for (const u of state.units) {
-    if (u.team !== 'enemy' || u.boss) continue;
-    if (u.defId === 'warden' && tier >= TIER_WARDEN_SHIELD_FROM) {
-      u.shield += TIER_WARDEN_SHIELD;
-      u.maxShield += TIER_WARDEN_SHIELD;
-    }
-    if (u.defId === 'sentry' && tier >= TIER_LANCER_CLOAK_FROM) u.cloaked = true;
-    if (tier >= TIER_HP_FROM) {
-      u.maxHp = Math.ceil(u.maxHp * TIER_HP_MULT);
-      u.hp = u.maxHp;
-    }
-  }
-}
-
-/**
- * The battle a spec describes, at turn 1. Soldiers carry their gear (marks, attachments and utility), a wounded soldier starts the battle at half health, rounded up, and High trust adds its aim and Will. Rank gives the abilities of the rank (and counts in the odds and the XP).
- */
-export function buildMissionBattle(spec: BattleSpec, names: SquadNames): BattleState {
-  const map = buildMissionMap(spec);
-  const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
-  applyAlertTier(state, spec.alertTier ?? 1);
-  for (const s of spec.squad) {
-    const unit = state.units.find((u) => u.id === s.id);
-    if (!unit) continue;
-    const cls = CLASSES.find((c) => c.id === s.classId);
-    if (cls) unit.nameKey = cls.nameKey; // an Engineer is shown as an Engineer
-    if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
-    // High trust (M4a): Okafor-Reyes's aim and Hale's Will; `bonuses` is absent from battles saved before v5
-    unit.aim += spec.bonuses?.aim ?? 0;
-    unit.will += spec.bonuses?.will ?? 0;
-  }
-  // Node Hacking (M4a research): a hack takes 1 turn instead of 2.
-  if (state.mission && spec.bonuses?.hackTurns !== undefined) {
-    state.mission.hackTurns = spec.bonuses.hackTurns;
-  }
-  return state;
-}
 
 // ------------------------------------------------------------------------------------------------ intel marks
 
@@ -334,8 +79,10 @@ export function intelMarksOf(spec: BattleSpec, state: BattleState): IntelMarks {
           ?.pos ?? null)
       : null;
   const pods: PodMark[] = [];
+  // The bait's pod is in no report: the count and the marks are the same whether or not the beacon is bait.
+  const known = state.pods.filter((p) => p.id !== AMBUSH_POD);
   if (spec.marks.podDetail) {
-    for (const pod of state.pods) {
+    for (const pod of known) {
       const leader = state.units.find((u) => u.id === (pod.leaderId ?? pod.unitIds[0]));
       if (!leader) continue;
       pods.push({
@@ -349,7 +96,7 @@ export function intelMarksOf(spec: BattleSpec, state: BattleState): IntelMarks {
   return {
     level: spec.intel,
     objective: objective ? { ...objective } : null,
-    podCount: spec.marks.podCount ? state.pods.length : null,
+    podCount: spec.marks.podCount ? known.length : null,
     pods,
   };
 }
@@ -370,99 +117,6 @@ export function liveMarks(
     out.push({ mark, pos: { ...lead.pos } });
   }
   return out;
-}
-
-// ------------------------------------------------------------------------------------------------ the result
-
-/** Each soldier's kills, counted by replaying the action log from the first turn (so a reload keeps them). */
-export function killsFromLog(initial: BattleState, log: readonly Action[]): Record<string, number> {
-  const kills: Record<string, number> = {};
-  const enemyIds = new Set(initial.units.filter((u) => u.team === 'enemy').map((u) => u.id));
-  let state = initial;
-  for (const action of log) {
-    const res = applyAction(state, action);
-    if (!res.ok) break;
-    state = res.state;
-    credit(res.events, kills, enemyIds);
-  }
-  return kills;
-}
-
-/**
- * Credit the kills of one action's events. A shot's kill goes to the shooter. A mote's burst kills credit whoever
- * killed the mote (a chain of bursts credits the first killer). A hazard death is not credited: the log does not say
- * who put the unit there, so it counts for no soldier (the garrison cap on the server still bounds the total).
- */
-function credit(
-  events: readonly BattleEvent[],
-  kills: Record<string, number>,
-  enemyIds: ReadonlySet<string>,
-): void {
-  let shooter: { attackerId: string; targetId: string } | null = null;
-  /** Who is behind each enemy's death so far (for the bursts that follow it). */
-  const killer = new Map<string, string>();
-  /** Whose burst is going off: the killer of the mote that burst. */
-  let burstOf: string | null = null;
-  const give = (unitId: string, to: string): void => {
-    killer.set(unitId, to);
-    kills[to] = (kills[to] ?? 0) + 1;
-  };
-  for (const e of events) {
-    if (e.type === 'shot') {
-      shooter = { attackerId: e.attackerId, targetId: e.targetId };
-    } else if (e.type === 'burst') {
-      burstOf = killer.get(e.unitId) ?? null;
-    } else if (e.type === 'unit_died' && enemyIds.has(e.unitId)) {
-      if (e.cause === 'damage' && shooter && shooter.targetId === e.unitId) {
-        give(e.unitId, shooter.attackerId);
-      } else if (e.cause === 'burst' && burstOf) {
-        give(e.unitId, burstOf);
-      }
-    }
-  }
-}
-
-/**
- * The colony's result of a finished battle.
- *
- *  - Outcome: victory is a success; an aborted battle (the squad pulled out through the evac zone without the
- *    objective) is a partial success when it beat at least half the garrison and a failure otherwise; a defeat is a
- *    failure.
- *  - A soldier who evacuated, or stood at the end, is alive. A soldier who was killed is dead. A soldier who was
- *    downed (not yet bled out) when the battle ended is saved when the battle was won and lost otherwise (left behind).
- *  - Wounded: ended at half HP or less, went down, or started wounded and was not healed past half.
- *  - Kills are the enemy units each soldier killed, counted from the action log.
- */
-export function battleResultFrom(
-  state: BattleState,
-  spec: Pick<BattleSpec, 'battleSeed' | 'squad'>,
-  kills: Readonly<Record<string, number>>,
-): BattleResult {
-  const won = state.outcome === 'victory';
-  const enemies = state.units.filter((u) => u.team === 'enemy');
-  const down = enemies.filter((u) => u.status === 'dead').length;
-  const outcome: BattleResult['outcome'] = won
-    ? 'success'
-    : state.outcome === 'aborted' && enemies.length > 0 && down * 2 >= enemies.length
-      ? 'partial'
-      : 'failure';
-  const soldiers: BattleSoldierResult[] = spec.squad.map((s) => {
-    const u = state.units.find((x) => x.id === s.id);
-    if (!u) return { id: s.id, hp: 0, maxHp: 1, wounded: false, dead: true, kills: 0 };
-    const dead = u.status === 'dead' || (u.status === 'downed' && !won);
-    const hp = dead ? 0 : u.status === 'downed' ? 1 : u.hp;
-    return {
-      id: s.id,
-      hp,
-      maxHp: u.maxHp,
-      wounded:
-        !dead &&
-        (u.status === 'downed' || hp * 2 <= u.maxHp || (s.wounded && hp <= Math.ceil(u.maxHp / 2))),
-      dead,
-      kills: kills[s.id] ?? 0,
-    };
-  });
-  return { battleSeed: spec.battleSeed, outcome, soldiers };
 }
 
 // ------------------------------------------------------------------------------------------------ the debrief
@@ -495,6 +149,8 @@ export interface Debrief {
   /** The mission's hex (the map tab selects it on return). */
   hex: string;
   kind: BattleSpec['kind'];
+  /** The call this mission answered (M4k), for its name. */
+  callKind?: ArchetypeId;
   /** A defense: how the counterattack ended (the hex held or Contested). Absent for a mission. */
   defense?: { held: boolean };
   /**
@@ -502,6 +158,17 @@ export interface Debrief {
    * not apply (the figures shown are what it would have been).
    */
   expired: boolean;
+  /**
+   * A Kindling recovery (M4j): the survivors who reached the evac zone of those the wreck had on the map, whether the
+   * black box came out, and the load the wreck's beacon reported (known once Located). Absent on every other battle.
+   */
+  kindling?: { out: number; of: number; box: boolean; load: string | null };
+  /** A held crew's pen: the captives brought out of those on the map (left behind, the site still holds the crew). */
+  captives?: { out: number; of: number };
+  /** A story mission won: what that meant (the site's win line). */
+  winKey?: string;
+  /** A rescue call with nobody brought out: the call failed, whatever the battle came to. */
+  callFailed?: boolean;
 }
 
 /**
@@ -537,23 +204,35 @@ export function debriefOf(
     const r = result.soldiers.find((x) => x.id === s.id) as BattleSoldierResult;
     const rec: SoldierRecord | undefined = colony.colonists.find((c) => c.id === s.id)?.soldier;
     const xp = after.xp[s.id] ?? 0;
-    const rank = rec && !r.dead ? promotedRank(rec.rank, rec.xp + xp) : null;
+    // who the rules say died or was hurt: Sgt. Hale is spared what the battle did to her
+    const dead = after.dead.includes(s.id);
+    const rank = rec && !dead ? promotedRank(rec.rank, rec.xp + xp) : null;
     return {
       id: s.id,
       name: names[s.id] ?? s.id,
       classId: s.classId,
       hp: r.hp,
       maxHp: r.maxHp,
-      wounded: r.wounded,
-      dead: r.dead,
+      wounded: !dead && (r.wounded || after.injured.includes(s.id)),
+      dead,
       kills: after.kills[s.id] ?? 0,
       xp,
       promotedTo: rec && rank && rank !== rec.rank ? rank : null,
     };
   });
   const enemies = state.units.filter((u) => u.team === 'enemy');
+  const callFailed =
+    m.callKind !== undefined && nobodyOut({ archetype: m.callKind }, { ...after, auto: false });
+  const winKey = m.story && isSuccess(after.outcome) ? getSite(m.story)?.winKey : undefined;
   return {
-    outcome: result.outcome,
+    ...(winKey ? { winKey } : {}),
+    outcome: callFailed
+      ? 'failure'
+      : after.captives && after.outcome === 'partial'
+        ? 'partial'
+        : result.outcome,
+    ...(callFailed ? { callFailed } : {}),
+    ...(after.captives ? { captives: { ...after.captives } } : {}),
     loot: after.loot,
     held: after.held,
     soldiers,
@@ -562,7 +241,18 @@ export function debriefOf(
     turns: state.turn,
     hex: m.hex,
     kind: m.kind,
+    ...(m.callKind ? { callKind: m.callKind } : {}),
     expired,
+    ...(m.kind === 'recovery'
+      ? {
+          kindling: {
+            out: result.survivors ?? 0,
+            of: spec.survivors ?? 0,
+            box: state.objectiveDone === true,
+            load: (m.kindlingId ? kindlingById(colony, m.kindlingId)?.load : null) ?? null,
+          },
+        }
+      : {}),
   };
 }
 
@@ -605,8 +295,9 @@ function defenseDebriefOf(
       classId: s.classId,
       hp: r.hp,
       maxHp: r.maxHp,
-      wounded: r.wounded,
-      dead: r.dead,
+      // nobody dies on the convoy's road, and Sgt. Hale is spared: the report says what the rules did
+      wounded: !ended.dead.includes(s.id) && (r.wounded || ended.injured.includes(s.id)),
+      dead: ended.dead.includes(s.id),
       kills: r.kills,
       xp: before && after ? after.xp - before.xp : 0,
       promotedTo: before && after && after.rank !== before.rank ? after.rank : null,
@@ -630,5 +321,5 @@ function defenseDebriefOf(
 
 /** Name of an enemy battle id (for the intel line); falls back to the id. */
 export function enemyNameKey(id: string): string {
-  return (ENEMIES.find((e) => e.id === id) ?? BOSS_UNITS.find((e) => e.id === id))?.nameKey ?? id;
+  return [...ENEMIES, ...BOSS_UNITS, ...PLOUGH_UNITS].find((e) => e.id === id)?.nameKey ?? id;
 }

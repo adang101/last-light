@@ -386,6 +386,10 @@ const BUILDERS: Record<FeatureId, (c: ModelCtx) => void> = {
   uplink,
   foundry,
   stronghold,
+  // M4e: an Aegis pylon stands as a relay mast until its own art lands.
+  pylon: relay,
+  // M4f: the probe wreck is the pixel model here too (../../eden/regionDecals); a ruin if ever asked of this module.
+  probe: ruin,
 };
 
 export function bakeFeature(

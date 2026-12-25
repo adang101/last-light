@@ -6,12 +6,24 @@
  * screens need no change beyond sizes. `?art=3d` (the legacy look) keeps the painted icons.
  */
 import { ABILITIES } from '../../../data/abilities';
+import type { ArchetypeId } from '../../../data/calls';
 import { CLASSES } from '../../../data/classes';
 import { GEAR } from '../../../data/gear/items';
 import { RESEARCH_NODES } from '../../../data/research';
+import type { RegionId } from '../../../shared/colony/types';
+import type { CallTime } from '../../calls/art';
 import type { PixelBuffer } from '../buffer';
 import { castPortrait, soldierPortrait, type CastId, type Expression } from './portraits';
 import { nodeIcon, treeEmblem, treeMark, trustBadge } from './researchIcons';
+import { defenseIcon } from './defenseIcons';
+import { signalIcon } from './signalIcons';
+import { groundIcon } from './groundIcons';
+import { callPicture } from '../story/callCards';
+import { actTwoPicture } from '../story/actTwoCards';
+import { regionIcon } from './regionIcons';
+import { storeIcon } from './storeIcons';
+import { storeHeader } from '../story/storeCard';
+import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
   abilityIcon,
@@ -45,6 +57,14 @@ export const soldierPortraitKey = (id: string, cls: string, helmet = false): str
 export function pixelArtFor(key: string): PixelBuffer | null {
   const p = key.split('.');
   const [ns, kind, a, b] = p;
+  if (ns === 'story' && kind === 'act2' && b)
+    return a === 'portrait'
+      ? castPortrait(b as CastId, p[4] as Expression, 2)
+      : a === 'card' || a === 'ending'
+        ? actTwoPicture(b)
+        : null;
+  if (ns === 'story' && kind === 'call' && a && b)
+    return callPicture(a as ArchetypeId, b as RegionId, p[4] as CallTime);
   if (ns === 'story' && kind === 'portrait' && a && b)
     return castPortrait(a as CastId, b as Expression);
   if (ns === 'research') {
@@ -75,11 +95,17 @@ export function pixelArtFor(key: string): PixelBuffer | null {
       return soldierPortrait(p.slice(4).join('.'), a, b === '1');
     return null;
   }
+  if (ns === 'store' && kind) return kind === 'header' ? storeHeader() : storeIcon(kind, a);
   if (ns === 'battlefx' && kind === 'status' && a) return statusIcon(a);
   if (ns === 'colony') {
     if (kind === 'stock' && a && b) return stockIcon(a, b === 'inline' ? 'inline' : 'bar');
     if (kind === 'tray' && a) return trayIcon(a);
     if (kind === 'icon' && a === 'incident' && b) return incidentIcon(b);
+    if (kind === 'icon' && a === 'defense' && b) return defenseIcon(b);
+    if (kind === 'icon' && a === 'signal' && b) return signalIcon(p.slice(3).join('.'));
+    if (kind === 'icon' && a === 'ground' && b) return groundIcon(p.slice(3).join('.'));
+    if (kind === 'icon' && a === 'region' && b) return regionIcon(p.slice(3).join('.'));
+    if (kind === 'icon' && a === 'engagement' && b) return engagementIcon(p.slice(3).join('.'));
   }
   return null;
 }

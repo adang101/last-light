@@ -9,13 +9,16 @@ import {
   DOCTRINES,
   MANUAL_WAIT_MINUTES,
 } from '../../data/missions/balance';
+import { getArchetype } from '../../data/calls';
 import { t } from '../../i18n';
+import { callOf } from '../../shared/calls';
 import { fieldOdds, promotedRank, timeoutResolveAt } from '../../shared/colony';
 import type { ColonyState, Mission } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
+import { eventStripText, missionGroundActions, missionGroundRows } from '../ground/groundModel';
 import type { Row } from '../colony/colonyText';
 import type { SheetAction, SheetModel } from '../eden/sheetModel';
-import { chanceBand, lootText, placeLabel, spanText } from './squadText';
+import { chanceBand, chanceText, kindName, lootText, placeLabel, spanText } from './squadText';
 import { missionStatusKey } from './rosterText';
 import type { Tone } from './rosterText';
 
@@ -84,6 +87,14 @@ export function resultRows(
 ): Row[] {
   const r = m.result;
   if (!r) return [];
+  // Pulled out: no battle, so no casualties, loot or XP to list.
+  if (r.extracted) {
+    return [
+      { kind: 'head', text: t('ui.squads.result.head') },
+      { kind: 'text', text: t('mission.outcome.extracted') },
+      { kind: 'dim', text: t('ui.squads.result.extracted') },
+    ];
+  }
   const rows: Row[] = [
     { kind: 'head', text: t('ui.squads.result.head') },
     {
@@ -149,6 +160,8 @@ export interface MissionSheetContext {
   nowMs: number;
   /** A finished battle's result is still waiting to be filed: it cannot be fought again. */
   resultPending: boolean;
+  /** Extraction was tapped once and awaits its confirm (the ground war). */
+  extractArmed?: boolean;
 }
 
 /** Fight (or Continue battle) is offered when the mission is hand-played and a battle is waiting. */
@@ -169,14 +182,15 @@ export function missionSheetModel(
     {
       kind: 'title',
       text: t('ui.squads.mission.title', {
-        kind: t(`mission.kind.${m.kind}`),
+        kind: kindName(m),
         place: placeLabel(state, m.hex),
       }),
     },
     {
       kind: 'sub',
-      text:
-        m.mode === 'manual'
+      text: m.result?.extracted
+        ? t('ui.squads.mission.sub_extracted', { status: t(missionStatusKey(m)) })
+        : m.mode === 'manual'
           ? t('ui.squads.mission.sub_manual', { status: t(missionStatusKey(m)) })
           : t('ui.squads.mission.sub', {
               mode: t(`ui.squads.mode.${m.mode}`),
@@ -185,6 +199,13 @@ export function missionSheetModel(
             }),
     },
   ];
+  const call = callOf(state, m);
+  if (call) {
+    rows.push({
+      kind: 'sub',
+      text: t('ui.calls.mission_for', { call: t(getArchetype(call.archetype).nameKey) }),
+    });
+  }
   const actions: SheetAction[] = [];
   if (canFight(m)) {
     const resume = m.status === 'in_battle';
@@ -197,6 +218,7 @@ export function missionSheetModel(
       command: { kind: 'fight', missionId },
     });
   }
+  actions.push(...missionGroundActions(state, m, minute, ctx.extractArmed === true));
   actions.push({
     id: 'target',
     labelKey: 'ui.squads.action.show_target',
@@ -220,10 +242,11 @@ export function missionSheetModel(
             text: t('ui.squads.mission.odds_alone'),
             value: t('ui.squads.mission.odds_alone_value', {
               chance: odds.chance,
+              band: t(`ui.odds.band.${chanceBand(odds.chance)}`),
               doctrine: t('ui.squads.doctrine.cautious'),
             }),
           }
-        : { kind: 'kv', text: t('ui.squads.mission.odds'), value: `${odds.chance}%` },
+        : { kind: 'kv', text: t('ui.squads.mission.odds'), value: chanceText(odds.chance) },
     );
     rows.push({ kind: 'bar', text: '', frac: odds.chance / 100, tone: chanceBand(odds.chance) });
     rows.push({
@@ -233,6 +256,7 @@ export function missionSheetModel(
         : t('ui.squads.mission.loot_auto', { doctrine, loot: lootPercent(m.doctrine) }),
     });
   }
+  rows.push(...missionGroundRows(state, m));
   rows.push({ kind: 'head', text: t('ui.squads.mission.squad') });
   for (const id of m.soldierIds) {
     const c = state.colonists.find((x) => x.id === id);
@@ -258,6 +282,8 @@ export interface StripLine {
   tone: Tone;
   /** The battle can be fought (or resumed) straight from the banner; false while a result is still to be filed. */
   fight: boolean;
+  /** The line is a mid-mission decision (M4e): a tap opens its card, not a battle. */
+  event?: boolean;
 }
 
 /**
@@ -270,6 +296,11 @@ export function missionStripLine(
   nowMs: number,
   resultPending = false,
 ): StripLine | null {
+  // a squad waiting on a decision comes first: its card has a clock
+  for (const m of state.missions) {
+    const text = eventStripText(state, m, nowMs);
+    if (text !== null) return { missionId: m.id, tone: 'warn', fight: false, event: true, text };
+  }
   for (const m of state.missions) {
     if (m.mode !== 'manual') continue;
     if (m.status === 'awaiting_battle' && m.contactAt !== null) {

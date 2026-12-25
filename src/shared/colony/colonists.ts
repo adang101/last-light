@@ -126,17 +126,33 @@ export function colonistName(c: Colonist, t: (key: string) => string): string {
  */
 export function isAboard(
   state: { eden: { shuttle: { down: readonly string[] } } },
-  c: Pick<Colonist, 'id' | 'settlementId'> & {
-    soldier?: Pick<SoldierRecord, 'missionId'> & { stationedAt?: string | null };
+  c: Pick<Colonist, 'id' | 'settlementId' | 'convoy' | 'onCall'> & {
+    soldier?: Pick<SoldierRecord, 'missionId'> & {
+      stationedAt?: string | null;
+      homeAt?: number;
+    };
   },
 ): boolean {
   return (
     c.settlementId === null &&
+    c.convoy !== true &&
+    c.onCall !== true &&
     !state.eden.shuttle.down.includes(c.id) &&
     (c.soldier?.missionId ?? null) === null &&
-    (c.soldier?.stationedAt ?? null) === null
+    (c.soldier?.stationedAt ?? null) === null &&
+    c.soldier?.homeAt === undefined
   );
 }
+
+/** On the road with the Long Convoy (M4g), as a settler or as its escort: nowhere else until the column is in. */
+export const onConvoy = (c: {
+  convoy?: boolean;
+  soldier?: { missionId: string | null };
+}): boolean => c.convoy === true || c.soldier?.missionId === 'convoy';
+
+/** Away with the convoy, or as a guest on a call (M4k): no post, no shuttle and no enlistment until they are back. */
+export const onTheRoad = (c: Parameters<typeof onConvoy>[0] & { onCall?: boolean }): boolean =>
+  onConvoy(c) || c.onCall === true;
 
 /**
  * Can the colonist work on the ship (a builder, a crew member, a hand to send down)? Aboard and not on the soldier

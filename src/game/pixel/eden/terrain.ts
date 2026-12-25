@@ -38,9 +38,9 @@ const TERRAIN_SEED: Readonly<Record<TerrainId, number>> = {
 };
 
 /** Ground colour of a top pixel: screen (x, y), plan offset (px, py) from the hex centre. */
-type Ground = (x: number, y: number, px: number, py: number) => number;
+export type Ground = (x: number, y: number, px: number, py: number) => number;
 
-interface Look {
+export interface Look {
   ground: (seed: number) => Ground;
   /** The plinth's cross-section ramp (lit left face, shadowed right face). */
   side: Ramp;
@@ -78,14 +78,14 @@ const SPRITES: Readonly<Record<string, Rows>> = {
   shardTall: ['p.', 'pp', 'pp', 'pp', 'pp', 'pp', 'pp'],
 };
 
-function sprite(name: string, legend: Readonly<Record<string, Ramp | number>>): PixelBuffer {
+export function sprite(name: string, legend: Readonly<Record<string, Ramp | number>>): PixelBuffer {
   const rows = SPRITES[name] as Rows;
   const sk = new Sketch(rows[0]!.length, rows.length).put(rows);
   return ink(sk, { legend, base: 'mid' });
 }
 
 /** Stand a sprite on a plan point (its bottom row's middle on the point). */
-function stand(b: PixelBuffer, s: PixelBuffer, px: number, py: number): void {
+export function stand(b: PixelBuffer, s: PixelBuffer, px: number, py: number): void {
   const x = Math.round(T.ax + px - s.w / 2);
   const y = Math.round(T.ay + py * SQ - s.h + 1);
   b.blit(s, x, y);
@@ -97,7 +97,7 @@ interface Spot {
 }
 
 /** Scatter n points on the hex top (plan), kept off the centre for a site, sorted back to front. */
-function scatter(seed: number, n: number, site: boolean, rMin = 0, rMax = 0.8): Spot[] {
+export function scatter(seed: number, n: number, site: boolean, rMin = 0, rMax = 0.8): Spot[] {
   const r = rng(seed);
   const out: Spot[] = [];
   const lo = site ? Math.max(rMin, 0.55) : rMin;
@@ -118,7 +118,7 @@ function scatter(seed: number, n: number, site: boolean, rMin = 0, rMax = 0.8): 
 
 // --- peaks and mesas -----------------------------------------------------------------------------------------
 /** A mountain peak: lit left face, shadowed right face, a jagged ridge and a snow cap, outlined. */
-function peak(h: number, hw: number, seed: number, snow = true): PixelBuffer {
+export function peak(h: number, hw: number, seed: number, snow = true): PixelBuffer {
   const w = hw * 2 + 3;
   const b = new PixelBuffer(w, h + 2);
   const ax = hw + 1;
@@ -154,7 +154,7 @@ function peak(h: number, hw: number, seed: number, snow = true): PixelBuffer {
 }
 
 /** A canyon mesa: a flat cap over stepped cliffs in banded rust and soil, outlined. */
-function mesa(w: number, h: number, seed: number): PixelBuffer {
+export function mesa(w: number, h: number, seed: number): PixelBuffer {
   const capH = Math.max(3, Math.round(w * 0.3));
   const b = new PixelBuffer(w + 2, h + capH + 2);
   const r = rng(seed);
@@ -245,14 +245,19 @@ const glassGround =
     return tn(GLASS, n < 0.3 ? 2 : n < 0.7 ? 3 : 4);
   };
 
+/** Ash: cold grey plains combed by the wind into long low drifts, with cracks where the ground baked. */
 const ashGround =
   (s: number): Ground =>
-  (x, y) => {
-    const n = noise(x, y, 6, s);
-    const drift = noise(x, y * 2, 10, s + 2);
-    if (drift > 0.74) return tn(BONE, 3);
-    if (hash(x, y, s) < 0.05) return tn(ROCK, 1);
-    return tn(BONE, n < 0.4 ? 1 : 2);
+  (x, y, px, py) => {
+    const n = noise(x, y, 7, s);
+    // drift crests: broken lines leaning across the hex, lit on their upper side
+    const w = py * 1.1 + px * 0.3 + (noise(x, y, 14, s + 2) - 0.5) * 16;
+    const crest = ((Math.floor(w) % 9) + 9) % 9;
+    const broken = noise(x, y, 5, s + 7) > 0.42;
+    if (crest === 0 && broken) return tn(BONE, 3);
+    if (crest === 1 && broken) return tn(ROCK, 1);
+    if (hash(x, y, s) < 0.02) return tn(ROCK, 1);
+    return n < 0.32 ? tn(ROCK, 2) : tn(BONE, 2);
   };
 
 /** Coast: sand on one side, foam at the line, shallows and deep water on the other. */
@@ -274,10 +279,10 @@ function coastGround(s: number, variant: number): Ground {
 }
 
 // --- relief ---------------------------------------------------------------------------------------------------
-const LEAF = { l: CANOPY, n: WOOD };
-const DARK_LEAF = { l: CANOPY_DARK, n: WOOD };
-const STONE = { z: ROCK };
-const DEAD = { u: BONE, '2': ROCK };
+export const LEAF = { l: CANOPY, n: WOOD };
+export const DARK_LEAF = { l: CANOPY_DARK, n: WOOD };
+export const STONE = { z: ROCK };
+export const DEAD = { u: BONE, '2': ROCK };
 const SHARD = { p: SPIKE };
 
 function flatsRelief(b: PixelBuffer, seed: number, site: boolean): void {

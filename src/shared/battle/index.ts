@@ -88,3 +88,11 @@ export type { FortifySpec } from './fortify';
 
 export { sightOf, hasAbility, mobilityOf, auraBonus, effectiveArmor } from './modifiers';
 export type { AbilityOption } from './abilities';
+export {
+  SURVIVOR_NOTICE,
+  SURVIVOR_SPEED,
+  stepSurvivors,
+  survivorsFrom,
+  survivorsSaved,
+} from './survivors';
+export * from './plough';

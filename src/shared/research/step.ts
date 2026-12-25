@@ -10,6 +10,7 @@ import { BREAKTHROUGH_DETECTION, BREAKTHROUGH_FROM_ACT } from '../../data/resear
 import { getNode } from '../../data/research/nodes';
 import { moveTrust, officerOfTree } from '../campaign/trust';
 import type { ColonyEvent, ColonyState } from '../colony/types';
+import { addSpike } from '../signal/spikes';
 import { canPayNode, nodeCost, nodeMinutes, researchSlots } from './rules';
 
 /** Start queued nodes while a place is free and the first in line can be paid. Returns true when one started. */
@@ -54,6 +55,8 @@ function finish(s: ColonyState, id: string, now: number, events: ColonyEvent[]):
   if (breakthrough) r.breakthroughs.push({ id, minute: now, act });
   const detection = breakthrough && act >= BREAKTHROUGH_FROM_ACT ? BREAKTHROUGH_DETECTION : 0;
   events.push({ type: 'research_done', minute: now, nodeId: id, breakthrough, detection });
+  // A breakthrough is heard (M4d): the Detection it counts is added at once, doubled while a sweep passes.
+  if (detection > 0) addSpike(s, 'breakthrough', detection, now, events);
   moveTrust(s, officerOfTree(def.tree), TRUST_NODE_DONE, 'research', now, events);
 }
 

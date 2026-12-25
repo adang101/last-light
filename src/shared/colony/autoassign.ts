@@ -1,7 +1,8 @@
 /** Auto-assign, shared by the action and by `createColony` (the starting colony is staffed). */
 import { getRoomDef, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { priorityPull } from '../signal/priorities';
 import { isWrecked } from '../vault/rooms';
-import { workerContribution } from './colonists';
+import { onTheRoad, workerContribution } from './colonists';
 import { moraleFactor } from './core';
 import type { Colonist, ColonyState, Room, RoomDef } from './types';
 
@@ -19,6 +20,9 @@ function priorityRooms(s: ColonyState): Room[] {
       (x, y) =>
         // The Bridge (M3e) takes whoever is left: it never outranks the rooms that make power, food and alloys.
         Number(x.type === 'command_bunker') - Number(y.type === 'command_bunker') ||
+        // The production priorities (M4d) reorder the rooms that can be shut down; the never-shut ones stay first.
+        Number(rank(y) === Infinity) - Number(rank(x) === Infinity) ||
+        priorityPull(s, y.type) - priorityPull(s, x.type) ||
         rank(y) - rank(x) ||
         (x.id < y.id ? -1 : 1),
     );
@@ -45,6 +49,7 @@ export function autoAssignColonists(s: ColonyState, only?: ReadonlySet<string>):
       (only === undefined || only.has(c.id)) &&
       !c.locked &&
       !c.building &&
+      !onTheRoad(c) &&
       (c.injuredUntil ?? 0) <= s.minute &&
       c.settlementId === null &&
       !c.soldier?.active &&

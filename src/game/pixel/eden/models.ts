@@ -42,6 +42,8 @@ import {
 import type { Prim, V3 } from '../rig';
 import { AF, R_TOP, SQ, edgeNormal, fillPoly, hash, planDisc, tn } from './inks';
 import { box, cap, ell, place, renderModel, screenOf, strut, type RenderOpt } from './sculpt';
+import { pylonModel } from './ground';
+import { probeWreck } from './regions';
 
 const M = AF.model;
 
@@ -237,6 +239,30 @@ function sensorMast(): PixelBuffer {
   ps.push(strut([2, 1, h - 5], [2, 4, h - 5], 0.3, ARMOR, 'sm.feed'));
   ps.push(ell([0, 0, h + 1], [1.2, 1.2, 1.2], ALERT, 'sm.light', { glow: 2 }));
   ps.push(box([-7, 4, 1.8], [2.4, 1.8, 1.8], PAINT, 'sm.hut'));
+  return renderModel(ps, { shadow: [10, 8] });
+}
+
+/**
+ * The Dampener Pylon (M4d): a tapered UTSC mast on a concrete footing, three dark baffle discs stacked up it with a
+ * dim blue field ring under each (the hush it throws over its hex and the six round it), a blue lamp on top and a
+ * squat power cell at its foot. Solid and quiet where the Sensor Mast is a lattice with a dish and a red light.
+ */
+function dampenerPylon(): PixelBuffer {
+  const h = 25;
+  const ps: Prim[] = [
+    pad(8, 7, 'dp.pad'),
+    box([0, 0, 2], [3.2, 3.2, 1.4], CONCRETE, 'dp.foot', { rim: true, round: 0.6 }),
+    strut([0, 0, 2], [0, 0, h], 1.3, ARMOR, 'dp.mast', { rim: true }),
+  ];
+  for (const [i, z] of [7.5, 13.5, 19].entries()) {
+    const r = 6.2 - i * 1.3;
+    ps.push(ell([0, 0, z], [r, r, 0.9], GUN, `dp.baffle${i}`, { rim: true }));
+    ps.push(ell([0, 0, z - 1.3], [r - 0.8, r - 0.8, 0.3], ACCENT, `dp.ring${i}`, { glow: 2 }));
+  }
+  ps.push(ell([0, 0, h + 1.4], [1.3, 1.3, 1.3], ACCENT, 'dp.lamp', { glow: 4 }));
+  ps.push(box([-6.5, 3.5, 1.6], [2, 1.6, 1.6], PAINT, 'dp.cell', { rim: true }));
+  ps.push(box([-6.5, 5.2, 2.2], [0.9, 0.2, 0.5], ACCENT, 'dp.cellLed', { glow: 2, round: 0 }));
+  ps.push(strut([-5, 3, 2.4], [-1.2, 0.6, 4], 0.3, GUN, 'dp.lead'));
   return renderModel(ps, { shadow: [10, 8] });
 }
 
@@ -672,6 +698,10 @@ const FEATURES: Readonly<Record<FeatureId, () => PixelBuffer>> = {
   ruin,
   foundry,
   stronghold,
+  // M4e: the Aegis pylon (./ground)
+  pylon: pylonModel,
+  // M4f: the Pale whisper probe's wreck (./regions)
+  probe: probeWreck,
 };
 
 const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelBuffer>> = {
@@ -683,6 +713,7 @@ const IMPROVEMENTS: Readonly<Record<Exclude<ImprovementId, 'road'>, () => PixelB
   dig_site: digSite,
   turret_nest: turretNest,
   wall: wallRing,
+  dampener_pylon: dampenerPylon,
 };
 
 const STORY: Readonly<Record<StorySite, () => PixelBuffer>> = {

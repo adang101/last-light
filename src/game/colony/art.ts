@@ -224,6 +224,295 @@ export function labHolos(cells: number): { x: number; y: number }[] {
   return Array.from({ length: cells }, (_, i) => ({ x: Math.round(i * CELL_W + 62), y: 74 }));
 }
 
+// --- ship defense (M4c) -----------------------------------------------------------------------------------------
+/**
+ * The Memorial Wall in the Chapel (a one-cell room): a framed slate panel with name plates, in nominal px from the
+ * Chapel texture's top-left (the frame included): a tap target for "visit the wall". The names are an overlay sized
+ * like the Chapel (`memorial(step)`), drawn over the room texture like `shieldCharge`; `memorialStep(fallen)` picks
+ * the step for a count of the fallen. MEMORIAL_FILL[step] plates are lit; the wall holds 30, then stays full.
+ */
+export const MEMORIAL_WALL = { x: 39, y: 33, w: 58, h: 63 } as const;
+export const MEMORIAL_FILL: readonly number[] = [
+  0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 27, 30,
+];
+export const MEMORIAL_STEPS = MEMORIAL_FILL.length;
+export function memorialStep(fallen: number): number {
+  let step = 0;
+  MEMORIAL_FILL.forEach((n, i) => {
+    if (fallen >= n) step = i;
+  });
+  return step;
+}
+/**
+ * The boarding party in a room: three Aegis constructs, FX_W x FX_H, drawn like a fire frame (origin at a cell's
+ * top-left offset by -ROOM_PAD_TOP), once per party, on the room's middle cell. They face right: flip the image when
+ * the Bridge (where they head) is to the left. Frames BOARDERS_IDLE loop while nobody fights them (~400 ms), and
+ * BOARDERS_ATTACK while they fight (~180 ms). Draw them over the room and under the crew.
+ */
+export const BOARDER_FRAMES = 4;
+export const BOARDERS_IDLE: readonly number[] = [0, 1];
+export const BOARDERS_ATTACK: readonly number[] = [2, 3];
+/**
+ * The Skiff clamped to the outer hull above the boarded room (SKIFF_W x SKIFF_H). Its nose meets the hull at
+ * SKIFF_ANCHOR: put that point at (the room's centre x, layerTop(0) - HULL_TOP_ABOVE), so it sits on the outer hull
+ * whatever deck the room is on. Loop the SKIFF_FRAMES cutting-glow frames ~140 ms. Drawn in the backdrop band.
+ */
+export const SKIFF_W = 160;
+export const SKIFF_H = 112;
+export const SKIFF_ANCHOR = { x: 80, y: 100 } as const;
+export const SKIFF_FRAMES = 3;
+/** How far above the hull ring's top (layerTop(0)) the outer hull's surface is in the backdrop. */
+export const HULL_TOP_ABOVE = 60;
+/**
+ * Point Defense firing (FLAK_W x FLAK_H): tracers climbing from the hull and flak bursts. Draw it with its bottom
+ * centre on the hull surface over a Point Defense room (x = room centre, y = layerTop(0) - HULL_TOP_ABOVE); loop the
+ * FLAK_FRAMES ~90 ms while a boarding craft is engaged, or while the shuttle flies with Covering fire.
+ */
+export const FLAK_W = 192;
+export const FLAK_H = 240;
+export const FLAK_FRAMES = 4;
+/** An Aegis Skiff shot down (KILL_W x KILL_H, centred where it dies, inside the flak); play the frames once, ~110 ms. */
+export const KILL_W = 96;
+export const KILL_H = 72;
+export const KILL_FRAMES = 4;
+/**
+ * Ship defense icons (DEFENSE_ICON nominal px square, like the incident icons): the defensive rooms of the Ship status
+ * sheet, the Pressure doors upgrade, the Covering fire order, armed crew and boarders markers, the fallen (Memorial
+ * Wall), a Vigil pass and a region.
+ */
+export const DEFENSE_ICON = 32;
+export const DEFENSE_ICONS = [
+  'point_defense',
+  'chapel',
+  'shield_array',
+  'sensor_suite',
+  'armory',
+  'command_bunker',
+  'medbay',
+  'pressure_doors',
+  'covering',
+  'armed',
+  'boarders',
+  'fallen',
+  'vigil',
+  'region',
+] as const;
+export type DefenseIcon = (typeof DEFENSE_ICONS)[number];
+
+// --- the Signal (M4d) -------------------------------------------------------------------------------------------
+/**
+ * The Dampener Core at work (two cells, the room's only width): an overlay sized like the room, drawn over the room
+ * texture like `labActive` while the Core is powered, standing and crewed (it is dampening). Ripples of the ship's
+ * noise close in on the column, its heart lights with a pulse running down it, and the stations' scopes show the
+ * noise and its inverse cancelling. Loop CORE_FRAMES ~180 ms; frame 0 under reduced motion.
+ */
+export const CORE_FRAMES = 4;
+/**
+ * The Comms Array on the air (one cell): `broadcast` (wide arcs from the dish into space, the amber lamp; it adds
+ * Signature) or `tight` (one narrow green beam with packets running up it, the green lamp; tight-beam). Drawn over
+ * the room while it is powered and standing; loop COMMS_FRAMES ~220 ms; frame 0 under reduced motion.
+ */
+export const COMMS_FRAMES = 3;
+export const COMMS_MODES = ['broadcast', 'tight'] as const;
+export type CommsMode = (typeof COMMS_MODES)[number];
+/**
+ * Signal icons (SIGNAL_ICON nominal px square, like the defense icons): Signature and Detection for the top bar's
+ * meter, a spike, the doctrines (Silent, Overwhelming force) and the Suppressor for the briefing, the Quiet priority,
+ * Go quiet for the Kindling log, tight-beam for the Comms Array's sheet, and one per Signature source of the Signal
+ * sheet as `source.<id>` (the rules' line ids: `signal.source.<id>` is its label).
+ */
+export const SIGNAL_ICON = 32;
+export const SIGNAL_SOURCE_IDS = [
+  'convoy',
+  'ember',
+  'reactor',
+  'comms',
+  'shuttle',
+  'core',
+  'settlement',
+  'mine',
+  'habitat',
+  'landing_pad',
+  'turret_nest',
+  'sensor_mast',
+  'node_relay',
+  'node_vault',
+  'wreck',
+  'pylon',
+  'dampener_node',
+  'calls',
+] as const;
+export const SIGNAL_ICONS = [
+  'signature',
+  'detection',
+  'spike',
+  'silent',
+  'overwhelming',
+  'suppressor',
+  'quiet',
+  'go_quiet',
+  'tight_beam',
+  ...SIGNAL_SOURCE_IDS.map((id) => `source.${id}` as const),
+] as const;
+export type SignalIcon = (typeof SIGNAL_ICONS)[number];
+
+// --- the ground war (M4e) -------------------------------------------------------------------------------------
+/**
+ * The Drop Bay's tubes (one overlay a tube, DROP_TUBE_W x ROOM_H, drawn at the tube's x in the two-cell room: the
+ * pixel art's `DROP_BAY.tubes`; a tier opens tubes 0..tier-1): `racked` a pod in its cradle (loop), `arming` the
+ * clamps hot before a drop (loop), `launch` the drop (DROP_TUBE_FRAMES.launch frames ~120 ms, played once), `empty`
+ * the cradle bare while a pod is re-racked.
+ */
+export const DROP_TUBE_W = 48;
+export const DROP_TUBE_STATES = ['racked', 'arming', 'launch', 'empty'] as const;
+export type DropTubeState = (typeof DROP_TUBE_STATES)[number];
+export const DROP_TUBE_FRAMES: Readonly<Record<DropTubeState, number>> = {
+  racked: 2,
+  arming: 2,
+  launch: 4,
+  empty: 1,
+};
+/**
+ * The Weapons Deck's Charge (a two-cell overlay): `level` 0..5 capacitor columns lit, CHARGE_FRAMES shimmer (~200 ms);
+ * and the orbital strike leaving the gun, WEAPONS_FIRE_FRAMES (~100 ms, played once).
+ */
+export const CHARGE_LEVELS = 6;
+export const CHARGE_FRAMES = 2;
+export const WEAPONS_FIRE_FRAMES = 3;
+/**
+ * A support unit parked in the Hangar (HANGAR_UNIT_W x HANGAR_UNIT_H, its ground point at (W / 2, H - 2): draw it on
+ * the pixel art's `HANGAR.slots`, filled in order, one per unit held).
+ */
+export const HANGAR_UNIT_W = 80;
+export const HANGAR_UNIT_H = 52;
+export const HANGAR_UNITS = ['drone', 'turret_kit', 'mule', 'bulldog'] as const;
+export type HangarUnitId = (typeof HANGAR_UNITS)[number];
+/** Ground war icons (GROUND_ICON nominal px square): see src/game/pixel/icons/groundIcons.ts for the ids. */
+export const GROUND_ICON = 32;
+export const GROUND_ICONS = [
+  'mod.night',
+  'mod.storm',
+  'mod.elite',
+  'mod.timed',
+  'mod.hostages',
+  'mod.contested',
+  'mod.ambush_site',
+  'mod.relic',
+  'event.ambush',
+  'event.stranded',
+  'event.cache',
+  'event.castellan',
+  'support.orbital_strike',
+  'support.cinders',
+  'support.extraction',
+  'support.medevac',
+  'unit.drone',
+  'unit.turret_kit',
+  'unit.mule',
+  'unit.bulldog',
+  'cinder',
+  'charge',
+  'charge_empty',
+  'take_command',
+] as const;
+export type GroundIcon = (typeof GROUND_ICONS)[number];
+
+// --- the Act II regions (M4f) -----------------------------------------------------------------------------------
+/** The Precursor Vault waking (a two-cell overlay on its room, in place of the ordinary surge): loop ~130 ms. */
+export const VAULT_SURGE_FRAMES = 4;
+/**
+ * The hull bays, standing on the outer hull in the backdrop band (`HULL_BAYS` places them; their foot sits HULL_BAY_SINK
+ * into the hull): the Cryo Bay, `idle` or thawing a wake (CRYO_THAW_FRAMES, ~420 ms), and the Shuttle Bay, with its
+ * shuttle `home` or `lost`. Both change with their tier.
+ */
+export const CRYO_STATES = ['idle', 'thaw'] as const;
+export type CryoState = (typeof CRYO_STATES)[number];
+export const CRYO_THAW_FRAMES = 3;
+export const BAY_STATES = ['home', 'lost'] as const;
+export type BayState = (typeof BAY_STATES)[number];
+export const HULL_BAY_SINK = 6;
+/** World x and size of each hull bay (the Skiffs clamp on in front of them). */
+export const HULL_BAYS = {
+  cryo: { x: 196, w: 200, h: 78 },
+  shuttle: { x: 496, w: 264, h: 86 },
+} as const;
+/** Act II icons (REGION_ICON nominal px square): see src/game/pixel/icons/regionIcons.ts for the ids. */
+export const REGION_ICON = 32;
+export const REGION_ICONS = [
+  'wake',
+  'thaw',
+  'restore',
+  'restored',
+  'link',
+  'unlinked',
+  'zoom.region',
+  'zoom.continent',
+  'region.ashfall_canyon',
+  'region.silverrun_basin',
+  'region.glass_flats',
+  'uplink',
+  'uplink_silent',
+  'probe',
+  'pylon',
+  'shuttle_first',
+  'shuttle_second',
+  'bay.cryo',
+  'bay.shuttle',
+  'room.rec_deck',
+  'room.precursor_vault',
+  'reactivation',
+  'carry',
+  // Act II's story (M4g): src/game/pixel/icons/actTwoIcons.ts
+  'convoy',
+  'convoy.moving',
+  'convoy.halted',
+  'convoy.ambush',
+  'convoy.arrived',
+  'route.river',
+  'route.highway',
+  'wreck.strip',
+  'wreck.bury',
+  'wreck.skiff',
+  'trust',
+  'trust.up',
+  'trust.down',
+  'plough',
+  'boarding',
+  'drop',
+  'sweep',
+  'survey',
+  // the calls from Eden (M4k): src/game/pixel/icons/callIcons.ts
+  'calls',
+  'call.time',
+  'call.pair',
+  'call.lead',
+  'call.twist.second_wave',
+  'call.twist.double_prize',
+  'call.twist.scattered',
+  'call.twist.borrowed_ground',
+  'call.twist.guest',
+  'call.twist.false_call',
+  'call.twist.already_looted',
+  'call.twist.hard_light',
+  'call.twist.no_dropship',
+  'call.pay.colonists',
+  'call.pay.intel',
+  'call.pay.gear',
+  'call.pay.detection',
+  'call.pay.signature',
+  'call.pay.no_strike',
+  'call.cost.gone',
+  'call.cost.strike_boost',
+  'call.cost.noise',
+  'call.cost.seals',
+  'call.cost.signature',
+  'call.cost.strike',
+  'call.cost.region_garrisons',
+  'call.cost.buried',
+  'call.cost.nothing',
+] as const;
+export type RegionIcon = (typeof REGION_ICONS)[number];
+
 /** Texture keys. Rooms: one per type, tier and width (1..3 cells; fixed-width rooms only their own). */
 export const colonyKeys = {
   room: (type: RoomTypeId, tier: Tier, cells: number) => `colony.room.${type}.${tier}.${cells}`,
@@ -293,6 +582,47 @@ export const colonyKeys = {
   incident: (kind: IncidentIcon) => `colony.icon.incident.${kind}`,
   /** The Vigil overhead, frame 0..VIGIL_FRAMES-1 (watching, charging, firing). */
   vigil: (frame: number) => `colony.vigil.${frame}`,
+  // Ship defense (M4c).
+  /** The Memorial Wall's names over the Chapel, step 0..MEMORIAL_STEPS-1 (`memorialStep`). */
+  memorial: (step: number) => `colony.memorial.${step}`,
+  /** The boarding party, frame 0..BOARDER_FRAMES-1. */
+  boarders: (frame: number) => `colony.fx.boarders.${frame}`,
+  /** The Skiff clamped to the hull, frame 0..SKIFF_FRAMES-1. */
+  skiff: (frame: number) => `colony.fx.skiff.${frame}`,
+  /** Point Defense flak, frame 0..FLAK_FRAMES-1. */
+  flak: (frame: number) => `colony.fx.flak.${frame}`,
+  /** A Skiff shot down, frame 0..KILL_FRAMES-1. */
+  skiffDown: (frame: number) => `colony.fx.skiffdown.${frame}`,
+  /** A ship defense icon. */
+  defenseIcon: (id: DefenseIcon) => `colony.icon.defense.${id}`,
+  // The Signal (M4d).
+  /** The Dampener Core at work, frame 0..CORE_FRAMES-1 (a two-cell room overlay). */
+  coreActive: (frame: number) => `colony.signal.core.${frame}`,
+  /** The Comms Array on the air in a mode, frame 0..COMMS_FRAMES-1 (a one-cell room overlay). */
+  commsActive: (mode: CommsMode, frame: number) => `colony.signal.comms.${mode}.${frame}`,
+  /** A Signal icon. */
+  signalIcon: (id: SignalIcon) => `colony.icon.signal.${id}`,
+  // The ground war (M4e).
+  /** A Drop Bay tube in a state, frame 0..DROP_TUBE_FRAMES[state]-1. */
+  dropTube: (state: DropTubeState, frame: number) => `colony.ground.tube.${state}.${frame}`,
+  /** The Weapons Deck holding `level` Charge (0..5), frame 0..CHARGE_FRAMES-1 (a two-cell room overlay). */
+  weaponsCharge: (level: number, frame: number) => `colony.ground.charge.${level}.${frame}`,
+  /** An orbital strike leaving the Weapons Deck, frame 0..WEAPONS_FIRE_FRAMES-1 (a two-cell room overlay). */
+  weaponsFire: (frame: number) => `colony.ground.fire.${frame}`,
+  /** A support unit parked in the Hangar. */
+  hangarUnit: (unit: HangarUnitId) => `colony.ground.hangar.${unit}`,
+  /** A ground war icon. */
+  groundIcon: (id: GroundIcon) => `colony.icon.ground.${id}`,
+  // The Act II regions (M4f).
+  /** The Precursor Vault's reactivation surge, frame 0..VAULT_SURGE_FRAMES-1 (a two-cell room overlay). */
+  vaultSurge: (frame: number) => `colony.region.vault.${frame}`,
+  /** The Cryo Bay on the hull; `idle` has frame 0 only. */
+  cryoBay: (tier: Tier, state: CryoState, frame: number) =>
+    `colony.region.cryo.${tier}.${state}.${frame}`,
+  /** The Shuttle Bay on the hull. */
+  shuttleBay: (tier: Tier, state: BayState) => `colony.region.bay.${tier}.${state}`,
+  /** An Act II icon. */
+  regionIcon: (id: RegionIcon) => `colony.icon.region.${id}`,
 } as const;
 
 /** Every incident texture of the contract with its nominal size, in bake order (both art sources use it). */
@@ -312,6 +642,66 @@ export function incidentTextures(): { key: string; w: number; h: number }[] {
   add(colonyKeys.injured, INJ, INJ);
   for (const k of INCIDENT_ICONS) add(colonyKeys.incident(k), ICON_INC, ICON_INC);
   for (let i = 0; i < VIGIL_FRAMES; i++) add(colonyKeys.vigil(i), VIGIL_W, VIGIL_H);
+  return out;
+}
+
+/** Every ship defense texture (M4c) with its nominal size: every source paints them from the pixel art. */
+export function defenseTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < MEMORIAL_STEPS; i++) add(colonyKeys.memorial(i), CELL_W, ROOM_H);
+  for (let i = 0; i < BOARDER_FRAMES; i++) add(colonyKeys.boarders(i), FX_W, FX_H);
+  for (let i = 0; i < SKIFF_FRAMES; i++) add(colonyKeys.skiff(i), SKIFF_W, SKIFF_H);
+  for (let i = 0; i < FLAK_FRAMES; i++) add(colonyKeys.flak(i), FLAK_W, FLAK_H);
+  for (let i = 0; i < KILL_FRAMES; i++) add(colonyKeys.skiffDown(i), KILL_W, KILL_H);
+  for (const id of DEFENSE_ICONS) add(colonyKeys.defenseIcon(id), DEFENSE_ICON, DEFENSE_ICON);
+  return out;
+}
+
+/** Every Signal texture (M4d) with its nominal size: every source paints them from the pixel art. */
+export function signalTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < CORE_FRAMES; i++)
+    add(colonyKeys.coreActive(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const m of COMMS_MODES)
+    for (let i = 0; i < COMMS_FRAMES; i++)
+      add(colonyKeys.commsActive(m, i), CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const id of SIGNAL_ICONS) add(colonyKeys.signalIcon(id), SIGNAL_ICON, SIGNAL_ICON);
+  return out;
+}
+
+/** Every ground war texture (M4e) with its nominal size: every source paints them from the pixel art. */
+export function groundTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (const st of DROP_TUBE_STATES)
+    for (let i = 0; i < DROP_TUBE_FRAMES[st]; i++)
+      add(colonyKeys.dropTube(st, i), DROP_TUBE_W, ROOM_H);
+  for (let lv = 0; lv < CHARGE_LEVELS; lv++)
+    for (let i = 0; i < CHARGE_FRAMES; i++)
+      add(colonyKeys.weaponsCharge(lv, i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (let i = 0; i < WEAPONS_FIRE_FRAMES; i++)
+    add(colonyKeys.weaponsFire(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  for (const u of HANGAR_UNITS) add(colonyKeys.hangarUnit(u), HANGAR_UNIT_W, HANGAR_UNIT_H);
+  for (const id of GROUND_ICONS) add(colonyKeys.groundIcon(id), GROUND_ICON, GROUND_ICON);
+  return out;
+}
+
+/** Every Act II region texture (M4f) with its nominal size: every source paints them from the pixel art. */
+export function regionTextures(): { key: string; w: number; h: number }[] {
+  const out: { key: string; w: number; h: number }[] = [];
+  const add = (key: string, w: number, h: number) => out.push({ key, w, h });
+  for (let i = 0; i < VAULT_SURGE_FRAMES; i++)
+    add(colonyKeys.vaultSurge(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
+  const { cryo, shuttle } = HULL_BAYS;
+  for (const t of [1, 2, 3] as const) {
+    add(colonyKeys.cryoBay(t, 'idle', 0), cryo.w, cryo.h);
+    for (let i = 0; i < CRYO_THAW_FRAMES; i++)
+      add(colonyKeys.cryoBay(t, 'thaw', i), cryo.w, cryo.h);
+    for (const st of BAY_STATES) add(colonyKeys.shuttleBay(t, st), shuttle.w, shuttle.h);
+  }
+  for (const id of REGION_ICONS) add(colonyKeys.regionIcon(id), REGION_ICON, REGION_ICON);
   return out;
 }
 

@@ -46,11 +46,20 @@ export const SENSOR_MAST_SIGHT = 3;
 export const HELD_RING_RADIUS = 1;
 /** Aegis zones: hexes this close to a Foundry take no building and no founding. */
 export const AEGIS_ZONE_RADIUS = 2;
+/** An Aegis pylon (M4e) extends its Foundry's zone by this many hexes around itself; one that stands further than `AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH` from every Foundry has no zone to extend. */
+export const PYLON_ZONE_EXTENSION = 1;
+export const PYLON_ZONE_REACH = 1;
 
-/** Settlements. */
+/** Settlements: up to 3 in Act I and 6 from Act II (M4f). */
 export const MAX_SETTLEMENTS = 3;
+export const MAX_SETTLEMENTS_ACT_TWO = 6;
 export const SETTLEMENT_MIN_DISTANCE = 3;
 export const FOUND_COST_ALLOYS = 300;
+/** Founding with the Settler Charter researched (M4f). */
+export const FOUND_COST_CHARTER = 200;
+/** Ash Restoration (M4f): an ash hex becomes grassland. */
+export const RESTORE_COST_ALLOYS = 300;
+export const RESTORE_MINUTES = 24 * 60;
 /** Colonists living in a settlement that crew one Farm, Mine or Dig Site. */
 export const CREW_SIZE = 2;
 /**
@@ -59,6 +68,8 @@ export const CREW_SIZE = 2;
  */
 export const EMBER_RATIONS_ALARM_HOURS = 6;
 export const HOUSING_BASE = 12;
+/** The base once the Settler Charter is researched. */
+export const HOUSING_BASE_CHARTER = 18;
 export const HOUSING_MAX = 30;
 export const STOCKPILE_CAP = 600;
 export const EDEN_RATIONS_PER_COLONIST_HOUR = 1;
@@ -72,3 +83,7 @@ export const SHUTTLE_RESERVE_HOURS = 6;
 
 /** The shuttle flies at every server minute divisible by this. */
 export const SHUTTLE_PERIOD_MINUTES = 180;
+/** The second shuttle (M4f) flies this many minutes after the first, so a run leaves every 90. */
+export const SECOND_SHUTTLE_OFFSET = 90;
+/** What one run carries of each surface resource, by Shuttle Bay tier, from Act II (M4f; Act I has no cap). */
+export const SHUTTLE_CARRY_CAP: readonly [number, number, number] = [300, 800, 2000];

@@ -24,3 +24,33 @@ export {
   unlockRoom,
 } from './selectors';
 export type { IncidentView, MedbayStatus, RoomIncidentView } from './selectors';
+export { boardingsOpen, boardingShare, boardsInstead, launchBoarding } from './boarding';
+export { advanceBoarders, distanceToBridge, nextTowardBridge, unfoughtMinutes } from './route';
+export {
+  armedIds,
+  armoryCapacity,
+  chapelBonus,
+  coveringReady,
+  hasChapel,
+  pointDefenseStop,
+} from './defense';
+export { killColonist, recordFallen } from './fallen';
+export {
+  boardersInRoom,
+  coveringFireView,
+  defensiveRooms,
+  memorialWall,
+  shieldView,
+  shipStatus,
+  vigilSchedule,
+} from './view';
+export type {
+  BoardersView,
+  CoveringView,
+  DefensiveRoomView,
+  MemorialView,
+  Readiness,
+  ShieldView,
+  ShipStatusView,
+  VigilView,
+} from './view';

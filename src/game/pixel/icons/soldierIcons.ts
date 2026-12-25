@@ -442,6 +442,24 @@ export const GEAR_DRAW: Readonly<Record<string, Draw>> = {
   laser_sight: all(at(['sssss', 'sgggr', 'sssss'], 1, 6), (sk) => void sk.rect(6, 7, 9, 1, 'R')),
   suppressor: mid(['gggggggggggg', 'ssssssssssss', 'sgsgsgsgsgss', 'ssssssssssss', 'gggggggggggg']),
   recon_drone: mid(SYM.drone!.map((r) => r.replace(/a/g, 'c'))),
+  // M4e: the Mule (a hauler with a pack and a gun) and the Bulldog (a tracked gun carrier with a long barrel).
+  mule: mid([
+    '...ii.ii......',
+    '..iiiiiiii....',
+    '.ssssssssssscc',
+    '.ssssssssssss.',
+    '..g..g..g..g..',
+    '.g..g..g..g...',
+    '.gg.gg.gg.gg..',
+  ]),
+  bulldog: mid([
+    '........ggggggg',
+    '.....sssssss...',
+    '..ssssssssssss.',
+    '.sgggggggggggs.',
+    '.siiiiiiiiiiis.',
+    '..i.i.i.i.i.i..',
+  ]),
   turret_kit: all(
     at(
       SYM.turret!.map((r) => r.replace(/a/g, 's')),

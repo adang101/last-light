@@ -28,7 +28,13 @@ import {
 } from '../../src/game/squads/missionSheet';
 import { rowText } from '../../src/game/squads/rosterText';
 import { rosterModel, rowIndexAt } from '../../src/game/squads/rosterModel';
-import { chanceBand, compassOf, placeLabel, spanText } from '../../src/game/squads/squadText';
+import {
+  chanceBand,
+  chanceText,
+  compassOf,
+  placeLabel,
+  spanText,
+} from '../../src/game/squads/squadText';
 import { soldierSheetModel } from '../../src/game/squads/soldierSheet';
 import { hexSheetModel } from '../../src/game/eden/hexSheet';
 import { eventText } from '../../src/game/colony/colonyText';
@@ -182,7 +188,7 @@ describe('odds the roll will use (#4, #5)', () => {
     const b = briefingModel(s, 'gather', hex, d, 0)!;
     expect(b.ifLeftAlone).toBe(true);
     expect(b.odds!.parts.doctrine).toBe(DOCTRINES.cautious.chance);
-    expect(kv(b.sheet.rows, t('ui.squads.brief.chance_alone'))).toBe(`${b.odds!.chance}%`);
+    expect(kv(b.sheet.rows, t('ui.squads.brief.chance_alone'))).toBe(chanceText(b.odds!.chance));
     const out = must(s, launch('gather', hex, d.soldierIds, 'manual', { doctrine: 'aggressive' }));
     const contact = stepTo(out, mission(out).arriveAt).state;
     const field = fieldOdds(contact, mission(contact), contact.minute)!;
@@ -206,11 +212,11 @@ describe('odds the roll will use (#4, #5)', () => {
         t('ui.squads.mission.odds'),
       );
     // intel is partial by arrival (full lasts a day; the trip is short, so it is still full here)
-    expect(sheetOdds(out, 0)).toBe(`${fieldOdds(out, m, 0)!.odds.chance}%`);
+    expect(sheetOdds(out, 0)).toBe(chanceText(fieldOdds(out, m, 0)!.odds.chance));
     const arrived = stepTo(out, m.arriveAt).state;
     expect(mission(arrived).intel).toBe('full');
     expect(sheetOdds(arrived, arrived.minute)).toBe(
-      `${fieldOdds(arrived, mission(arrived), arrived.minute)!.odds.chance}%`,
+      chanceText(fieldOdds(arrived, mission(arrived), arrived.minute)!.odds.chance),
     );
   });
 

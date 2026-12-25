@@ -89,8 +89,25 @@ export {
   parseHexKey,
   range,
   ring,
+  carryCap,
+  cryoBayView,
+  foundCost,
+  groupCap,
+  groupOf,
+  growBoard,
+  hasActTwoBoard,
+  linkView,
+  linkedGroups,
+  regionsView,
+  restoreRefusal,
+  restoreView,
+  settlementCap,
+  shuttleBayView,
+  wakeRefusal,
+  wakeSize,
 } from '../eden';
 export type { Axial, EdenAction, HexIndex, InterceptionOdds, RunRoll, Yield } from '../eden';
+export type { CryoBayView, LinkView, RegionView, RestoreView, ShuttleBayView } from '../eden';
 export {
   MAX_BATCH,
   SyncError,
@@ -134,8 +151,20 @@ export {
   VAULT_ACTION_TYPES,
   activateVigil,
   answerPerMinute,
+  armedIds,
+  boardersInRoom,
+  boardingShare,
+  boardingsOpen,
   bridgeBonus,
   canRepair,
+  coveringFireView,
+  coveringReady,
+  defensiveRooms,
+  memorialWall,
+  pointDefenseStop,
+  shieldView,
+  shipStatus,
+  vigilSchedule,
   incidentView,
   integrityOf,
   isWrecked,
@@ -149,11 +178,25 @@ export {
   strikePrologue,
   unlockRoom,
 } from '../vault';
-export type { IncidentView, MedbayStatus, RoomIncidentView, VaultAction } from '../vault';
+export type {
+  BoardersView,
+  CoveringView,
+  DefensiveRoomView,
+  IncidentView,
+  MedbayStatus,
+  MemorialView,
+  RoomIncidentView,
+  ShieldView,
+  ShipStatusView,
+  VaultAction,
+  VigilView,
+} from '../vault';
 export {
   CAMPAIGN_ACTION_TYPES,
   campaignView,
   canHoldRearguard,
+  canStartActTwo,
+  convoyView,
   killableImprovement,
   holdView,
   isCampaignAction,
@@ -163,7 +206,18 @@ export {
   pendingEvent,
   storySites,
   wakeView,
+  wreckView,
 } from '../campaign';
+export {
+  OPENING_ACTION_TYPES,
+  isOpeningAction,
+  liveFireOutcome,
+  liveFireSeed,
+  liveFireSetup,
+  liveFireSquad,
+} from '../campaign';
+export { engagementView } from '../engagement';
+export type { EngagementView, ContactView } from '../engagement';
 export type {
   CampaignAction,
   CampaignView,
@@ -174,3 +228,33 @@ export type {
   StorySiteView,
   WakeView,
 } from '../campaign';
+export {
+  KINDLING_ACTION_TYPES,
+  bankedWakes,
+  boxesHome,
+  crewHome,
+  emptyKindlings,
+  flightRating,
+  freeTakenAt,
+  generateKindlings,
+  hearDueKindlings,
+  hearKindlings,
+  isKindlingAction,
+  kindlingAtHex,
+  kindlingById,
+  kindlingLog,
+  kindlingLoot,
+  locateRevealed,
+  officersHome,
+  pilotIntercept,
+  placeKindlings,
+  podsAt,
+  recoveryTarget,
+  shuttlePeriod,
+  shuttlePilot,
+  swarmPoints,
+} from '../kindlings';
+export type { KindlingAction, KindlingLogView, KindlingRowView } from '../kindlings';
+export { SYNC_ACTION_TYPES } from './sync';
+export { applyGrants, handleAdView, handleReceipt, setStore } from '../store';
+export type { Grant, ProviderRequest, ServerStore, StoreDb, StoreVerifier } from '../store';

@@ -40,11 +40,34 @@ export function cloneCampaign(c: CampaignState): CampaignState {
       nextAt: c.events.nextAt,
     },
   };
+  if (c.opening) {
+    out.opening = { ...c.opening };
+    if (c.opening.squad) out.opening.squad = [...c.opening.squad];
+    if (c.opening.engagement) {
+      out.opening.engagement = { ...c.opening.engagement, hull: [...c.opening.engagement.hull] };
+    }
+  } else delete out.opening;
   if (c.wake) out.wake = { ...c.wake };
   else delete out.wake;
   if (c.hold)
     out.hold = { ...c.hold, sacrifice: c.hold.sacrifice ? { ...c.hold.sacrifice } : null };
   else delete out.hold;
+  if (c.act2) {
+    const v = c.act2.convoy;
+    out.act2 = {
+      ...c.act2,
+      convoy: v
+        ? {
+            ...v,
+            path: [...v.path],
+            costs: [...v.costs],
+            ambushAt: [...v.ambushAt],
+            soldierIds: [...v.soldierIds],
+            settlerIds: [...v.settlerIds],
+          }
+        : null,
+    };
+  } else delete out.act2;
   return out;
 }
 

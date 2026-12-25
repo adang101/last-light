@@ -2,17 +2,16 @@
  * The soldiers' step of the colony simulation (step 13, M4b): crafting queues, the Training Range's hourly XP and the
  * Shuttle Bay's and Cryo Bay's upgrades. Every change depends only on the state and the minute, so one jump equals any split.
  */
-import { RANK_XP } from '../../data/missions/balance';
-import { TRAINING_MAX_RANK, TRAINING_XP_PER_HOUR } from '../../data/soldiers/balance';
+import { TRAINING_XP_PER_HOUR } from '../../data/soldiers/balance';
 import type { ColonyEvent, ColonyState, Tier } from '../colony/types';
 import { isAboard } from '../colony/colonists';
 import { promotedRank } from '../missions/squad';
 import { stepCrafting } from './gear';
 import { roomTier } from './readiness';
 import { rangeCapacity } from './actions';
+import { TRAINING_CAP_XP } from './ranks';
 
 const HOUR = 60;
-const TRAINING_CAP_XP = (RANK_XP.find(([id]) => id === TRAINING_MAX_RANK)?.[1] ?? 500) as number;
 
 /** Runs one minute (`now` is the minute just reached). Returns true when a colonist's state changed beyond XP (never at present). */
 export function stepSoldiers(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
@@ -36,12 +35,17 @@ export function stepSoldiers(s: ColonyState, now: number, events: ColonyEvent[])
       const gain = TRAINING_XP_PER_HOUR[tier - 1] as number;
       for (const c of s.colonists) {
         const rec = c.soldier;
-        if (!rec?.training || !rec.active || seats <= 0) continue;
+        if (!rec?.training) continue;
+        // Whoever has learned all the Range teaches leaves it, so their place is never held for nothing.
+        if (rec.xp >= TRAINING_CAP_XP) {
+          delete rec.training;
+          continue;
+        }
+        if (!rec.active || seats <= 0) continue;
         if (rec.missionId !== null || !isAboard(s, c)) continue;
         seats--;
-        const add = Math.min(gain, Math.max(0, TRAINING_CAP_XP - rec.xp));
-        if (add <= 0) continue;
-        rec.xp += add;
+        rec.xp += Math.min(gain, TRAINING_CAP_XP - rec.xp);
+        if (rec.xp >= TRAINING_CAP_XP) delete rec.training;
         const rank = promotedRank(rec.rank, rec.xp);
         if (rank !== rec.rank) {
           rec.rank = rank;

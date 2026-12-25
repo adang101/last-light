@@ -7,27 +7,44 @@
  */
 import { t } from '../../i18n';
 import Phaser from 'phaser';
-import { getReduceMotion } from '../settings';
+import { MIN_CHANGE_MS, blinkLit, loopFrame, reducedMotion, wave } from '../motion';
 import type { ColonyEvent, ColonyState, Room } from '../../shared/colony';
 import { isWrecked } from '../../shared/colony';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_MONO } from '../ui/theme';
 import {
   BACKDROP_H,
+  BOARDERS_ATTACK,
+  BOARDERS_IDLE,
   BREACH_FRAMES,
   CELL_H,
   CELL_W,
   FIRE_FRAMES,
   FX_H,
+  FLAK_FRAMES,
+  FLAK_H,
+  FLAK_W,
   FX_W,
+  HULL_TOP_ABOVE,
+  HULL_BAYS,
+  HULL_BAY_SINK,
+  CRYO_THAW_FRAMES,
   INJ,
+  KILL_FRAMES,
+  KILL_H,
+  KILL_W,
   LANCE_FRAMES,
   LANCE_H,
   LANCE_W,
   RESP_H,
   RESP_PLATE,
   RESP_W,
+  SKIFF_ANCHOR,
+  SKIFF_FRAMES,
+  SKIFF_H,
+  SKIFF_W,
   SURGE_FRAMES,
+  VAULT_SURGE_FRAMES,
   VIGIL_H,
   VIGIL_W,
   WARN_FRAMES,
@@ -36,14 +53,17 @@ import {
   WARN_W,
   colonyKeys,
   medbayBeds,
+  memorialStep,
 } from './art';
-import { WORLD_W, roomArtRect, roomRect } from './layout';
+import { WORLD_W, layerTop, roomArtRect, roomRect } from './layout';
+import { boardersInRoom, hasChapel } from '../../shared/vault';
 import {
   medbayBedAssignments,
   shieldLights,
   vigilFrame,
   vigilOverhead,
   warningMarkers,
+  incidentRoomIds,
 } from './incidentModel';
 import type { WarningMarker } from './incidentModel';
 
@@ -60,7 +80,10 @@ const WARN_MAX_SCALE = 2.4;
 /** One thing the plan puts in the cutaway. */
 export interface FxItem {
   id: string;
-  layer: 'under' | 'over';
+  /** `hull` is the backdrop band behind everything `sky` holds (the hull bays, M4f). */
+  layer: 'under' | 'over' | 'sky' | 'hull';
+  /** Mirror the image (boarders face the Bridge). */
+  flip?: boolean;
   /** World px: the top-left of the image. */
   x: number;
   y: number;
@@ -75,6 +98,123 @@ export interface FxItem {
 }
 
 const roomX = (room: Room, cell: number): number => roomRect(room).x + cell * CELL_W;
+
+/** Loop speeds of the ship defense frames (ms per frame). */
+const BOARDERS_IDLE_MS = 400;
+const BOARDERS_ATTACK_MS = 180;
+const SKIFF_MS = 140;
+const VAULT_SURGE_MS = 130;
+const FLAK_MS = 90;
+const KILL_MS = 110;
+/** How long the flak loops after a craft is engaged, and how long a shot-down Skiff's wreck lingers. */
+const FLAK_PLAY_MS = 1600;
+const KILL_LINGER_MS = 600;
+
+const roomCentre = (room: Room): number => roomRect(room).x + roomRect(room).w / 2;
+
+/** World y of the outer hull's surface (where Skiffs clamp and flak climbs from). */
+const hullY = (): number => layerTop(0) - HULL_TOP_ABOVE;
+
+/** Is somebody fighting the party: crew stand in the room (at their posts or sent) to answer it. */
+const fighting = (state: ColonyState, roomId: string): boolean =>
+  boardersInRoom(state, roomId).some((p) => p.armed.length + p.unarmed.length > 0);
+
+/** The boarding parties, their clamped Skiffs and the Memorial Wall (M4c). Pure: `planFx` adds these to its list. */
+export function planDefenseFx(state: ColonyState): FxItem[] {
+  const items: FxItem[] = [];
+  const bridge = state.rooms.find((r) => r.type === 'command_bunker');
+  const seen = new Set<string>();
+  for (const inc of state.vault.incidents) {
+    if (inc.kind !== 'boarding') continue;
+    const room = state.rooms.find((r) => r.id === inc.roomId);
+    if (!room || seen.has(room.id)) continue;
+    seen.add(room.id);
+    const art = roomArtRect(room);
+    const attack = fighting(state, room.id);
+    const frames = attack ? BOARDERS_ATTACK : BOARDERS_IDLE;
+    items.push({
+      id: `${room.id}:boarders`,
+      layer: 'under',
+      flip: bridge !== undefined && roomCentre(bridge) < roomCentre(room),
+      x: roomX(room, Math.floor(room.cells / 2)),
+      y: art.y,
+      w: FX_W,
+      h: FX_H,
+      keys: frames.map((f) => colonyKeys.boarders(f)),
+      ms: attack ? BOARDERS_ATTACK_MS : BOARDERS_IDLE_MS,
+      phase: 0,
+    });
+    if (room.layer === 0) {
+      items.push({
+        id: `${room.id}:skiff`,
+        layer: 'sky',
+        x: roomCentre(room) - SKIFF_ANCHOR.x,
+        y: hullY() - SKIFF_ANCHOR.y,
+        w: SKIFF_W,
+        h: SKIFF_H,
+        keys: Array.from({ length: SKIFF_FRAMES }, (_, i) => colonyKeys.skiff(i)),
+        ms: SKIFF_MS,
+        phase: 0,
+      });
+    }
+  }
+  // the Memorial Wall's names over a standing Chapel, one step for the fallen so far
+  if (hasChapel(state)) {
+    const step = memorialStep(state.vault.fallen.length);
+    for (const room of state.rooms) {
+      if (room.type !== 'chapel' || room.construction || room.down) continue;
+      const art = roomArtRect(room);
+      items.push({
+        id: `${room.id}:memorial`,
+        layer: 'under',
+        x: art.x,
+        y: art.y,
+        w: art.w,
+        h: art.h,
+        keys: [colonyKeys.memorial(step)],
+        ms: 0,
+        phase: 0,
+      });
+    }
+  }
+  return items;
+}
+
+const CRYO_THAW_MS = 420;
+
+/**
+ * The two hull bays on the outer hull (M4f), behind any clamped Skiff: the Cryo Bay at its tier, warm while a wake is
+ * thawing, and the Shuttle Bay, its open door bare while the shuttle is lost.
+ */
+export function planHullFx(state: ColonyState): FxItem[] {
+  const { cryo_bay: cryo, shuttle_bay: bay } = state.military.hull;
+  const place = (b: { x: number; w: number; h: number }) => ({
+    layer: 'hull' as const,
+    x: b.x,
+    y: hullY() + HULL_BAY_SINK - b.h,
+    w: b.w,
+    h: b.h,
+    phase: 0,
+  });
+  return [
+    {
+      id: 'hull:cryo',
+      ...place(HULL_BAYS.cryo),
+      keys: cryo.thawing
+        ? Array.from({ length: CRYO_THAW_FRAMES }, (_, i) =>
+            colonyKeys.cryoBay(cryo.tier, 'thaw', i),
+          )
+        : [colonyKeys.cryoBay(cryo.tier, 'idle', 0)],
+      ms: cryo.thawing ? CRYO_THAW_MS : 0,
+    },
+    {
+      id: 'hull:shuttle',
+      ...place(HULL_BAYS.shuttle),
+      keys: [colonyKeys.shuttleBay(bay.tier, state.eden.shuttle.destroyed ? 'lost' : 'home')],
+      ms: 0,
+    },
+  ];
+}
 
 /** The images that belong over the rooms for this state: fire, breach, surge, Wrecked, repair, shield, badges. */
 export function planFx(state: ColonyState): FxItem[] {
@@ -125,7 +265,7 @@ export function planFx(state: ColonyState): FxItem[] {
       }
     }
   }
-  // fire, breach and surge: one frame per cell of the struck room
+  // fire, breach and surge: one frame per cell of the struck room (a Precursor Vault surges as one: its relic wakes)
   const seen = new Set<string>();
   for (const inc of state.vault.incidents) {
     const room = state.rooms.find((r) => r.id === inc.roomId);
@@ -143,6 +283,20 @@ export function planFx(state: ColonyState): FxItem[] {
             : null;
     if (!frames) continue;
     const art = roomArtRect(room);
+    if (inc.kind === 'surge' && room.type === 'precursor_vault' && !isWrecked(room)) {
+      items.push({
+        id: `${tag}:vault`,
+        layer: 'under',
+        x: art.x,
+        y: art.y,
+        w: art.w,
+        h: art.h,
+        keys: Array.from({ length: VAULT_SURGE_FRAMES }, (_, i) => colonyKeys.vaultSurge(i)),
+        ms: VAULT_SURGE_MS,
+        phase: 0,
+      });
+      continue;
+    }
     for (let c = 0; c < room.cells; c++) {
       items.push({
         id: `${tag}:${c}`,
@@ -176,6 +330,7 @@ export function planFx(state: ColonyState): FxItem[] {
       phase: 0,
     });
   }
+  items.push(...planHullFx(state), ...planDefenseFx(state));
   return items;
 }
 
@@ -202,6 +357,16 @@ interface BadgeSprite {
   n: number;
 }
 
+/** Flak and a Skiff going down: played for a moment when Point Defense fires (M4c). */
+interface Burst {
+  img: Phaser.GameObjects.Image;
+  keys: readonly string[];
+  ms: number;
+  at: number;
+  until: number;
+  once: boolean;
+}
+
 interface LanceShot {
   img: Phaser.GameObjects.Image;
   at: number;
@@ -219,6 +384,7 @@ export class IncidentFx {
   private readonly badges = new Map<string, BadgeSprite>();
   private readonly hurt = new Map<string, Phaser.GameObjects.Image>();
   private readonly lances: LanceShot[] = [];
+  private readonly bursts: Burst[] = [];
   private readonly vigil: Phaser.GameObjects.Image;
   private readonly flash: Phaser.GameObjects.Graphics;
   private zoom = 1;
@@ -261,6 +427,7 @@ export class IncidentFx {
   /** Redraw what differs after the state changed. `minute` is the clock's minute (the markers' countdowns). */
   sync(state: ColonyState, minute: number): void {
     this.rooms = state.rooms;
+    this.incidentRooms = incidentRoomIds(state);
     this.syncSprites(state);
     this.syncMarkers(state, minute);
     this.syncBadges(state);
@@ -292,14 +459,27 @@ export class IncidentFx {
       let s = this.sprites.get(item.id);
       if (!s) {
         const img = this.scene.add.image(item.x, item.y, item.keys[item.phase] ?? item.keys[0]!);
-        img.setOrigin(0, 0).setDisplaySize(item.w, item.h);
-        (item.layer === 'under' ? this.under : this.over).add(img);
+        img
+          .setOrigin(0, 0)
+          .setDisplaySize(item.w, item.h)
+          .setFlipX(item.flip === true);
+        if (item.layer === 'hull') this.sky.addAt(img, 0);
+        else
+          (item.layer === 'under' ? this.under : item.layer === 'sky' ? this.sky : this.over).add(
+            img,
+          );
         s = { img, item, frame: item.phase };
         this.sprites.set(item.id, s);
       } else {
         s.item = item;
-        s.img.setPosition(item.x, item.y).setDisplaySize(item.w, item.h);
-        if (item.ms === 0) s.img.setTexture(item.keys[0]!).setDisplaySize(item.w, item.h);
+        s.img
+          .setPosition(item.x, item.y)
+          .setDisplaySize(item.w, item.h)
+          .setFlipX(item.flip === true);
+        // the item may have changed its look (a bay's tier, a thaw begun): show it now, not at the next frame step
+        s.frame = item.ms === 0 ? 0 : s.frame % item.keys.length;
+        const key = item.keys[s.frame]!;
+        if (s.img.texture.key !== key) s.img.setTexture(key).setDisplaySize(item.w, item.h);
       }
     }
     for (const [id, s] of this.sprites) {
@@ -459,33 +639,81 @@ export class IncidentFx {
     this.vigilFireUntil = time + LANCE_FRAMES * LANCE_MS + 600;
   }
 
-  /** Play the fx the events call for (lance hits). */
+  /** Play the fx the events call for (lance hits, Point Defense firing at a craft, Covering fire). */
   onEvents(events: readonly ColonyEvent[], state: ColonyState, time: number): void {
     for (const e of events) {
       if (e.type === 'lance_hit') this.playLance(state, e.roomId, e.blocked, time);
+      else if (e.type === 'boarding_launched') this.playFlak(state, time, e.stopped);
+      else if (e.type === 'covering_fire') this.playFlak(state, time, false);
+    }
+  }
+
+  /** Flak climbs from every standing Point Defense room; a craft it stopped breaks up over the first one. */
+  playFlak(state: ColonyState, time: number, stopped: boolean): void {
+    const guns = state.rooms.filter(
+      (r) => r.type === 'point_defense' && !r.construction && !r.down,
+    );
+    if (guns.length === 0) return;
+    const add = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      keys: readonly string[],
+      ms: number,
+      origin: [number, number],
+      lasts: number,
+      once: boolean,
+    ): void => {
+      const img = this.scene.add
+        .image(x, y, keys[0]!)
+        .setOrigin(origin[0], origin[1])
+        .setDisplaySize(w, h);
+      this.sky.add(img);
+      this.bursts.push({ img, keys, ms, at: time, until: time + lasts, once });
+    };
+    const flak = Array.from({ length: FLAK_FRAMES }, (_, i) => colonyKeys.flak(i));
+    for (const g of guns) {
+      add(roomCentre(g), hullY(), FLAK_W, FLAK_H, flak, FLAK_MS, [0.5, 1], FLAK_PLAY_MS, false);
+    }
+    if (stopped) {
+      const kill = Array.from({ length: KILL_FRAMES }, (_, i) => colonyKeys.skiffDown(i));
+      add(
+        roomCentre(guns[0]!) + 36,
+        hullY() - 120,
+        KILL_W,
+        KILL_H,
+        kill,
+        KILL_MS,
+        [0.5, 0.5],
+        KILL_FRAMES * KILL_MS + KILL_LINGER_MS,
+        true,
+      );
     }
   }
 
   // --- per frame ----------------------------------------------------------------------------------------------------
   update(time: number): void {
     this.lastTime = time;
-    const still = getReduceMotion();
+    const still = reducedMotion();
     for (const s of this.sprites.values()) {
       const n = s.item.keys.length;
       if (n <= 1 || s.item.ms === 0) continue;
-      const frame = still ? s.item.phase % n : (Math.floor(time / s.item.ms) + s.item.phase) % n;
+      const frame = loopFrame(time, s.item.ms, n, s.item.phase);
       if (frame === s.frame) continue;
       s.frame = frame;
       s.img.setTexture(s.item.keys[frame]!).setDisplaySize(s.item.w, s.item.h);
     }
-    const lit = still || Math.floor(time / WARN_BLINK_MS) % 2 === 0;
+    const lit = blinkLit(time, WARN_BLINK_MS);
     for (const m of this.markers.values()) {
       const key = colonyKeys.warning(lit ? 0 : WARN_FRAMES - 1);
       if (m.img.texture.key !== key) m.img.setTexture(key).setDisplaySize(WARN_W, WARN_H);
     }
     for (let i = this.lances.length - 1; i >= 0; i--) {
       const l = this.lances[i]!;
-      const frame = Math.floor((time - l.at) / LANCE_MS);
+      // a strike plays once; under reduced motion it stands as its scorch
+      const played = Math.floor((time - l.at) / LANCE_MS);
+      const frame = still ? Math.max(played, LANCE_FRAMES - 1) : played;
       if (frame >= LANCE_FRAMES + 3) {
         // the scorch holds a moment, then fades
         l.img.destroy();
@@ -499,21 +727,35 @@ export class IncidentFx {
         l.img.setAlpha((l.blocked ? 0.7 : 1) * (1 - (frame - LANCE_FRAMES + 1) / 4));
     }
     this.paintVigil(time);
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const b = this.bursts[i]!;
+      if (time >= b.until) {
+        b.img.destroy();
+        this.bursts.splice(i, 1);
+        continue;
+      }
+      const n = b.keys.length;
+      const frameMs = b.once ? b.ms : Math.max(MIN_CHANGE_MS, b.ms);
+      const step = still ? 0 : Math.floor((time - b.at) / frameMs);
+      const key = b.keys[b.once ? Math.min(n - 1, step) : step % n]!;
+      if (b.img.texture.key !== key) b.img.setTexture(key);
+    }
     // hurt colonists: the badge rides over their head
     for (const [id, img] of this.hurt) {
       const at = this.host.actorAt(id);
       img.setVisible(at !== null);
-      if (at) img.setPosition(at.x, at.y - 76 + (still ? 0 : Math.sin(time / 380) * 2));
+      if (at) img.setPosition(at.x, at.y - 76 + wave(time, 380) * 2);
     }
-    this.drawFlash(time, still);
+    this.drawFlash(time);
+    if (still) this.outlineIncidents();
   }
 
   /** The prologue's struck rooms pulse red until the crew choose one. */
-  private drawFlash(time: number, still: boolean): void {
+  private drawFlash(time: number): void {
     const g = this.flash;
     g.clear();
     if (this.prologueRooms.length === 0) return;
-    const k = still ? 0.6 : 0.5 + 0.5 * Math.sin(time / 260);
+    const k = 0.5 + 0.5 * wave(time, 260, 0, 0.2);
     for (const id of this.prologueRooms) {
       const room = this.roomById(id);
       if (!room) continue;
@@ -523,6 +765,17 @@ export class IncidentFx {
     }
   }
 
+  /** Reduced motion (M4h): the frames hold still, so each room with an incident wears a steady red outline. */
+  private outlineIncidents(): void {
+    for (const id of this.incidentRooms) {
+      const room = this.roomById(id);
+      if (!room) continue;
+      const r = roomRect(room);
+      this.flash.lineStyle(5, COLORS.danger, 1).strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    }
+  }
+
+  private incidentRooms: string[] = [];
   private rooms: readonly Room[] = [];
   private roomById(id: string): Room | undefined {
     return this.rooms.find((r) => r.id === id);
@@ -535,7 +788,9 @@ export class IncidentFx {
       markers: [...this.markers.values()].map((m) => ({ roomId: m.roomId, text: m.text })),
       badges: [...this.badges.values()].map((b) => ({ roomId: b.roomId, n: b.n })),
       hurt: this.hurtIds,
+      outlined: reducedMotion() ? [...this.incidentRooms] : [],
       lances: this.lances.length,
+      bursts: this.bursts.length,
       vigil: this.vigil.visible ? this.vigil.texture.key : null,
       time: this.lastTime,
     };
@@ -547,6 +802,8 @@ export class IncidentFx {
     for (const b of this.badges.values()) b.box.destroy();
     for (const h of this.hurt.values()) h.destroy();
     for (const l of this.lances) l.img.destroy();
+    for (const b of this.bursts) b.img.destroy();
+    this.bursts.length = 0;
     this.sprites.clear();
     this.markers.clear();
     this.badges.clear();

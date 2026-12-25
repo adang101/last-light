@@ -4,6 +4,7 @@
  * (the marker tile itself is open ground):
  *
  *   poi:   T terminal   C cache   R captive   P pylon   Y vehicle   X extraction   E defend   L landmark
+ *          W wreck (a Kindling's cockpit: the black box)
  *   lz:    Z landing area
  *   pod:   1 interior   2 street   3 yard
  *   other: s scatter area (loose cover goes here in the dressing stage)
@@ -32,6 +33,7 @@ const POI_MARKS: Record<string, PoiTag> = {
   X: 'extraction',
   E: 'defend',
   L: 'landmark',
+  W: 'wreck',
 };
 const POD_MARKS: Record<string, string> = { '1': 'interior', '2': 'street', '3': 'yard' };
 

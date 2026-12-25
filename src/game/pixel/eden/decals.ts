@@ -29,7 +29,9 @@ const D = AF.decal;
 const AP = (R_TOP * Math.sqrt(3)) / 2;
 
 /** Run `f` for every pixel of a decal frame with its plan offset from the hex centre. */
-function each(f: (x: number, y: number, px: number, py: number) => number | null): PixelBuffer {
+export function each(
+  f: (x: number, y: number, px: number, py: number) => number | null,
+): PixelBuffer {
   const b = new PixelBuffer(D.w, D.h);
   for (let y = 0; y < D.h; y++)
     for (let x = 0; x < D.w; x++) {
@@ -49,7 +51,7 @@ function armDist(px: number, py: number, dir: number, reach = AP + 2): { d: numb
 }
 
 /** A band along edge `dir`, `from` to `to` plan px inside the edge. */
-function edgeBand(px: number, py: number, dir: number, from: number, to: number): boolean {
+export function edgeBand(px: number, py: number, dir: number, from: number, to: number): boolean {
   if (!inHexPlan(px, py, R_TOP + 0.5)) return false;
   const e = edgeDist(px, py, R_TOP);
   return e.dir === dir && e.d >= from && e.d < to;
@@ -255,6 +257,23 @@ export function routeArm(dir: number): PixelBuffer {
   });
   outline(core, OUTLINE);
   return core;
+}
+
+/** A leg of an Aegis strike lane, centre to edge `dir`: a chain of small crosses (white, for tinting). */
+export function strikeArm(dir: number): PixelBuffer {
+  const n = edgeNormal(dir);
+  const b = new PixelBuffer(D.w, D.h);
+  // measured from the edge like the route's dashes, so neighbours keep one beat
+  for (let s = AP - 4; s > 0; s -= 8) {
+    const x = Math.floor(D.ax + n.x * s);
+    const y = Math.floor(D.ay + n.y * s * SQ);
+    for (let k = -2; k <= 2; k++) {
+      b.set(x + k, y + k, tn(IVORY, 5));
+      b.set(x + k, y - k, tn(IVORY, 5));
+    }
+  }
+  outline(b, OUTLINE);
+  return b;
 }
 
 // --- the Aegis answers and salvage -----------------------------------------------------------------------------

@@ -38,10 +38,29 @@ import type { AbilityHooks, AbilityOption } from './abilities';
 import { getAbility } from '../../data/abilities';
 import { auraBonus, backMultiplier, canTarget, effectiveArmor, hasAbility } from './modifiers';
 import { decideEnemy, distanceField, pickFleeTile, pickScamperTile } from './ai';
+import {
+  PLOUGH_CORE,
+  PLOUGH_LEG,
+  caughtIn,
+  isPlough,
+  isShielded,
+  pickMark,
+  plough,
+  stride,
+} from './plough';
 import { createExplored, markExploredFrom, refreshExplored } from './explore';
 import { chebyshev, distSq, getCoverAgainst, isWalkable, parseMap, samePos, tileAt } from './grid';
 import { findPath, getReachableTiles } from './movement';
-import { evacZone, inArea, interactPoi, isAtPoi, missionVictory, needsHack } from './objective';
+import { extractSurvivors, stepSurvivors, survivorsFrom } from './survivors';
+import {
+  evacZone,
+  inArea,
+  interactPoi,
+  isAtPoi,
+  missionVictory,
+  needsHack,
+  objectiveOf,
+} from './objective';
 import {
   activeRoster,
   activeSoldiers,
@@ -98,12 +117,14 @@ export function createBattle(setup: BattleSetup): BattleState {
   const pods: Pod[] = [];
   let n = 1;
   for (const podDef of map.pods) {
+    // A counterattack's pods start awake; so does the Plough, which can be seen coming across the basin (M4g).
+    const awake = podDef.assault === true || podDef.units.some((u) => isPlough({ defId: u.defId }));
     const pod: Pod = {
       id: podDef.id,
-      active: podDef.assault === true,
+      active: awake,
       unitIds: [],
       leaderId: null,
-      revealed: podDef.assault === true,
+      revealed: awake,
     };
     for (const pu of podDef.units) {
       const id = `e${n++}`;
@@ -147,6 +168,7 @@ export function createBattle(setup: BattleSetup): BattleState {
     explored,
     ...(map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {}),
     ...(pois.length > 0 ? { pois } : {}),
+    ...(pois.some((p) => p.tag === 'survivor') ? { survivors: survivorsFrom(pois) } : {}),
     ...(map.mission ? { mission: structuredClone(map.mission) as BattleMission } : {}),
     actionLog: [],
   };
@@ -173,14 +195,21 @@ function landingZonePoi(lz: readonly Pos[]): BattlePoi {
 }
 
 /** Fold what the squad can see right now into the explored set and the pods' revealed flags. */
-function refreshKnowledge(state: BattleState): void {
+export function refreshKnowledge(state: BattleState): void {
   refreshExplored(state);
   const soldiers = activeSoldiers(state);
   for (const pod of state.pods) {
     if (pod.revealed) continue;
     pod.revealed = pod.unitIds.some((id) => {
       const u = getUnit(state, id) as BattleUnit;
-      return u.status !== 'dead' && soldiers.some((s) => canSeeFrom(state, s.pos, u.pos));
+      return (
+        u.status !== 'dead' &&
+        soldiers.some(
+          (s) =>
+            canSeeFrom(state, s.pos, u.pos) ||
+            (state.recon !== undefined && distSq(s.pos, u.pos) <= state.recon * state.recon),
+        )
+      );
     });
   }
 }
@@ -275,6 +304,7 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       if (!target || target.team !== 'enemy' || !isOnBoard(target))
         return fail('battle.error.bad_target');
       if (unit.ammo !== null && unit.ammo <= 0) return fail('battle.error.no_ammo');
+      if (isShielded(state, target)) return fail('battle.error.core_shielded');
       if (!canTarget(state, unit, target) || isConcealed(state, target)) {
         return fail('battle.error.no_los');
       }
@@ -305,6 +335,10 @@ export function canPerform(state: BattleState, action: Action): CanPerform {
       return chebyshev(unit.pos, target.pos) <= 1 ? OK : fail('battle.error.out_of_range');
     }
     case 'interact': {
+      const light = hardLightPoi(state);
+      if (light && action.poiId === light.id) {
+        return isAtPoi(light, unit.pos) ? OK : fail('battle.error.not_at_poi');
+      }
       const poi = interactPoi(state);
       if (!poi || poi.id !== action.poiId) return fail('battle.error.bad_target');
       if (state.objectiveDone) return fail('battle.error.objective_done');
@@ -383,7 +417,9 @@ export function getAvailableActions(state: BattleState, unitId: string): ActionO
     !base.ok ? base : reviveTargets.length ? OK : fail('battle.error.no_targets'),
     reviveTargets,
   );
-  const objectivePoi = interactPoi(state);
+  // One Interact button: the hard light's pylon when the soldier stands by it, else the objective.
+  const light = hardLightPoi(state);
+  const objectivePoi = light && isAtPoi(light, unit.pos) ? light : (interactPoi(state) ?? light);
   if (objectivePoi) {
     const check = canPerform(state, { type: 'interact', unitId, poiId: objectivePoi.id });
     add('interact', 1, check, check.ok ? [objectivePoi.id] : []);
@@ -499,6 +535,8 @@ function perform(ctx: Ctx, action: Action): void {
       unit.overwatch = false;
       unit.hunkered = false;
       emit(ctx, { type: 'evacuated', unitId: unit.id, poiId: zone.id });
+      // The last soldier out takes the survivors standing in or beside the zone with the squad.
+      if (activeRoster(state).length === 0) ctx.events.push(...extractSurvivors(state));
       break;
     }
     case 'ability':
@@ -537,10 +575,16 @@ function abilityHooks(ctx: Ctx): AbilityHooks {
 function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
   const { state } = ctx;
   emit(ctx, { type: 'interacted', unitId: unit.id, poiId });
+  if (state.hardLight && poiId === state.hardLight.poiId) {
+    unit.ap -= 1;
+    breakHardLight(state);
+    return;
+  }
   if (!needsHack(state)) {
     unit.ap -= 1;
     state.objectiveDone = true;
     emit(ctx, { type: 'objective_complete', poiId });
+    wakeAtObjective(ctx);
     return;
   }
   const h = state.hack;
@@ -551,10 +595,40 @@ function interact(ctx: Ctx, unit: BattleUnit, poiId: string): void {
     unit.ap -= 1;
     state.objectiveDone = true;
     emit(ctx, { type: 'objective_complete', poiId });
+    wakeAtObjective(ctx);
     return;
   }
   state.hack = { poiId, unitId: unit.id, left, turn: state.turn };
   unit.ap = 0;
+}
+
+/** The pylon that still feeds a hard light, if any (M4k). */
+function hardLightPoi(state: BattleState): BattlePoi | undefined {
+  const h = state.hardLight;
+  return h && !h.broken ? state.pois?.find((p) => p.id === h.poiId) : undefined;
+}
+
+/** The pylon is down: the shields it fed go out. */
+function breakHardLight(state: BattleState): void {
+  const h = state.hardLight!;
+  h.broken = true;
+  for (const u of state.units) {
+    if (u.team !== 'enemy') continue;
+    const fed = Math.min(h.shield, u.maxShield);
+    u.maxShield -= fed;
+    u.shield = Math.min(u.shield, u.maxShield);
+  }
+}
+
+/** A mission whose objective is a beacon (the black box) wakes every dormant pod when it is done. */
+function wakeAtObjective(ctx: Ctx): void {
+  const o = objectiveOf(ctx.state);
+  if (o.kind !== 'interact' || !o.wakesPods) return;
+  activatePods(
+    ctx,
+    ctx.state.pods.filter((p) => !p.active).map((p) => p.id),
+    'noise',
+  );
 }
 
 /** A hit, a move or a fall breaks the hack in progress. */
@@ -626,7 +700,7 @@ function activatePods(ctx: Ctx, podIds: readonly string[], cause: PodWakeCause):
     });
     for (const id of pod.unitIds) {
       const u = getUnit(state, id) as BattleUnit;
-      if (u.status === 'dead') continue;
+      if (u.status === 'dead' || isPlough(u)) continue; // the Plough does not scatter for cover
       const soldiers = activeSoldiers(state);
       const to = pickScamperTile(state, u, soldiers);
       if (to) {
@@ -856,6 +930,40 @@ function splash(ctx: Ctx, attacker: BattleUnit, target: BattleUnit): void {
   for (const u of hit) applyDirectDamage(ctx, u, BREAKER_SPLASH, 'burst');
 }
 
+/**
+ * The Plough's turn (M4g): it takes a soldier, rips the cover out of the 3 by 3 area round them, drops its mortar on
+ * it (armor counts), then walks on toward the squad.
+ */
+function ploughTurn(ctx: Ctx, core: BattleUnit): void {
+  const { state, rng } = ctx;
+  const mark = pickMark(state, core);
+  if (mark) {
+    const at = { ...mark.pos };
+    const erased = plough(state, at);
+    if (erased.length > 0) emit(ctx, { type: 'cover_destroyed', tiles: erased });
+    const hit = caughtIn(state, at);
+    emit(ctx, { type: 'splash', unitId: core.id, targetIds: hit.map((u) => u.id) });
+    for (const u of hit) {
+      const res = calculateDamage({
+        roll: rng.int(core.weapon.damage[0], core.weapon.damage[1]),
+        crit: false,
+        graze: false,
+        // Armor takes its share and is left whole: a mortar that stripped it every turn would leave no way to stand.
+        type: 'kinetic',
+        armor: u.armor,
+        shield: u.shield,
+      });
+      u.shield -= res.shieldDamage;
+      applyDirectDamage(ctx, u, res.healthDamage, 'burst');
+    }
+  }
+  const walked = stride(state, core);
+  if (walked.erased.length > 0) emit(ctx, { type: 'cover_destroyed', tiles: walked.erased });
+  for (const m of walked.moves) {
+    emit(ctx, { type: 'moved', unitId: m.unit.id, from: m.from, path: [m.to], dash: false });
+  }
+}
+
 /** Skiff and Castellan: call Motes from the nearest free tiles, on schedule, a few times. */
 function callMotes(ctx: Ctx, unit: BattleUnit): void {
   const cfg = CALLERS[unit.defId];
@@ -900,13 +1008,14 @@ function bossPhase(ctx: Ctx, boss: BattleUnit): void {
   boss.cloaked = true;
   const taken = (p: Pos) =>
     state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const count = state.bossMotes ?? KEL_VAS_MOTES;
   const near: Pos[] = [];
-  for (let radius = 1; radius <= 6 && near.length < KEL_VAS_MOTES; radius++) {
+  for (let radius = 1; radius <= 6 && near.length < count; radius++) {
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
         const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
-        if (near.length < KEL_VAS_MOTES && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+        if (near.length < count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
       }
     }
   }
@@ -986,6 +1095,12 @@ function loseUnit(
       for (const u of adjacent) applyDirectDamage(ctx, u, MOTE_BURST_DAMAGE, 'burst');
     }
   }
+  // The Plough's core down takes the whole machine with it (M4g).
+  if (unit.defId === PLOUGH_CORE) {
+    for (const u of ctx.state.units) {
+      if (u.defId === PLOUGH_LEG && u.status !== 'dead') loseUnit(ctx, u, cause);
+    }
+  }
   if (unit.defId === 'colossus') {
     for (const u of ctx.state.units) {
       if (u.team === 'enemy' && u.defId === 'colossus' && u.status === 'active' && !u.enraged) {
@@ -1034,6 +1149,14 @@ function checkOutcome(ctx: Ctx): void {
   else if (activeRoster(state).length === 0) {
     const out = state.units.some((u) => u.team === 'player' && u.status === 'evacuated');
     outcome = !out ? 'defeat' : state.objectiveDone ? 'victory' : 'aborted';
+  }
+  // A drop's victory: the survivors following the squad leave with it (there is no evac zone to walk them into).
+  if (outcome === 'victory' && !evacZone(state)) {
+    for (const s of state.survivors ?? []) {
+      if (s.status !== 'following') continue;
+      s.status = 'out';
+      emit(ctx, { type: 'survivor_out', survivorId: s.id });
+    }
   }
   if (outcome) endBattle(ctx, outcome);
 }
@@ -1102,7 +1225,9 @@ function runEndTurn(ctx: Ctx): void {
     state.domes = state.domes.filter((d) => d.turns > 0);
     if (state.domes.length === 0) delete state.domes;
   }
+  ctx.events.push(...stepSurvivors(state));
   dropReinforcements(ctx);
+  dropWave(ctx);
   checkOutcome(ctx);
   if (state.outcome !== 'ongoing') return;
 
@@ -1115,6 +1240,33 @@ function runEndTurn(ctx: Ctx): void {
 
   state.turn += 1;
   startPlayerPhase(ctx);
+}
+
+/** A call's second wave (M4k): once, on its turn, at the far edge. */
+function dropWave(ctx: Ctx): void {
+  const { state } = ctx;
+  const w = state.wave;
+  if (!w || w.done || state.turn < w.turn) return;
+  const taken = (p: Pos) =>
+    state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const free = w.spawns.filter((p) => !taken(p));
+  const pod: Pod = { id: 'wave', active: true, unitIds: [], leaderId: null, revealed: true };
+  let n = state.units.filter((u) => u.team === 'enemy').length + 1;
+  w.units.slice(0, free.length).forEach((defId, i) => {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, defId, free[i] as Pos, pod.id));
+    pod.unitIds.push(id);
+  });
+  if (pod.unitIds.length === 0) return;
+  w.done = true;
+  state.pods.push(pod);
+  emit(ctx, {
+    type: 'pod_activated',
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: 'reinforce',
+  });
 }
 
 /** Environment phase: on schedule, a wave drops at the far edge and goes straight for the squad. */
@@ -1266,6 +1418,11 @@ function walkToward(ctx: Ctx, unit: BattleUnit, goal: Pos): void {
 
 function runEnemyTurn(ctx: Ctx, unit: BattleUnit): void {
   const { state } = ctx;
+  if (isPlough(unit)) {
+    if (unit.defId === PLOUGH_CORE) ploughTurn(ctx, unit);
+    unit.ap = 0;
+    return;
+  }
   callMotes(ctx, unit);
   // Each loop spends AP or holds, so it always terminates.
   while (unit.status !== 'dead' && unit.ap > 0 && state.outcome === 'ongoing') {

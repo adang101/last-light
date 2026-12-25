@@ -30,6 +30,10 @@ import {
   SIDE_MARGIN_R,
   SLAB_H,
   colonyKeys,
+  defenseTextures,
+  signalTextures,
+  groundTextures,
+  regionTextures,
   incidentTextures,
   labActiveTextures,
   medbayBeds,
@@ -128,6 +132,10 @@ export function placeholderSpecs(): TextureSpec[] {
     });
   }
   for (const t of incidentTextures()) out.push({ kind: 'incident', ...t });
+  for (const t of defenseTextures()) out.push({ kind: 'incident', ...t });
+  for (const t of signalTextures()) out.push({ kind: 'incident', ...t });
+  for (const t of groundTextures()) out.push({ kind: 'incident', ...t });
+  for (const t of regionTextures()) out.push({ kind: 'incident', ...t });
   for (const t of labActiveTextures()) out.push({ kind: 'research', ...t });
   for (const t of stockTextures()) out.push({ kind: 'research', key: t.key, w: t.w, h: t.h });
   const frames = colonistFrameNames();
@@ -346,6 +354,15 @@ const WALL: Record<RoomTypeId, [number, number]> = {
   armory: [0x4a5159, 0x2c3238],
   fabricator: [0x485560, 0x28323a],
   foundry: [0x4a4038, 0x2a241f],
+  point_defense: [0x4a5159, 0x2c3238],
+  chapel: [0x5a5448, 0x38342c],
+  dampener_core: [0x3b4659, 0x252d3e],
+  comms_array: [0x2e3748, 0x212837],
+  drop_bay: [0x4a3a38, 0x2c2220],
+  weapons_deck: [0x4a4636, 0x2c2a20],
+  hangar: [0x3e4650, 0x262c34],
+  rec_deck: [0x5c5145, 0x3a3128],
+  precursor_vault: [0x485560, 0x28323a],
 };
 
 /** Furniture and machinery inside one cell; (x, y) is the cell's top-left in the texture. */
@@ -379,6 +396,7 @@ function decorate(
       box(ctx, x + 30, floor - 30, CELL_W - 60, 4, C.screen, 0.6);
       break;
     }
+    case 'chapel':
     case 'quarters':
       for (let b = 0; b < 2; b++) {
         const bx = x + 14 + b * 70;
@@ -558,6 +576,41 @@ function decorate(
       }
       for (let k = 0; k < 6; k++) box(ctx, x + 6 + k * 28, y + 24, 24, 70, 0x4c4a3e, 0.6);
       break;
+    case 'dampener_core': {
+      // M4d: the baffle column across the two cells' seam over a deep blue heart, a station with a scope per cell
+      const cx = i === 0 ? x + CELL_W : x;
+      if (i === 0) {
+        box(ctx, cx - 10, y + 40, 20, floor - y - 52, 0x22559a);
+        for (let k = 0; k < 6; k++)
+          box(
+            ctx,
+            cx - (tier >= 2 ? 30 : 26),
+            y + 44 + k * 10,
+            tier >= 2 ? 60 : 52,
+            4,
+            tier >= 3 ? RESEARCH_INK.pearl : C.steel,
+          );
+        box(ctx, cx - 34, floor - 12, 68, 12, GUNMETAL);
+      }
+      const sx = i === 0 ? x + 52 : x + 78;
+      box(ctx, sx, y + 36, 34, 20, 0x11505f);
+      box(ctx, sx + 2, y + 45, 30, 1, 0x7fe59c);
+      box(ctx, sx - 4, floor - 22, 42, 22, GUNMETAL);
+      if (tier >= 2)
+        for (let k = 0; k < 4; k++) box(ctx, x + 20 + k * 36, y + 22, 30, 30, 0x272c3a, 0.6);
+      break;
+    }
+    case 'comms_array':
+      // M4d: the window on the dish, the transmitter cabinet with its waveguide, the operator's desk
+      box(ctx, x + 66, y + 22, 54, 34, 0x0a0d1a);
+      box(ctx, x + 98, y + 28, 6, 24, tier >= 3 ? RESEARCH_INK.pearl : 0xd4d6d6);
+      box(ctx, x + 22, y + 18, 6, 34, 0xa97f1f);
+      box(ctx, x + 14, floor - 54, 26, 54, C.oliveDark);
+      box(ctx, x + 18, floor - 34, 18, 7, 0xf5e6c0);
+      box(ctx, x + 96, floor - 22, 38, 22, GUNMETAL);
+      box(ctx, x + 100, y + 50, 30, 14, 0x11505f);
+      break;
+    case 'point_defense':
     case 'armory':
       if (i === 0) {
         // rifle racks on the back wall
@@ -680,6 +733,15 @@ const FAMILY: Record<RoomTypeId, number> = {
   armory: 0xb7c0c8,
   fabricator: 0x8fd0e0,
   foundry: 0xc79a3a,
+  point_defense: 0xb7c0c8,
+  chapel: 0xe0a64a,
+  dampener_core: 0x3478cc,
+  comms_array: 0x5fd0e0,
+  drop_bay: 0xd0603c,
+  weapons_deck: 0xe6b84a,
+  hangar: 0x8fa3b8,
+  rec_deck: 0xe0a64a,
+  precursor_vault: 0x8fd0e0,
 };
 const GUNMETAL = 0x30363c;
 
@@ -1028,18 +1090,27 @@ export function drawSpec(ctx: Ctx, spec: TextureSpec): void {
 export const placeholderColonyArt: ColonyArtSource = {
   baked: false,
   async load(scene, dpr) {
-    for (const spec of placeholderSpecs()) {
-      if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
-      const canvas = makeCanvas(spec.w * dpr, spec.h * dpr);
-      const ctx = ctx2d(canvas);
-      ctx.scale(dpr, dpr);
-      drawSpec(ctx, spec);
-      const tex = scene.textures.addCanvas(spec.key, canvas);
-      if (spec.kind === 'colonist' && tex) {
-        spec.frames.forEach((name, i) => {
-          tex.add(name, 0, i * COLONIST_W * dpr, 0, COLONIST_W * dpr, COLONIST_H * dpr);
-        });
-      }
-    }
+    paintPlaceholderSpecs(scene, dpr, placeholderSpecs());
   },
 };
+
+/** Paint and register the given specs at the device pixel ratio (shared with the pixel source's UI markers). */
+export function paintPlaceholderSpecs(
+  scene: Phaser.Scene,
+  dpr: number,
+  specs: readonly TextureSpec[],
+): void {
+  for (const spec of specs) {
+    if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
+    const canvas = makeCanvas(spec.w * dpr, spec.h * dpr);
+    const ctx = ctx2d(canvas);
+    ctx.scale(dpr, dpr);
+    drawSpec(ctx, spec);
+    const tex = scene.textures.addCanvas(spec.key, canvas);
+    if (spec.kind === 'colonist' && tex) {
+      spec.frames.forEach((name, i) => {
+        tex.add(name, 0, i * COLONIST_W * dpr, 0, COLONIST_W * dpr, COLONIST_H * dpr);
+      });
+    }
+  }
+}

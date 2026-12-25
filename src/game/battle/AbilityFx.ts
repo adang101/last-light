@@ -24,6 +24,7 @@ import {
 import type { DecalId } from './fxArt';
 import type { IsoRenderer } from './IsoRenderer';
 import { TILE_H, TILE_W } from './iso';
+import { motionTween } from '../motion';
 
 const DEPTH_DECAL = -480;
 const DEPTH_AURA = -470;
@@ -202,7 +203,7 @@ export class AbilityFx {
       return;
     }
     await new Promise<void>((resolve) => {
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: img,
         alpha: { from: 1, to: 0 },
         scaleX: img.scaleX * grow,
@@ -273,7 +274,7 @@ export class AbilityFx {
           return;
         }
         await new Promise<void>((resolve) => {
-          this.scene.tweens.add({
+          motionTween(this.scene, {
             targets: { k: 0 },
             k: 1,
             duration: d,

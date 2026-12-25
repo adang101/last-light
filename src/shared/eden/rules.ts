@@ -5,13 +5,20 @@
  */
 import {
   AEGIS_ZONE_RADIUS,
+  PYLON_ZONE_EXTENSION,
+  PYLON_ZONE_REACH,
   EMBER_RATIONS_ALARM_HOURS,
   HELD_RING_RADIUS,
   HELD_SIGHT,
   SETTLEMENT_SIGHT,
   HOUSING_BASE,
+  HOUSING_BASE_CHARTER,
   HOUSING_MAX,
   SENSOR_MAST_SIGHT,
+  MAX_SETTLEMENTS,
+  MAX_SETTLEMENTS_ACT_TWO,
+  FOUND_COST_ALLOYS,
+  FOUND_COST_CHARTER,
 } from '../../data/eden/balance';
 import { RATIONS_PER_COLONIST_HOUR } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS, getImprovementDef } from '../../data/eden/improvements';
@@ -26,12 +33,12 @@ import type {
 } from '../colony/types';
 import { hexDistance, hexKey, neighbours, parseHexKey, range } from './hex';
 import type { Axial } from './hex';
-import { frontier } from '../research/effects';
+import { frontier, hasNode } from '../research/effects';
 
 export type HexIndex = ReadonlyMap<string, EdenHex>;
 
 /** Hex lookup by key. Hexes are mutated in place by the simulation, so one index serves a whole run. */
-export function edenIndex(eden: Pick<EdenState, 'hexes'>): Map<string, EdenHex> {
+export function edenIndex(eden: { hexes: readonly EdenHex[] }): Map<string, EdenHex> {
   return new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
 }
 
@@ -53,12 +60,12 @@ const byId = (a: Colonist, b: Colonist): number =>
  * penalty. Colonists aboard the ship are not in the set (the ship counts its own beds).
  */
 export function edenBedHolders(
-  eden: EdenState,
-  colonists: readonly Colonist[],
+  s: Pick<ColonyState, 'eden' | 'colonists' | 'research'>,
 ): ReadonlySet<string> {
+  const { eden, colonists } = s;
   const out = new Set<string>();
   for (const home of eden.settlements) {
-    const housing = housingOf(eden, home);
+    const housing = housingOf(s, home);
     colonists
       .filter((c) => c.settlementId === home.id)
       .sort(byId)
@@ -137,18 +144,42 @@ export function foundingLand(
     .filter((k) => index.has(k));
 }
 
-/** Keys of every hex inside an Aegis zone: `AEGIS_ZONE_RADIUS` around each Foundry the player has seen. */
+/** Is this pylon feeding a zone: a Foundry stands within `AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH` of it? */
+function pylonLive(hexes: readonly EdenHex[], pylon: Axial): boolean {
+  return hexes.some(
+    (f) => f.feature === 'foundry' && hexDistance(f, pylon) <= AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH,
+  );
+}
+
+/**
+ * Keys of every hex inside an Aegis zone: `AEGIS_ZONE_RADIUS` around each Foundry the player has seen, and one hex
+ * more around each pylon (M4e) that feeds a Foundry's zone. A destroyed Foundry takes its zone with it, pylons' share
+ * included.
+ */
 export function aegisZoneKeys(hexes: readonly EdenHex[]): Set<string> {
   const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
   const zone = new Set<string>();
-  for (const h of hexes) {
-    if (h.feature !== 'foundry' || !h.revealed) continue;
-    for (const c of range(h, AEGIS_ZONE_RADIUS)) {
+  const add = (centre: Axial, radius: number): void => {
+    for (const c of range(centre, radius)) {
       const k = hexKey(c.q, c.r);
       if (known.has(k)) zone.add(k);
     }
+  };
+  for (const h of hexes) {
+    if (!h.revealed) continue;
+    if (h.feature === 'foundry') add(h, AEGIS_ZONE_RADIUS);
+    else if (h.feature === 'pylon' && pylonLive(hexes, h)) add(h, PYLON_ZONE_EXTENSION);
   }
   return zone;
+}
+
+/** Does this hex lie inside an Aegis zone: within `AEGIS_ZONE_RADIUS` of a Foundry (or one of its pylons' hex), known to the player or not? */
+export function inAegisZone(hexes: readonly EdenHex[], at: { q: number; r: number }): boolean {
+  return hexes.some(
+    (h) =>
+      (h.feature === 'foundry' && hexDistance(h, at) <= AEGIS_ZONE_RADIUS) ||
+      (h.feature === 'pylon' && hexDistance(h, at) <= PYLON_ZONE_EXTENSION && pylonLive(hexes, h)),
+  );
 }
 
 /** A hex that no settlement holds yet but that touches land this settlement holds: it can be built on. */
@@ -211,6 +242,14 @@ export function emberRationsShort(s: Pick<ColonyState, 'colonists' | 'resources'
   for (const c of s.colonists) if (c.settlementId === null) aboard++;
   return s.resources.rations < aboard * RATIONS_PER_COLONIST_HOUR * EMBER_RATIONS_ALARM_HOURS;
 }
+
+/** How many settlements the act allows (M4f): 3 in Act I, 6 from Act II. */
+export const settlementCap = (s: Pick<ColonyState, 'aegis'>): number =>
+  (s.aegis.act ?? 1) >= 2 ? MAX_SETTLEMENTS_ACT_TWO : MAX_SETTLEMENTS;
+
+/** What founding the next settlement costs (the first is free): 300 Alloys, 200 with the Settler Charter. */
+export const foundCost = (s: Pick<ColonyState, 'research'>): number =>
+  hasNode(s, 'settler_charter') ? FOUND_COST_CHARTER : FOUND_COST_ALLOYS;
 
 /** Should this settlement serve its Farms first (it is Hungry, or the Ember's Rations are short)? */
 export const farmsFirst = (
@@ -296,9 +335,13 @@ export function settlementYield(
   return total;
 }
 
-/** Housing: 12 plus each finished Habitat on the settlement's land, at most 30. */
-export function housingOf(eden: EdenState, settlement: Settlement): number {
-  let housing = HOUSING_BASE;
+/** Housing: 12 (18 with the Settler Charter) plus each finished Habitat on the settlement's land, at most 30. */
+export function housingOf(
+  s: Pick<ColonyState, 'eden' | 'research'>,
+  settlement: Settlement,
+): number {
+  const { eden } = s;
+  let housing = hasNode(s, 'settler_charter') ? HOUSING_BASE_CHARTER : HOUSING_BASE;
   const held = new Set(settlement.held);
   for (const h of eden.hexes) {
     if (h.improvement === undefined) continue;

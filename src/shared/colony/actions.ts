@@ -3,6 +3,7 @@
  * simulated state. Inputs are never mutated. On failure `ok` is false, `error` names the reason, and `state`
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
+import { onTheRoad } from './colonists';
 import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
 import {
   BUILD_MINUTES_BY_CELLS,
@@ -18,16 +19,31 @@ import {
   UPGRADE_MINUTES,
 } from '../../data/colony/balance';
 import { isEdenAction, performEden } from '../eden/actions';
+import { orderWake, wakeRefusal } from '../eden/cryo';
 import { isAegisAction, openDefense, performAegis, reportDefense } from '../aegis/actions';
 import { markSeen } from '../aegis/online';
 import { isMissionAction, performMission } from '../missions/actions';
 import { isCampaignAction, performCampaign } from '../campaign/actions';
+import {
+  isOpeningAction,
+  isRangeReport,
+  openOnDuringOpening,
+  performOpening,
+  progressOpening,
+  roomsTrialBuild,
+} from '../campaign/opening';
+import { isKindlingAction, performKindling } from '../kindlings/actions';
+import { isStoreAction, performStore } from '../store/actions';
+import { isSignalAction, performSignal } from '../signal/actions';
+import { isGroundAction, performGround } from '../ground/actions';
 import { isResearchAction, performResearch } from '../research/actions';
 import { deckOpen } from '../research/effects';
 import { tier3Lock } from '../research/rules';
 import { fixedUpgrade, isSoldierAction, performSoldier } from '../soldiers/actions';
 import { isVaultAction, performVault } from '../vault/actions';
 import { isWrecked } from '../vault/rooms';
+import { callById } from '../calls/mission';
+import { closeCall } from '../calls/step';
 import { isStriking, storageCap, trayResource } from './core';
 import { autoAssignColonists } from './autoassign';
 import { simulate } from './sim';
@@ -93,10 +109,12 @@ function workersIn(s: ColonyState, roomId: string): Colonist[] {
   return s.colonists.filter((c) => c.roomId === roomId && !c.building);
 }
 
-/** Colonists on Eden, waiting in the Shuttle Bay to go there, or on the soldier roster take no ship jobs. */
+/** Colonists on Eden, waiting in the Shuttle Bay, at the shuttle's stick, or on the soldier roster take no ship jobs. */
 function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
+  if (onTheRoad(c)) return 'colony.error.on_the_road';
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
+  if (s.eden.shuttle.pilot === c.id) return 'colony.error.kindling_at_stick'; // one post at a time (M4j)
   if (c.soldier?.missionId) return 'colony.error.mission_busy';
   if (c.soldier?.active) return 'colony.error.soldier_enlisted';
   if ((c.injuredUntil ?? 0) > s.minute) return 'colony.error.injured';
@@ -128,6 +146,7 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
     return fail('colony.error.room_locked');
   }
   if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
+  if (def.hullRing && a.layer !== 0) return fail('colony.error.hull_ring_only');
   if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
     return fail('colony.error.bad_cells');
   }
@@ -137,7 +156,11 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
   if (overlaps(s, a.layer, a.x, a.cells)) return fail('colony.error.occupied');
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
+  // The Precursor Vault (M4f) also takes Precursor salvage.
+  const salvage = def.salvage ?? 0;
+  if (s.resources.salvage < salvage) return fail('colony.error.cannot_afford');
   if (!pay(s, buildCost(def, a.cells))) return fail('colony.error.cannot_afford');
+  s.resources.salvage -= salvage;
   // Merging happens when construction finishes (see merge.ts): the new cells are a room of their own until then,
   // so a neighbour keeps producing untouched and construction covers only the new cells' time.
   const id = `r${s.nextId++}`;
@@ -331,10 +354,49 @@ function collectAll(s: ColonyState, minute: number): Outcome {
   return events.length > 0 ? done(events) : fail(blocked);
 }
 
+/**
+ * The prologue (M4j): its own actions, and while it runs only the ship's chores are open. Every rule runs on the
+ * prologue's sub-clock (the colony's minute is lent and put back), and the story begins when the ambush ends.
+ */
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
+  const op = s.campaign.opening;
+  if (isOpeningAction(action) || (op && isRangeReport(action))) {
+    const r = performOpening(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (!op) return performAny(s, action, minute);
+  if (!openOnDuringOpening(action)) return fail('colony.error.story_locked');
+  const trial = roomsTrialBuild(s, action);
+  if (trial === 'blocked') return fail('colony.error.prologue_wrong_step');
+  if (trial === 'free' && action.type === 'build') {
+    // the yard pays for the Reactor: credit its cost so the ordinary build rules take it back
+    const def = ROOMS.find((x) => x.id === action.roomType);
+    if (def && Number.isInteger(action.cells)) s.resources.alloys += buildCost(def, action.cells);
+  }
+  const base = s.minute;
+  s.minute = base + op.t;
+  const r = performAny(s, action, s.minute);
+  s.minute = base;
+  if ('error' in r) return r;
+  const events = [...r.events];
+  progressOpening(s, minute, events);
+  return done(events);
+}
+
+function performAny(s: ColonyState, action: ColonyAction, minute: number): Outcome {
+  if (action.type === 'wake') {
+    const error = wakeRefusal(s);
+    if (error !== null) return fail(error);
+    orderWake(s, minute);
+    return done();
+  }
   if (isEdenAction(action)) {
     const r = performEden(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isStoreAction(action)) {
+    const r = performStore(s, action);
+    return r.ok ? done(r.events) : fail(r.error);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
@@ -369,6 +431,27 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   }
   if (isMissionAction(action)) {
     const r = performMission(s, action);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isKindlingAction(action)) {
+    const r = performKindling(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isGroundAction(action)) {
+    const r = performGround(s, action);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (action.type === 'letGoCall') {
+    // Letting a call go (M4k) costs what its card says, in full: the player is here to have chosen it.
+    const call = callById(s, action.callId);
+    if (!call) return fail('colony.error.call_gone');
+    if (call.missionId !== undefined) return fail('colony.error.call_taken');
+    const events: ColonyEvent[] = [];
+    closeCall(s, call, 'let_go', false, s.minute, events);
+    return done(events);
+  }
+  if (isSignalAction(action)) {
+    const r = performSignal(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   switch (action.type) {
@@ -406,7 +489,9 @@ export function applyAction(
   const sim = simulate(state, minute);
   // Validation runs before any change on the simulated copy; on error the copy is returned as simulated.
   const probe = cloneState(sim.state);
-  const outcome = perform(probe, action, sim.state.minute);
+  // The prologue freezes the colony's minute: its actions still run at the player's real minute (the story's clock starts there).
+  const real = probe.campaign.opening ? Math.max(sim.state.minute, minute) : sim.state.minute;
+  const outcome = perform(probe, action, real);
   if ('error' in outcome)
     return { ok: false, state: sim.state, events: sim.events, error: outcome.error };
   markSeen(probe, probe.minute); // the player is here: counterattacks may start, Contested hexes count down

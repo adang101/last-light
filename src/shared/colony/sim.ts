@@ -7,7 +7,7 @@
  * shared/missions/sim.ts), 9 the Aegis (M3d: the Alert, counterattacks, Contested hexes; see shared/aegis), 10 the
  * vault (M3e: Vigil lances, incidents, wrecks, healing; see shared/vault), 11 the campaign (M3e part 2), 12 research
  * (M4a: the queue, finished nodes, breakthroughs; see shared/research), 13 soldiers (M4b: crafting, training,
- * the hull rooms; see shared/soldiers). Colonists living on Eden are not
+ * the hull rooms; see shared/soldiers), 14 the lost wing (M4j), 15 the Signal (M4d). Colonists living on Eden are not
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
@@ -30,14 +30,20 @@ import {
   TRAY_HOURS,
 } from '../../data/colony/balance';
 import { slotsOf } from '../../data/colony/rooms';
-import { nextRunOf } from '../eden/generate';
+import { nextDeparture } from '../eden/generate';
 import { stepAegis } from '../aegis/counterattack';
 import { edenBedHolders, edenIndex } from '../eden/rules';
+import { stepCryo } from '../eden/cryo';
 import { stepEden } from '../eden/sim';
 import { stepMissions } from '../missions/sim';
 import { stepCampaign } from '../campaign/step';
+import { stepCalls } from '../calls/step';
 import { moraleBonusMult } from '../research/effects';
 import { stepResearch } from '../research/step';
+import { stepKindlings } from '../kindlings/states';
+import { shuttlePeriod } from '../kindlings/pilots';
+import { stepSignal } from '../signal/step';
+import { stepGround } from '../ground/step';
 import { stepSoldiers } from '../soldiers/step';
 import { stepVault } from '../vault/step';
 import { autoAssignColonists } from './autoassign';
@@ -58,9 +64,11 @@ const HOUR = 60;
 export function simulate(state: ColonyState, toMinute: number): SimResult {
   const s = cloneState(state);
   const events: ColonyEvent[] = [];
+  // The prologue (M4j) happens before the clock starts: the colony's minute stays where it was until the Eden ambush ends.
+  if (s.campaign.opening) return { state: s, events };
   const span = toMinute - s.minute;
   if (span <= 0) {
-    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
+    s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s));
     return { state: s, events };
   }
 
@@ -187,20 +195,25 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     }
 
     // 5. Morale.
+    // The best Mess Hall, and on top of it the best Rec Deck (M4f): each kind counts once.
     let messBonus = 0;
+    let recBonus = 0;
     for (const rt of rts) {
       const bonus = rt.def.moraleBonus;
       if (!bonus || rt.room.construction || !rt.room.powered || rt.room.down) continue;
       let active = 0;
       for (const w of rt.workers) if (w.morale >= MORALE_STRIKE) active++;
       if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-        messBonus = Math.max(messBonus, (bonus[rt.room.tier - 1] as number) * moraleMult);
+        const gain = (bonus[rt.room.tier - 1] as number) * moraleMult;
+        if (rt.def.id === 'rec_deck') recBonus = Math.max(recBonus, gain);
+        else messBonus = Math.max(messBonus, gain);
       }
     }
-    const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
+    const base =
+      MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus + recBonus;
     // A colonist on Eden takes hunger and housing from their settlement; the ship's Mess Hall and beds do not reach.
     const homes = new Map<string, number>();
-    const edenBeds = edenBedHolders(s.eden, s.colonists); // beds per colonist: the first `housing` by id
+    const edenBeds = edenBedHolders(s); // beds per colonist: the first `housing` by id
     for (const home of s.eden.settlements) {
       homes.set(home.id, MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED));
     }
@@ -251,6 +264,7 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       eaten = eatenBy(now);
       striking.length = 0;
       for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh(); // a recovery brings officers aboard and seats them
     }
 
     // 9. The Aegis (M3d): the Alert follows Footprint, counterattacks fall and are answered, Contested hexes count
@@ -265,7 +279,16 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 10. The vault (M3e): lances, incidents, wrecks, patching, healing. Sending and returning crew moves colonists
     // between rooms, so the room runtime is rebuilt when it did.
+    // A boarder's death removes a colonist, which changes what the ship eats (as in the steps above).
+    const aboard = s.colonists.length;
     if (stepVault(s, now, events)) refresh();
+    if (s.colonists.length !== aboard) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh();
+    }
 
     // 11. The campaign (M3e part 2): chapters, story missions and attacks, events, the wake, Hold the Landfall. Colonists
     // who come aboard (the pod, the wake) change what the ship eats.
@@ -277,16 +300,36 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
       refresh();
     }
 
+    // Calls from Eden (M4k): expired ones close, the next one opens. People a call brought home came with step 8.
+    stepCalls(s, now, events);
+
     // 12. Research (M4a): the queue runs, finished nodes take effect (Hydroponics II and Morale Programs change what
     // steps 3 and 5 read, so the cached room runtime is rebuilt).
     if (stepResearch(s, now, events)) refresh();
 
-    // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades.
+    // 13. Soldiers (M4b): crafting queues, Training Range XP, the Shuttle Bay's and Cryo Bay's upgrades; a standard
+    // wake's sleepers thaw here (M4f), which changes what the ship eats.
     stepSoldiers(s, now, events);
+    if (stepCryo(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c of s.colonists) striking.push(c.morale < MORALE_STRIKE);
+      refresh();
+    }
+
+    // 14. The lost wing (M4j): wrecks and pods whose hex was revealed this minute are Located and found.
+    stepKindlings(s, now, events, index);
+
+    // 15. The Signal (M4d, Act II): sweeps pass, Detection follows Signature. Inert in Act I.
+    stepSignal(s, now, events);
+
+    // 16. The ground war (M4e): Weapons Deck Charge, the day's Cinder drops, courses, Hangar repairs.
+    stepGround(s, now, events);
   }
 
   // Beyond the offline cap the colony waits.
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
-  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute); // always the next multiple after now, whatever happened
+  s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s)); // always the next multiple after now, whatever happened
   return { state: s, events };
 }

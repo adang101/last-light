@@ -9,11 +9,13 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textScale } from '../ui/theme';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
 import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
 import type { Tone } from './rosterText';
+import { objectRect, speaks, spokenText } from '../access/model';
+import { announce as say } from '../access/announce';
 
 const BANNER_H = 36;
 const OPEN_W = 96;
@@ -26,6 +28,8 @@ export interface MissionUiHost {
   openMission(missionId: string): void;
   /** Start (or resume) the hand-played battle of a mission. */
   fight(missionId: string): void;
+  /** Open a mission's mid-mission decision card (M4e). */
+  openEvent(missionId: string): void;
   /** What the toast must stay clear of: the box of the open sheet, and whether a full-screen list is open. */
   avoid(): { sheet: { x: number; y: number; w: number; h: number } | null; overlay: boolean };
   /** The other sheets are about to give way to the after-action sheet. */
@@ -42,6 +46,13 @@ const toneColour = (tone: Tone): number =>
       : tone === 'ok'
         ? COLORS.holo
         : COLORS.steel;
+
+/**
+ * How much of a phone the sheet may take. A decision card with large text takes the screen under the header, so its
+ * choices are in view.
+ */
+export const sheetFracFor = (opens: AfterAction['opens']): number =>
+  opens === 'store' || (opens === 'event' && textScale() > 1) ? 1 : SHEET_FRAC;
 
 /** Height kept clear above the bottom bar for the Goals and story chips when the toast has no sheet to sit on. */
 const CHIP_CLEAR = 56;
@@ -67,13 +78,15 @@ export class MissionUi {
   /** Height taken at the top by banners above this one (the strike cards): the overlay toast sits below them. */
   extraTop = 0;
   private liveSig = '';
+  /** Every toast as it is shown (M4h: the bell's history). */
+  onAnnounce?: (after: AfterAction) => void;
 
   constructor(
     scene: Phaser.Scene,
     private readonly host: MissionUiHost,
   ) {
     this.bannerBox = scene.add
-      .rectangle(0, 0, 10, BANNER_H, 0x2a1d08, 0.94)
+      .rectangle(0, 0, 10, BANNER_H, COLORS.alertPanel, lineAlpha(0.94))
       .setOrigin(0, 0)
       .setStrokeStyle(2, COLORS.amber, 0.95)
       .setDepth(HUD_DEPTH + 6)
@@ -81,13 +94,15 @@ export class MissionUi {
     this.bannerBox.on('pointerup', () => {
       const line = this.line;
       if (!line) return;
-      if (line.fight) this.host.fight(line.missionId);
+      if (line.event) this.host.openEvent(line.missionId);
+      else if (line.fight) this.host.fight(line.missionId);
       else this.host.openMission(line.missionId);
     });
+    this.speakBox(this.bannerBox, () => this.bannerText.text);
     this.bannerText = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '15px',
+        fontSize: fontPx(15),
         fontStyle: 'bold',
         color: COLORS.amberCss,
       })
@@ -102,10 +117,11 @@ export class MissionUi {
     this.openBox.on('pointerup', () => {
       if (this.line) this.host.openMission(this.line.missionId);
     });
+    this.speakBox(this.openBox, () => this.openText.text);
     this.openText = scene.add
       .text(0, 0, t('ui.squads.banner.open'), {
         fontFamily: FONT_DISPLAY,
-        fontSize: '13px',
+        fontSize: fontPx(13),
         color: COLORS.amberCss,
       })
       .setResolution(DPR)
@@ -120,8 +136,9 @@ export class MissionUi {
       if (this.toastAfter?.opens === 'alert') this.host.openAlert();
       else this.openAfter();
     });
+    this.speakBox(this.toastBox, () => this.toastText.text);
     this.toastText = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px', color: COLORS.text })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.text })
       .setResolution(DPR)
       .setDepth(HUD_DEPTH + 21);
     this.panel = new DetailPanel(scene, () => this.closeAfter());
@@ -130,6 +147,17 @@ export class MissionUi {
   }
 
   // --- banner ---------------------------------------------------------------------------------------------
+  /** A box that opens something: called what is written on it, and pressed as a tap would. */
+  private speakBox(box: Phaser.GameObjects.Rectangle, words: () => string): void {
+    speaks(box, () => ({
+      id: box,
+      label: spokenText(words()),
+      enabled: true,
+      press: () => void box.emit('pointerup'),
+      rect: () => objectRect(box),
+    }));
+  }
+
   private setBanner(v: boolean): void {
     this.bannerBox.setVisible(v);
     this.bannerText.setVisible(v);
@@ -148,6 +176,8 @@ export class MissionUi {
 
   /** Set (or clear) the banner's line. Returns true when its words changed. */
   setLine(line: StripLine | null): boolean {
+    // a squad that needs the player: said once (the count in it moving does not say it again)
+    if (line && line.missionId !== this.line?.missionId) say(line.text, 'assertive');
     const changed =
       (line?.text ?? '') !== (this.line?.text ?? '') ||
       line?.missionId !== this.line?.missionId ||
@@ -172,14 +202,17 @@ export class MissionUi {
     }
     this.setBanner(true);
     const fight = this.line.fight;
-    const textW = Math.max(80, w - 20 - (fight ? OPEN_W + 8 : 0));
+    // large text: the small button is as large as its words
+    const openW = Math.max(OPEN_W, this.openText.width + 12);
+    const openH = Math.max(28, this.openText.height + 6);
+    const textW = Math.max(80, w - 20 - (fight ? openW + 8 : 0));
     const sig = `${this.line.text}|${textW}`;
     // re-wrapping redraws the text's texture: only when the words or the width changed
     if (sig !== this.bannerSig) {
       this.bannerSig = sig;
       this.bannerText.setWordWrapWidth(textW);
     }
-    const h = Math.max(BANNER_H, this.bannerText.height + 14, fight ? 28 + 14 : 0);
+    const h = Math.max(BANNER_H, this.bannerText.height + 14, fight ? openH + 14 : 0);
     if (w !== this.bannerRect.w || h !== this.bannerRect.h) {
       this.bannerBox.setSize(w, h);
       this.bannerBox.input?.hitArea.setTo(0, 0, w, h);
@@ -187,8 +220,9 @@ export class MissionUi {
     this.bannerBox.setPosition(x, y);
     this.bannerText.setPosition(x + 10, y + (h - this.bannerText.height) / 2);
     if (fight) {
-      this.openBox.setPosition(x + w - OPEN_W - 8, y + (h - 28) / 2);
-      this.openText.setPosition(x + w - OPEN_W / 2 - 8, y + h / 2);
+      this.openBox.setPosition(x + w - openW - 8, y + (h - openH) / 2).setSize(openW, openH);
+      this.openBox.input?.hitArea.setTo(0, 0, openW, openH);
+      this.openText.setPosition(x + w - openW / 2 - 8, y + h / 2);
     }
     this.bannerRect = { x, y, w, h };
   }
@@ -204,6 +238,7 @@ export class MissionUi {
 
   /** A mission resolved: show its toast, and keep its after-action for the sheet. */
   announce(after: AfterAction, now: number): void {
+    this.onAnnounce?.(after);
     this.toastAfter = after;
     if (!this.panel.visible) this.after = after;
     this.toastAt = now;
@@ -211,6 +246,7 @@ export class MissionUi {
     this.toastSig = '';
     this.toastBox.setStrokeStyle(2, toneColour(after.tone), 0.95);
     this.setToast(true);
+    say(this.toastText.text);
     this.placeToast();
   }
 
@@ -270,8 +306,10 @@ export class MissionUi {
   openAfter(): void {
     const next = this.toastAfter ?? this.after;
     if (!next) return;
+    const before = this.after;
     this.after = next;
     this.toastAfter = null;
+    if (before && before !== next) before.onClose?.();
     this.host.closeOthers();
     this.setToast(false);
     this.panel.setActions([], false);
@@ -281,10 +319,13 @@ export class MissionUi {
 
   /** Open a sheet that is not a mission result (the Alert sheet): the same panel, no toast. */
   openInfo(after: AfterAction): void {
+    const next = after;
+    const before = this.after;
     this.after = after;
+    if (before && before !== next) before.onClose?.();
     this.host.closeOthers();
     this.setToast(false);
-    this.panel.setActions([], false);
+    this.panel.setActions(next.actions?.() ?? [], false);
     this.panel.resetScroll();
     this.liveSig = '';
     this.showSheet();
@@ -295,11 +336,48 @@ export class MissionUi {
     const a = this.after;
     if (!a?.live || !this.panel.visible) return;
     const rows = a.live();
-    const sig = rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n');
+    // a mid-mission card whose decision was settled (answered, or taken by the leader) closes itself, and a store
+    // sheet closes once there is no store to show
+    if ((a.opens === 'event' || a.opens === 'store') && rows.length === 0) {
+      this.closeAfter();
+      return;
+    }
+    const actions = a.actions?.() ?? [];
+    const sig =
+      rows.map((r) => `${r.kind}|${r.text}|${r.value ?? ''}`).join('\n') +
+      '\n#\n' +
+      actions
+        .map(
+          (x) =>
+            `${x.id}|${x.labelKey}|${JSON.stringify(x.vars ?? {})}|${x.enabled}|${x.reasonKey ?? ''}`,
+        )
+        .join('\n');
     if (sig === this.liveSig) return;
     this.liveSig = sig;
     a.rows = rows;
+    this.panel.setActions(actions, false);
     this.showSheet();
+  }
+
+  /** Is this open sheet a mid-mission decision card (and for which mission)? */
+  get eventOpenFor(): string | null {
+    return this.panel.visible && this.after?.opens === 'event' ? this.after.missionId : null;
+  }
+
+  /** Is this open sheet the Signal sheet? */
+  get signalOpen(): boolean {
+    return this.panel.visible && this.after?.opens === 'signal';
+  }
+
+  /** The sheet on screen: its mission's id, `''` for any other sheet of this panel, null when closed. */
+  get openResultFor(): string | null {
+    if (!this.panel.visible) return null;
+    return this.after && this.after.opens === undefined ? this.after.missionId : '';
+  }
+
+  /** Screen centre of the open sheet's action button `i` (dev hook and tests). */
+  actionPoint(i: number): { x: number; y: number } | null {
+    return this.panel.actionPoint(i);
   }
 
   /** Is this open sheet the Alert sheet? */
@@ -317,13 +395,16 @@ export class MissionUi {
       screenH: f.h,
       top: f.top,
       bottom: TAB_H,
-      sheetFrac: SHEET_FRAC,
+      sheetFrac: sheetFracFor(a.opens),
+      ...(a.actionsFirst ? { actionsFirst: true } : {}),
     });
   }
 
   closeAfter(): void {
     this.panel.hide();
+    const gone = this.after;
     this.after = null;
+    gone?.onClose?.();
   }
 
   /** Lay the open sheet out again for a new screen size. */
@@ -348,6 +429,8 @@ export class MissionUi {
       sheetRect: { ...this.panel.rect },
       banner: { ...this.bannerRect },
       alertOpen: this.alertOpen,
+      eventOpen: this.eventOpenFor,
+      signalOpen: this.signalOpen,
     };
   }
 }

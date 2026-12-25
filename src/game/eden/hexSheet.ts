@@ -3,7 +3,8 @@
  * are offered when the hex could ever take them and enabled only when the shared rules would accept them now
  * (`canPerform`); a disabled one carries the rule's own error as its reason.
  */
-import { FOUND_COST_ALLOYS, MAX_SETTLEMENTS } from '../../data/eden/balance';
+import { colonyKeys } from '../colony/art';
+import { getArchetype } from '../../data/calls';
 import { IMPROVEMENT_IDS, getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
@@ -23,20 +24,32 @@ import {
   isCentre,
   isEdgeOf,
   ownerOf,
+  foundCost,
+  settlementCap,
 } from '../../shared/eden/rules';
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { settlementName } from '../colony/reportText';
-import { ASSAULT_FEATURES, CAPTURE_FEATURES } from '../../data/missions/balance';
-import { hexLaunchGate } from '../squads/briefingModel';
-import { MISSION_KINDS, openSiteAt } from '../../shared/colony';
+import { ASSAULT_FEATURES, CAPTURE_FEATURES, SABOTAGE_FEATURES } from '../../data/missions/balance';
+import { dropGate, hexLaunchGate } from '../squads/briefingModel';
+import { groundWarOn } from '../../shared/ground/effects';
+import { MISSION_KINDS, openSiteAt, podsAt, recoveryTarget } from '../../shared/colony';
 import type { MissionKind } from '../../shared/colony';
 import { heldKeys } from '../../shared/eden/rules';
 import { contestedRows, garrisonRows, strikeRows } from '../aegis/garrisonText';
+import {
+  actTwoOn,
+  foundingRows,
+  restoreAction,
+  restoreRows,
+  roadAction,
+  siteRows,
+} from './actTwoSheet';
 import { aegisZone } from './mapPlan';
 import { garrisonAction, settlementPanelModel } from './settlementPanel';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
+import { kindName } from '../squads/squadText';
 
 const YIELD_RESOURCES = ['rations', 'alloys', 'data'] as const;
 
@@ -109,25 +122,29 @@ export function buildOptions(state: ColonyState, key: string, minute: number): B
   const h = hexOfKey(state, key);
   const owner = h ? builderOf(state, h, minute) : undefined;
   if (!h || !owner) return [];
-  const options = IMPROVEMENT_IDS.map((id): BuildOption => {
-    const def = getImprovementDef(id);
-    const action: ColonyAction = {
-      type: 'improve',
-      settlementId: owner.id,
-      hex: key,
-      improvement: id,
-    };
-    const terms = improveTerms(state, key, def);
-    return {
-      id,
-      nameKey: def.nameKey,
-      descKey: def.descKey,
-      cost: terms.cost,
-      minutes: terms.minutes,
-      action,
-      ...availability(state, action, minute),
-    };
-  });
+  // An improvement of a later act (the Dampener Pylon's) is not on the list until the act comes (M4d).
+  const act = state.aegis.act ?? 1;
+  const options = IMPROVEMENT_IDS.filter((id) => (getImprovementDef(id).fromAct ?? 1) <= act).map(
+    (id): BuildOption => {
+      const def = getImprovementDef(id);
+      const action: ColonyAction = {
+        type: 'improve',
+        settlementId: owner.id,
+        hex: key,
+        improvement: id,
+      };
+      const terms = improveTerms(state, key, def);
+      return {
+        id,
+        nameKey: def.nameKey,
+        descKey: def.descKey,
+        cost: terms.cost,
+        minutes: terms.minutes,
+        action,
+        ...availability(state, action, minute),
+      };
+    },
+  );
   return [...options.filter((o) => o.enabled), ...options.filter((o) => !o.enabled)];
 }
 
@@ -166,6 +183,7 @@ function hexRows(
     rows.push({ kind: 'text', text: t(story.briefKey) });
   }
   if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
+  rows.push(...siteRows(state, h, key), ...restoreRows(state, h, key));
   // the Aegis's own business here comes first: a strike inbound or landed, a countdown to hold the hex
   rows.push(...strikeRows(state, key, nowMs), ...contestedRows(state, key, minute));
 
@@ -238,6 +256,10 @@ function hexRows(
     }
   }
   rows.push(...garrisonRows(state, key, minute));
+  // founding's cap and price, on a hex that could take a settlement (Act II)
+  if (actTwoOn(state) && !isCentre(eden, key) && !h.feature && h.terrain !== 'ash') {
+    rows.push(...foundingRows(state));
+  }
   return rows;
 }
 
@@ -248,6 +270,9 @@ export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): Mi
   const centre = isCentre(eden, key);
   const story = openSiteAt(state, key);
   return MISSION_KINDS.filter((kind) => {
+    // a Located Kindling wreck is recovered, a found cluster of pods picked up (M4j): whatever else the hex holds
+    if (kind === 'recovery') return recoveryTarget(state, key) !== undefined;
+    if (kind === 'pickup') return podsAt(state, key).length > 0;
     // a story site is fought as its own kind, whatever the hex holds
     if (story && kind === story.kind) return h.revealed || kind === 'scout';
     if (kind === 'scout') return !held && !centre;
@@ -257,6 +282,7 @@ export function missionKindsFor(state: ColonyState, h: EdenHex, key: string): Mi
     }
     if (h.feature === undefined) return false;
     if (kind === 'capture') return !held && CAPTURE_FEATURES.includes(h.feature);
+    if (kind === 'sabotage') return SABOTAGE_FEATURES.includes(h.feature);
     return ASSAULT_FEATURES.includes(h.feature);
   });
 }
@@ -279,19 +305,31 @@ function missionActions(
       {
         id: 'open_mission',
         labelKey: 'ui.squads.action.open_mission',
-        vars: { kind: t(`mission.kind.${here.kind}`) },
+        vars: { kind: kindName(here) },
         enabled: true,
         primary: true,
         command: { kind: 'mission', missionId: here.id },
       },
     ];
   }
-  return missionKindsFor(state, h, key).map((kind): SheetAction => ({
+  const kinds = missionKindsFor(state, h, key);
+  const actions = kinds.map((kind): SheetAction => ({
     id: `mission_${kind}`,
     labelKey: `ui.squads.action.send_${kind}`,
     ...hexLaunchGate(state, kind, key, minute),
     command: { kind: 'brief', hex: key, missionKind: kind },
   }));
+  // The ground war (Act II): with a Drop Bay aboard, Cinders can go down into any hex a mission could take
+  const first = kinds[0];
+  if (first && groundWarOn(state) && state.rooms.some((r) => r.type === 'drop_bay')) {
+    actions.push({
+      id: 'drop_here',
+      labelKey: 'ui.ground.action.drop_here',
+      ...dropGate(state, first, key, minute),
+      command: { kind: 'brief', hex: key, missionKind: first, drop: true },
+    });
+  }
+  return actions;
 }
 
 function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number): SheetAction[] {
@@ -316,7 +354,7 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       actions.push({
         id: 'found',
         labelKey: 'ui.eden.action.found',
-        vars: { cost: FOUND_COST_ALLOYS },
+        vars: { cost: foundCost(state) },
         ...availability(state, foundAction, minute),
         command: { kind: 'dispatch', action: foundAction },
       });
@@ -324,8 +362,12 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
     return [...actions, ...missionActions(state, h, key, minute)];
   }
 
+  const restore = restoreAction(state, h, key);
+  if (restore) actions.push(restore);
   const owner = builderOf(state, h, minute);
   if (owner && !centre) {
+    const road = roadAction(state, h, key, owner, minute);
+    if (road) actions.push(road);
     if (!h.improvement && !jobAt(state, key)) {
       const options = buildOptions(state, key, minute);
       const open = options.some((o) => o.enabled);
@@ -349,11 +391,11 @@ function hexActions(state: ColonyState, h: EdenHex, key: string, minute: number)
       command: { kind: 'select', hex: ownerKey },
     });
   }
-  if (!centre && eden.settlements.length < MAX_SETTLEMENTS) {
+  if (!centre && eden.settlements.length < settlementCap(state)) {
     actions.push({
       id: 'found',
       labelKey: 'ui.eden.action.found',
-      vars: { cost: FOUND_COST_ALLOYS },
+      vars: { cost: foundCost(state) },
       ...availability(state, foundAction, minute),
       command: { kind: 'dispatch', action: foundAction },
     });
@@ -383,5 +425,34 @@ export function hexSheetModel(
       text: t(at ? 'ui.eden.action.found_first_free' : 'ui.eden.hex.first'),
     });
   }
+  // M4k: a call standing on this hex is opened from here too (the other way is a tap on its marker).
+  const call = state.calls?.open.find((c) => c.hex === key && c.closesAt > minute);
+  if (call) {
+    const name = t(getArchetype(call.archetype).nameKey);
+    rows.splice(headerEnd(rows), 0, {
+      kind: 'warn',
+      text: t('ui.calls.hex_row', { call: name }),
+      art: { key: colonyKeys.regionIcon('calls') },
+      top: true,
+    });
+    actions.unshift({
+      id: 'open_call',
+      labelKey: 'ui.calls.action.open',
+      enabled: true,
+      primary: true,
+      command: { kind: 'ui', id: 'open_call', arg: call.id },
+    });
+  }
+  // A founding says what the new settlement will not have.
+  if (actions.some((a) => a.id === 'found')) {
+    rows.splice(headerEnd(rows), 0, { kind: 'dim', text: t('ui.eden.hex.no_food'), top: true });
+  }
   return { rows, actions };
+}
+
+/** Where the title and the rows that stand with it end. */
+function headerEnd(rows: readonly Row[]): number {
+  let i = 0;
+  while (i < rows.length && (['title', 'sub'].includes(rows[i]!.kind) || rows[i]!.top)) i++;
+  return i;
 }

@@ -28,6 +28,7 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import { garrisonValue } from '../../data/missions/garrison';
 import { autoPoints } from '../campaign/trust';
 import { healMinutes } from '../research/effects';
+import { meetUnits } from '../codex/met';
 import type { Pod } from '../../data/missions/garrison';
 import {
   AUTO_RESOLVE_DEATHS,
@@ -37,6 +38,7 @@ import {
 } from '../../data/missions/balance';
 import { failHold } from '../campaign/hold';
 import { spareHale } from '../campaign/people';
+import { ambushResolved } from '../campaign/convoy';
 import { autoAssignColonists } from '../colony/autoassign';
 import type {
   Attack,
@@ -52,10 +54,18 @@ import { missionOdds, rollMission } from '../missions/autoresolve';
 import { promotedRank } from '../missions/squad';
 import { returnGear } from '../soldiers/gear';
 import { Rng, seedFromString } from '../rng';
+import { boardsInstead, launchBoarding } from '../vault/boarding';
+import { recordFallen } from '../vault/fallen';
 import { extraAttacksFor, footprintOf, nextTier, pressureFor, tierCap } from './footprint';
 import { isOnline } from './online';
+import { SWEEP_MINUTES } from '../../data/signal/balance';
 import { cadenceOf, scheduleAfter } from './schedule';
 import { defendersAt, hexGarrison, localPressure, weakestHexes } from './garrison';
+import { regionOfHex, riledTier } from '../signal/spikes';
+import { sweeping } from '../signal/sweeps';
+import { dropReturnAt } from '../missions/travel';
+import { scaledPods } from '../calls/garrison';
+import { callFootprint } from '../calls/state';
 
 const DAY = 1440;
 
@@ -66,9 +76,10 @@ const hexPair = (key: string): [number, number] => {
 
 export { isOnline };
 /** The force a tier brings: its pods of M1 enemy ids. */
-export function attackPods(tier: number): Pod[] {
+export function attackPods(tier: number, share = 1): Pod[] {
   const force = ATTACK_FORCE[Math.min(ATTACK_FORCE.length, Math.max(1, tier)) - 1] ?? [];
-  return force.map((p) => [...p]);
+  // A call let go can make a force stronger, or weaker, than the tier's (M4k).
+  return scaledPods(force, share);
 }
 
 export const attackUnits = (pods: readonly Pod[]): number =>
@@ -97,9 +108,9 @@ export function warningMinutes(s: Pick<ColonyState, 'eden'>): number {
 /** The strength of the force an attack brings at its target: its units' value times the hex's local pressure. */
 export function attackStrength(
   s: Pick<ColonyState, 'eden'>,
-  a: Pick<Attack, 'tier' | 'hex'>,
+  a: Pick<Attack, 'tier' | 'hex' | 'force'>,
 ): number {
-  const base = Math.round(garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE);
+  const base = Math.round(garrisonValue(attackPods(a.tier)) * ATTACK_FORCE_SCALE * (a.force ?? 1));
   return a.hex === null ? base : Math.round(base * localPressure(s, a.hex));
 }
 
@@ -117,6 +128,12 @@ export function beginWarning(
   now: number,
   events: ColonyEvent[],
 ): void {
+  // A supply column that got through (M4k) makes the next ordinary strike a little stronger.
+  if (s.calls && s.calls.strikeBoost > 0 && a.story === undefined) {
+    a.force = (a.force ?? 1) * (1 + s.calls.strikeBoost);
+    a.garrisonSize = attackUnits(attackPods(a.tier, a.force));
+    s.calls.strikeBoost = 0;
+  }
   a.hex = hex;
   a.status = 'warning';
   a.landAt = now + warningMinutes(s);
@@ -136,8 +153,16 @@ export function beginWarning(
 
 function startWarning(s: ColonyState, a: Attack, now: number, events: ColonyEvent[]): boolean {
   const skip = new Set(s.aegis.attacks.flatMap((x) => (x.hex !== null && x !== a ? [x.hex] : [])));
-  const target = weakestHexes(s, skip)[0];
+  const weakest = weakestHexes(s, skip);
+  // A patrol a call let go (M4k) goes for the hex it was forming up against, while that still stands.
+  const target = weakest.find((w) => w.hex === a.target) ?? weakest[0];
   if (!target) return false;
+  // A noisy spike in the target's region raised its tier for a day (M4d, Act II): a heavier force, the same cadence.
+  const riled = riledTier(s, a.tier, regionOfHex(s, target.hex), now, tierCap(s));
+  if (riled !== a.tier) {
+    a.tier = riled;
+    a.garrisonSize = attackUnits(attackPods(riled, a.force));
+  }
   beginWarning(s, a, target.hex, now, events);
   return true;
 }
@@ -168,8 +193,13 @@ function fire(s: ColonyState, now: number, events: ColonyEvent[]): void {
   if (holdRunning(s)) return; // the night's own waves are the only attacks while Hold the Landfall runs
   const attack = newAttack(s, tierCapped(s), now);
   if (isOnline(a, now)) {
+    // From Act II's chapter 7 a share of counterattacks board the Ember instead of striking a hex (M4c).
+    if (boardsInstead(s, attack.id)) {
+      launchBoarding(s, attack.id, attack.tier, now, events);
+      return;
+    }
     if (startWarning(s, attack, now, events)) a.attacks.push(attack);
-  } else if (!a.attacks.some((x) => x.status === 'waiting')) {
+  } else if (!a.attacks.some((x) => x.status === 'waiting' && x.target === undefined)) {
     a.attacks.push(attack);
   }
 }
@@ -189,11 +219,24 @@ function contest(s: ColonyState, hex: string, force: number): void {
 const finalHeld = (s: Pick<ColonyState, 'campaign'>, a: Pick<Attack, 'story'>): boolean =>
   a.story !== 'hold_final' || (s.campaign.hold?.sacrifice ?? null) !== null;
 
-/** The attack is over: its defenders are free again and it leaves the list. */
+/**
+ * The attack is over: its defenders are free again and it leaves the list. The Cinders who dropped in have no pod back up:
+ * they walk to the nearest settlement and ride the next shuttle home.
+ */
 function finish(s: ColonyState, a: Attack): void {
+  if (a.hex !== null) {
+    for (const id of a.dropIds ?? []) {
+      const rec = s.colonists.find((c) => c.id === id)?.soldier;
+      if (rec) rec.homeAt = dropReturnAt(s, a.hex, s.minute);
+    }
+  }
+  const escort = a.story === 'convoy' ? (s.campaign.act2?.convoy?.soldierIds ?? []) : [];
   for (const id of a.soldierIds) {
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
-    if (rec && rec.missionId === a.id) rec.missionId = null;
+    // A convoy's escort goes back to the column (M4g).
+    if (rec && (rec.missionId === a.id || (escort.includes(id) && rec.missionId === null))) {
+      rec.missionId = escort.includes(id) ? 'convoy' : null;
+    }
   }
   s.aegis.attacks = s.aegis.attacks.filter((x) => x.id !== a.id);
 }
@@ -223,7 +266,8 @@ function fighters(s: ColonyState, a: Attack): Colonist[] {
     const c = s.colonists.find((x) => x.id === id);
     const rec = c?.soldier;
     if (!c || !rec?.active) continue;
-    if (rec.missionId !== null && rec.missionId !== a.id) continue;
+    const escorting = a.story === 'convoy' && rec.missionId === 'convoy';
+    if (rec.missionId !== null && rec.missionId !== a.id && !escorting) continue;
     out.push(c);
   }
   return out;
@@ -281,7 +325,7 @@ function autoResolve(
     () => xp,
     now,
   );
-  if (!held) contest(s, hex, force);
+  if (!held && a.story !== 'convoy') contest(s, hex, force);
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -294,6 +338,7 @@ function autoResolve(
     dead: roll.dead,
   });
   finish(s, a);
+  if (a.story === 'convoy') ambushResolved(s, held, now, events);
 }
 
 /**
@@ -308,7 +353,7 @@ export function leaveHex(s: ColonyState, a: Attack, now: number, events: ColonyE
     autoResolve(s, a, now, events, 'standard');
     return;
   }
-  contest(s, hex, force);
+  if (a.story !== 'convoy') contest(s, hex, force);
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -321,6 +366,7 @@ export function leaveHex(s: ColonyState, a: Attack, now: number, events: ColonyE
     dead: [],
   });
   finish(s, a);
+  if (a.story === 'convoy') ambushResolved(s, false, now, events);
 }
 
 /** Resolve the garrison's own fight now (the Auto button, and what happens to an unanswered attack). */
@@ -352,6 +398,8 @@ export function applyDefenseResult(
     room -= k;
   }
   const hex = a.hex as string;
+  // Nobody dies on the road (M4g): whoever fell in an ambush is carried on, wounded.
+  if (a.story === 'convoy') injured.push(...dead.splice(0));
   // Sgt. Hale does not die in Act I: she is gravely wounded instead (M3e).
   for (const id of [...dead]) {
     if (spareHale(s, id, now, events)) {
@@ -367,10 +415,11 @@ export function applyDefenseResult(
   if (result.outcome !== 'failure') {
     for (const c of s.colonists) if (fallen.has(c.id) && c.soldier) returnGear(s, c.soldier);
   }
+  for (const c of s.colonists) if (fallen.has(c.id)) recordFallen(s, c, 'defense', now);
   s.colonists = s.colonists.filter((c) => !fallen.has(c.id));
   applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
   const held = result.outcome !== 'failure' && finalHeld(s, a);
-  if (!held) contest(s, hex, attackStrength(s, a));
+  if (!held && a.story !== 'convoy') contest(s, hex, attackStrength(s, a));
   events.push({
     type: 'counterattack_resolved',
     minute: now,
@@ -383,6 +432,7 @@ export function applyDefenseResult(
     dead,
   });
   finish(s, a);
+  if (a.story === 'convoy') ambushResolved(s, held, now, events);
   return dead.length > 0;
 }
 
@@ -415,6 +465,7 @@ function loseSettlement(s: ColonyState, id: string, now: number, events: ColonyE
     const h = index.get(key);
     if (!h) continue;
     delete h.improvement;
+    delete h.road;
     delete h.contested;
   }
   s.eden.settlements = s.eden.settlements.filter((x) => x.id !== id);
@@ -476,6 +527,7 @@ function stepContested(s: ColonyState, now: number, events: ColonyEvent[]): bool
       continue;
     }
     delete h.improvement;
+    delete h.road;
     delete h.contested;
     owner.held = owner.held.filter((k) => k !== key);
     if (owner.job?.hex === key) delete owner.job;
@@ -500,7 +552,14 @@ function stepContested(s: ColonyState, now: number, events: ColonyEvent[]): bool
  */
 const footprintMemo = new WeakMap<
   ColonyEvent[],
-  { events: number; held: number; soldiers: number; foundries: number; value: number }
+  {
+    events: number;
+    held: number;
+    soldiers: number;
+    foundries: number;
+    calls: number;
+    value: number;
+  }
 >();
 
 function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
@@ -514,7 +573,8 @@ function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
     memo.events === events.length &&
     memo.held === held &&
     memo.soldiers === soldiers &&
-    memo.foundries === s.aegis.foundriesDestroyed
+    memo.foundries === s.aegis.foundriesDestroyed &&
+    memo.calls === callFootprint(s)
   ) {
     return memo.value;
   }
@@ -524,10 +584,14 @@ function cachedFootprint(s: ColonyState, events: ColonyEvent[]): number {
     held,
     soldiers,
     foundries: s.aegis.foundriesDestroyed,
+    calls: callFootprint(s),
     value,
   });
   return value;
 }
+
+/** The minute to schedule the next attack after: the one just fired was due at `due` (late only by a sweep), else now. */
+const dueBase = (due: number, now: number): number => (now - due <= SWEEP_MINUTES ? due : now);
 
 /** Run the Aegis's step for the minute `now`. Returns true when the number of colonists aboard changed. */
 export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
@@ -549,37 +613,58 @@ export function stepAegis(s: ColonyState, now: number, events: ColonyEvent[]): b
     a.nextExtraAt = extra > 0 ? scheduleAfter(s.seed, 'extra', Math.floor(DAY / extra), now) : 0;
   }
 
-  if (now >= a.nextAt) {
+  // While a Pale recon sweep passes the Aegis goes still (M4d): whatever came due waits, and nothing is lost. The schedule
+  // is not moved: the attack fires on the first minute after the sweep, and the next one is scheduled from the minute it was
+  // due (not the minute it fired), so the cadence does not drift and none is lost.
+  const still = sweeping(s, now);
+  if (!still && now >= a.nextAt) {
     fire(s, now, events);
-    a.nextAt = scheduleAfter(s.seed, 'main', cadenceOf(a.tier), now);
+    a.nextAt = scheduleAfter(s.seed, 'main', cadenceOf(a.tier), dueBase(a.nextAt, now));
   }
-  if (a.extraRate > 0 && now >= a.nextExtraAt) {
+  if (!still && a.extraRate > 0 && now >= a.nextExtraAt) {
     fire(s, now, events);
-    a.nextExtraAt = scheduleAfter(s.seed, 'extra', Math.floor(DAY / a.extraRate), now);
+    a.nextExtraAt = scheduleAfter(
+      s.seed,
+      'extra',
+      Math.floor(DAY / a.extraRate),
+      dueBase(a.nextExtraAt, now),
+    );
   }
 
   const online = isOnline(a, now);
   let moved = false;
   for (const atk of [...a.attacks]) {
+    if (still && (atk.status === 'waiting' || atk.status === 'warning')) continue; // the sweep passes (M4d)
     if (atk.status === 'waiting') {
       // The one attack that waited begins its warning at the first minute the player is back.
       if (holdRunning(s)) continue; // it waits for the night to be over
+      if (online && atk.target === undefined && boardsInstead(s, atk.id)) {
+        launchBoarding(s, atk.id, atk.tier, now, events);
+        finish(s, atk);
+        continue;
+      }
       if (online && !startWarning(s, atk, now, events)) finish(s, atk);
     } else if (atk.status === 'warning') {
       if (now < atk.landAt) continue;
       const owner = atk.hex === null ? undefined : ownerOf(s.eden, ...hexPair(atk.hex));
-      if (!owner) {
+      const column = atk.story === 'convoy'; // an ambush on the road holds no land (M4g)
+      if (!owner && !column) {
         finish(s, atk); // the hex is no longer held: nothing to attack
         continue;
       }
+      meetUnits(s, attackPods(atk.tier, atk.force).flat());
+      // The garrison, and the Cinder team dropped to answer the warning (M4e), who fight beside it.
       const defenders = fighters(s, atk).filter(
-        (c) => (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner.id,
+        (c) =>
+          column ||
+          (c.soldier as NonNullable<Colonist['soldier']>).stationedAt === owner?.id ||
+          atk.dropIds?.includes(c.id) === true,
       );
       if (atk.choice === 'defend' && defenders.length > 0) {
         atk.status = 'awaiting_battle';
         atk.contactAt = now;
         atk.soldierIds = defenders.map((c) => c.id);
-        atk.garrisonSize = attackUnits(attackPods(atk.tier));
+        atk.garrisonSize = attackUnits(attackPods(atk.tier, atk.force));
         // The defenders are committed: no other tab can send them anywhere until the fight is over.
         for (const c of defenders)
           (c.soldier as NonNullable<Colonist['soldier']>).missionId = atk.id;

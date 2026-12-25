@@ -59,6 +59,20 @@ export const ROOM_ACCENT: Record<RoomTypeId, number> = {
   armory: 0x9aa07a,
   fabricator: 0x78aec8,
   foundry: 0xc8864a,
+  // M4c: stand-ins until the art slice paints them.
+  point_defense: 0x9aa07a,
+  chapel: 0xcf9a62,
+  // M4d: the Signal's rooms (the pixel art is the default look; the legacy bake borrows nearby builders): the Core's
+  // quiet deep blue, the Comms Array's screen cyan.
+  dampener_core: 0x3478cc,
+  comms_array: 0x6fb0c4,
+  // M4e: the ground war's rooms: pod-bay red, battery gold, hangar steel.
+  drop_bay: 0xd0603c,
+  weapons_deck: 0xe6b84a,
+  hangar: 0x8fa3b8,
+  // M4f (the pixel art is the default look; the legacy bake borrows nearby builders): sunset amber, relic teal.
+  rec_deck: 0xe08a3c,
+  precursor_vault: 0x4fc4b4,
 };
 
 /** The room's main light: sodium for habitat, cold white elsewhere, grow lamps in Hydroponics. */
@@ -79,6 +93,15 @@ export const ROOM_LAMP: Record<RoomTypeId, number> = {
   armory: 0xdbe8ff,
   fabricator: 0xe4f2ff,
   foundry: 0xffd8b0,
+  point_defense: 0xdbe8ff,
+  chapel: 0xffa957,
+  dampener_core: 0xdbe8ff,
+  comms_array: 0xa6dcff,
+  drop_bay: 0xffb27a,
+  weapons_deck: 0xffe08a,
+  hangar: 0xcfe0f2,
+  rec_deck: 0xffa957,
+  precursor_vault: 0xe4f2ff,
 };
 
 type Builder = (c: Ctx) => void;
@@ -2101,6 +2124,18 @@ const BUILDERS: Record<RoomTypeId, Builder> = {
   armory,
   fabricator,
   foundry,
+  point_defense: armory,
+  chapel: quarters,
+  // M4d: the Core's column is the Reactor's column; the Comms Array is the Sensor Suite's dish and screens.
+  dampener_core: reactor,
+  comms_array: sensorSuite,
+  // M4e placeholders until the art pass: the Point Defense's and the Armory's builds.
+  drop_bay: armory,
+  weapons_deck: armory,
+  hangar: armory,
+  // M4f: the Mess Hall's tables and the Lab's benches stand in, in the legacy bake only.
+  rec_deck: messHall,
+  precursor_vault: lab,
 };
 
 /** Populate `P` with one room of `n` cells; returns its overhead spot lights. */

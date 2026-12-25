@@ -5,6 +5,7 @@
  * for the default map, along with the title key art; a mission battle does it for its generated map, because the
  * biome and the board differ. Asking again for the map that is ready is free.
  */
+import { groundKinds, type GroundLook } from './groundWar';
 import type Phaser from 'phaser';
 import {
   DEFAULT_SQUAD,
@@ -20,7 +21,8 @@ import { generateFx } from '../art/textures';
 import { artKindFor, withVariants, type ArtKind } from '../art/unitArt';
 import { pixelKindFor, withPixelVariants, type PixelUnitKind } from '../pixel/atlas';
 import { DPR } from '../ui/display';
-import { ensurePixelKinds } from './pixelUnits';
+import { ensurePixelKinds, ensureRangeDrones } from './pixelUnits';
+import type { PixelBoardMap } from './pixelBoard';
 import { preparePixelBoard, setPixelTitleArt } from './pixelBoard';
 
 /** Longest the bake may take before the 2D art is used instead. */
@@ -52,9 +54,12 @@ export function battleKinds(
 export function pixelBattleKinds(
   map: MapDef,
   squadClasses: readonly string[] = DEFAULT_SQUAD.map((m) => m.classId),
+  ground: GroundLook = {},
 ): PixelUnitKind[] {
   const kinds = new Set<PixelUnitKind>(['turret']);
   for (const c of squadClasses) kinds.add(pixelKindFor(c, 'player'));
+  for (const k of groundKinds(squadClasses, ground)) kinds.add(k);
+  for (const u of ground.wave ?? []) kinds.add(pixelKindFor(u, 'enemy'));
   for (const pod of map.pods)
     for (const u of pod.units) {
       kinds.add(pixelKindFor(u.defId, 'enemy'));
@@ -78,6 +83,12 @@ export interface PrepareOptions {
   squadClasses?: readonly string[];
   search?: string;
   onProgress?: (fraction: number) => void;
+  /** P7: the board's theme (the crash site or the Anvil range). */
+  theme?: PixelBoardMap['theme'];
+  /** P7: the map's Motes and Pickets are range drones (the Anvil): they wear the training paint. */
+  rangeDrones?: boolean;
+  /** M4e: a Cinder drop and the support unit the squad brings (their looks are fetched with the rest). */
+  ground?: GroundLook;
 }
 
 /** Make the art match `map`. Resolves true when the pixel (or 3D) board is in use, false for the 2D fallback. */
@@ -88,7 +99,9 @@ export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
   setLightMood(resolveMood(map, search));
   setArtBiome(resolveArtBiome(map, search));
   // The unit sprites are pixel atlases (prebuilt files), independent of the board art and fetched in parallel.
-  const units = ensurePixelKinds(scene, pixelBattleKinds(map, o.squadClasses));
+  const units = ensurePixelKinds(scene, pixelBattleKinds(map, o.squadClasses, o.ground)).then(() =>
+    o.rangeDrones ? ensureRangeDrones(scene) : undefined,
+  );
   // The art for this very map is in use already (the battle was left and resumed): nothing to bake again.
   if (isBattleArtReady(map)) {
     await units;
@@ -143,6 +156,7 @@ async function pixelBoard(o: PrepareOptions, units: Promise<void>, t0: number): 
       mood: getLightMood(),
       surfaces: map.surfaces ?? null,
       buildings: map.buildings ?? null,
+      theme: o.theme ?? null,
     });
     o.onProgress?.(0.5);
     const tUnits = performance.now();

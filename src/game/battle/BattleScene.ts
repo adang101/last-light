@@ -32,7 +32,7 @@ import {
 } from '../../shared/battle';
 import { createColonySync } from '../../services/colonySync';
 import { BACKEND_KEY } from '../scenes/BootScene';
-import { getBattleSpeed, getReduceMotion, setBattleSpeed, setQuality } from '../settings';
+import { getBattleSpeed, setBattleSpeed, setQuality } from '../settings';
 import {
   DPR,
   DPR_FORCED,
@@ -42,6 +42,7 @@ import {
   setupCamera,
   viewSize,
 } from '../ui/display';
+import { FONT_MONO, fontPx } from '../ui/theme';
 import { NightFx } from '../story/NightFx';
 import { Ambience } from './Ambience';
 import { TargetReadout } from './TargetReadout';
@@ -55,7 +56,15 @@ import {
 import { getBattleMap } from './battleMap';
 import { saveBattle, type MissionBattleContext, type SavedReport } from './battleSave';
 import { AfterActionPanel } from './AfterActionPanel';
-import { afterActionModel } from './afterAction';
+import { afterActionModel, rangeAfterModel } from './afterAction';
+import {
+  buildRangeBattle,
+  queueRangeReport,
+  rangeMap,
+  rangeResult,
+  type RangeBattleStart,
+} from './rangeBattle';
+import { releaseRangeDrones } from './pixelUnits';
 import {
   battleResultFrom,
   buildMissionBattle,
@@ -68,6 +77,21 @@ import {
   liveMarks,
   type IntelMarks,
 } from './missionBattle';
+import { groundWarSprites } from './groundWar';
+import {
+  callAfterLines,
+  callMarks,
+  callNotes,
+  leftByLeaving,
+  peopleOut,
+  callOpening,
+  courierNow,
+  callPieces,
+  revealLine,
+} from './callBattle';
+import { LeaveAsk } from './leaveAsk';
+import { callOf } from '../../shared/calls';
+import type { Call } from '../../shared/colony/types';
 import { queueReport } from './missionHandoff';
 import type { ColonyState } from '../../shared/colony';
 import { EventPlayer } from './EventPlayer';
@@ -77,9 +101,14 @@ import {
   standHeight,
   type OverlayModel,
   type PoiMarker,
+  type SiteSprite,
   type ZoomLevel,
 } from './IsoRenderer';
 import { Minimap } from './Minimap';
+import { FirstSighting, openingFrame, type FramePoint } from './openingFrame';
+import { HULL_BOX, PLOUGH_CORE, isPlough } from './ploughRig';
+import { LandmarkIntro, edgeMarker, ploughBearing } from './landmark';
+import { knownLandmarks } from '../../shared/battle/plough';
 import { getAbility } from '../../data/abilities';
 import { soldierArt } from '../soldiers/artSource';
 import { battleFxArt } from './fxArtSource';
@@ -90,7 +119,11 @@ import { areaTiles, previewDecal } from './battleFxModel';
 import type { Decal } from './battleFxModel';
 import { defenseMinMinutes } from '../../shared/aegis';
 import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
-import { stepRotation, type Rotation } from './iso';
+import { stepRotation, zoomScale, type Rotation } from './iso';
+import { motionCounter, reducedMotion } from '../motion';
+import { mute } from '../access/model';
+import { setCursor, type BoardCursor, type CursorSpot } from '../access/cursor';
+import { announce } from '../access/announce';
 
 /** How often a mission battle tells the server the player is here (well inside the 30-minute online window). */
 const HEARTBEAT_MS = 4 * 60_000;
@@ -110,6 +143,8 @@ export interface BattleSceneData {
   seed?: number;
   saved?: BattleState;
   mission?: MissionBattleStart;
+  /** M4j: Sgt. Hale's live-fire range on the Anvil (the prologue's third trial). */
+  range?: RangeBattleStart;
 }
 
 type AbilityType = Exclude<ActionType, 'endTurn'>;
@@ -121,7 +156,6 @@ type Pending =
   | { kind: 'ability'; abilityId: string; targetId?: string; to?: Pos }
   | { kind: 'overwatch' | 'hunker' | 'reload' | 'interact' | 'evac'; poiId?: string };
 
-const SPEED_KEY = 'battleSpeed';
 /** Two-finger pinch: finger distance ratio past which the zoom level flips (once per gesture). */
 const PINCH_IN = 1.25;
 const PINCH_OUT = 0.8;
@@ -163,11 +197,23 @@ export class BattleScene extends Phaser.Scene {
   private startData: BattleSceneData = {};
   /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
   private mission: MissionBattleStart | null = null;
+  private range: RangeBattleStart | null = null;
+  /** Where the survivors' camp stands (where the first waited at the start): a Kindling recovery. */
+  private camp: Pos | null = null;
+  /**
+   * The time (ms) a Cinder drop's pods began to fall (M4e): `Infinity` from the opening of a drop battle until its
+   * first frame, whose time it takes (the scene's clock is not running yet in `create`).
+   */
+  private dropIntroAt: number | null = null;
   private night: NightFx | null = null;
   private marks: IntelMarks | null = null;
   private initial: BattleState | null = null;
   private debriefPanel!: AfterActionPanel;
   private reported = false;
+  /** M4g: the opening look at a landmark, its marker at the screen's edge, and the one framing of a first sighting. */
+  private intro: LandmarkIntro | null = null;
+  private edge: { g: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text } | null = null;
+  private sighting = new FirstSighting();
 
   private dragStart: { x: number; y: number } | null = null;
   private dragging = false;
@@ -183,11 +229,16 @@ export class BattleScene extends Phaser.Scene {
     this.night = null;
     this.startData = data ?? {};
     this.mission = this.startData.mission ?? null;
+    this.range = this.startData.range ?? null;
     this.marks = null;
     this.initial = null;
     this.reported = false;
+    this.intro = null;
+    this.edge = null;
+    this.sighting = new FirstSighting();
     this.hexAfter = null;
     this.reportToKeep = null;
+    this.leaveAsk = null;
     this.saving = Promise.resolve();
     this.selectedId = null;
     this.inspectId = null;
@@ -222,7 +273,11 @@ export class BattleScene extends Phaser.Scene {
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
     const mission = this.mission;
     const night = !!mission && holdNight(mission.colony, mission.context.spec);
-    const map = mission ? buildMissionMap(mission.context.spec, night) : getBattleMap();
+    const map = this.range
+      ? rangeMap()
+      : mission
+        ? buildMissionMap(mission.context.spec, night)
+        : getBattleMap();
     // A save from another map (the default skirmish vs a generated one) cannot be resumed here.
     const savedState = mission ? mission.saved : this.startData.saved;
     const saved = savedState?.mapId === map.id ? savedState : undefined;
@@ -231,15 +286,19 @@ export class BattleScene extends Phaser.Scene {
       this.initial = buildMissionBattle(mission.context.spec, mission.context.names);
       this.marks = intelMarksOf(mission.context.spec, this.initial);
     }
+    if (this.range) this.initial = buildRangeBattle(this.range);
+    this.camp = (this.initial ?? saved)?.survivors?.[0]?.pos ?? null;
+    this.dropIntroAt =
+      mission?.context.spec.drop === true && !saved && !reducedMotion() ? Infinity : null;
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
     this.visible = getVisibleTiles(this.state);
 
     this.iso = new IsoRenderer(this);
-    this.iso.reduceMotion = getReduceMotion();
     this.iso.buildings = map.buildings ?? [];
-    this.ambience = new Ambience(this, getReduceMotion());
+    this.ambience = new Ambience(this);
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
+    mute(this.zone);
     this.hud = new BattleHud(this, {
       onBack: () => this.goBack(),
       onRotate: () => this.rotate(1),
@@ -260,9 +319,11 @@ export class BattleScene extends Phaser.Scene {
     this.debriefPanel = new AfterActionPanel(this, () => this.leaveToColony());
     this.player = new EventPlayer(this, this.iso, {
       speed: () => this.speed,
-      reduceMotion: () => getReduceMotion(),
+      reduceMotion: () => reducedMotion(),
       log: (line) => this.pushLog(line),
-      banner: (text) => this.hud.banner(text, getReduceMotion()),
+      banner: (text) => this.hud.banner(text, reducedMotion()),
+      contact: (podId) => this.callContact(podId),
+      notice: (text) => this.hud.toast(text, 3200),
       alive: () => this.alive,
       fx: () => this.fx,
     });
@@ -278,17 +339,19 @@ export class BattleScene extends Phaser.Scene {
       return m ? [...this.hud.avoidRects(), m] : this.hud.avoidRects();
     });
     this.hud.setLogOpen(this.logOpen);
-    this.hud.setInteractEnabled(!!interactPoi(this.state));
+    this.hud.setInteractEnabled(!!interactPoi(this.state) || !!this.state.hardLight);
     this.hud.setBarEnabled(
       this.state.units.some((u) => u.team === 'player' && (u.abilities?.length ?? 0) > 0),
     );
-    if (night && NightFx.available(this)) this.night = new NightFx(this, getReduceMotion());
+    if (night && NightFx.available(this)) this.night = new NightFx(this);
+    const call = mission?.context.spec.call;
+    if (call) this.iso.unitMarks = callMarks(this.state, call);
     this.iso.build(this.state, this.visible);
     soldierArt.load(this, DPR);
     battleFxArt.load(this, DPR);
     this.fx = new AbilityFx(this, this.iso, {
       speed: () => this.speed,
-      reduceMotion: () => getReduceMotion(),
+      reduceMotion: () => reducedMotion(),
     });
     this.layout();
     this.bindInput();
@@ -302,6 +365,7 @@ export class BattleScene extends Phaser.Scene {
     window.addEventListener('pagehide', this.saveNow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
+      if (this.range) releaseRangeDrones(this);
       document.removeEventListener('visibilitychange', keep);
       window.removeEventListener('pagehide', this.saveNow);
       this.scale.off('resize', this.layout, this);
@@ -318,9 +382,245 @@ export class BattleScene extends Phaser.Scene {
     if (big || viewSize(this).w < 600) this.iso.setZoom(2);
     this.mapShown = true;
     this.selectFirst();
-    this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+    this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), reducedMotion());
     this.refresh();
+    this.frameFirstSighting();
+    this.startCall();
+    this.startIntro();
     if (import.meta.env.DEV) this.installDebugHook();
+  }
+
+  /** The guest's name in a call's battle, or null. */
+  private guestName(): string | null {
+    const spec = this.mission?.context.spec;
+    const id = spec?.call?.guest;
+    return id === undefined ? null : (this.mission!.context.names[id] ?? null);
+  }
+
+  private callOf(): Call | undefined {
+    const m = this.mission;
+    if (!m?.context.spec.call) return undefined;
+    const sent = m.colony.missions.find((x) => x.id === m.context.missionId);
+    return sent ? callOf(m.colony, sent) : undefined;
+  }
+
+  /** M4k: what a pod's appearance says in a call's battle: a second wave, or what a false call was. */
+  private callContact(podId: string): string | null {
+    const call = this.mission?.context.spec.call;
+    if (!call) return null;
+    let line: string | null = null;
+    if (podId === 'wave') line = t('battle.call.wave_here');
+    else if (!this.state.pods.some((p) => p.active)) line = revealLine(this.callOf());
+    if (line) this.pushLog(line);
+    return line;
+  }
+
+  /** M4k: the twist said once at the start, and two groups of a scattered squad in one view if they fit. */
+  private startCall(): void {
+    const call = this.mission?.context.spec.call;
+    if (!call) return;
+    const line = callOpening(call, {
+      guestName: this.guestName(),
+      odds: this.callOf()?.trapOdds ?? null,
+      wave: this.state.wave?.turn ?? null,
+    });
+    this.pushLog(line);
+    if (this.state.actionLog.length > 0) return;
+    this.hud.toast(line, 5200);
+    if (call.twist === 'scattered') this.frameGroups();
+  }
+
+  /**
+   * M4k: both groups of a scattered squad in one view, at the closest zoom that holds them. Too far apart for the
+   * widest: the camera stays put and the arrow at the edge points to the others.
+   */
+  private frameGroups(): void {
+    const at = this.state.units
+      .filter((u) => u.team === 'player' && u.status === 'active')
+      .map((u) => this.iso.worldOfTile(u.pos.x + 0.5, u.pos.y + 0.5));
+    if (at.length === 0) return;
+    const xs = at.map((p) => p.x);
+    const ys = at.map((p) => p.y);
+    const span = { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    const perLevel = this.iso.scale / this.iso.zoomLevel;
+    const area = this.hud.boardArea;
+    // a figure and its health bar take room round the point it stands on
+    const level = ([2, 1] as const).find(
+      (k) => span.w * perLevel * k <= area.w - 56 && span.h * perLevel * k <= area.h - 100,
+    );
+    if (level === undefined) return;
+    this.iso.setZoom(level, {
+      x: (Math.min(...xs) + Math.max(...xs)) / 2,
+      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    });
+    this.refresh();
+  }
+
+  /**
+   * M4k: what the arrow at the screen's edge points to in a call's battle: the way out with no dropship, or the other
+   * group of a squad that came down scattered.
+   */
+  private callBearing(): { pos: Pos; key: string; dist: number } | null {
+    const call = this.mission?.context.spec.call;
+    const from = this.selected()?.pos;
+    if (!call || !from || this.state.phase !== 'player') return null;
+    const gap = (p: Pos): number => Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y));
+    // The courier is tracked: the arrow gives it something to chase.
+    const courier = courierNow(this.state);
+    if (courier && !(call.twist === 'scattered' && this.state.turn <= 2)) {
+      return { pos: courier.pos, key: 'battle.call.edge_courier', dist: gap(courier.pos) };
+    }
+    if (call.twist === 'no_dropship') {
+      const way = this.state.pois?.find((p) => p.tag === 'extraction');
+      return way ? { pos: way.pos, key: 'battle.call.edge_out', dist: gap(way.pos) } : null;
+    }
+    if (call.twist !== 'scattered' || this.state.turn > 3) return null;
+    const far = this.state.units
+      .filter((u) => u.team === 'player' && u.status === 'active')
+      .sort((a, b) => gap(b.pos) - gap(a.pos))[0];
+    return far && gap(far.pos) >= 8
+      ? { pos: far.pos, key: 'battle.call.edge_group', dist: gap(far.pos) }
+      : null;
+  }
+
+  /**
+   * The Plough (M4g), the first time the squad really sees it: one view with both, at the zoom the player chose (or
+   * the closest that fits), never turning the board. Too far apart: the camera stays put. Never again after that.
+   */
+  private frameFirstSighting(): void {
+    const parts = this.state.units.filter((u) => isPlough(u) && u.status !== 'dead');
+    const squad = this.state.units.filter((u) => u.team === 'player' && u.status === 'active');
+    const seen = (p: Pos): boolean => this.visible[p.y]?.[p.x] ?? false;
+    const point = (p: Pos, half: number, up: number): FramePoint => ({
+      gx: p.x + 0.5,
+      gy: p.y + 0.5,
+      half,
+      up,
+      down: 16,
+    });
+    const sighted = squad.length > 0 && parts.some((u) => seen(u.pos));
+    const frame = this.sighting.take(sighted, (levels) => {
+      const boss = parts
+        .filter((u) => u.defId === PLOUGH_CORE || seen(u.pos))
+        .map((u) =>
+          u.defId === PLOUGH_CORE
+            ? point(u.pos, HULL_BOX.half + 16, HULL_BOX.top + 30)
+            : point(u.pos, 28, 90),
+        );
+      return openingFrame(
+        [...squad.map((u) => point(u.pos, 24, 90)), ...boss],
+        this.hud.boardArea,
+        this.hudCorner(),
+        { w: this.state.grid.width, h: this.state.grid.height },
+        (level) => zoomScale(level, DPR),
+        this.rotation,
+        levels,
+      );
+    });
+    if (!frame) return;
+    this.iso.setZoom(frame.level, frame.view);
+    this.refresh();
+  }
+
+  /** A battle that has not begun yet, against a landmark: over to it and back, so the squad knows what is coming. */
+  private startIntro(): void {
+    const mark = knownLandmarks(this.state)[0];
+    if (!mark || this.state.actionLog.length > 0 || this.iso.wholeBoard) return;
+    const at = this.iso.toWorld(mark.pos.x + 0.5, mark.pos.y + 0.5, 0);
+    this.intro = new LandmarkIntro({
+      home: this.iso.getView(),
+      target: { x: at.x, y: at.y - HULL_BOX.bottom },
+      reduceMotion: reducedMotion(),
+      panTo: (p) => {
+        this.iso.panTo(p);
+        this.updateMinimap();
+      },
+      animate: (ms, step, done) => motionCounter(this, ms, step, done, 'Sine.easeInOut'),
+      wait: (ms, done) => {
+        const timer = this.time.delayedCall(ms, done);
+        return () => timer.remove();
+      },
+    });
+    this.intro.start();
+  }
+
+  /** The marker at the screen's edge while a landmark is out of view: which way, and how far. */
+  private drawEdgeMarker(): void {
+    const plough = ploughBearing(this.state);
+    const bearing = plough
+      ? { pos: plough.pos, dist: plough.dist, key: 'battle.plough.edge' }
+      : this.callBearing();
+    let mark: ReturnType<typeof edgeMarker> = null;
+    if (bearing && !this.hud.resultShown && !this.debriefPanel.shown) {
+      const z = standHeight(this.state.grid.tiles[bearing.pos.y]?.[bearing.pos.x] ?? 'open');
+      const at = this.iso.toCanvas(bearing.pos.x + 0.5, bearing.pos.y + 0.5, z);
+      mark = edgeMarker(
+        this.hud.boardArea,
+        // the hull, not the ground under it
+        { x: at.x, y: at.y - (plough ? 90 : 20) * this.iso.scale },
+        34,
+        [...this.hudCorner(), ...this.hud.avoidRects()],
+      );
+    }
+    if (!mark || !bearing) {
+      this.edge?.g.setVisible(false);
+      this.edge?.text.setVisible(false);
+      return;
+    }
+    this.edge ??= {
+      g: this.add.graphics().setDepth(890),
+      text: this.add
+        .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(11), color: '#bdf4ee' })
+        .setOrigin(0.5)
+        .setResolution(Math.max(2, DPR * 1.5))
+        .setStroke('#05101a', 4)
+        .setDepth(891),
+    };
+    const { g, text } = this.edge;
+    const { x, y, angle } = mark;
+    const tip = (a: number, r: number): [number, number] => [
+      x + Math.cos(a) * r,
+      y + Math.sin(a) * r,
+    ];
+    g.clear().setVisible(true);
+    g.fillStyle(0x07181b, 0.92).fillCircle(x, y, 13);
+    g.lineStyle(2, 0x7ff0e2, 1).strokeCircle(x, y, 13);
+    g.fillStyle(0x7ff0e2, 1).fillTriangle(
+      ...tip(angle, 21),
+      ...tip(angle + 2.5, 9),
+      ...tip(angle - 2.5, 9),
+    );
+    text.setText(t(bearing.key, { count: bearing.dist })).setVisible(true);
+    const area = this.hud.boardArea;
+    const half = text.width / 2 + 2;
+    text.setPosition(
+      Phaser.Math.Clamp(x, area.x + half, area.x + area.w - half),
+      y + (y > area.y + area.h - 46 ? -24 : 24),
+    );
+  }
+
+  /** The HUD's line naming the landmark: how far, which way, and what is left of its legs. */
+  private landmarkLine(): string | null {
+    // M4k: what a call's twist asks for, on the line under the header (the header is one line and cuts off).
+    const call = this.mission?.context.spec.call;
+    if (call) {
+      const notes = callNotes(this.state, call, this.guestName());
+      return notes.length > 0 ? notes.join('\n') : null;
+    }
+    const b = ploughBearing(this.state);
+    if (!b) return null;
+    return t(b.shielded ? 'battle.plough.line_shielded' : 'battle.plough.line_exposed', {
+      count: b.dist,
+      dir: t(`battle.dir.${b.dir}`),
+      down: b.down,
+      need: b.need,
+    });
+  }
+
+  /** The camera buttons and the minimap, over the board's top-left corner. */
+  private hudCorner(): { x: number; y: number; w: number; h: number }[] {
+    const map = this.minimap.rect();
+    return map ? [...this.hud.cameraRects(), map] : this.hud.cameraRects();
   }
 
   private readonly saveNow = (): void => void this.autosave();
@@ -330,12 +630,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private get speed(): SpeedMode {
-    let speed = this.registry.get(SPEED_KEY) as SpeedMode | undefined;
-    if (!speed) {
-      speed = getBattleSpeed();
-      this.registry.set(SPEED_KEY, speed);
-    }
-    return speed;
+    return getBattleSpeed();
   }
 
   private layout(): void {
@@ -352,20 +647,129 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /**
+   * The arrow keys (M4h): a cursor over the tiles, one grid step at a time (up is up and to the right on screen, and so
+   * on round). Enter does what a tap on that tile would, and a second Enter confirms.
+   */
+  private keyCursor(): BoardCursor {
+    let at: Pos | null = null;
+    /** Enter has been used on this spot: the next one confirms what it set up. */
+    let used = false;
+    const live = (): boolean =>
+      !this.busy &&
+      !this.hud.resultShown &&
+      !this.debriefPanel.shown &&
+      !this.leaveAsk?.shown &&
+      this.state.phase === 'player';
+    const unitOn = (p: Pos): BattleUnit | undefined => {
+      const seen = new Set(getVisibleEnemies(this.state).map((e) => e.id));
+      return this.state.units.find(
+        (u) => u.status !== 'dead' && samePos(u.pos, p) && (u.team === 'player' || seen.has(u.id)),
+      );
+    };
+    const screen = (x: number, y: number) =>
+      this.iso.toCanvas(x + 0.5, y + 0.5, standHeight(this.state.grid.tiles[y]?.[x] ?? 'open'));
+    const describe = (p: Pos): string => {
+      const u = unitOn(p);
+      const where = { x: p.x + 1, y: p.y + 1 };
+      if (u) {
+        const name = u.team === 'player' ? (u.callsign ?? t(u.nameKey)) : t(u.nameKey);
+        const vars = { ...where, name, hp: u.hp, max: u.maxHp };
+        return t(u.team === 'player' ? 'ui.access.tile_ally' : 'ui.access.tile_enemy', vars);
+      }
+      const reach = this.reachable().some((r) => r.x === p.x && r.y === p.y);
+      return t(reach ? 'ui.access.tile_reach' : 'ui.access.tile', where);
+    };
+    const spot = (): CursorSpot | null => {
+      if (!at) return null;
+      const p = screen(at.x, at.y);
+      const s = 22 * this.iso.scale;
+      return { label: describe(at), rect: { x: p.x - s, y: p.y - s / 2, w: s * 2, h: s } };
+    };
+    return {
+      move: (dx, dy) => {
+        if (!live()) return null;
+        this.intro?.skip();
+        this.hud.closeTrays();
+        const from = at ?? this.selected()?.pos;
+        if (!from) return null;
+        if (at) {
+          // the neighbour whose place on screen is that quarter round from the arrow (whatever the board's turn)
+          const here = screen(from.x, from.y);
+          const want = { x: dx !== 0 ? dx : -dy, y: dy !== 0 ? dy : dx };
+          const next = [
+            { x: from.x + 1, y: from.y },
+            { x: from.x - 1, y: from.y },
+            { x: from.x, y: from.y + 1 },
+            { x: from.x, y: from.y - 1 },
+          ].find((n) => {
+            const p = screen(n.x, n.y);
+            return Math.sign(p.x - here.x) === want.x && Math.sign(p.y - here.y) === want.y;
+          });
+          if (next && this.state.grid.tiles[next.y]?.[next.x] !== undefined) at = next;
+        } else at = { x: from.x, y: from.y };
+        used = false;
+        const p = screen(at.x, at.y);
+        const area = this.hud.boardArea;
+        const inside =
+          p.x > area.x + 30 &&
+          p.x < area.x + area.w - 30 &&
+          p.y > area.y + 30 &&
+          p.y < area.y + area.h - 30;
+        if (!inside && !this.iso.wholeBoard) {
+          this.iso.panTo(this.iso.worldOfTile(at.x + 0.5, at.y + 0.5));
+          this.refresh();
+        }
+        this.setHover(at, unitOn(at)?.id ?? null);
+        return spot();
+      },
+      press: () => {
+        if (!at || !live()) return false;
+        if (used && this.pending) void this.confirm();
+        else {
+          this.hud.disarmEndTurn();
+          const u = unitOn(at);
+          if (u) this.tapUnit(u);
+          else this.tapTile(at);
+          used = true;
+        }
+        return true;
+      },
+      spot,
+      clear: () => {
+        if (at) this.setHover(null, null);
+        at = null;
+        used = false;
+      },
+    };
+  }
+
   private bindInput(): void {
+    setCursor(this, this.keyCursor());
     const kb = this.input.keyboard;
     if (kb) {
-      kb.addCapture('TAB,SPACE');
+      kb.addCapture('SPACE'); // Tab is the browser's: it moves the focus (M4h)
       this.keys = kb.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
       kb.on('keydown', (e: KeyboardEvent) => this.onKey(e));
       kb.on('keyup', (e: KeyboardEvent) => {
-        if (e.code === 'Space') this.hud.holdCancel();
+        if (e.code !== 'Space') return;
+        this.hud.holdCancel();
+        this.hud.tapEndTurn();
       });
     }
     this.input.addPointer(1); // second touch pointer for pinch-to-zoom
+    // A tap ends the opening look and is spent on that (this runs after the board's own pointerdown).
+    this.input.on('pointerdown', () => {
+      if (this.intro?.skip()) this.dragStart = null;
+    });
     this.zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.twoFingersDown()) {
         this.startPinch();
+        return;
+      }
+      // a tap on the board shuts an open tray and is spent on that
+      if (this.hud.closeTrays()) {
+        this.dragStart = null;
         return;
       }
       this.dragStart = pointerXY(p);
@@ -374,6 +778,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      this.intro?.skip();
       if (this.hud.resultShown || this.debriefPanel.shown) return;
       if (dy < 0 && this.iso.zoomLevel < 3) this.setZoom((this.iso.zoomLevel + 1) as ZoomLevel);
       else if (dy > 0 && this.iso.zoomLevel > 1)
@@ -382,9 +787,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (e.repeat && e.code !== 'Tab') return;
+    if (e.repeat && e.code !== 'KeyN') return;
+    if (this.intro?.skip() && e.code === 'Escape') return;
     if (this.debriefPanel.shown) {
       if (e.code === 'Escape' || e.code === 'Enter') this.leaveToColony();
+      return;
+    }
+    if (this.leaveAsk?.shown) {
+      if (e.code === 'Escape') this.leaveAsk.keep();
       return;
     }
     if (this.hud.resultShown) {
@@ -393,6 +803,7 @@ export class BattleScene extends Phaser.Scene {
     }
     switch (e.code) {
       case 'Escape':
+        if (this.hud.closeTrays()) return;
         if (
           this.pending ||
           this.mode === 'shoot' ||
@@ -415,11 +826,11 @@ export class BattleScene extends Phaser.Scene {
       case 'KeyL':
         this.toggleLog();
         return;
-      case 'Tab':
+      case 'KeyN':
         this.selectNext();
         return;
       case 'Space':
-        this.hud.holdStart();
+        if (!e.repeat) this.hud.holdStart();
         return;
       case 'Enter':
       case 'NumpadEnter':
@@ -480,6 +891,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   update(time: number): void {
+    if (this.dropIntroAt === Infinity) {
+      this.dropIntroAt = time;
+      this.iso.setSite(this.siteSprites());
+    }
     this.iso.update(time);
     this.ambience.update(time);
     this.night?.update(time);
@@ -487,6 +902,7 @@ export class BattleScene extends Phaser.Scene {
     this.readout.update(this.iso);
     this.hud.tick(this.time.now);
     this.updateMinimap(false);
+    this.drawEdgeMarker();
     if (!this.iso.wholeBoard && this.keys) {
       const k = this.keys;
       const dx = (k.A?.isDown ? 1 : 0) - (k.D?.isDown ? 1 : 0);
@@ -582,6 +998,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** A tap or click on the board at canvas coordinates. */
   private tap(x: number, y: number): void {
+    this.hud.disarmEndTurn();
     // Placing a tile-aimed ability: the tile under the finger counts, not the soldier standing near it.
     if (
       this.mode === 'ability' &&
@@ -900,7 +1317,27 @@ export class BattleScene extends Phaser.Scene {
     const action = this.pendingToAction();
     if (!action) return;
     this.pending = null;
+    if (this.askLeave(action)) return;
     await this.perform(action);
+  }
+
+  /** M4k: the last soldier out of a call's battle leaves people behind: asked first. */
+  private askLeave(action: Action): boolean {
+    const call = this.mission?.context.spec.call;
+    const left = call ? leftByLeaving(this.state, call, action) : 0;
+    if (!call || left === 0) return false;
+    const people = peopleOut(this.state, call)!;
+    this.leaveAsk ??= new LeaveAsk(this);
+    this.leaveAsk.show({
+      text: t(left === people.of ? 'battle.call.leave.all' : 'battle.call.leave.some', {
+        count: left,
+      }),
+      size: () => viewSize(this),
+      leave: () => void this.perform(action),
+      keep: () => this.refresh(),
+    });
+    this.refresh();
+    return true;
   }
 
   private async endTurn(): Promise<void> {
@@ -944,13 +1381,14 @@ export class BattleScene extends Phaser.Scene {
     }
     if (action.type === 'endTurn') {
       void this.autosave();
-      this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), getReduceMotion());
+      this.hud.banner(t('battle.log.turn_player', { turn: this.state.turn }), reducedMotion());
       this.fx?.newTurn();
       this.selectFirst();
     } else {
       this.afterAction();
     }
     this.refresh();
+    this.frameFirstSighting();
   }
 
   /** Keep the selection useful: if the soldier is spent, hop to the next one with AP. */
@@ -975,8 +1413,42 @@ export class BattleScene extends Phaser.Scene {
 
   /** The battle is over: a skirmish shows its result panel, a mission battle files its result and shows the report. */
   private showEnd(): void {
-    if (this.mission) this.finishMission(this.mission);
+    if (this.range) this.finishRange(this.range);
+    else if (this.mission) this.finishMission(this.mission);
     else this.showResult();
+  }
+
+  /** The range is over: keep the result for the colony to file, and show who cleared what. Nobody is hurt. */
+  private finishRange(range: RangeBattleStart): void {
+    const initial = this.initial as BattleState;
+    const result = rangeResult(initial, this.state, range);
+    if (!this.reported) {
+      this.reported = true;
+      try {
+        queueRangeReport(localStorage, range.slot, result);
+      } catch (err) {
+        console.warn('[battle] could not queue the range result', err);
+      }
+    }
+    const enemies = this.state.units.filter((u) => u.team === 'enemy');
+    const { w, h } = viewSize(this);
+    this.hud.showResult(null);
+    this.debriefPanel.show(
+      rangeAfterModel({
+        cleared: result.outcome === 'success',
+        turns: this.state.turn,
+        enemiesDown: enemies.filter((u) => u.status === 'dead').length,
+        enemies: enemies.length,
+        soldiers: result.soldiers.map((x) => ({
+          name: range.names[x.id] ?? x.id,
+          classId: this.state.units.find((u) => u.id === x.id)?.classId ?? 'rifleman',
+          kills: x.kills,
+          taggedOut: x.dead || x.hp <= 0,
+        })),
+      }),
+      w,
+      h,
+    );
   }
 
   /**
@@ -1029,16 +1501,31 @@ export class BattleScene extends Phaser.Scene {
       this.leaveToColony();
       return;
     }
-    this.debriefPanel.show(afterActionModel(debrief, wait), w, h);
+    const model = afterActionModel(debrief, wait);
+    model.summary.unshift(
+      ...callAfterLines(mission.colony, context.missionId, {
+        outcome: result.outcome,
+        auto: false,
+        dead: result.soldiers.filter((s) => s.dead).map((s) => s.id),
+        kills: Object.fromEntries(result.soldiers.map((s) => [s.id, s.kills])),
+        ...(result.survivors !== undefined ? { survivors: result.survivors } : {}),
+      }),
+    );
+    this.debriefPanel.show(model, w, h);
     this.hexAfter = debrief.hex;
   }
 
   private hexAfter: string | null = null;
+  private leaveAsk: LeaveAsk | null = null;
   /** The finished battle's result, kept in the save until the colony has filed it. */
   private reportToKeep: SavedReport | null = null;
 
   /** Back to the colony on the Map tab, with the mission's hex selected (the colony files the queued result). */
   private leaveToColony(): void {
+    if (this.range) {
+      this.scene.start('Colony', { slot: this.range.slot });
+      return;
+    }
     const mission = this.mission;
     if (!mission) {
       this.scene.start('Title');
@@ -1100,7 +1587,7 @@ export class BattleScene extends Phaser.Scene {
 
   private autosave(): Promise<void> {
     const backend = this.backend;
-    if (!backend) return Promise.resolve();
+    if (!backend || this.range) return Promise.resolve(); // the range is never kept: leaving restarts it
     const { state } = this;
     const context = this.mission?.context;
     const report = this.reportToKeep ?? undefined;
@@ -1134,7 +1621,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private goBack(): void {
-    if (this.mission) this.leaveToColony();
+    if (this.mission || this.range) this.leaveToColony();
     else this.scene.start('Title');
   }
 
@@ -1159,6 +1646,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private setZoom(level: ZoomLevel): void {
+    this.sighting.choose(level);
     this.iso.setZoom(level);
     if (!this.iso.wholeBoard) this.focusSelected();
     this.refresh();
@@ -1186,12 +1674,12 @@ export class BattleScene extends Phaser.Scene {
   private cycleSpeed(): void {
     const order: SpeedMode[] = ['x1', 'x2', 'skip'];
     const next = order[(order.indexOf(this.speed) + 1) % order.length] as SpeedMode;
-    this.registry.set(SPEED_KEY, next);
     setBattleSpeed(next);
     this.refresh();
   }
 
   private pushLog(line: string): void {
+    announce(line);
     this.logLines.push(line);
     this.hud?.appendLog(line);
   }
@@ -1488,9 +1976,11 @@ export class BattleScene extends Phaser.Scene {
       zoom: this.iso.zoomLevel,
       logOpen: this.logOpen,
       objective: this.objectiveLine(),
+      landmark: this.landmarkLine(),
       bar: sel && !this.busy ? abilityBarModel(state, sel.id, this.activeAbility) : [],
     };
     this.iso.setPois(this.poiMarkers());
+    this.iso.setSite(this.siteSprites());
     this.hud.update(model);
     this.updateMinimap();
   }
@@ -1509,12 +1999,36 @@ export class BattleScene extends Phaser.Scene {
 
   /** Objective line; null keeps the default eliminate line. Intel adds how many pods the map holds. */
   private objectiveLine(): string | null {
+    if (knownLandmarks(this.state).length > 0) return t('battle.plough.objective');
+    const line = this.missionLine();
+    const bonus = this.mission?.context.spec.bonusTurns;
+    if (bonus === undefined) return line;
+    // A Timed mission: how long the bonus clock has left. It leads, as a phone's header cuts a line's end off.
+    const left = Math.max(0, bonus - this.state.turn + 1);
+    const clock = t(left > 0 ? 'battle.bonus_clock' : 'battle.bonus_clock_over', { count: left });
+    const count = knownEnemyCount(this.state);
+    const mission = this.state.mission;
+    // Clearing the map is all there is to say: the enemies left fit beside the clock on a phone.
+    if (!mission || mission.objective.kind === 'eliminate') {
+      const rest = count === null ? t('battle.bonus_clear') : t('battle.bonus_left', { count });
+      return `${clock}, ${rest}`;
+    }
+    return `${clock}  |  ${line}`;
+  }
+
+  private missionLine(): string | null {
     const state = this.state;
     const mission = state.mission;
+    if (this.range) return t('ui.prologue.range.hud'); // the Anvil: training charges, nobody is hurt
     const short = viewSize(this).w < 600;
     const podCount = this.marks?.podCount ?? null;
     const intel =
       podCount !== null && !short ? `  |  ${t('mission.intel.short', { count: podCount })}` : '';
+    // M4k: a call that names its own objective keeps it (the courier's battle is an eliminate).
+    const own = this.mission?.context.spec.call?.objectiveKey;
+    if (own && mission?.objective.kind === 'eliminate') {
+      return t(short ? `${own}_short` : own) + intel;
+    }
     if (!mission || mission.objective.kind === 'eliminate') {
       if (!intel) return null;
       const left = knownEnemyCount(state);
@@ -1527,6 +2041,47 @@ export class BattleScene extends Phaser.Scene {
     return t(short ? 'battle.objective_extract_short' : 'battle.objective_extract') + intel;
   }
 
+  /** The crash site's objective sprites (M4j): the cockpit on its socket, the survivors' camp, each survivor waiting or following. */
+  private siteSprites(): SiteSprite[] {
+    const state = this.state;
+    // M4e: a Sabotage's core, a Rescue's pen and captives, and a Cinder drop's pods (the `war` set)
+    const ground = this.mission
+      ? groundWarSprites(state, this.mission.colony, this.mission.context.spec, this.dropIntroAt)
+      : [];
+    // M4k: a call's own pieces stand with them, and take the ground war's core or the cockpit's place.
+    const call = this.mission?.context.spec.call;
+    const pieces: SiteSprite[] = call
+      ? callPieces(state, call).map((p) => ({
+          id: p.id,
+          sprite: 'cockpit',
+          pos: p.pos,
+          call: { s: p.s, spent: p.spent },
+        }))
+      : [];
+    if (ground.length > 0) {
+      const own =
+        call?.archetype === 'listening_post' ? ground.filter((g) => g.id !== 'core') : ground;
+      return [
+        ...pieces,
+        ...own.map((g): SiteSprite => ({ id: g.id, sprite: 'survivor', pos: g.pos, war: g.war })),
+      ];
+    }
+    if (state.mission?.type !== 'kindling_recovery') return pieces;
+    const out: SiteSprite[] = [...pieces];
+    const wreck = state.pois?.find((p) => p.tag === 'wreck');
+    if (wreck && !call) out.push({ id: 'cockpit', sprite: 'cockpit', pos: wreck.pos });
+    if (this.camp) out.push({ id: 'camp', sprite: 'camp', pos: this.camp });
+    for (const sv of state.survivors ?? []) {
+      if (sv.status === 'out') continue;
+      out.push({
+        id: sv.id,
+        sprite: sv.status === 'waiting' ? 'survivor_wave' : 'survivor',
+        pos: sv.pos,
+      });
+    }
+    return out;
+  }
+
   /** Board markers for the POIs the squad has seen (the landing zone is explored from the start). */
   private poiMarkers(): PoiMarker[] {
     const state = this.state;
@@ -1536,9 +2091,15 @@ export class BattleScene extends Phaser.Scene {
     const extraction = evacZone(state);
     const intel = this.marks?.objective ?? null;
     for (const poi of state.pois ?? []) {
-      const marked = !!intel && samePos(poi.pos, intel);
+      // M4k: with no dropship the way out is known from the start: it is across the map.
+      const walk =
+        poi.id === extraction?.id && this.mission?.context.spec.call?.twist === 'no_dropship';
+      const marked = walk || (!!intel && samePos(poi.pos, intel));
       if (!marked && !isExplored(state, poi.pos.x, poi.pos.y)) continue;
-      if (poi === objective || poi.id === objective?.id)
+      const light = poi.id === state.hardLight?.poiId && !state.hardLight.broken;
+      if (light) {
+        out.push({ id: poi.id, kind: 'light', pos: poi.pos, area: poi.area, state: 'active' });
+      } else if (poi === objective || poi.id === objective?.id)
         out.push({
           id: poi.id,
           kind: 'objective',
@@ -1555,6 +2116,12 @@ export class BattleScene extends Phaser.Scene {
           state: phase === 'extract' ? 'active' : 'idle',
         });
     }
+    // M4k: the courier's tracked position, marked while nobody sees it.
+    const courier = this.mission?.context.spec.call ? courierNow(state) : null;
+    if (courier && !courier.seen) {
+      const { pos } = courier;
+      out.push({ id: 'courier', kind: 'pod', pos, area: [pos], state: 'active' });
+    }
     if (this.marks) {
       for (const { pos } of liveMarks(this.marks, state, (p) => this.visible[p.y]?.[p.x] ?? false))
         out.push({ id: `intel_${pos.x}_${pos.y}`, kind: 'pod', pos, area: [pos], state: 'active' });
@@ -1566,6 +2133,7 @@ export class BattleScene extends Phaser.Scene {
 
   private updateMinimap(force = true): void {
     const iso = this.iso;
+    iso.setCovered([...this.hudCorner(), ...this.hud.avoidRects()]);
     const v = iso.getView();
     const sig = `${v.x | 0},${v.y | 0},${iso.scale.toFixed(3)},${iso.zoomLevel}`;
     if (!force && sig === this.camSig) return;
@@ -1630,7 +2198,6 @@ export class BattleScene extends Phaser.Scene {
         return scene.activeAbility;
       },
       setSpeed(mode: SpeedMode) {
-        scene.registry.set(SPEED_KEY, mode);
         setBattleSpeed(mode);
         scene.refresh();
       },

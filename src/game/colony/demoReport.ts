@@ -4,6 +4,7 @@
  */
 import type { ColonyState, Room } from '../../shared/colony';
 import type { ColonyReport, ReportEntry } from '../../shared/colony/report';
+import { signalOn } from '../../shared/signal/state';
 
 export function demoReport(state: ColonyState): ColonyReport {
   const away = 8 * 60 + 12;
@@ -30,7 +31,22 @@ export function demoReport(state: ColonyState): ColonyReport {
     { kind: 'hungry', minute: at(7, 40), until: null },
     { kind: 'power_shortage', minute: at(7, 55), until: null, roomIds: [room(4).id] },
   ];
+  // In Act II the Signal adds its lines: a spike, a doubled one, a sweep, the Aegis riled and a Silent squad noticed.
+  const signal = signalOn(state);
+  if (signal) {
+    entries.push(
+      { kind: 'spike', minute: at(2, 10), source: 'assault', added: 3, doubled: false },
+      { kind: 'sweep', minute: at(3, 15), until: at(5, 15) },
+      { kind: 'spike', minute: at(4, 20), source: 'capture', added: 4, doubled: true },
+      { kind: 'riled', minute: at(4, 20), region: 'ashfall_canyon', until: at(4, 20) + 1440 },
+      { kind: 'noticed', minute: at(6, 45), missionId: 'm1' },
+    );
+    entries.sort((a, b) => a.minute - b.minute);
+  }
   return {
+    ...(signal
+      ? { signal: { detectionBefore: 31, detectionAfter: 38, spikes: 7, sweeps: 1 } }
+      : {}),
     fromMinute: from,
     toMinute: state.minute,
     awayMinutes: away,

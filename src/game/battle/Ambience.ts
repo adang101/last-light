@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ambienceAllowed, ambienceCount } from '../ui/display';
+import { reducedMotion, wave } from '../motion';
 
 interface Mote {
   img: Phaser.GameObjects.Image;
@@ -23,8 +24,8 @@ export class Ambience {
   private last = 0;
   private enabled: boolean;
 
-  constructor(scene: Phaser.Scene, reduceMotion: boolean, count = 26) {
-    this.enabled = !reduceMotion && ambienceAllowed();
+  constructor(scene: Phaser.Scene, count = 26) {
+    this.enabled = ambienceAllowed();
     if (!this.enabled) return;
     count = ambienceCount(Math.min(count, 18));
     for (let i = 0; i < count; i++) {
@@ -63,6 +64,10 @@ export class Ambience {
 
   update(timeMs: number): void {
     if (!this.enabled || this.w === 0) return;
+    // reduced motion hides the motes, and they come back when it is switched off (M4h)
+    const still = reducedMotion();
+    for (const m of this.motes) m.img.setVisible(!still);
+    if (still) return;
     const dt = this.last === 0 ? 0 : Math.min(0.05, (timeMs - this.last) / 1000);
     this.last = timeMs;
     for (const m of this.motes) {
@@ -71,7 +76,7 @@ export class Ambience {
       if (m.x > 1.04) m.x = -0.04;
       if (m.y < -0.04) m.y = 1.04;
       if (m.y > 1.04) m.y = -0.04;
-      const tw = 0.6 + 0.4 * Math.sin(timeMs / (m.ember ? 280 : 900) + m.phase);
+      const tw = 0.6 + 0.4 * wave(timeMs, m.ember ? 280 : 900, m.phase);
       m.img.setPosition(m.x * this.w, m.y * this.h).setAlpha(m.base * tw);
     }
   }

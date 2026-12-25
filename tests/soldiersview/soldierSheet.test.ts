@@ -233,6 +233,16 @@ describe('the Training Range and preset pickers', () => {
     expect(rows[0]?.action).toEqual({ type: 'trainSoldier', colonistId: who[0], training: true });
   });
 
+  it('turns a finished Sergeant away with the reason, not a toggle', () => {
+    const { s, ids: who } = soldierColony([['training_range', 1]], ['rifleman', 'medic']);
+    rec(s, who[0]!).xp = 500;
+    const [done, green] = traineeRows(s);
+    expect(done?.note).toBe('colony.error.soldier_range_capped');
+    expect(done?.action).toBeUndefined();
+    expect(t(done!.note!)).not.toBe(done!.note);
+    expect(green?.action).toBeDefined();
+  });
+
   it('a full Range turns the rest away with the reason', () => {
     const { s, ids: who } = soldierColony(
       [['training_range', 1]],

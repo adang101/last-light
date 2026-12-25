@@ -5,12 +5,18 @@
  * colour language (blue-grey UTSC with warm lights, violet and teal Precursor, near-black and red hostile).
  * The flat pieces (fog, arms, edges, rings, backdrop) use the shared painters in ./decals.
  */
+import { coveringFire } from '../pixel/eden/markers';
+import { paintSignalPiece } from './signalDecals';
+import { paintGroundPiece } from './groundDecals';
+import { LOOK_TERRAIN, paintRegionPiece } from './regionDecals';
+import { PALETTE as PIXEL_PALETTE, TRANSPARENT } from '../pixel/palette';
 import { PALETTE } from '../ui/theme';
 import { hash2, makeCanvas, rgb } from '../art/draw';
 import {
   FRAMES,
   HEX_R,
   SQUASH,
+  TERRAIN_VARIANTS,
   edenTextures,
   type EdenArtSource,
   type EdenFrameName,
@@ -20,6 +26,7 @@ import {
   type IntelOverlay,
   type PodMark,
   type StorySite,
+  type TerrainLook,
 } from './art';
 import {
   paintAegisLaunch,
@@ -58,6 +65,7 @@ import {
 } from './missionDecals';
 import { paintStoryBeacon, paintStorySiteFlat } from './storyDecals';
 import { paintSalvagePickup, paintSalvageSite } from './salvageDecals';
+import { paintKindlingFix, paintKindlingWreck } from './kindlingDecals';
 import type { MissionKind, RunOrder, ShuttleUpgradeId } from '../../shared/colony/types';
 
 export interface EdenTextureSpec {
@@ -280,7 +288,7 @@ function drawModel(g: Ctx, s: number, key: string): void {
       g.fill();
     }
   } else if (kind === 'feature') {
-    const hostile = id === 'foundry' || id === 'stronghold';
+    const hostile = id === 'foundry' || id === 'stronghold' || id === 'pylon';
     if (id === 'ruin') {
       block(g, ax - 20, ay, 10, 14, 0x8e8994, 0x5d5868);
       block(g, ax + 4, ay + 4, 18, 5, 0x8e8994, 0x5d5868);
@@ -570,10 +578,35 @@ function drawCard(g: Ctx, s: number, outcome: InterceptOutcome): void {
   paintCardOver(g, s, outcome);
 }
 
+/**
+ * Covering fire (M4c) over the shuttle: every source draws the pixel art (1 art px = 2 nominal px), at `s` px per
+ * nominal px.
+ */
+export function paintCoveringFire(g: Ctx, s: number, frame: number): void {
+  const b = coveringFire(frame);
+  const k = 2 * s;
+  for (let y = 0; y < b.h; y++)
+    for (let x = 0; x < b.w; x++) {
+      const c = b.px[y * b.w + x] as number;
+      if (c === TRANSPARENT) continue;
+      g.fillStyle = PIXEL_PALETTE[c] as string;
+      g.fillRect(x * k, y * k, k, k);
+    }
+}
+
 /** Draw one texture onto a context with an identity transform, at `s` px per nominal px. */
 export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   const k = spec.key;
   const dir = Number(k.split('.').pop());
+  if (paintSignalPiece(g, s, k)) return;
+  if (paintGroundPiece(g, s, k)) return;
+  if (paintRegionPiece(g, s, k)) return;
+  if (k.startsWith('eden.look.')) {
+    // M4f: a regional look is its terrain here
+    const [, , look, v] = k.split('.');
+    const variant = v === 'site' ? v : Number(v) % TERRAIN_VARIANTS;
+    return drawTerrain(g, s, `eden.terrain.${LOOK_TERRAIN[look as TerrainLook]}.${variant}`);
+  }
   if (k.startsWith('eden.terrain.')) return drawTerrain(g, s, k);
   if (k.startsWith('eden.fog.')) return paintFog(g, s, dir);
   if (k.startsWith('eden.river.')) return paintRiverArm(g, s, dir);
@@ -589,15 +622,20 @@ export function drawEdenSpec(g: Ctx, s: number, spec: EdenTextureSpec): void {
   if (k === 'eden.backdrop') return paintBackdrop(g, s, spec.w, spec.h);
   if (k === 'eden.shuttle') return drawShuttle(g, s);
   if (k === 'eden.dropship') return drawDropship(g, s);
+  if (k.startsWith('eden.covering.')) return paintCoveringFire(g, s, dir);
   if (k === 'eden.squad') return drawSquad(g, s);
   if (k === 'eden.beacon.battle') return paintBattleBeacon(g, s);
   if (k === 'eden.beacon.story') return paintStoryBeacon(g, s);
   if (k === 'eden.salvage.site') return paintSalvageSite(g, s);
   if (k === 'eden.salvage.pickup') return paintSalvagePickup(g, s);
+  if (k === 'eden.kindling.fix') return paintKindlingFix(g, s);
+  if (k.startsWith('eden.kindling.wreck.'))
+    return paintKindlingWreck(g, s, Number(k.split('.')[3]), Number(k.split('.')[4]));
   if (k.startsWith('eden.story.')) return paintStorySiteFlat(g, s, k.slice(11) as StorySite);
   if (k.startsWith('eden.target.')) return paintTarget(g, s, k.slice(12) as MissionKind);
   if (k.startsWith('eden.intel.')) return paintIntel(g, s, k.slice(11) as IntelOverlay);
   if (k.startsWith('eden.route.')) return paintRouteArm(g, s, dir);
+  if (k.startsWith('eden.strike.')) return paintRouteArm(g, s, dir, true);
   if (k.startsWith('eden.pod.')) return paintPod(g, s, k.slice(9) as PodMark);
   if (k === 'eden.wall.core') return drawWall(g, s, [], true);
   if (k.startsWith('eden.wall.')) return drawWall(g, s, [dir], false);

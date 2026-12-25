@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../../src/shared/colony/actions';
 import { simulate } from '../../src/shared/colony/sim';
-import type { ColonyState, RunOrder, ShuttleUpgradeId } from '../../src/shared/colony/types';
+import type {
+  Colonist,
+  ColonyState,
+  RunOrder,
+  ShuttleUpgradeId,
+} from '../../src/shared/colony/types';
 import { markSeen } from '../../src/shared/aegis';
+import { generateKindlings } from '../../src/shared/kindlings';
 import { effectiveOrder, interceptionOdds, rollRunDetail } from '../../src/shared/eden/shuttle';
 import { RUN_ORDERS, SHUTTLE_UPGRADES } from '../../src/data/eden/shuttle';
+import { scenario } from '../vault/scenarios';
 import { RING1, errorOf, founded, hexOf, must, setTerrain, settle } from './helpers';
 
 /** A colony in Act V (no tier cap) at the given Alert tier, the player here at `minute`. */
@@ -238,5 +245,108 @@ describe('a run is never fatal offline', () => {
       expect(again.ok).toBe(false);
     }
     expect(found).toBe(true);
+  });
+});
+
+describe('Vigil and Covering fire (M4c)', () => {
+  /** An Act II ship at tier 3, a staffed Point Defense when `pd`, the player here for every roll below. */
+  function overhead(vigil: boolean, covering: boolean): ColonyState {
+    const s = scenario({
+      seed: 9,
+      act: 2,
+      tier: 3,
+      vigils: vigil ? ['v1'] : [],
+      chapter: 8,
+      defended: covering,
+    });
+    s.aegis.lastSeen = 1_000_000; // here at every minute the rolls use
+    if (covering) s.eden.shuttle.order = 'covering';
+    return s;
+  }
+
+  it('seeded runs land within 2 points of the table for Vigil, Covering fire and both', () => {
+    const cases: [boolean, boolean, number][] = [
+      [false, false, 15],
+      [true, false, 30],
+      [false, true, 7],
+      [true, true, 22],
+    ];
+    for (const [vigil, covering, expected] of cases) {
+      const s = overhead(vigil, covering);
+      expect(interceptionOdds(s, 1000, false).chance).toBe(expected);
+      expect(Math.abs(hitRate(s, false) - expected), `${vigil} ${covering}`).toBeLessThanOrEqual(2);
+    }
+  }, 60_000);
+
+  it('a silenced Vigil or one over another region gives nothing', () => {
+    const s = overhead(true, false);
+    s.vault.vigils[0]!.active = false;
+    expect(interceptionOdds(s, 1000, false).parts.vigil).toBe(0);
+    const t = overhead(true, false);
+    t.vault.vigils[0]!.region = 'silverrun_basin';
+    expect(interceptionOdds(t, 1000, false).parts.vigil).toBe(0);
+  });
+
+  it('in Act I the story opens the Vigil bonus with the Shield Array (the Act I targets hold)', () => {
+    const s = scenario({ seed: 9, act: 1, tier: 1, vigils: ['v1'] });
+    s.campaign.mode = 'story';
+    s.campaign.unlocks = [];
+    expect(interceptionOdds(s, 1000, false).parts.vigil).toBe(0);
+    s.campaign.unlocks = ['shield_array'];
+    expect(interceptionOdds(s, 1000, false).parts.vigil).toBe(15);
+    expect(Math.abs(hitRate(s, false) - 20)).toBeLessThanOrEqual(2);
+  }, 60_000);
+});
+
+const aboard = (s: ColonyState): Colonist =>
+  s.colonists.find(
+    (x) => x.settlementId === null && !s.eden.shuttle.down.includes(x.id),
+  ) as Colonist;
+
+describe('the swarm study and pilots (M4j)', () => {
+  it('every 3 black boxes take 1 point off, up to 4, and the rolls follow within 2 points', () => {
+    for (const [boxes, points] of [
+      [0, 0],
+      [2, 0],
+      [3, 1],
+      [7, 2],
+      [9, 3],
+      [12, 4],
+      [16, 4],
+    ] as const) {
+      const { s } = atTier(4);
+      s.kindlings = generateKindlings(s.seed, s.eden, s.minute);
+      s.kindlings.wing.slice(0, boxes).forEach((k) => (k.box = true));
+      const odds = interceptionOdds(s, s.minute, false);
+      expect(odds.parts.swarm).toBe(-points);
+      expect(odds.chance).toBe(20 - points);
+      expect(Math.abs(hitRate(s, false) - odds.chance), `${boxes} boxes`).toBeLessThanOrEqual(2);
+    }
+  }, 60_000);
+
+  it('a pilot at the stick takes 2, 3 or 4 points off and the rolls follow within 2 points', () => {
+    for (const rating of [1, 2, 3]) {
+      const { s } = atTier(5);
+      s.kindlings = generateKindlings(s.seed, s.eden, s.minute);
+      const c = aboard(s);
+      c.kindling = { id: 'K-01', role: 'pilot', rating };
+      s.eden.shuttle.pilot = c.id;
+      const odds = interceptionOdds(s, s.minute, false);
+      expect(odds.parts.pilot).toBe(-(rating + 1));
+      expect(odds.chance).toBe(25 - (rating + 1));
+      expect(Math.abs(hitRate(s, false) - odds.chance), `rating ${rating}`).toBeLessThanOrEqual(2);
+    }
+  }, 60_000);
+
+  it('swarm study and pilot stack, and an absent or unfit pilot takes nothing off', () => {
+    const { s } = atTier(5);
+    s.kindlings = generateKindlings(s.seed, s.eden, s.minute);
+    s.kindlings.wing.slice(0, 12).forEach((k) => (k.box = true));
+    const c = aboard(s);
+    c.kindling = { id: 'K-01', role: 'pilot', rating: 3 };
+    s.eden.shuttle.pilot = c.id;
+    expect(interceptionOdds(s, s.minute, false).chance).toBe(25 - 4 - 4);
+    c.injuredUntil = s.minute + 100;
+    expect(interceptionOdds(s, s.minute, false).chance).toBe(25 - 4);
   });
 });

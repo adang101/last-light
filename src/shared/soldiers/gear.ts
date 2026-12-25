@@ -33,6 +33,7 @@ import type {
   SoldierRecord,
 } from '../colony/types';
 import { roomTier } from './readiness';
+import { hangarRefusal } from '../ground/units';
 import { branchOf } from './ranks';
 
 export const armoryCount = (s: Pick<ColonyState, 'military'>, id: string, mark = 1): number =>
@@ -63,6 +64,8 @@ export type CraftRefusal =
   | 'colony.error.gear_locked'
   | 'colony.error.gear_queue_full'
   | 'colony.error.gear_stack'
+  | 'colony.error.hangar_none'
+  | 'colony.error.hangar_full'
   | 'colony.error.cannot_afford';
 
 /**
@@ -93,6 +96,11 @@ export function craftRefusal(
     if (roomTier(s, 'armory') < need) return 'colony.error.gear_no_room';
     const research = def.kind === 'weapon' || def.kind === 'armor' ? MARK_RESEARCH[def.kind] : null;
     if (research && !hasNode(s, research[mark - 2] as string)) return 'colony.error.gear_locked';
+  }
+  // A drone, a kit or a vehicle needs a Hangar with room for it (M4e).
+  if (def.kind === 'support') {
+    const why = hangarRefusal(s as ColonyState);
+    if (why) return why;
   }
   const mine = s.military.queue.filter((j) => j.room === def.room).length;
   if (mine >= queuesOf(s, def.room) + CRAFT_WAITING) return 'colony.error.gear_queue_full';

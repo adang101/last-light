@@ -183,8 +183,10 @@ export interface StationEntry {
   here: boolean;
   /** Stationed at another settlement (its name). */
   elsewhere: string | null;
-  /** Away on a mission: cannot be stationed or relieved now. */
+  /** Away on a mission, or riding home from a drop: cannot be stationed or relieved now. */
   busy: boolean;
+  /** Busy with the Long Convoy (M4g). */
+  convoy?: boolean;
 }
 
 /** The enlisted soldiers for the Garrison picker of a settlement, in roster order, each marked with where they are. */
@@ -208,7 +210,8 @@ export function stationCandidates(
       here: at === settlement.id,
       elsewhere:
         at !== null && at !== settlement.id ? settlementName(at, state.eden.settlements) : null,
-      busy: rec.missionId !== null,
+      busy: rec.missionId !== null || rec.homeAt !== undefined,
+      ...(rec.missionId === 'convoy' ? { convoy: true } : {}),
     });
   }
   // the roster's own order: a tap toggles a soldier, and the rows must not jump under the finger

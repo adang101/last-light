@@ -16,6 +16,9 @@ import {
   type ReachableTile,
   type TileType,
 } from '../../shared/battle';
+import { knownLandmarks } from '../../shared/battle/plough';
+import { arcPoint } from './landmark';
+import { STRIP_HIDE_SHARE, clearShift, coveredShare, pickPlace, type Box } from './stripCover';
 import { isConcealed } from '../../shared/battle/visibility';
 import { drawFogRange, renderSkyVignette } from '../art/envArt';
 import { chunkCentre, type GroundChunkSet } from '../art/chunks';
@@ -25,7 +28,16 @@ import { backdropDpr, setBackdropCanvas } from '../ui/backdrop';
 import { putCanvas } from '../art/textures';
 import { DPR } from '../ui/display';
 import { alongOf, variantFor } from '../art3d/shared';
-import { FONT_DISPLAY, PALETTE } from '../ui/theme';
+import {
+  callSprite,
+  crashSiteSprite,
+  groundWarSprite,
+  type CrashSiteSprite,
+} from '../pixel/boardThemes';
+import { podStage } from './groundWar';
+import type { WarSprite } from './groundWar';
+import { FONT_DISPLAY, FONT_MONO, PALETTE, fontPx } from '../ui/theme';
+import { t } from '../../i18n';
 import {
   boardBounds,
   depthOf,
@@ -41,7 +53,10 @@ import {
   type Vec2,
 } from './iso';
 import { UnitSprite } from './UnitSprite';
+import { PLOUGH_CORE, PLOUGH_LEG, coreExposed, hullHides, ploughLinks } from './ploughRig';
 import { turnBuffs } from './battleFxModel';
+import type { StatusId } from './fxArt';
+import { motionStep, motionTween, reducedMotion, wave } from '../motion';
 
 /** Height of each tile's top face, in levels (1 level = one full wall). */
 export function tileHeight(type: TileType): number {
@@ -94,10 +109,21 @@ export const EMPTY_OVERLAY: OverlayModel = {
   coverTiles: [],
 };
 
+/** A crash site's objective sprite on the board (the cockpit, the survivors' camp, a survivor), at a grid position. */
+export interface SiteSprite {
+  id: string;
+  sprite: CrashSiteSprite;
+  pos: Pos;
+  /** M4e: a sprite of the `war` set (a Sabotage core, the Rescue pen, a captive, a drop pod) drawn in place of `sprite`. */
+  war?: WarSprite['war'];
+  call?: WarSprite['call'];
+}
+
 /** A point of interest drawn on the board (the scene decides which are known and in what state). */
 export interface PoiMarker {
   id: string;
-  kind: 'objective' | 'extraction' | 'pod';
+  /** `light`: the hard light's pylon (M4k), teal, a square head and its name. */
+  kind: 'objective' | 'extraction' | 'pod' | 'light';
   pos: Pos;
   area: readonly Pos[];
   /** active: the thing to do now; done: finished; idle: not needed yet. */
@@ -108,6 +134,8 @@ export type ZoomLevel = 1 | 2 | 3;
 // Zoom is integer only: pixel art is shown at 1x, 2x or 3x its native size (canvas pixels per art pixel,
 // see zoomScale in iso.ts). On a DPR 2 phone that is a 32, 64 or 96 CSS px tile.
 
+/** How far a health strip may step sideways to keep off a face, in board px. */
+const STRIP_ASIDE = 12;
 const DEPTH_GROUND = -1000;
 const DEPTH_FOG = -900;
 const FOG_BLACK = 0x03050b;
@@ -115,12 +143,8 @@ const DEPTH_OVERLAY_LOW = -500;
 const DEPTH_OVERLAY = 9000;
 const DEPTH_FX = 20000;
 
-const BLUE = PALETTE.squad;
-const BLUE_LIGHT = PALETTE.squadLight;
-const AMBER = PALETTE.amber;
-const YELLOW = PALETTE.dash;
-const RED = PALETTE.vael;
-const GREEN = PALETTE.heal;
+/** The light pylon's mark; its square head and label tell it apart without colour. */
+const TEAL = 0x3fd9c8;
 
 const lerp = (a: Vec2, b: Vec2, f: number): Vec2 => ({
   x: a.x + (b.x - a.x) * f,
@@ -137,7 +161,9 @@ export class IsoRenderer {
   dims: GridDims = { w: 10, h: 10 };
   /** 1 overview (native size), 2 standard, 3 close: whole-number multiples of the 64 x 32 art tile. */
   zoomLevel: ZoomLevel = 1;
-  reduceMotion = false;
+  get reduceMotion(): boolean {
+    return reducedMotion();
+  }
 
   private grid: Grid | null = null;
   private visible: boolean[][] = [];
@@ -152,6 +178,9 @@ export class IsoRenderer {
   private readonly poiLow: Phaser.GameObjects.Graphics;
   private readonly poiTop: Phaser.GameObjects.Graphics;
   private poiMarkers: PoiMarker[] = [];
+  private lightLabel: Phaser.GameObjects.Text | null = null;
+  private site: SiteSprite[] = [];
+  private siteImgs = new Map<string, { img: Phaser.GameObjects.Image; frame: string }>();
   private blocks: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
   /** Walk-in building footprints (art only). Set before `build`. */
   buildings: readonly BuildingDef[] = [];
@@ -191,6 +220,84 @@ export class IsoRenderer {
     this.world.add([this.overlayLow, this.poiLow, this.poiTop, this.overlay, this.pulse]);
   }
 
+  /** The crash site's sprites (the screens draw them on the parcel's sockets); the pixel board only. */
+  /** M4k: marks a unit carries for the whole battle (the guest, the courier). */
+  unitMarks = new Map<string, StatusId>();
+
+  setSite(sprites: SiteSprite[]): void {
+    this.site = sprites;
+  }
+
+  private drawSite(timeMs: number): void {
+    const provider = getArt();
+    const live = new Set<string>();
+    if (provider.prop && provider.propKey) {
+      for (const sp of this.site) {
+        const x = Math.floor(sp.pos.x);
+        const y = Math.floor(sp.pos.y);
+        let frame: string;
+        if (sp.war) {
+          const w = sp.war;
+          const stage =
+            w.introAt === undefined
+              ? { s: w.s, frame: motionStep(timeMs, 320) }
+              : this.reduceMotion
+                ? null
+                : podStage(timeMs - w.introAt);
+          if (!stage) continue; // a drop pod that has not fallen yet, or has opened and gone
+          frame = groundWarSprite(stage.s, this.rotation, {
+            ...(w.spent ? { spent: true } : {}),
+            frame: stage.frame,
+          });
+        } else if (sp.call) {
+          frame = callSprite(sp.call.s, this.rotation, {
+            spent: sp.call.spent,
+            frame: motionStep(timeMs, 600),
+          });
+        } else frame = crashSiteSprite(sp.sprite, this.rotation);
+        const tkey = provider.propKey(frame);
+        if (!this.scene.textures.exists(tkey)) {
+          const art = provider.prop(frame);
+          if (!art) continue;
+          this.putTexture(tkey, art.canvas);
+          IsoRenderer.blockMeta.set(tkey, {
+            ox: art.ox,
+            oy: art.oy,
+            w: art.canvas.width,
+            h: art.canvas.height,
+            s: art.scale,
+          });
+        }
+        const m = IsoRenderer.blockMeta.get(tkey);
+        if (!m) continue;
+        live.add(sp.id);
+        let got = this.siteImgs.get(sp.id);
+        if (!got) {
+          const img = this.scene.add.image(0, 0, tkey);
+          this.world.add(img);
+          got = { img, frame };
+          this.siteImgs.set(sp.id, got);
+        }
+        if (got.frame !== frame || got.img.texture.key !== tkey) {
+          got.img.setTexture(tkey);
+          got.frame = frame;
+        }
+        const p = gridToScreen(sp.pos.x + 0.5, sp.pos.y + 0.5, 0, this.rotation, this.dims);
+        got.img
+          .setPosition(p.x, p.y)
+          .setOrigin((m.ox * m.s) / m.w, (m.oy * m.s) / m.h)
+          .setScale(1 / m.s)
+          .setDepth(depthOf(sp.pos.x + 0.5, sp.pos.y + 0.5, this.rotation, this.dims) + 0.1)
+          .setVisible(this.isExp(x, y));
+      }
+    }
+    for (const [id, got] of this.siteImgs) {
+      if (live.has(id)) continue;
+      got.img.destroy();
+      this.siteImgs.delete(id);
+    }
+  }
+
   /** Markers for the points of interest the squad knows about; redrawn every frame (they pulse). */
   setPois(markers: PoiMarker[]): void {
     this.poiMarkers = markers;
@@ -201,16 +308,17 @@ export class IsoRenderer {
     const top = this.poiTop;
     low.clear();
     top.clear();
+    this.lightLabel?.setVisible(false);
     if (this.poiMarkers.length === 0) return;
-    const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 320);
+    const k = 0.5 + 0.5 * wave(timeMs, 320);
     for (const m of this.poiMarkers) {
       if (m.kind === 'pod') {
         // Intel on a pod nobody has seen: a red ring and a hollow diamond over its tile.
         const z = this.tileTopZ(m.pos);
         const c = this.toWorld(m.pos.x + 0.5, m.pos.y + 0.5, z);
         const ring = 30 + k * 6;
-        low.lineStyle(3, RED, 0.25).strokeEllipse(c.x, c.y, ring + 6, (ring + 6) / 2);
-        low.lineStyle(2, RED, 0.95).strokeEllipse(c.x, c.y, ring, ring / 2);
+        low.lineStyle(3, PALETTE.vael, 0.25).strokeEllipse(c.x, c.y, ring + 6, (ring + 6) / 2);
+        low.lineStyle(2, PALETTE.vael, 0.95).strokeEllipse(c.x, c.y, ring, ring / 2);
         const h = 34;
         const dm = [
           { x: c.x, y: c.y - h - 8 },
@@ -218,12 +326,17 @@ export class IsoRenderer {
           { x: c.x, y: c.y - h + 8 },
           { x: c.x - 6, y: c.y - h },
         ];
-        top.lineStyle(2, RED, 0.95).lineBetween(c.x, c.y, c.x, c.y - h + 8);
-        top.lineStyle(2, RED, 1);
+        top.lineStyle(2, PALETTE.vael, 0.95).lineBetween(c.x, c.y, c.x, c.y - h + 8);
+        top.lineStyle(2, PALETTE.vael, 1);
         this.strokePoly(top, dm);
         continue;
       }
-      const color = m.state === 'done' ? GREEN : m.kind === 'extraction' ? GREEN : AMBER;
+      if (m.kind === 'light') {
+        this.drawLight(m.pos, k);
+        continue;
+      }
+      const color =
+        m.state === 'done' ? PALETTE.heal : m.kind === 'extraction' ? PALETTE.heal : PALETTE.amber;
       const alpha = m.state === 'idle' ? 0.35 : 1;
       if (m.kind === 'extraction') {
         const set = new Set(m.area.map((a) => key(a.x, a.y)));
@@ -252,6 +365,38 @@ export class IsoRenderer {
       top.lineStyle(2, 0x05080d, alpha);
       this.strokePoly(top, dm);
     }
+  }
+
+  /** The hard light's pylon: a teal ring, a square head (a shape of its own, not a colour alone) and its name. */
+  private drawLight(pos: Pos, k: number): void {
+    const c = this.toWorld(pos.x + 0.5, pos.y + 0.5, this.tileTopZ(pos));
+    const ring = 36 + k * 10;
+    this.poiLow.lineStyle(3, TEAL, 1).strokeEllipse(c.x, c.y, ring, ring / 2);
+    const h = 40 + k * 4;
+    const top = this.poiTop;
+    top.lineStyle(3, TEAL, 0.95).lineBetween(c.x, c.y, c.x, c.y - h);
+    top.fillStyle(TEAL, 1).fillRect(c.x - 6, c.y - h - 6, 12, 12);
+    top.lineStyle(2, 0x05080d, 1).strokeRect(c.x - 6, c.y - h - 6, 12, 12);
+    if (!this.lightLabel) {
+      this.lightLabel = this.scene.add
+        .text(0, 0, t('call.poi.hard_light'), {
+          fontFamily: FONT_MONO,
+          fontSize: '11px',
+          color: '#bdf4ee',
+          backgroundColor: '#07181b',
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(DEPTH_OVERLAY + 1)
+        .setResolution(DPR);
+      this.world.add(this.lightLabel);
+      this.world.sort('depth'); // over walls and fences
+    }
+    // The same size on the screen at every zoom.
+    this.lightLabel
+      .setScale(1 / this.world.scaleX)
+      .setPosition(c.x, c.y - h - 8)
+      .setVisible(true);
   }
 
   // ---------------------------------------------------------------- backdrop
@@ -460,7 +605,7 @@ export class IsoRenderer {
     this.roofClock = timeMs;
     const at: (Pos | null)[] = this.roofFocus.filter((p) => !p || this.isExp(p.x, p.y));
     for (const s of this.sprites.values())
-      if (s.visible) at.push({ x: Math.floor(s.gx), y: Math.floor(s.gy) });
+      if (s.visible && !s.silhouette) at.push({ x: Math.floor(s.gx), y: Math.floor(s.gy) });
     const cut = roofsCutAway(this.buildings, at);
     cut.forEach((c, b) => {
       const cur = this.roofAlpha[b] ?? 1;
@@ -607,21 +752,37 @@ export class IsoRenderer {
   syncUnits(state: BattleState, visible: boolean[][]): void {
     this.addMissingSprites(state);
     const buffs = turnBuffs(state);
+    this.unitMarks?.forEach((mark, id) => buffs.set(id, [mark, ...(buffs.get(id) ?? [])]));
+    const exposed = coreExposed(state);
+    const known = new Set(knownLandmarks(state).map((l) => l.unitId));
     for (const u of state.units) {
       const s = this.sprites.get(u.id);
       if (!s) continue;
       s.gx = u.pos.x + 0.5;
       s.gy = u.pos.y + 0.5;
       s.gz = standHeight(state.grid.tiles[u.pos.y]?.[u.pos.x] ?? 'open');
-      s.syncFrom(u, buffs.get(u.id) ?? []);
+      s.syncFrom(u, buffs.get(u.id) ?? [], exposed);
       // a cloaked boss is hidden beyond the cloak's sight range, and shimmers faintly teal inside it
       const hidden = isConcealed(state, u);
       const seen = (visible[u.pos.y]?.[u.pos.x] ?? false) && !hidden;
-      s.setVisible(isOnBoard(u) && (u.team === 'player' || seen));
+      // the Plough's fallen parts lie where they fell; its core is known even out of sight, and shows as a shape
+      const landmark = !seen && known.has(u.id);
+      s.setSilhouette(landmark);
+      s.setVisible((isOnBoard(u) || s.wrecked) && (u.team === 'player' || seen || landmark));
       s.setAlpha(1);
       s.setCloaked(u.cloaked === true && !hidden);
     }
     this.placeAll();
+  }
+
+  private covered: readonly { x: number; y: number; w: number; h: number }[] = [];
+
+  /**
+   * Screen rectangles of controls over the board: a strip mostly under one is put away, and the strips of the
+   * units in hand (selected, hovered, targeted) are moved clear of them.
+   */
+  setCovered(rects: readonly { x: number; y: number; w: number; h: number }[]): void {
+    this.covered = rects;
   }
 
   private emphasis = new Set<string>();
@@ -632,14 +793,15 @@ export class IsoRenderer {
   }
 
   /**
-   * Keep the health strips readable when units are close. Emphasised units (selected, hovered, targeted)
-   * are placed first at full size with their class letter; every other unit, front-most first, tries the
-   * normal strip, then a shrunken one, then lifts a little, and never climbs into a tower. Overlays live
-   * inside their unit's container, so they share its depth and its visibility.
+   * Keep the health strips readable when units are close, and off their neighbours' faces. Emphasised units
+   * (selected, hovered, targeted) are placed first at full size with their class letter; every other unit, front-most
+   * first, tries the normal strip over its head, then a shrunken one, then a little higher, then under its feet
+   * (`pickPlace`). Overlays live inside their unit's container, so they share its depth and its visibility.
    */
   private declutter(): void {
     const live: UnitSprite[] = [];
-    for (const s of this.sprites.values()) if (s.visible && s.status === 'active') live.push(s);
+    for (const s of this.sprites.values())
+      if (s.visible && !s.silhouette && s.status === 'active') live.push(s);
     live.sort(
       (a, b) =>
         Number(this.emphasis.has(b.unitId)) - Number(this.emphasis.has(a.unitId)) ||
@@ -647,28 +809,94 @@ export class IsoRenderer {
     );
     // Keep strips readable when zoomed out: grow them as the board shrinks on screen.
     const base = Math.min(1.7, Math.max(1, 1 / this.scale));
-    const placed: { l: number; r: number; t: number; b: number }[] = [];
-    const hit = (q: { l: number; r: number; t: number; b: number }) =>
-      placed.some((p) => q.l < p.r && q.r > p.l && q.t < p.b && q.b > p.t);
-    const tries = [
-      [1, 0],
-      [0.7, 0],
-      [0.7, 7],
-      [0.7, 14],
-    ] as const;
+    const placed: Box[] = [];
+    const faces = new Map<UnitSprite, Box>();
+    for (const s of live) {
+      const face = s.faceBox?.();
+      if (face) faces.set(s, face);
+    }
     for (const s of live) {
       const label = this.emphasis.has(s.unitId);
-      let choice: readonly [number, number] = label ? [1, 0] : [0.7, 14];
-      if (!label) {
-        const ok = tries.find(([f, dy]) => !hit(s.overlayRect(false, base * f, dy)));
-        if (ok) choice = ok;
+      const under = s.underDy;
+      // [size, lift, step aside]
+      const tries: readonly (readonly [number, number, number])[] = [
+        ...(label ? [] : [[1, 0, 0] as const]),
+        ...[0, 7, 14].map((dy) => [label ? 1 : 0.7, dy, 0] as const),
+        ...[-STRIP_ASIDE, STRIP_ASIDE].map((dx) => [label ? 1 : 0.7, 0, dx] as const),
+        [label ? 1 : 0.7, under, 0],
+      ];
+      const others = [...faces].filter(([o]) => o !== s).map(([, face]) => face);
+      const boxes = tries.map(([f, dy, dx]) => s.overlayRect(label, base * f, dy, dx));
+      const choice = tries[pickPlace(boxes, placed, others)]!;
+      const box = s.overlayRect(label, base * choice[0], choice[1], choice[2]);
+      placed.push(box);
+      s.setOverlayLayout(label, base * choice[0], choice[1], choice[2]);
+      const screen = this.toScreenBox(box);
+      if (label) {
+        const by = clearShift(screen, this.covered, this.area);
+        s.setOverlayShift(by.x / this.scale, by.y / this.scale);
+        s.setOverlayCovered(false);
+      } else {
+        s.setOverlayShift(0, 0);
+        s.setOverlayCovered(coveredShare(screen, this.covered) >= STRIP_HIDE_SHARE);
       }
-      placed.push(s.overlayRect(label, base * choice[0], choice[1]));
-      s.setOverlayLayout(label, base * choice[0], choice[1]);
     }
   }
 
+  private toScreenBox(q: Box): Box {
+    const k = this.scale;
+    return {
+      l: this.world.x + q.l * k,
+      r: this.world.x + q.r * k,
+      t: this.world.y + q.t * k,
+      b: this.world.y + q.b * k,
+    };
+  }
+
+  /**
+   * Hold the Plough together: every leg turns to the core, a leg further out than its thigh reaches is linked to the
+   * hull, and the hull goes see-through while a soldier stands behind it.
+   */
+  private rigPlough(): void {
+    this.links?.clear();
+    let core: UnitSprite | undefined;
+    for (const s of this.sprites.values()) if (s.defId === PLOUGH_CORE) core = s;
+    if (!core) return;
+    let hidden = false;
+    for (const s of this.sprites.values()) {
+      if (s.defId === PLOUGH_LEG) {
+        s.faceToward(core.gx, core.gy);
+        const tiles = Math.max(Math.abs(s.gx - core.gx), Math.abs(s.gy - core.gy));
+        if (tiles > 1.5 && s.visible && core.visible && !s.wrecked && !core.wrecked) {
+          const k = 0.7 / tiles;
+          const hip = { x: s.x + (core.x - s.x) * k, y: s.y + (core.y - s.y) * k - 84 };
+          this.links ??= this.newLinks();
+          for (const [col, r] of [
+            [0x0b0d16, 5],
+            [0x6a6189, 4],
+            [0xcdcadf, 2],
+          ] as const) {
+            this.links.fillStyle(col, 1);
+            for (const p of ploughLinks(hip, { x: core.x, y: core.y - 88 }, tiles))
+              this.links.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+          }
+          this.links.setDepth(core.depth - 0.01);
+        }
+      } else if (s.team === 'player' && s.visible && s.status !== 'dead')
+        hidden ||= hullHides(core, s);
+    }
+    core.setVeil(hidden && !core.wrecked ? 0.4 : 1);
+  }
+
+  private links: Phaser.GameObjects.Graphics | null = null;
+  private newLinks(): Phaser.GameObjects.Graphics {
+    const g = this.scene.add.graphics();
+    this.world.add(g);
+    return g;
+  }
+
   placeAll(): void {
+    this.rigPlough();
     for (const s of this.sprites.values()) s.place(this.rotation, this.dims);
   }
 
@@ -848,12 +1076,13 @@ export class IsoRenderer {
     let best: UnitSprite | null = null;
     let bestD = Infinity;
     for (const s of this.sprites.values()) {
-      if (!s.visible || s.status === 'dead' || s.status === 'evacuated') continue;
+      if (!s.visible || s.silhouette || s.status === 'dead' || s.status === 'evacuated') continue;
       const dx = wx - s.x;
       const dy = wy - s.y;
-      // Units are small (about half a tile wide), so the box is generous: a finger lands on the figure or just above it.
-      if (Math.abs(dx) > 19 || dy < -s.headTop - 6 || dy > 9) continue;
-      const d = dx * dx + (dy + s.headTop * 0.45) * (dy + s.headTop * 0.45);
+      const box = s.hitBox;
+      if (Math.abs(dx) > box.half || dy < -box.top || dy > -box.bottom) continue;
+      const mid = dy + (s.machine ? (box.top + box.bottom) / 2 : s.headTop * 0.45);
+      const d = dx * dx + mid * mid;
       if (d < bestD) {
         bestD = d;
         best = s;
@@ -890,11 +1119,11 @@ export class IsoRenderer {
     const either = new Set([...move, ...dash]);
     for (const r of m.reachable) {
       const d = diamondAt(r, 0.04);
-      if (r.apCost === 1) this.fillPoly(low, d, BLUE, 0.2);
+      if (r.apCost === 1) this.fillPoly(low, d, PALETTE.squad, 0.2);
       else {
-        this.fillPoly(low, d, YELLOW, 0.11);
+        this.fillPoly(low, d, PALETTE.dash, 0.11);
         // Fine hatch so dash tiles differ from move tiles by more than colour.
-        low.lineStyle(1, YELLOW, 0.3);
+        low.lineStyle(1, PALETTE.dash, 0.3);
         for (const f of [0.34, 0.67]) {
           const a = lerp(d[0] as Vec2, d[3] as Vec2, f);
           const b = lerp(d[1] as Vec2, d[2] as Vec2, f);
@@ -902,18 +1131,18 @@ export class IsoRenderer {
         }
       }
     }
-    if (dash.size > 0) this.regionOutline(low, either, YELLOW, false);
-    if (move.size > 0) this.regionOutline(low, move, BLUE, false);
+    if (dash.size > 0) this.regionOutline(low, either, PALETTE.dash, false);
+    if (move.size > 0) this.regionOutline(low, move, PALETTE.squad, false);
 
     if (m.abilityTiles && m.abilityTiles.length > 0) {
       const set = new Set(m.abilityTiles.map((p) => key(p.x, p.y)));
-      for (const p of m.abilityTiles) this.fillPoly(low, diamondAt(p, 0.06), AMBER, 0.16);
-      this.regionOutline(low, set, AMBER, false);
+      for (const p of m.abilityTiles) this.fillPoly(low, diamondAt(p, 0.06), PALETTE.amber, 0.16);
+      this.regionOutline(low, set, PALETTE.amber, false);
     }
     if (m.abilityPicked) {
       const d = diamondAt(m.abilityPicked, 0.02);
-      this.fillPoly(g, d, AMBER, 0.3);
-      g.lineStyle(3, AMBER, 1);
+      this.fillPoly(g, d, PALETTE.amber, 0.3);
+      g.lineStyle(3, PALETTE.amber, 1);
       this.strokePoly(g, d);
       this.marker(g, d);
     }
@@ -931,11 +1160,11 @@ export class IsoRenderer {
     }
     if (m.selected) {
       const d = diamondAt(m.selected, 0.0);
-      g.lineStyle(5, AMBER, 0.22);
+      g.lineStyle(5, PALETTE.amber, 0.22);
       this.strokePoly(g, d);
-      g.lineStyle(2, AMBER, 1);
+      g.lineStyle(2, PALETTE.amber, 1);
       this.strokePoly(g, d);
-      this.corners(g, d, AMBER);
+      this.corners(g, d, PALETTE.amber);
     }
     for (const t of m.targets) this.drawTarget(g, t);
     for (const p of m.coverTiles) this.drawCover(g, p);
@@ -977,12 +1206,12 @@ export class IsoRenderer {
     };
     stroke(6, 0.12, color);
     stroke(2.8, 0.34, color);
-    stroke(1.2, 1, color === BLUE ? BLUE_LIGHT : 0xfff0a8);
+    stroke(1.2, 1, color === PALETTE.squad ? PALETTE.squadLight : 0xfff0a8);
   }
 
   private drawPath(g: Phaser.GameObjects.Graphics, path: Pos[]): void {
     const pts = path.map((p) => this.toWorld(p.x + 0.5, p.y + 0.5, this.tileTopZ(p)));
-    g.lineStyle(9, BLUE, 0.2);
+    g.lineStyle(9, PALETTE.squad, 0.2);
     g.beginPath();
     pts.forEach((q, i) => (i === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
     g.strokePath();
@@ -1014,7 +1243,7 @@ export class IsoRenderer {
     }
     const e = pts[pts.length - 1] as Vec2;
     g.fillStyle(0xffffff, 1).fillCircle(e.x, e.y, 4);
-    g.lineStyle(2, BLUE, 1).strokeCircle(e.x, e.y, 7.5);
+    g.lineStyle(2, PALETTE.squad, 1).strokeCircle(e.x, e.y, 7.5);
   }
 
   /** Destination marker: tick marks pushed out from each corner of the tile diamond. */
@@ -1037,16 +1266,18 @@ export class IsoRenderer {
     const z = this.tileTopZ(t.pos);
     const c = this.toWorld(t.pos.x + 0.5, t.pos.y + 0.5, z);
     const sprite = this.spriteAt(t.pos);
-    const top = sprite ? sprite.headTop + 5 : 50;
-    const color = t.kind === 'attack' ? RED : GREEN;
+    // the Plough: the brackets hold a leg's shin or the hull, not the whole machine
+    const box = sprite?.machine ? sprite.hitBox : null;
+    const top = box ? box.top : sprite ? sprite.headTop + 5 : 50;
+    const color = t.kind === 'attack' ? PALETTE.vael : PALETTE.heal;
     const w = t.picked ? 3 : 2;
     // Ground ring.
     g.lineStyle(w + 3, color, 0.18).strokeEllipse(c.x, c.y, 46, 23);
     g.lineStyle(w, color, 1).strokeEllipse(c.x, c.y, 46, 23);
     // Bracket box around the whole body.
-    const hw = 21;
+    const hw = box ? Math.max(21, box.half) : 21;
     const y0 = c.y - top;
-    const y1 = c.y + 4;
+    const y1 = c.y - Math.max(-4, box?.bottom ?? -4);
     const l = t.picked ? 10 : 8;
     g.lineStyle(w + 3, color, 0.2);
     this.bracketBox(g, c.x - hw, y0, c.x + hw, y1, l);
@@ -1197,6 +1428,7 @@ export class IsoRenderer {
 
   update(timeMs: number): void {
     this.updateRoofs(timeMs);
+    this.rigPlough();
     for (const s of this.sprites.values()) {
       s.animate = !this.reduceMotion;
       s.tick(timeMs, this.reduceMotion);
@@ -1206,11 +1438,12 @@ export class IsoRenderer {
     this.pulse.clear();
     if (pt) {
       const c = this.toWorld(pt.pos.x + 0.5, pt.pos.y + 0.5, pt.z);
-      const k = this.reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(timeMs / 260);
+      const k = 0.5 + 0.5 * wave(timeMs, 260);
       this.pulse
         .lineStyle(3, pt.color, 0.4 + 0.6 * k)
         .strokeEllipse(c.x, c.y, 40 + k * 8, 20 + k * 4);
     }
+    this.drawSite(timeMs);
     this.drawPois(timeMs);
     this.declutter();
     this.world.sort('depth');
@@ -1231,7 +1464,7 @@ export class IsoRenderer {
     const label = this.scene.add
       .text(p.x, p.y - 76, text, {
         fontFamily: FONT_DISPLAY,
-        fontSize: `${opts.size ?? 18}px`,
+        fontSize: fontPx(opts.size ?? 18),
         color,
         stroke: '#05070c',
         strokeThickness: 4,
@@ -1248,7 +1481,7 @@ export class IsoRenderer {
         });
         return;
       }
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: label,
         y: label.y - (opts.rise ?? 26),
         alpha: { from: 1, to: 0 },
@@ -1262,6 +1495,29 @@ export class IsoRenderer {
     });
   }
 
+  /**
+   * The path of a shot from something out of sight (M4g): a dashed arc from where it was fired to where it falls, with
+   * rings at both ends, left up for `ms` whatever the battle speed.
+   */
+  trace(from: Vec2, to: Vec2, lift: number, ms: number): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH_FX - 1);
+    const steps = 28;
+    for (const [width, color, alpha] of [
+      [6, 0x05101a, 0.8],
+      [3, 0x7ff0e2, 1],
+    ] as const) {
+      g.lineStyle(width, color, alpha);
+      for (let i = 0; i < steps; i += 2) {
+        const a = arcPoint(from, to, i / steps, lift);
+        const b = arcPoint(from, to, (i + 1.3) / steps, lift);
+        g.lineBetween(a.x, a.y, b.x, b.y);
+      }
+      g.strokeCircle(from.x, from.y, 10).strokeEllipse(to.x, to.y + 12, 44, 22);
+    }
+    this.world.add(g);
+    this.scene.time.delayedCall(ms, () => g.destroy());
+  }
+
   /** A short bright glowing line between two world points, with a muzzle flash and a hit flash. */
   tracer(from: Vec2, to: Vec2, color: number, ms: number): Promise<void> {
     const g = this.scene.add.graphics().setDepth(DEPTH_FX - 1);
@@ -1272,7 +1528,7 @@ export class IsoRenderer {
     this.world.add(g);
     void this.flash(from, color, 34, ms);
     return new Promise((resolve) => {
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: g,
         alpha: { from: 1, to: 0 },
         duration: ms,
@@ -1301,7 +1557,7 @@ export class IsoRenderer {
         });
         return;
       }
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: img,
         alpha: { from: 1, to: 0 },
         scale: img.scale * 1.6,
@@ -1330,7 +1586,7 @@ export class IsoRenderer {
         });
         return;
       }
-      this.scene.tweens.add({
+      motionTween(this.scene, {
         targets: g,
         scale: radius / 8,
         alpha: { from: 1, to: 0 },

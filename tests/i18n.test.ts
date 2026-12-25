@@ -78,7 +78,23 @@ describe('i18n', () => {
 
   it('every english message compiles as ICU', () => {
     const VARS = {
+      // the screen reader mirror (M4h)
+      reason: 'Reason',
+      x: 1,
+      y: 1,
+      deck: 1,
+      column: 1,
       count: 1,
+      survivors: 1,
+      officers: 1,
+      officersOf: 1,
+      // Act II's screens (M4g)
+      passed: 1,
+      ambushes: 1,
+      // the probe wreck (M4g)
+      trust: 1,
+      of: 1,
+      people: 1,
       sent: 1,
       enemies: 1,
       weapons: 1,
@@ -88,6 +104,7 @@ describe('i18n', () => {
       remaining: 1,
       damage: 1,
       chance: 1,
+      band: 'good',
       shield: 1,
       health: 1,
       unit: 'Unit',
@@ -112,6 +129,12 @@ describe('i18n', () => {
       alive: 1,
       total: 1,
       killed: 1,
+      // calls (M4k)
+      call: 'Call',
+      colonists: 1,
+      hexes: 1,
+      gear: 'yes',
+      lead: 'yes',
       // colony report
       room: 'Room',
       rooms: 'Rooms',
@@ -255,6 +278,44 @@ describe('i18n', () => {
       branch: 1,
       used: 1,
       label: 1,
+      // ship defense screens (M4c)
+      stop: 20,
+      mult: 1.5,
+      injury: 3,
+      base: 5,
+      window: '14:00 to 22:00',
+      given: 'Ana',
+      family: 'Bo',
+      note: 'Point Defense offline',
+      region: 'Ashfall Canyon',
+      combat: 3,
+      // prologue screens (M4j)
+      grade: 'A',
+      rating: 1,
+      load: 'Spares',
+      no: 1,
+      // the Signal (M4d)
+      added: 2,
+      signature: 18,
+      floor: 8,
+      source: 'a Capture landing',
+      until: '14:00',
+      // the Act II regions (M4f)
+      t1: 300,
+      t2: 800,
+      t3: 2000,
+      // the ground war (M4e)
+      event: 'Ambush',
+      choice: 'dug in',
+      option: 'an orbital strike',
+      held: 2,
+      spike: 4,
+      ammo: 1,
+      tag: 1,
+      // the calls' screens (M4k)
+      pay: '40 Alloys.',
+      real: 70,
+      trap: 40,
     };
     for (const key of Object.keys(tables.en)) {
       expect(() => t(key, VARS), key).not.toThrow();

@@ -5,16 +5,35 @@
  * only draws them and runs the commands they name. One sheet at a time: the scene closes the others first.
  */
 import Phaser from 'phaser';
-import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/colony';
-import { campaignView, wakeView } from '../../shared/colony';
+import type { ColonyAction, ColonyErrorKey, ColonyState, WreckChoice } from '../../shared/colony';
+import { campaignView, convoyView, wakeView, wreckView } from '../../shared/colony';
 import { DetailPanel, HUD_DEPTH } from '../colony/ColonyHud';
 import type { PanelPlace } from '../colony/ColonyHud';
 import type { PanelAction } from '../colony/interaction';
 import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
+import { pageBlocks } from '../ui/fit';
 import { DPR, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
-import { CAST_COLOR, CHAPTER_CARD, PORTRAIT, TITLE_BAND, storyKeys } from './art';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
+import {
+  CAST_COLOR,
+  CHAPTER_CARD,
+  PORTRAIT,
+  TITLE_BAND,
+  isPixelCard,
+  pixelCardScale,
+  portraitKey,
+} from './art';
+import { ensureStoryArt, releaseStoryArt } from './artSource';
+import {
+  ENDING_ACT_TWO_ID,
+  actTwoEndingDue,
+  convoySheet,
+  endingWaitsOn,
+  resultSeenId,
+  wreckSheet,
+} from './actTwoModel';
+import type { ConvoyStep } from './actTwoModel';
 import type { HoldStep } from './storyModel';
 import {
   endingDue,
@@ -31,6 +50,7 @@ import {
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
 import type { StoryMemory } from './storyMemory';
 import type { WakeChoice, HoldSacrifice } from '../../shared/colony';
+import { isModal, mute } from '../access/model';
 
 export interface StoryHost {
   readonly state: ColonyState;
@@ -45,7 +65,20 @@ export interface StoryHost {
   busy(): boolean;
   /** Any other sheet, list or mode is open: the chips would sit on top of it. */
   sheetOpen(): boolean;
-  openEnding(): void;
+  /** Show an act's ending; absent: the latest finished one. */
+  openEnding(act?: 1 | 2): void;
+  /** The after-action sheet on screen: its mission, `''` for another sheet of that panel, null when closed. */
+  resultOpen(): string | null;
+  /** Open a resolved mission's after-action sheet. */
+  showResult(missionId: string): void;
+  /** Act II's jumps (M4g): a hex's sheet, its mission briefing, the Research tab, the build menu, a room, the Map. */
+  showHex(hex: string): void;
+  openBrief(hex: string): void;
+  openResearch(): void;
+  openBuild(): void;
+  openSquads(): void;
+  showRoom(roomId: string): void;
+  openMap(): void;
   /** The sheet moved or closed: lay the bars out again. */
   changed(): void;
 }
@@ -56,7 +89,9 @@ type View =
   | { kind: 'event' }
   | { kind: 'result'; eventId: string; choice: number }
   | { kind: 'wake'; pick: WakeChoice | null }
-  | { kind: 'hold'; step: HoldStep };
+  | { kind: 'hold'; step: HoldStep }
+  | { kind: 'wreck'; pick: WreckChoice | null }
+  | { kind: 'convoy'; step: ConvoyStep };
 
 const CARD_DEPTH = HUD_DEPTH + 40;
 const EDGE = 8;
@@ -67,6 +102,8 @@ export class StoryUi {
   private readonly event: Button;
   private view: View = { kind: 'none' };
   private card: CardModel | null = null;
+  /** The card on screen is played again from the Codex (M4h): reading it changes nothing. */
+  private replayed: (() => void) | null = null;
   private cardObjs: Phaser.GameObjects.GameObject[] = [];
   private sig = '';
   private chipSig = '';
@@ -88,6 +125,10 @@ export class StoryUi {
       })
         .setDepth(HUD_DEPTH + 5)
         .setVisible(false);
+    scene.events.once('shutdown', () => {
+      this.clearCard();
+      this.dropCardArt();
+    });
     this.wren = chip(() => this.toggle({ kind: 'wren' }));
     this.event = chip(() => this.toggle({ kind: 'event' }));
   }
@@ -165,6 +206,10 @@ export class StoryUi {
         return wakeSheet(s, v.pick);
       case 'hold':
         return holdSheet(s, this.host.minute(), v.step);
+      case 'wreck':
+        return wreckSheet(s, v.pick);
+      case 'convoy':
+        return convoySheet(s, this.host.minute(), v.step);
       default:
         return null;
     }
@@ -178,7 +223,10 @@ export class StoryUi {
     }
     const actions = sheet.actions.map((a) => this.panelAction(a));
     this.panel.setActions(actions, false);
-    this.panel.show(sheet.rows, this.host.place());
+    this.panel.show(sheet.rows, {
+      ...this.host.place(),
+      ...(sheet.actionsFirst ? { actionsFirst: true } : {}),
+    });
   }
 
   private panelAction(a: StoryAction): PanelAction {
@@ -217,6 +265,11 @@ export class StoryUi {
       this.view = { kind: 'wake', pick: null };
     } else if (action.type === 'holdSacrifice' || action.type === 'startHold') {
       this.view = { kind: 'hold', step: { kind: 'menu' } };
+    } else if (action.type === 'startConvoy' || action.type === 'abortConvoy') {
+      this.view = { kind: 'convoy', step: { kind: 'menu' } };
+    } else if (action.type === 'chooseWreck' || action.type === 'beginActTwo') {
+      this.close();
+      return;
     }
     this.sig = '';
     this.panel.resetScroll();
@@ -237,8 +290,40 @@ export class StoryUi {
         return;
       case 'ending':
         this.close();
-        this.host.openEnding();
+        this.host.openEnding(arg === '1' ? 1 : arg === '2' ? 2 : undefined);
         return;
+      case 'go':
+        this.go(arg ?? '');
+        return;
+      case 'wreck_pick':
+        this.view = { kind: 'wreck', pick: arg === 'bury' ? 'bury' : 'strip' };
+        break;
+      case 'wreck_back':
+        this.view = { kind: 'wreck', pick: null };
+        break;
+      case 'route_pick':
+        this.view = {
+          kind: 'convoy',
+          step: { kind: 'escort', route: arg === 'highway' ? 'highway' : 'river', ids: [] },
+        };
+        break;
+      case 'escort_toggle': {
+        const v = this.view;
+        if (v.kind !== 'convoy' || v.step.kind !== 'escort' || !arg) return;
+        const ids = v.step.ids.includes(arg)
+          ? v.step.ids.filter((x) => x !== arg)
+          : [...v.step.ids, arg];
+        this.view = { kind: 'convoy', step: { ...v.step, ids } };
+        this.sig = '';
+        this.render();
+        return;
+      }
+      case 'convoy_menu':
+        this.view = { kind: 'convoy', step: { kind: 'menu' } };
+        break;
+      case 'convoy_abort':
+        this.view = { kind: 'convoy', step: { kind: 'abort' } };
+        break;
       case 'wake_pick':
         this.view = { kind: 'wake', pick: arg === 'volunteers' ? 'volunteers' : 'needed' };
         break;
@@ -271,12 +356,41 @@ export class StoryUi {
     this.host.changed();
   }
 
+  /** Follow a jump: `hex:<key>`, `brief:<key>`, `room:<id>`, `research`, `build`, `map`, `wreck`, `convoy`. */
+  private go(target: string): void {
+    const i = target.indexOf(':');
+    const where = i < 0 ? target : target.slice(0, i);
+    const arg = i < 0 ? '' : target.slice(i + 1);
+    if (where === 'wreck') return this.open({ kind: 'wreck', pick: null });
+    if (where === 'convoy') return this.open({ kind: 'convoy', step: { kind: 'menu' } });
+    this.close();
+    if (where === 'hex') this.host.showHex(arg);
+    else if (where === 'brief') this.host.openBrief(arg);
+    else if (where === 'room') this.host.showRoom(arg);
+    else if (where === 'research') this.host.openResearch();
+    else if (where === 'squads') this.host.openSquads();
+    else if (where === 'build') this.host.openBuild();
+    else if (where === 'map') this.host.openMap();
+  }
+
+  /** A sheet by name, from a notice (M4h). */
+  openView(view: 'event' | 'wake' | 'hold' | 'wreck' | 'convoy' | 'wren'): void {
+    if (view === 'wake' || view === 'wreck') this.open({ kind: view, pick: null });
+    else if (view === 'hold' || view === 'convoy')
+      this.open({ kind: view, step: { kind: 'menu' } });
+    else this.open({ kind: view });
+  }
+
+  /** The convoy's sheet, from its strip over the Colony and Map tabs. */
+  openConvoy(): void {
+    this.open({ kind: 'convoy', step: { kind: 'menu' } });
+  }
+
   // --- per frame ---------------------------------------------------------------------------------------------
   /** Keep the chips and the open sheet in step with the state; run the director that shows the cards. */
   update(): void {
     const s = this.host.state;
     const story = s.campaign.mode === 'story';
-    if (s.campaign.mode === 'unstarted') this.direct(); // the opening card: the story begins when it is dismissed
     if (!story) {
       this.setChips(null, null);
       if (this.isOpen) this.close();
@@ -322,6 +436,11 @@ export class StoryUi {
       c.completedAt ?? '',
       h ? `${h.status}${h.waves}${h.attempts}${h.bonus}${h.sacrifice?.kind ?? ''}` : '',
       w ? `${w.choice}${w.remaining}${w.arrived}` : '',
+      c.choices.wreck ?? '',
+      c.act2 ? `${c.act2.boarding}${c.act2.convoy?.status}${c.act2.convoy?.progress}` : '',
+      c.act2?.convoy?.attackId ?? '',
+      s.missions.length,
+      s.research.active.length + s.research.queue.length,
     ].join('.');
   }
 
@@ -345,9 +464,21 @@ export class StoryUi {
     const x = frame.x + EDGE;
     if (w) {
       this.wren.setPosition(x + this.wren.width / 2, y);
+      // a frame too low for a chip (large text with a sheet up) shows none: the Colony tab has it
+      this.wren.setVisible(y - this.wren.height / 2 >= frame.y);
       y -= this.wren.height + 6;
     }
-    if (e) this.event.setPosition(x + this.event.width / 2, y);
+    if (e) {
+      this.event.setPosition(x + this.event.width / 2, y);
+      this.event.setVisible(y - this.event.height / 2 >= frame.y);
+    }
+  }
+
+  /** Screen rectangles of the chips on show (nothing else is laid over them). */
+  chipRects(): Rect[] {
+    return [this.wren, this.event]
+      .filter((b) => b.visible)
+      .map((b) => ({ x: b.x - b.width / 2, y: b.y - b.height / 2, w: b.width, h: b.height }));
   }
 
   relayout(): void {
@@ -372,10 +503,19 @@ export class StoryUi {
       this.showCard(card);
       return;
     }
-    if (endingDue(s, (id) => this.memory.has(id))) {
-      this.memory.mark('ending');
-      this.host.openEnding();
-      return;
+    if (this.directEnding(s)) return;
+    // the wreck's choice and the convoy's roads each open their sheet once, when nothing else is open
+    if (!this.isOpen && !this.host.sheetOpen()) {
+      if (wreckView(s)?.choiceOpen && !this.memory.has('act2:wreck_sheet')) {
+        this.memory.mark('act2:wreck_sheet');
+        this.open({ kind: 'wreck', pick: null });
+        return;
+      }
+      if (convoyView(s)?.status === 'ready' && !this.memory.has('act2:convoy_sheet')) {
+        this.memory.mark('act2:convoy_sheet');
+        this.openConvoy();
+        return;
+      }
     }
     // the wake and the Hold open their sheet once, when their chapter begins
     const c = campaignView(s);
@@ -394,21 +534,65 @@ export class StoryUi {
     }
   }
 
+  /**
+   * An act's ending, after the result that won it has been seen and closed. True when there is one to wait for or
+   * to show (nothing else opens then).
+   */
+  private directEnding(s: ColonyState): boolean {
+    const seen = (id: string): boolean => this.memory.has(id);
+    const one = endingDue(s, seen);
+    if (!one && !actTwoEndingDue(s, seen)) return false;
+    const open = this.host.resultOpen();
+    const waits = endingWaitsOn(s, seen);
+    if (waits) {
+      if (open === waits) this.memory.mark(resultSeenId(waits));
+      else if (open === null && !this.isOpen && !this.host.sheetOpen()) {
+        this.host.showResult(waits);
+      }
+      return true;
+    }
+    if (open !== null) return true;
+    this.memory.mark(one ? 'ending' : ENDING_ACT_TWO_ID);
+    this.host.openEnding();
+    return true;
+  }
+
   // --- cards -------------------------------------------------------------------------------------------------
   private showCard(card: CardModel): void {
     this.card = card;
     this.drawCard(card);
   }
 
+  /** Show a card again (M4h): no memory is written and nothing follows it but `after`. */
+  replay(card: CardModel, after: () => void): void {
+    if (this.card) return;
+    this.close();
+    this.replayed = after;
+    this.pageCard = '';
+    this.showCard(card);
+    this.host.changed();
+  }
+
   private dismissCard(): void {
     if (!this.card) return;
-    const begin = this.card.id === 'prologue' && this.host.state.campaign.mode === 'unstarted';
-    this.memory.mark(this.card.id);
-    if (begin) this.host.dispatch({ type: 'beginStory' });
+    const then = this.card.then;
+    const replayed = this.replayed;
+    this.replayed = null;
+    if (!replayed) this.memory.mark(this.card.id);
     this.card = null;
     this.clearCard();
+    this.dropCardArt();
     this.chipSig = '';
     this.host.changed();
+    if (replayed) return replayed();
+    const s = this.host.state;
+    if (then === 'wreck') {
+      this.memory.mark('act2:wreck_sheet');
+      this.open({ kind: 'wreck', pick: null });
+    } else if (then === 'boarding') {
+      const inc = s.vault.incidents.find((i) => i.id === s.campaign.act2?.boardingId);
+      if (inc) this.host.showRoom(inc.roomId);
+    }
   }
 
   private clearCard(): void {
@@ -416,7 +600,19 @@ export class StoryUi {
     this.cardObjs = [];
   }
 
-  private drawCard(card: CardModel): void {
+  /** With large text, which card is on screen and where its page starts. */
+  private pageCard = '';
+  private pageFrom = 0;
+
+  /** The card illustration that is in memory. */
+  private cardArt: string | null = null;
+
+  private dropCardArt(): void {
+    if (this.cardArt) releaseStoryArt(this.scene, this.cardArt);
+    this.cardArt = null;
+  }
+
+  private drawCard(card: CardModel, artShare = 0.58): void {
     this.clearCard();
     const scene = this.scene;
     const { w, h } = viewSize(scene);
@@ -432,6 +628,7 @@ export class StoryUi {
         .setInteractive(),
     );
     veil.setScrollFactor(0);
+    isModal(mute(veil));
     const text = (
       x: number,
       y: number,
@@ -445,7 +642,7 @@ export class StoryUi {
         scene.add
           .text(x, y, s, {
             fontFamily: font,
-            fontSize: `${size}px`,
+            fontSize: fontPx(size),
             color,
             wordWrap: { width },
           })
@@ -455,9 +652,15 @@ export class StoryUi {
     const col = Math.min(w - 24, 420);
     const left = (w - col) / 2;
     let y: number;
+    // another card's picture goes as this one comes (a redraw of the same card keeps it)
+    if (this.cardArt !== card.art) this.dropCardArt();
+    ensureStoryArt(scene, card.art, DPR);
+    this.cardArt = card.art;
     if (card.kind === 'chapter') {
-      const maxH = h * 0.58;
-      const k = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
+      // large text: a smaller picture leaves the words their room
+      const maxH = h * (textScale() > 1 ? Math.min(artShare, 0.3) : artShare);
+      const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
+      const k = isPixelCard(card.art) ? pixelCardScale(fit, DPR) : fit;
       const aw = CHAPTER_CARD.w * k;
       const ah = CHAPTER_CARD.h * k;
       const ax = (w - aw) / 2;
@@ -472,9 +675,24 @@ export class StoryUi {
       const bx = ax + TITLE_BAND.x * k;
       const by = TITLE_BAND.y * k;
       const bw = TITLE_BAND.w * k;
-      text(bx, by + 4, card.kicker, 12, COLORS.textDim, bw);
-      text(bx, by + 24, card.title, 24, COLORS.text, bw, FONT_DISPLAY);
-      y = ah + 10;
+      if (textScale() > 1) {
+        // the band on the art is too small for large words: they stand under the picture
+        const kicker = text(left, ah + 8, card.kicker, 12, COLORS.textDim, col);
+        const title = text(
+          left,
+          kicker.y + kicker.height + 2,
+          card.title,
+          24,
+          COLORS.text,
+          col,
+          FONT_DISPLAY,
+        );
+        y = title.y + title.height + 8;
+      } else {
+        text(bx, by + 4, card.kicker, 12, COLORS.textDim, bw);
+        text(bx, by + 24, card.title, 24, COLORS.text, bw, FONT_DISPLAY);
+        y = ah + 10;
+      }
     } else {
       // the portrait is 64 x 72 pixel art: 1.5 x its nominal size is a whole 3x
       const k = 1.5;
@@ -489,18 +707,20 @@ export class StoryUi {
           .setDepth(CARD_DEPTH + 1),
       );
       y += ph + 12;
-      text(left, y, card.kicker, 12, COLORS.textDim, col);
-      y += 18;
-      text(left, y, card.title, 22, COLORS.text, col, FONT_DISPLAY);
-      y += 34;
+      const kicker = text(left, y, card.kicker, 12, COLORS.textDim, col);
+      y += Math.max(18, kicker.height + 3);
+      const title = text(left, y, card.title, 22, COLORS.text, col, FONT_DISPLAY);
+      y += Math.max(34, title.height + 6);
     }
     // who speaks, with their small portrait beside the lines
     const who = card.speaker;
+    const speakerKey = portraitKey(who, 'neutral', card.act);
+    ensureStoryArt(scene, speakerKey, DPR);
     const pw = 64; // the pixel portrait at 1x
     const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
     add(
       scene.add
-        .image(left, y + 2, storyKeys.portrait(who, 'neutral'))
+        .image(left, y + 2, speakerKey)
         .setOrigin(0, 0)
         .setDisplaySize(pw, ph)
         .setDepth(CARD_DEPTH + 1),
@@ -516,25 +736,60 @@ export class StoryUi {
       tw,
     );
     let ty = y + name.height + 4;
-    for (const line of card.lines) {
-      const o = text(tx, ty, line, 13, COLORS.text, tw);
-      ty += o.height + 6;
+    // large text: what does not fit above the button waits on the next page
+    const floor = textScale() > 1 ? h - 70 : Infinity;
+    const blocks = [
+      ...pageBlocks(card.lines).map((words) => ({ words, goal: false })),
+      ...card.goals.map((words) => ({ words: `> ${words}`, goal: true })),
+    ];
+    if (this.pageCard !== card.id) {
+      this.pageCard = card.id;
+      this.pageFrom = 0;
     }
-    y = Math.max(ty, y + ph) + 4;
-    for (const g of card.goals) {
-      const o = text(left, y, `> ${g}`, 12, COLORS.amberCss, col);
-      y += o.height + 3;
+    let next = this.pageFrom;
+    let goalsAt = false;
+    for (const b of blocks.slice(this.pageFrom)) {
+      if (b.goal && !goalsAt) {
+        goalsAt = true;
+        ty = Math.max(ty, y + ph) + 4;
+      }
+      const o = b.goal
+        ? text(left, ty, b.words, 12, COLORS.amberCss, col)
+        : text(tx, ty, b.words, 13, COLORS.text, tw);
+      if (next > this.pageFrom && ty + o.height > floor) {
+        o.destroy();
+        break;
+      }
+      ty += o.height + (b.goal ? 3 : 6);
+      next++;
+    }
+    const more = next < blocks.length;
+    y = goalsAt ? ty : Math.max(ty, y + ph) + 4;
+    // an Act II card whose words run past a short screen gets a smaller picture (M4g)
+    if (
+      textScale() <= 1 &&
+      card.act === 2 &&
+      card.kind === 'chapter' &&
+      y + 56 > h &&
+      artShare > 0.3
+    ) {
+      this.drawCard(card, artShare - 0.07);
+      return;
     }
     const btn = add(
       new Button(scene, 0, 0, {
-        labelKey: card.buttonKey,
+        labelKey: more ? 'ui.access.more_words' : card.buttonKey,
         fontSize: 15,
         minWidth: 160,
         primary: true,
-        onClick: () => this.dismissCard(),
+        onClick: () => {
+          if (!more) return this.dismissCard();
+          this.pageFrom = next;
+          this.drawCard(card, artShare);
+        },
       }).setDepth(CARD_DEPTH + 3),
     );
-    btn.setPosition(w / 2, Math.min(h - 30, y + 30));
+    btn.setPosition(w / 2, Math.min(h - Math.max(30, btn.height / 2 + 4), y + 30));
   }
 
   destroy(): void {

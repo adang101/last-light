@@ -10,6 +10,7 @@ import { colonistName } from '../../shared/colony/colonists';
 import { isLeader, notReady, rangeCapacity } from '../../shared/soldiers';
 import type { GearKind } from '../../data/gear/items';
 import type { Slot } from '../../shared/soldiers/gear';
+import { TRAINING_CAP_XP } from '../../shared/soldiers/ranks';
 import { CRAFT_KINDS, craftCatalog, stockLines } from './armoryModel';
 import type { CraftRoom } from './armoryModel';
 import { equipCandidates, slotView } from './loadoutModel';
@@ -65,13 +66,16 @@ export function traineeRows(state: ColonyState): PickDesc[] {
   return state.colonists.flatMap((c): PickDesc[] => {
     const rec = c.soldier;
     if (!rec?.active) return [];
+    const capped = !rec.training && rec.xp >= TRAINING_CAP_XP;
     const away = !rec.training && rec.missionId !== null;
     const full = !rec.training && trainees >= cap;
-    const note = away
-      ? 'colony.error.soldier_not_aboard'
-      : full
-        ? 'colony.error.soldier_range_full'
-        : undefined;
+    const note = capped
+      ? 'colony.error.soldier_range_capped'
+      : away
+        ? 'colony.error.soldier_not_aboard'
+        : full
+          ? 'colony.error.soldier_range_full'
+          : undefined;
     return [
       {
         id: c.id,

@@ -22,7 +22,7 @@ import { colonyKeys } from '../colony/art';
 import type { Row } from '../colony/colonyText';
 import { resourceName } from '../colony/colonyText';
 import { spanText } from '../squads/squadText';
-import { storyKeys } from '../story/art';
+import { portraitKey } from '../story/art';
 import {
   BRIEFING_CARD,
   BRIEFING_EXPRESSION,
@@ -448,7 +448,11 @@ export function briefingCards(state: ColonyState): BriefingCardModel[] {
       officer,
       tree: b.tree,
       cardKey: researchKeys.briefing(officer),
-      portraitKey: storyKeys.portrait(OFFICER_PORTRAIT[officer], BRIEFING_EXPRESSION[badge]),
+      portraitKey: portraitKey(
+        OFFICER_PORTRAIT[officer],
+        BRIEFING_EXPRESSION[badge],
+        state.campaign.act,
+      ),
       badge,
       badgeKey: researchKeys.trustBadge(badge),
       levelKey: `ui.research.trust.${badge}`,
@@ -656,14 +660,20 @@ export const tilesPerRow = (cw: number): number =>
   Math.max(1, Math.floor((cw + GAP) / (TILE_W + GAP)));
 
 /** Where everything on the Trees page goes in a column `cw` wide (y from the top of the scrolling content). */
-export function treesLayout(view: ResearchView, tree: TreeId, cw: number): TreesLayout {
+export function treesLayout(
+  view: ResearchView,
+  tree: TreeId,
+  cw: number,
+  /** The text size in use (M4h): heights grow with it. */
+  k = 1,
+): TreesLayout {
   let y = 0;
   const q = queueModel(view);
-  const queueHead: Box = { x: 0, y, w: cw, h: 22 };
-  y += 26;
+  const queueHead: Box = { x: 0, y, w: cw, h: 22 * k };
+  y += 26 * k;
   const queueRows: TreesLayout['queueRows'] = [];
   for (const r of q.rows) {
-    const box: Box = { x: 0, y, w: cw, h: ROW_H };
+    const box: Box = { x: 0, y, w: cw, h: ROW_H * k };
     queueRows.push({
       id: r.id,
       kind: r.kind,
@@ -672,39 +682,41 @@ export function treesLayout(view: ResearchView, tree: TreeId, cw: number): Trees
         r.kind === 'queued'
           ? {
               x: cw - MIN_TARGET - 4,
-              y: y + (ROW_H - MIN_TARGET) / 2,
+              y: y + (ROW_H * k - MIN_TARGET) / 2,
               w: MIN_TARGET,
               h: MIN_TARGET,
             }
           : null,
     });
-    y += ROW_H + 4;
+    y += ROW_H * k + 4;
   }
   let queueIdle: Box | null = null;
   if (q.rows.length === 0) {
-    queueIdle = { x: 0, y, w: cw, h: 36 };
-    y += 40;
+    queueIdle = { x: 0, y, w: cw, h: 36 * k };
+    y += 40 * k;
   }
   y += 8;
   const tw = (cw - 3 * GAP) / 4;
   const tabs = TREE_IDS.map((tr, i) => ({
     tree: tr,
-    box: { x: i * (tw + GAP), y, w: tw, h: TAB_BTN_H },
+    box: { x: i * (tw + GAP), y, w: tw, h: TAB_BTN_H * (k > 1 ? 1.25 : 1) },
   }));
-  y += TAB_BTN_H + GAP;
-  const treeHead: Box = { x: 0, y, w: cw, h: TREE_HEAD_H };
-  y += TREE_HEAD_H + GAP;
+  y += TAB_BTN_H * (k > 1 ? 1.25 : 1) + GAP;
+  const treeHead: Box = { x: 0, y, w: cw, h: TREE_HEAD_H * k };
+  y += TREE_HEAD_H * k + GAP;
   const nodes = view.trees.find((tr) => tr.tree === tree)?.nodes ?? [];
-  const cols = tilesPerRow(cw);
+  // larger names need wider cells
+  const cols = k > 1 ? Math.max(1, tilesPerRow(cw) - 1) : tilesPerRow(cw);
   const cellW = cw / cols;
-  const cellH = TILE_W + 4 + LABEL_H;
+  const labelH = LABEL_H * (k > 1 ? k * 1.5 : 1);
+  const cellH = TILE_W + 4 + labelH;
   const tiers: TreesLayout['tiers'] = [];
   const tiles: TreesLayout['tiles'] = [];
   for (const tier of [1, 2, 3]) {
     const of = nodes.filter((n) => n.tier === tier);
     if (of.length === 0) continue;
-    tiers.push({ tier, head: { x: 0, y, w: cw, h: TIER_HEAD_H } });
-    y += TIER_HEAD_H + 2;
+    tiers.push({ tier, head: { x: 0, y, w: cw, h: TIER_HEAD_H * k } });
+    y += TIER_HEAD_H * k + 2;
     of.forEach((n, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
@@ -714,7 +726,7 @@ export function treesLayout(view: ResearchView, tree: TreeId, cw: number): Trees
         id: n.id,
         cell: { x: cx, y: cy, w: cellW, h: cellH },
         tile: { x: cx + (cellW - TILE_W) / 2, y: cy, w: TILE_W, h: TILE_W },
-        label: { x: cx + 1, y: cy + TILE_W + 3, w: cellW - 2, h: LABEL_H },
+        label: { x: cx + 1, y: cy + TILE_W + 3, w: cellW - 2, h: labelH },
       });
     });
     y += Math.ceil(of.length / cols) * (cellH + 4) + GAP;
@@ -735,21 +747,21 @@ export const OFFICER_ROW_H = 84;
 export const OFFICER_ROW_H_PLAIN = 56;
 
 /** Where the Officers page goes in a column `cw` wide: the strip of five, then the four briefing cards. */
-export function officersLayout(cw: number, notes: readonly boolean[] = []): OfficersLayout {
+export function officersLayout(cw: number, notes: readonly boolean[] = [], k = 1): OfficersLayout {
   let y = 0;
-  const head: Box = { x: 0, y, w: cw, h: 24 };
-  y += 28;
-  const hint: Box = { x: 0, y, w: cw, h: 34 };
-  y += 38;
+  const head: Box = { x: 0, y, w: cw, h: 24 * k };
+  y += 28 * k;
+  const hint: Box = { x: 0, y, w: cw, h: 34 * k };
+  y += 38 * k;
   const rows = OFFICERS.map((officer, i) => {
-    const h = notes[i] === false ? OFFICER_ROW_H_PLAIN : OFFICER_ROW_H;
+    const h = (notes[i] === false ? OFFICER_ROW_H_PLAIN : OFFICER_ROW_H) * k;
     const box: Box = { x: 0, y, w: cw, h };
     y += h + 6;
     return { officer, box };
   });
   y += 4;
-  const briefHead: Box = { x: 0, y, w: cw, h: 24 };
-  y += 30;
+  const briefHead: Box = { x: 0, y, w: cw, h: 24 * k };
+  y += 30 * k;
   const scale = Math.min(1, cw / BRIEFING_CARD.w);
   const ch = Math.round(BRIEFING_CARD.h * scale);
   const cards = OFFICERS.filter((o) => OFFICER_TREE[o] !== null).map((o) => {

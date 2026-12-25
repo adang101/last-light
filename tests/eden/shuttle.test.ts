@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { SHUTTLE_PERIOD_MINUTES } from '../../src/data/eden/balance';
 import { simulate } from '../../src/shared/colony/sim';
 import type { ColonyEvent, ColonyState } from '../../src/shared/colony/types';
-import { planShuttleRun, rollRun } from '../../src/shared/eden/shuttle';
-import { runningColony, uniformColony } from '../colony/helpers';
+import {
+  carryCap,
+  interceptionOdds,
+  planShuttleRun,
+  rollRun,
+  rollRunDetail,
+} from '../../src/shared/eden/shuttle';
+import { actTwo } from './actTwoBoard';
+import { addRoom, runningColony, uniformColony } from '../colony/helpers';
 import { RING1, errorOf, founded, hexOf, must, settle, setTerrain } from './helpers';
 
 const runs = (events: ColonyEvent[]) =>
@@ -293,5 +300,113 @@ describe('planShuttleRun: the one plan the run and the preview share', () => {
     expect(planShuttleRun(swap).down).toEqual([ship[0]]);
     expect(planShuttleRun(swap).stay).toEqual([ship[1]]);
     void home;
+  });
+});
+
+describe('the second shuttle and the carry cap (M4f)', () => {
+  /** An Act II colony with the Settler Charter and both shuttles. */
+  function fleet(seed = 1) {
+    const { s, base } = actTwo(seed);
+    s.research.done.push('settler_charter');
+    const bought = must(s, { type: 'upgradeShuttle', upgrade: 'second_shuttle' });
+    return { s: bought, base };
+  }
+  const runs = (events: ColonyEvent[]) =>
+    events.flatMap((e) =>
+      e.type === 'shuttle_run' ? [{ minute: e.minute, shuttle: e.shuttle ?? 1 }] : [],
+    );
+
+  it('needs Settler Charter and costs 600 Alloys', () => {
+    const { s } = actTwo(1);
+    expect(errorOf(s, { type: 'upgradeShuttle', upgrade: 'second_shuttle' })).toBe(
+      'colony.error.shuttle_upgrade_locked',
+    );
+    s.research.done.push('settler_charter');
+    const bought = must(s, { type: 'upgradeShuttle', upgrade: 'second_shuttle' });
+    expect(bought.resources.alloys).toBe(s.resources.alloys - 600);
+    expect(bought.eden.shuttle.second).toEqual({ flyAt: null, readyAt: 0, destroyed: false });
+  });
+
+  it('leaves a run every 90 minutes, the two taking turns', () => {
+    const { s } = fleet();
+    s.eden.shuttle.upgrades.push('armor_plating'); // nothing is shot down and left grounded
+    const flown = runs(simulate(s, 720).events);
+    expect(flown.map((r) => r.minute % 90)).toEqual(flown.map(() => 0));
+    for (const r of flown) expect(r.shuttle).toBe(r.minute % 180 === 0 ? 1 : 2);
+  });
+
+  it('rolls each shuttle on its own, each within 2 points of its odds over 10,000 runs', () => {
+    const { s } = fleet();
+    let first = 0;
+    let second = 0;
+    let both = 0;
+    const N = 10_000;
+    for (let i = 0; i < N; i++) {
+      const a = rollRunDetail(s, i * 90, false, 1).outcome !== 'clear';
+      const b = rollRunDetail(s, i * 90, false, 2).outcome !== 'clear';
+      if (a) first++;
+      if (b) second++;
+      if (a && b) both++;
+    }
+    const p = interceptionOdds(s, 0, false).chance / 100;
+    expect(Math.abs(first / N - p)).toBeLessThan(0.02);
+    expect(Math.abs(second / N - p)).toBeLessThan(0.02);
+    // Independent: the same minute does not intercept the two together more often than chance.
+    expect(Math.abs(both / N - p * p)).toBeLessThan(0.02);
+  }, 60_000);
+
+  it('a shot-down shuttle leaves the other flying, and is rebuilt on its own', () => {
+    const { s } = fleet();
+    s.eden.shuttle.second!.destroyed = true;
+    const flown = runs(simulate(s, 720).events);
+    expect(flown.length).toBeGreaterThan(0);
+    expect(flown.every((r) => r.shuttle === 1)).toBe(true);
+    const rebuilt = must(s, { type: 'rebuildShuttle' });
+    expect(rebuilt.eden.shuttle.second!.destroyed).toBe(false);
+    expect(rebuilt.eden.shuttle.second!.readyAt).toBeGreaterThan(rebuilt.minute);
+    expect(rebuilt.eden.shuttle.destroyed).toBe(false);
+  });
+
+  it('kills nobody offline, and gives the same result however the time is split', () => {
+    let lost = 0;
+    let grounded = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { s, base } = fleet(seed);
+      const ids = settle(s, base, 6);
+      s.eden.shuttle.up = ids.slice(0, 3);
+      const people = s.colonists.length;
+      const out = simulate(s, s.minute + 2880);
+      lost += people - out.state.colonists.length;
+      grounded += out.events.filter((e) => e.type === 'shuttle_grounded').length;
+      if (seed <= 3) {
+        let split = s;
+        for (let m = s.minute + 97; m < s.minute + 2880; m += 97) split = simulate(split, m).state;
+        expect(simulate(split, s.minute + 2880).state).toEqual(out.state);
+      }
+    }
+    expect(lost).toBe(0);
+    expect(grounded).toBeGreaterThan(0); // the case was met
+  }, 60_000);
+
+  it('carries 300, 800 or 2,000 of each resource a run by the Shuttle Bay’s tier, from Act II', () => {
+    for (const [tier, carry] of [
+      [1, 300],
+      [2, 800],
+      [3, 2000],
+    ] as const) {
+      const { s } = actTwo(1);
+      s.military.hull.shuttle_bay.tier = tier;
+      s.resources.alloys = 0;
+      addRoom(s, 'storage_depot', 2, 0, 3, { tier: 3 });
+      addRoom(s, 'storage_depot', 2, 3, 3, { tier: 3 });
+      s.eden.settlements[0]!.stockpile.alloys = 600;
+      expect(planShuttleRun(s).delivered.alloys).toBe(Math.min(600, carry));
+      expect(carryCap(s)).toBe(carry);
+    }
+    const { s } = actTwo(1);
+    s.aegis.act = 1;
+    s.resources.alloys = 0;
+    s.eden.settlements[0]!.stockpile.alloys = 600;
+    expect(planShuttleRun(s).delivered.alloys).toBe(600); // Act I has no cap
   });
 });

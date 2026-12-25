@@ -1,16 +1,27 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets); add a step here whenever COLONY_VERSION goes up. */
-import { COLONY_VERSION } from '../../data/colony/balance';
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls; add a step here whenever COLONY_VERSION goes up. */
+import { COLONY_VERSION, EDEN_ACT_TWO_ROOMS, GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
+import { growBoard } from '../eden/regions';
 import { generateEden } from '../eden/generate';
 import { hexDistance, hexKey, range } from '../eden/hex';
 import { newAegis } from '../aegis/schedule';
 import { TRUST_PER_OLD_POINT, TRUST_START } from '../../data/campaign/trust';
+import { ACT_TWO_FIRST_CHAPTER, openActTwoStory } from '../campaign/actTwo';
 import { newCampaign } from '../campaign/state';
 import { clampTrust, newTrust } from '../campaign/trust';
+import { GRACE_MINUTES, SIGNAL_FROM_ACT } from '../../data/signal/balance';
+import { newSignal } from '../signal/state';
+import { cleanRuns, newGround } from '../ground/state';
+import type { GroundState } from './types';
 import { newResearch } from '../research/state';
 import { newMilitary } from '../soldiers/state';
+import { START_REGION, vigilRegion } from '../../data/eden/regions';
 import { newVault } from '../vault/state';
-import type { ColonyState } from './types';
+import { generateKindlings } from '../kindlings/generate';
+import { emptyKindlings } from '../kindlings/state';
+import { officersAboard } from '../kindlings/recover';
+import { hearDueKindlings } from '../kindlings/states';
+import type { Colonist, ColonyState, EdenState, KindlingsState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
 export type Migration = (save: Record<string, unknown>) => Record<string, unknown>;
@@ -127,7 +138,196 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   /** v5 -> v6 (M4b): an empty armory, no crafting, no presets, and the Shuttle Bay and Cryo Bay at tier 1. */
   5: (save) => ({ ...save, military: newMilitary() }),
+  /**
+   * v6 -> v7 (M4c): every Eden hex and every Vigil names a region (Ashfall Canyon for the hexes, `v1` over Ashfall and
+   * `v2` over Silverrun), the vault gets the Memorial Wall, Covering fire, arming and Pressure doors (all empty), and a
+   * colony already past chapter 4 has Point Defense unlocked. Nothing is lost.
+   */
+  6: (save) => {
+    const eden = (save.eden ?? {}) as Record<string, unknown>;
+    const hexes = (Array.isArray(eden.hexes) ? eden.hexes : []) as Record<string, unknown>[];
+    const vault = (save.vault && typeof save.vault === 'object' ? save.vault : {}) as Record<
+      string,
+      unknown
+    >;
+    const vigils = (Array.isArray(vault.vigils) ? vault.vigils : []) as Record<string, unknown>[];
+    const fresh = newVault() as unknown as Record<string, unknown>;
+    const out: Record<string, unknown> = {
+      ...save,
+      eden: {
+        ...eden,
+        hexes: hexes.map((h) => ({ region: START_REGION, ...h })),
+      },
+    };
+    if (save.vault && typeof save.vault === 'object') {
+      out.vault = {
+        ...fresh,
+        ...vault,
+        vigils: vigils.map((v) => ({
+          ...v,
+          region: typeof v.region === 'string' ? v.region : vigilRegion(String(v.id)),
+        })),
+      };
+    }
+    return out;
+  },
+  /**
+   * v7 -> v8 (M4j): the lost wing and the shuttle's pilot slot. A story colony gets its Kindlings from its seed, as if
+   * the ambush had just happened: Ashfall's on fogged hexes away from held land (Located if their hex is already
+   * revealed), K-03 Recovered if Hale has joined; the regions that are not on the board yet leave their wrecks with no
+   * hex. A sandbox colony (and a colony that has not begun) gets none. Nothing is lost.
+   */
+  7: (save) => {
+    const eden = (save.eden ?? {}) as Record<string, unknown>;
+    const shuttle = (eden.shuttle ?? {}) as Record<string, unknown>;
+    const campaign = save.campaign as Record<string, unknown> | undefined;
+    const out: Record<string, unknown> = {
+      ...save,
+      eden: { ...eden, shuttle: { pilot: null, ...shuttle } },
+      kindlings: emptyKindlings(),
+    };
+    if (!campaign || campaign.mode !== 'story') return out;
+    const seed = typeof save.seed === 'number' ? save.seed : 0;
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    const wing = generateKindlings(seed, eden as unknown as EdenState, minute);
+    const flags = Array.isArray(campaign.flags) ? (campaign.flags as string[]) : [];
+    const hale = wing.wing.find((k) => k.story === 'hale');
+    if (hale && flags.includes('hale_joined')) {
+      // K-03's crew came home with Hale: its living officers are aboard too, as a recovery would have brought them.
+      const colonists = Array.isArray(save.colonists) ? [...(save.colonists as Colonist[])] : [];
+      markHome(wing, hale, minute);
+      officersAboard({ colonists }, hale, 0, minute);
+      out.colonists = colonists;
+    }
+    // A colony already past a region's chapter hears its beacons now (Silverrun's and the Glass Flats' from Act II).
+    hearDueKindlings(
+      { kindlings: wing, campaign: campaign as unknown as ColonyState['campaign'] },
+      minute,
+    );
+    out.kindlings = wing;
+    return out;
+  },
+  8: (save) => {
+    // v8 -> v9 (M4d): the Signal. A colony in Act I gets nothing (everything is hidden and inert there). A colony already in
+    // Act II or later gets its Signal now, with Detection at 0, and the Dampener Core unlocked. The act is the Aegis's (the one
+    // `signalOn` reads, so the Signal and the Core's unlock agree). The grace day runs from the minute Act II began when the
+    // save still knows it (the story waits at Act II's first chapter, whose start it is), else it counts as served.
+    const campaign = (save.campaign ?? {}) as Record<string, unknown>;
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    if (act < SIGNAL_FROM_ACT) return { ...save };
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    const began = campaign.chapterStartedAt;
+    const known =
+      campaign.act === SIGNAL_FROM_ACT &&
+      campaign.chapter === ACT_TWO_FIRST_CHAPTER &&
+      typeof began === 'number' &&
+      began <= minute;
+    const since = known ? began : minute - GRACE_MINUTES;
+    const vault = (save.vault ?? {}) as Record<string, unknown>;
+    const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+    return {
+      ...save,
+      signal: newSignal(since),
+      vault: {
+        ...vault,
+        unlocks: have.includes('dampener_core') ? have : [...have, 'dampener_core'],
+      },
+    };
+  },
+  9: (save) => {
+    // v9 -> v10 (M4e): the ground war. Every colony gets its `ground` state (no Charge, no drops, nothing in repair);
+    // a colony already in Act II or later has the Drop Bay, Weapons Deck and Hangar open for building, as Act II's
+    // start opens them. Nothing else changes: missions carry no modifiers or events, soldiers are no Cinders.
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    const out: Record<string, unknown> = { ...save, ground: newGround() };
+    if (act >= SIGNAL_FROM_ACT) {
+      const vault = (save.vault ?? {}) as Record<string, unknown>;
+      const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+      out.vault = {
+        ...vault,
+        unlocks: [...have, ...GROUND_WAR_ROOMS.filter((g) => !have.includes(g))],
+      };
+    }
+    return out;
+  },
+  10: (save) => {
+    // v10 -> v11 (M4f): Eden grows. A colony in Act II or later gets the new regions (added to its board; nothing on it
+    // changes), its Act II wrecks and pods placed on them (a wreck that already has a hex, a recovered one and a freed
+    // crew are left as they are), and Act II's two rooms. An Act I colony or a sandbox gets the board when Act II begins.
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    if (act < SIGNAL_FROM_ACT) return { ...save };
+    const vault = (save.vault ?? {}) as Record<string, unknown>;
+    const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
+    const eden = structuredClone(save.eden) as EdenState;
+    const kindlings = structuredClone(save.kindlings ?? emptyKindlings()) as KindlingsState;
+    const seed = typeof save.seed === 'number' ? save.seed : 0;
+    const minute = typeof save.minute === 'number' ? save.minute : 0;
+    growBoard({ seed, eden, kindlings });
+    const campaign = save.campaign as ColonyState['campaign'] | undefined;
+    if (campaign) hearDueKindlings({ kindlings, campaign }, minute);
+    return {
+      ...save,
+      eden,
+      kindlings,
+      vault: {
+        ...vault,
+        unlocks: [...have, ...EDEN_ACT_TWO_ROOMS.filter((g) => !have.includes(g))],
+      },
+    };
+  },
+  11: (save) => {
+    // v11 -> v12 (M4g): Act II gets its story. A story colony already standing in Act II (it waited at chapter 5 with
+    // nothing to do) gets the story's sites and opens chapter 5 now; whatever it has already done counts at once.
+    // Everything else is as it was: an Act I colony begins Act II by `beginActTwo`, and a sandbox has no story.
+    const campaign = save.campaign as ColonyState['campaign'] | undefined;
+    const aegis = (save.aegis ?? {}) as Record<string, unknown>;
+    const act = typeof aegis.act === 'number' ? aegis.act : 1;
+    if (!campaign || campaign.mode !== 'story' || act < SIGNAL_FROM_ACT || campaign.act2) {
+      return { ...save };
+    }
+    const s = structuredClone(save) as unknown as ColonyState;
+    s.campaign.act = 2;
+    openActTwoStory(s, s.minute, []);
+    // The board stays as saved: the story lifts the fog off its sites on its first minute, like any chapter's.
+    return { ...(s as unknown as Record<string, unknown>), eden: structuredClone(save.eden) };
+  },
+  // v12 -> v13 (M4k): Calls from Eden. Nothing to add: the calls' state is made the first minute a story colony can
+  // be called (at whatever chapter or act), and a sandbox colony never has it.
+  12: (save) => ({ ...save }),
 };
+
+/** A Kindling already brought home before the wing existed (K-03, when Hale has joined): Recovered, nothing new aboard. */
+function markHome(state: KindlingsState, k: KindlingsState['wing'][number], minute: number): void {
+  k.status = 'recovered';
+  k.box = true;
+  k.doneAt = minute;
+  k.home = k.survivors;
+  state.asleep += k.survivors;
+}
+
+/** Chapter 4 opens Point Defense; a colony that has reached it (or any later point of the story) has it on load. */
+const POINT_DEFENSE_CHAPTER = 4;
+
+function withPointDefense(save: Record<string, unknown>): Record<string, unknown> {
+  const campaign = save.campaign as Record<string, unknown> | undefined;
+  const vault = save.vault as Record<string, unknown> | undefined;
+  if (!campaign || !vault) return save;
+  const chapter = typeof campaign.chapter === 'number' ? campaign.chapter : 0;
+  const act = typeof campaign.act === 'number' ? campaign.act : 1;
+  if (chapter < POINT_DEFENSE_CHAPTER && act < 2) return save;
+  const add = (list: unknown): string[] => {
+    const have = Array.isArray(list) ? (list as string[]) : [];
+    return have.includes('point_defense') ? have : [...have, 'point_defense'];
+  };
+  return {
+    ...save,
+    vault: { ...vault, unlocks: add(vault.unlocks) },
+    campaign: { ...campaign, unlocks: add(campaign.unlocks) },
+  };
+}
 
 /**
  * Fill in what a save written before M3d lacks (the Aegis state and the shuttle's orders and upgrades) and before
@@ -155,12 +355,12 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
   const sandbox = !(save.campaign && typeof save.campaign === 'object');
   if (sandbox) {
     const have = Array.isArray(vault.unlocks) ? (vault.unlocks as string[]) : [];
-    vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite'])];
+    vault.unlocks = [...new Set([...have, 'shield_array', 'sensor_suite', 'point_defense'])];
   }
   const resources = (
     save.resources && typeof save.resources === 'object' ? save.resources : {}
   ) as Record<string, unknown>;
-  return {
+  const out = {
     ...save,
     resources: 'salvage' in resources ? resources : { ...resources, salvage: 0 },
     research: save.research && typeof save.research === 'object' ? save.research : newResearch(),
@@ -176,9 +376,34 @@ export function withAegisDefaults(save: Record<string, unknown>): Record<string,
         readyAt: 0,
         destroyed: false,
         upgrades: [],
+        pilot: null,
       }),
+      ...(Array.isArray(eden.hexes) ? { hexes: checkedHexes(eden.hexes) } : {}),
     },
+    kindlings:
+      save.kindlings && typeof save.kindlings === 'object' ? save.kindlings : emptyKindlings(),
   };
+  const ground = (out as Record<string, unknown>).ground as GroundState | undefined;
+  return withPointDefense(ground ? { ...out, ground: cleanRuns(ground) } : out);
+}
+
+/**
+ * The restored mark (M4f) is only ever `true`, and only on the grassland a restoration leaves; anything else is
+ * dropped on load. A board with nothing to drop is kept as it is.
+ */
+function checkedHexes(hexes: unknown[]): unknown[] {
+  const bad = (h: unknown): boolean => {
+    if (!h || typeof h !== 'object' || !('restored' in h)) return false;
+    const x = h as { restored?: unknown; terrain?: unknown };
+    return x.restored !== true || x.terrain !== 'flats';
+  };
+  if (!hexes.some(bad)) return hexes;
+  return hexes.map((h) => {
+    if (!bad(h)) return h;
+    const rest = { ...(h as Record<string, unknown>) };
+    delete rest.restored;
+    return rest;
+  });
 }
 
 /**

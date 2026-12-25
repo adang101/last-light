@@ -22,6 +22,8 @@ const edit = (fn: (s: ColonyState) => void): ColonyState => {
   return s;
 };
 
+const byId = (s: ColonyState, id: string) => s.colonists.find((c) => c.id === id)!;
+
 describe('pickBuilder', () => {
   it('prefers unassigned colonists, then Engineering, then the lowest id', () => {
     const s = edit((st) => {
@@ -41,6 +43,23 @@ describe('pickBuilder', () => {
     // a tie on Engineering goes to the lower id
     const lower = [s.colonists[4]!.id, s.colonists[9]!.id].sort()[0];
     expect(pickBuilder(s)).toBe(lower);
+  });
+
+  it.each([
+    ['hurt', (s: ColonyState, id: string) => void (byId(s, id).injuredUntil = s.minute + 60)],
+    ['flying the shuttle', (s: ColonyState, id: string) => void (s.eden.shuttle.pilot = id)],
+    [
+      'answering an incident',
+      (s: ColonyState, id: string) => void s.vault.responders.push({ id, roomId: 'r1' } as never),
+    ],
+  ])('passes over a first choice who is %s, so the Build menu still offers spots', (_, busy) => {
+    const s = start();
+    const first = pickBuilder(s)!;
+    busy(s, first);
+    const next = pickBuilder(s);
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(first);
+    expect(validBuildSpots(s, 'quarters', 1).length).toBeGreaterThan(0);
   });
 
   it('skips builders and strikers, and gives null when nobody is free', () => {
@@ -162,7 +181,7 @@ describe('pickSpot', () => {
 });
 
 describe('build menu items', () => {
-  it('lists the thirteen buildable types with per-cell cost scaled by width', () => {
+  it('lists the fifteen buildable types with per-cell cost scaled by width', () => {
     const items = buildMenuItems(start(), { quarters: 3, mess_hall: 1 });
     expect(items.map((i) => i.type)).toEqual([
       'quarters',
@@ -178,6 +197,8 @@ describe('build menu items', () => {
       'armory',
       'fabricator',
       'foundry',
+      'chapel',
+      'comms_array',
     ]);
     expect(items[0]).toMatchObject({ cells: 3, cost: 300, enabled: true });
     // the width is clamped into the type's range: a Mess Hall is always 2 cells

@@ -8,7 +8,6 @@
  */
 import {
   EVENT_AUTO_MINUTES,
-  EVENT_FIRST_MINUTES,
   EVENT_GAP_MINUTES,
   FIRST_LIGHT_POP,
   HOLD_WAVES,
@@ -18,70 +17,56 @@ import {
   WAKE_BATCH_MINUTES,
   WEAKNESS,
 } from '../../data/campaign/balance';
-import { SITES, getChapter } from '../../data/campaign/chapters';
+import {
+  ACT_TWO_EVENTS,
+  ACT_TWO_FINALE,
+  ACT_TWO_LAST_CHAPTER,
+  COURIER_EVENT,
+} from '../../data/campaign/actTwo';
+import { getChapter } from '../../data/campaign/chapters';
 import { EVENTS, getEvent } from '../../data/campaign/events';
+import type { EventNeed } from '../../data/campaign/events';
 import { attackPods, attackUnits, beginWarning } from '../aegis/counterattack';
 import { isOnline } from '../aegis/online';
+import { isAboard } from '../colony/colonists';
 import { storageCap } from '../colony/core';
 import type { Attack, CampaignPhase, ColonyEvent, ColonyState } from '../colony/types';
-import { edenIndex, isCentre, ownerOf, settlementKey, settlementPops } from '../eden/rules';
+import {
+  edenIndex,
+  heldKeys,
+  isCentre,
+  ownerOf,
+  settlementKey,
+  settlementPops,
+} from '../eden/rules';
+import { isCinder } from '../ground/rules';
 import { isSuccess } from '../missions/autoresolve';
 import { Rng, seedFromString } from '../rng';
 import { performVault } from '../vault/actions';
 import { isWrecked } from '../vault/rooms';
-import { unlockRoom } from '../vault/selectors';
 import { applyEffects } from './effects';
 import { goalProgress } from './goals';
 import { freeBeds, rescuePod, wakeBatch } from './people';
 import { failHold } from './hold';
+import { recoverStoryKindling } from '../kindlings/recover';
 import { addFlag, hasFlag } from './state';
-import { parseHexKey } from '../eden/hex';
-
-const story = (
-  events: ColonyEvent[],
-  minute: number,
-  what: Extract<ColonyEvent, { type: 'story' }>['what'],
-  id?: string,
-  n?: number,
-): void => {
-  events.push({
-    type: 'story',
-    minute,
-    what,
-    ...(id !== undefined ? { id } : {}),
-    ...(n !== undefined ? { n } : {}),
-  });
-};
+import {
+  completeActTwo,
+  courierFound,
+  firstDrop,
+  moveSurveyOffHeld,
+  stepBoarding,
+  stepWreck,
+} from './actTwo';
+import { chapterId, revealSites, startChapter, story } from './chapterStart';
+import { newConvoy, stepConvoy } from './convoy';
+import { hexKey, parseHexKey } from '../eden/hex';
 
 // ---- chapters --------------------------------------------------------------------------------------------------
 
-/** Show the hex of every site this chapter opens (the finale's boss site opens with the finale). */
-function revealSites(s: ColonyState, chapter: number): void {
-  const index = edenIndex(s.eden);
-  for (const def of SITES) {
-    if (def.chapter !== chapter) continue;
-    const key = s.campaign.sites[def.id];
-    const h = key === undefined ? undefined : index.get(key);
-    if (h) h.revealed = true;
-  }
-}
+export { startChapter };
 
-export function startChapter(s: ColonyState, n: number, now: number, events: ColonyEvent[]): void {
-  const c = s.campaign;
-  c.chapter = n;
-  c.phase = 'chapter';
-  c.done = [];
-  c.chapterStartedAt = now;
-  for (const id of getChapter(n)?.unlocks ?? []) {
-    if (!c.unlocks.includes(id)) c.unlocks.push(id);
-    if (id === 'shield_array' || id === 'sensor_suite') unlockRoom(s, id);
-  }
-  revealSites(s, n);
-  if (n === 1) c.events.nextAt = now + EVENT_FIRST_MINUTES;
-  story(events, now, 'chapter_started', String(n));
-}
-
-function endPrologue(s: ColonyState, now: number, events: ColonyEvent[]): void {
+export function endPrologue(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
   const p = s.vault.prologue;
   if (p) {
@@ -214,7 +199,12 @@ function stepStoryAttacks(s: ColonyState, now: number, events: ColonyEvent[]): v
 
 function manageFirstAttack(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
-  if (c.chapter !== 1 || hasFlag(c, 'first_light_launched') || c.won.includes('first_light'))
+  if (
+    c.act !== 1 ||
+    c.chapter !== 1 ||
+    hasFlag(c, 'first_light_launched') ||
+    c.won.includes('first_light')
+  )
     return;
   // The drones come once there are people on the ground to hold the base (the tip: send colonists down and post a garrison).
   const base = s.eden.settlements[0];
@@ -257,6 +247,7 @@ function stepStoryMissions(s: ColonyState, now: number, events: ColonyEvent[]): 
     story(events, now, 'story_won', m.story);
     if (m.story === 'pod') {
       rescuePod(s, now, events);
+      recoverStoryKindling(s, now, events); // chapter 2's pod is K-03's crew (M4j)
       moved = true;
     } else if (m.story === 'canyon_mouth' && c.phase === 'boss') {
       c.phase = 'complete';
@@ -264,6 +255,11 @@ function stepStoryMissions(s: ColonyState, now: number, events: ColonyEvent[]): 
       addFlag(c, 'kel_vas_down');
       addFlag(c, 'act_1_complete');
       story(events, now, 'act_complete');
+    } else if (m.story === 'cinderfall') {
+      firstDrop(s, m, now, events);
+      moved = true;
+    } else if (m.story === 'plough' && c.phase === 'plough') {
+      completeActTwo(s, now, events);
     }
   }
   return moved;
@@ -305,24 +301,66 @@ export function resolveEvent(
   story(events, now, 'event_answered', def.id, choice);
 }
 
+/** K-07's courier case, once its box is out. Returns true when it was put to the player. */
+function startCourier(s: ColonyState, now: number, events: ColonyEvent[]): boolean {
+  const c = s.campaign;
+  const ev = c.events;
+  if (c.act < 2 || ev.pending || ev.seen.includes(COURIER_EVENT.id) || !courierFound(s)) {
+    return false;
+  }
+  ev.pending = { id: COURIER_EVENT.id, since: now };
+  story(events, now, 'event_started', COURIER_EVENT.id);
+  return true;
+}
+
+/** After the act: no new events, but one left open still lapses, and K-07 can still be reached. */
+function stepLateEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
+  if (s.campaign.events.pending) stepEvents(s, now, events);
+  else startCourier(s, now, events);
+}
+
+/** Does the colony have what the event is about? */
+function eventNeedMet(s: ColonyState, need: EventNeed): boolean {
+  switch (need) {
+    case 'dampener': {
+      const held = heldKeys(s.eden);
+      return s.eden.hexes.some((h) => h.feature === 'dampener' && held.has(hexKey(h.q, h.r)));
+    }
+    case 'cinder':
+      return s.colonists.some((x) => x.soldier?.active === true && isCinder(x));
+    case 'hale':
+      return s.colonists.some(
+        (x) => x.named === 'hale' && x.soldier?.active === true && isAboard(s, x),
+      );
+    case 'basin_farm':
+      return s.eden.hexes.some((h) => h.region === 'silverrun_basin' && h.improvement === 'farm');
+    case 'settlers':
+      return s.colonists.some((x) => x.settlementId !== null);
+  }
+}
+
 function stepEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
   const ev = c.events;
   if (ev.pending) {
-    if (now - ev.pending.since >= EVENT_AUTO_MINUTES) {
-      const def = getEvent(ev.pending.id);
+    const def = getEvent(ev.pending.id);
+    if (now - ev.pending.since >= EVENT_AUTO_MINUTES && def?.waits !== true) {
       resolveEvent(s, def?.safe ?? 0, now, events);
     }
     return;
   }
   if (now < ev.nextAt) return;
-  const eligible = EVENTS.filter(
+  const pool = c.act >= 2 ? ACT_TWO_EVENTS : EVENTS;
+  // The courier case comes first, as soon as K-07 has been reached: it is the story's.
+  if (startCourier(s, now, events)) return;
+  const eligible = pool.filter(
     (e) =>
       !ev.seen.includes(e.id) &&
       e.minChapter <= Math.max(1, c.chapter) &&
       (e.requires === undefined || hasFlag(c, e.requires)) &&
       (e.needsRoom === undefined ||
-        s.rooms.some((r) => r.type === e.needsRoom && !r.construction && !isWrecked(r))),
+        s.rooms.some((r) => r.type === e.needsRoom && !r.construction && !isWrecked(r))) &&
+      (e.needs ?? []).every((need) => eventNeedMet(s, need)),
   );
   const gap = new Rng(seedFromString(`${s.seed}:eventgap:${ev.seen.length}:${now}`));
   ev.nextAt = now + gap.int(EVENT_GAP_MINUTES[0], EVENT_GAP_MINUTES[1]);
@@ -336,7 +374,7 @@ function stepEvents(s: ColonyState, now: number, events: ColonyEvent[]): void {
 
 function stepChapter(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
-  const def = getChapter(c.chapter);
+  const def = getChapter(c.chapter, c.act);
   if (!def) return;
   manageFirstAttack(s, now, events);
   for (const goal of def.goals) {
@@ -345,7 +383,24 @@ function stepChapter(s: ColonyState, now: number, events: ColonyEvent[]): void {
     story(events, now, 'objective_done', goal.id);
   }
   if (!def.goals.every((g) => c.done.includes(g.id))) return;
-  story(events, now, 'chapter_done', String(c.chapter));
+  story(events, now, 'chapter_done', chapterId(c.act, c.chapter));
+  if (c.act >= 2) {
+    if (c.chapter < ACT_TWO_LAST_CHAPTER) {
+      if (c.chapter + 1 === ACT_TWO_LAST_CHAPTER) moveSurveyOffHeld(s);
+      startChapter(s, c.chapter + 1, now, events);
+      return;
+    }
+    // The first Archive fragment comes back with Takeda's team.
+    addFlag(c, 'archive_1');
+    c.chapter = ACT_TWO_FINALE;
+    c.phase = 'convoy';
+    c.done = [];
+    c.chapterStartedAt = now;
+    if (c.act2) c.act2.convoy = newConvoy();
+    story(events, now, 'chapter_started', chapterId(c.act, ACT_TWO_FINALE));
+    story(events, now, 'convoy_ready');
+    return;
+  }
   if (c.chapter < 4) {
     startChapter(s, c.chapter + 1, now, events);
     return;
@@ -376,12 +431,26 @@ export function stepCampaign(s: ColonyState, now: number, events: ColonyEvent[])
     stepPrologue(s, now, events);
     return false;
   }
-  if (c.phase === 'complete') return stepWake(s, now, events);
+  if (c.phase === 'complete') {
+    if (c.act >= 2) stepLateEvents(s, now, events);
+    return stepWake(s, now, events);
+  }
   if (Object.keys(c.attacks).length > 0) stepStoryAttacks(s, now, events);
   if (s.missions.length > 0 && stepStoryMissions(s, now, events)) moved = true;
-  if (c.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
+  if (c.act === 1 && c.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
+  if (c.act >= 2 && c.phase === 'chapter') {
+    // Once a chapter: a save brought into Act II has its sites still in the fog.
+    const shown = `act2_sites_${c.chapter}`;
+    if (!hasFlag(c, shown)) {
+      revealSites(s, c.chapter);
+      addFlag(c, shown);
+    }
+    stepWreck(s, now, events);
+    stepBoarding(s, now, events);
+  }
   if (c.phase === 'chapter') stepChapter(s, now, events);
   else if (c.phase === 'hold') stepHold(s, now, events);
+  else if (c.phase === 'convoy' && stepConvoy(s, now, events)) moved = true;
   if (stepWake(s, now, events)) moved = true;
   if ((c.phase as CampaignPhase) !== 'complete') stepEvents(s, now, events);
   return moved;

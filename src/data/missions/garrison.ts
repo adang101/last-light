@@ -1,4 +1,4 @@
-import type { FeatureId, MissionKind, TerrainId } from '../../shared/colony/types';
+import type { FeatureId, MissionKind, RegionId, TerrainId } from '../../shared/colony/types';
 
 /**
  * Garrisons (bible: "Auto-resolve and manual play", the formula). A garrison is a list of pods, each a list of
@@ -17,6 +17,8 @@ export const ENEMY_VALUE: Readonly<Record<string, number>> = {
   walker: 50,
   hierarch: 60,
   kel_vas: 100,
+  plough_core: 200, // the bible gives the machine no value: set so Auto judges a squad as the map does
+  plough_leg: 60,
 };
 
 export type Pod = readonly string[];
@@ -61,6 +63,16 @@ export const FEATURE_GARRISON: Readonly<Record<FeatureId, readonly Pod[]>> = {
     ['sentry', 'sentry', 'stalker', 'skiff'],
     ['sentry', 'sentry', 'stalker', 'colossus'],
     ['stalker', 'skiff', 'colossus', 'walker'],
+  ],
+  // An Aegis pylon (M4e) is guarded by a small pod.
+  pylon: [
+    ['skitter', 'warden', 'sentry'],
+    ['warden', 'sentry', 'sentry'],
+  ],
+  // The Pale probe (M4f): a few Aegis watchers circle the wreck (chapter 6 gives it its mission).
+  probe: [
+    ['warden', 'sentry'],
+    ['skitter', 'warden', 'sentry'],
   ],
   stronghold: [
     ['warden', 'warden', 'sentry', 'sentry', 'stalker'],
@@ -154,6 +166,19 @@ export function garrisonPods(
   return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
 }
 
+/**
+ * The Aegis's scavengers at a crash site (bible: Kindling recovery missions): one pod of the current Alert tier's
+ * forces, never a heavy (Motes and Pickets at tier 1, a Sentinel added at tier 2, a Lancer at tier 3), and a second
+ * pod if the wreck lies inside an Aegis zone. A pod pickup meets one light pod at most (Motes, a Picket from tier 2).
+ */
+export function scavengerPods(kind: 'recovery' | 'pickup', tier: number, inZone: boolean): Pod[] {
+  if (kind === 'pickup') return [tier >= 2 ? ['mote', 'mote', 'skitter'] : ['mote', 'mote']];
+  const pod = ['mote', 'mote', 'skitter'];
+  if (tier >= 2) pod.push('warden');
+  if (tier >= 3) pod.push('sentry');
+  return inZone ? [pod, [...pod]] : [pod];
+}
+
 /** G: the sum of the garrison's unit values. */
 export function garrisonValue(pods: readonly Pod[]): number {
   let total = 0;
@@ -172,6 +197,12 @@ export const BIOME_BY_TERRAIN: Readonly<Record<TerrainId, string>> = {
   ash: 'outskirts',
 };
 export const AEGIS_SITE_BIOME = 'vael_site';
+/** The new regions' own ground (M4f): Silverrun's plain fights as farmland, the Glass Flats' glass as a precursor site. */
+export const REGION_BIOME: Readonly<Partial<Record<RegionId, Partial<Record<TerrainId, string>>>>> =
+  {
+    silverrun_basin: { flats: 'farmland', forest: 'farmland' },
+    glass_flats: { glass: 'vael_site' },
+  };
 /** Features that make the hex an Aegis site (the Vael biome); a Ruin keeps its terrain's biome. */
 export const AEGIS_SITE_FEATURES: readonly FeatureId[] = [
   'relay',
@@ -179,6 +210,7 @@ export const AEGIS_SITE_FEATURES: readonly FeatureId[] = [
   'vault',
   'uplink',
   'foundry',
+  'pylon',
   'stronghold',
 ];
 /**
@@ -190,4 +222,19 @@ export const BATTLE_MISSION: Readonly<Record<MissionKind, string>> = {
   gather: 'eliminate',
   capture: 'capture_node',
   assault: 'eliminate',
+  // Sabotage (M4e): the pylon or Foundry core is charged and blown, then the squad evacuates.
+  sabotage: 'sabotage',
+  // Kindling recovery: the crash-site map (wreck, black box, survivors, reinforcements). A pod pickup is still fought
+  // on the plain clear-the-garrison map.
+  recovery: 'kindling_recovery',
+  pickup: 'eliminate',
 };
+
+/** The battle map's biome for a hex: an Aegis site's, else the new region's own ground, else its terrain's. */
+export function biomeOf(
+  h: { terrain: TerrainId; region: RegionId; feature?: FeatureId } | undefined,
+): string {
+  if (!h) return BIOME_BY_TERRAIN.canyon;
+  if (h.feature !== undefined && AEGIS_SITE_FEATURES.includes(h.feature)) return AEGIS_SITE_BIOME;
+  return REGION_BIOME[h.region]?.[h.terrain] ?? BIOME_BY_TERRAIN[h.terrain];
+}

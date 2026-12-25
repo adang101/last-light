@@ -11,6 +11,7 @@ import {
   toggleSoldier,
 } from '../../src/game/squads/briefingModel';
 import type { Draft } from '../../src/game/squads/briefingModel';
+import { chanceText } from '../../src/game/squads/squadText';
 import { hexSheetModel } from '../../src/game/eden/hexSheet';
 import { t } from '../../src/i18n';
 import { applyAction, briefingOdds } from '../../src/shared/colony';
@@ -83,7 +84,7 @@ describe('the briefing', () => {
     );
     expect(b.odds).toEqual(odds);
     expect(kv(b.sheet.rows, `${odds.chance}%`)).toBeUndefined();
-    expect(kv(b.sheet.rows, t('ui.squads.brief.chance'))).toBe(`${odds.chance}%`);
+    expect(kv(b.sheet.rows, t('ui.squads.brief.chance'))).toBe(chanceText(odds.chance));
     expect(b.sheet.rows.filter((r) => r.kind === 'bar')).toHaveLength(1);
     expect(b.sheet.rows.find((r) => r.kind === 'bar')!.frac).toBeCloseTo(odds.chance / 100);
     // intel none: the nudge names both bonuses

@@ -2,6 +2,7 @@
 import { t } from '../../i18n';
 import { STOCK_IDS } from '../../shared/colony/types';
 import type { Debrief } from './missionBattle';
+import { kindName } from '../squads/squadText';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
@@ -48,6 +49,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   const xpTotal = d.soldiers.reduce((n, s) => n + (s.dead ? 0 : s.xp), 0);
   const fallen = d.soldiers.filter((s) => s.dead).length;
   const summary = [
+    ...(d.winKey ? [t(d.winKey)] : []),
     t('battle.after.enemies', { down: d.enemiesDown, total: d.enemies, turns: d.turns }),
     ...(d.defense
       ? [t(d.defense.held ? 'battle.after.defense_held' : 'battle.after.defense_lost')]
@@ -58,15 +60,30 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
               ? t('battle.after.loot', { list: loot })
               : t('battle.after.loot_none'),
         ]),
+    ...(d.captives
+      ? [
+          t('battle.after.captives', { out: d.captives.out, of: d.captives.of }),
+          ...(d.captives.out < d.captives.of ? [t('battle.after.captives_held')] : []),
+        ]
+      : []),
+    ...(d.kindling
+      ? [
+          t(d.kindling.box ? 'battle.after.box_out' : 'battle.after.box_left'),
+          t('battle.after.survivors', { out: d.kindling.out, of: d.kindling.of }),
+          ...(d.kindling.load
+            ? [t('battle.after.wreck_load', { load: t(`kindling.load.${d.kindling.load}`) })]
+            : []),
+        ]
+      : []),
     t('battle.after.xp_total', { xp: xpTotal }),
     ...(fallen > 0 ? [t('battle.after.casualties', { count: fallen })] : []),
   ];
   const outcomeKey =
     d.outcome === 'success' ? 'victory' : d.outcome === 'partial' ? 'partial' : 'defeat';
   return {
-    title: t(`battle.after.${outcomeKey}`),
+    title: t(d.callFailed ? 'battle.after.call_failed' : `battle.after.${outcomeKey}`),
     tone: d.outcome === 'success' ? 'ok' : d.outcome === 'partial' ? 'warn' : 'bad',
-    subtitle: t(`mission.kind.${d.kind}`),
+    subtitle: kindName(d),
     rows,
     summary,
     note: d.expired
@@ -75,5 +92,38 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
         ? t('battle.after.filing', { minutes: waitMinutes })
         : t('battle.after.filed'),
     button: t('battle.after.return'),
+  };
+}
+
+/** What the range's report is built from (the Anvil: nobody is ever hurt). */
+export interface RangeReport {
+  cleared: boolean;
+  turns: number;
+  enemiesDown: number;
+  enemies: number;
+  soldiers: { name: string; classId: string; kills: number; taggedOut: boolean }[];
+}
+
+/** The live-fire range's after-action: the Marines' kills, who was tagged out, and that nobody is hurt. */
+export function rangeAfterModel(r: RangeReport): AfterActionModel {
+  const rows = r.soldiers.map((s): AfterActionRow => ({
+    head: `${s.name}  ${t(`class.${s.classId}.name`)}`,
+    detail: [
+      t('battle.after.kills', { kills: s.kills }),
+      ...(s.taggedOut ? [t('ui.prologue.range.tagged_out')] : []),
+    ].join('  '),
+    tone: s.taggedOut ? 'warn' : 'ok',
+  }));
+  return {
+    title: t(r.cleared ? 'ui.prologue.range.cleared' : 'ui.prologue.range.tagged'),
+    tone: r.cleared ? 'ok' : 'warn',
+    subtitle: t('ui.prologue.range.title'),
+    rows,
+    summary: [
+      t('battle.after.enemies', { down: r.enemiesDown, total: r.enemies, turns: r.turns }),
+      t('ui.prologue.range.nobody_hurt'),
+    ],
+    note: t('ui.prologue.range.filing'), // it is filed when the ship takes it, not yet
+    button: t('ui.prologue.range.back'),
   };
 }

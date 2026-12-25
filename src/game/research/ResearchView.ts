@@ -5,6 +5,7 @@
  * The pure parts (tiles, sheets, meters, cards, layout) are in ./researchModel; this class only draws them and routes
  * taps. Content scrolls under the header and the sheet, which are opaque covers drawn above it.
  */
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { TreeId } from '../../data/research';
@@ -13,10 +14,23 @@ import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../shared/col
 import { researchView } from '../../shared/research';
 import type { NodeView, ResearchView as ResearchViewModel } from '../../shared/research';
 import { DetailPanel, HUD_DEPTH, TAB_H } from '../colony/ColonyHud';
+import type { SheetSubject } from '../store/model';
 import type { PanelAction } from '../colony/interaction';
 import { Button } from '../ui/Button';
+import { fitText } from '../ui/fit';
+import { ensureStoryArt } from '../story/artSource';
 import { DPR, pointerXY } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, MIN_TAP, PALETTE } from '../ui/theme';
+import {
+  COLORS,
+  FONT_DISPLAY,
+  FONT_MONO,
+  MIN_TAP,
+  PALETTE,
+  lineAlpha,
+  fontPx,
+  textPx,
+  textScale,
+} from '../ui/theme';
 import {
   BADGE_SLOT,
   LINE_SLOT,
@@ -47,6 +61,7 @@ import {
   treesLayout,
 } from './researchModel';
 import type { Box, MeterModel, NodeSheet } from './researchModel';
+import { mute, speaksSheet } from '../access/model';
 
 const DEPTH = HUD_DEPTH - 40;
 const TAP_SLOP = 8;
@@ -56,6 +71,8 @@ const SHEET_FRAC = 0.42;
 
 /** What the tab needs from the scene that hosts it. */
 export interface ResearchHost {
+  /** The speed-up buttons of a sheet's running timers (M4i); none with no store to show. */
+  storeButtons?(subject: SheetSubject): PanelAction[];
   readonly state: ColonyState;
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   note(line: string): void;
@@ -63,7 +80,8 @@ export interface ResearchHost {
 }
 
 type Page = 'trees' | 'officers';
-type Hit = { box: Box; run: () => void };
+/** A thing on the tab that takes a tap: where it is, what it does, and what a screen reader calls it. */
+type Hit = { box: Box; run: () => void; label: string };
 
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -76,6 +94,8 @@ interface TextStyle {
   lines?: number;
   originX?: number;
   align?: 'left' | 'center' | 'right';
+  /** Drawn on the pixel art, and said elsewhere: it keeps its designed size. */
+  art?: boolean;
 }
 
 export class ResearchView {
@@ -128,6 +148,19 @@ export class ResearchView {
       .setOrigin(0, 0)
       .setDepth(DEPTH + 5)
       .setInteractive();
+    mute(this.zone);
+    // the tab's own tap targets, as buttons (those in view: the page button brings the rest)
+    speaksSheet(this.zone, () => ({
+      heading: t('ui.colony.tab.research'),
+      rows: [],
+      actions: this.hits.map((h) => ({
+        label: h.label,
+        enabled: true,
+        press: h.run,
+        rect: () => h.box,
+      })),
+      owns: [],
+    }));
     this.topCover = scene.add
       .rectangle(0, 0, 10, 10, COLORS.background, 1)
       .setOrigin(0, 0)
@@ -139,14 +172,14 @@ export class ResearchView {
     this.title = scene.add
       .text(0, 0, '', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '28px',
+        fontSize: fontPx(28),
         fontStyle: 'bold',
         color: COLORS.text,
       })
       .setResolution(DPR)
       .setDepth(DEPTH + 11);
     this.sub = scene.add
-      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: '12px', color: COLORS.textDim })
+      .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(12), color: COLORS.textDim })
       .setResolution(DPR)
       .setDepth(DEPTH + 11);
     this.pageBtns = {
@@ -224,6 +257,7 @@ export class ResearchView {
   hide(): void {
     this.press = null;
     this.setVisible(false);
+    this.tap?.hide();
   }
 
   /** Dev hook and Lab: open the tab on a node (its tree, scrolled into view, its sheet open). */
@@ -306,7 +340,17 @@ export class ResearchView {
       return;
     }
     const f = this.host.frame();
-    const sig = JSON.stringify([model.rows, model.actions, f.w, f.h, f.wide]);
+    const timers = this.selected
+      ? (this.host.storeButtons?.({ kind: 'research', nodeId: this.selected }) ?? [])
+      : [];
+    const sig = JSON.stringify([
+      model.rows,
+      model.actions,
+      timers.map((a) => a.id),
+      f.w,
+      f.h,
+      f.wide,
+    ]);
     this.sheet = model;
     if (sig === this.sheetSig && this.panel.visible) return;
     this.sheetSig = sig;
@@ -314,17 +358,20 @@ export class ResearchView {
     if (model.rows.length !== this.sheetRows) this.panel.resetScroll();
     this.sheetRows = model.rows.length;
     this.panel.setActions(
-      model.actions.map((a): PanelAction => ({
-        id: a.id,
-        labelKey: a.labelKey,
-        vars: a.vars,
-        enabled: a.enabled,
-        reasonKey: a.reasonKey,
-        reasonVars: a.reasonVars,
-        primary: a.primary,
-        danger: a.danger,
-        onClick: () => this.runSheet(),
-      })),
+      [
+        ...model.actions.map((a): PanelAction => ({
+          id: a.id,
+          labelKey: a.labelKey,
+          vars: a.vars,
+          enabled: a.enabled,
+          reasonKey: a.reasonKey,
+          reasonVars: a.reasonVars,
+          primary: a.primary,
+          danger: a.danger,
+          onClick: () => this.runSheet(),
+        })),
+        ...timers,
+      ],
       false,
     );
     this.panel.show(model.rows, {
@@ -460,9 +507,12 @@ export class ResearchView {
     for (const b of Object.values(this.pageBtns)) b.refresh();
     const bw = this.pageBtns.officers.width;
     const tw = this.pageBtns.trees.width;
-    this.pageBtns.officers.setPosition(this.col.x + cw - bw / 2, vp.y + 6 + btnH / 2);
-    this.pageBtns.trees.setPosition(this.col.x + cw - bw - 6 - tw / 2, vp.y + 6 + btnH / 2);
-    const headH = 6 + btnH + 2;
+    // beside the title, or under it when the three do not fit (large text)
+    const stacked = this.title.width + bw + tw + 18 > cw;
+    const btnY = stacked ? vp.y + 10 + this.title.height : vp.y + 6;
+    this.pageBtns.officers.setPosition(this.col.x + cw - bw / 2, btnY + btnH / 2);
+    this.pageBtns.trees.setPosition(this.col.x + cw - bw - 6 - tw / 2, btnY + btnH / 2);
+    const headH = btnY - vp.y + btnH + 2;
     this.sub.setPosition(this.col.x, vp.y + headH);
     this.sub.setWordWrapWidth(cw);
     const areaTop = vp.y + headH + this.sub.height + 6;
@@ -470,7 +520,7 @@ export class ResearchView {
       x: vp.x,
       y: areaTop,
       w: vp.w,
-      h: Math.max(60, vp.y + vp.h - areaTop - RESEARCH_EVENT_H),
+      h: Math.max(60, vp.y + vp.h - areaTop - RESEARCH_EVENT_H - this.pager().room),
     };
     this.topCover.setPosition(0, 0).setSize(f.w, areaTop);
     // below the scrolling area: the event line's strip and, on a phone, the sheet
@@ -483,7 +533,28 @@ export class ResearchView {
   }
 
   private clampScroll(): void {
-    this.scroll = Math.min(Math.max(0, this.contentH - this.area.h), Math.max(0, this.scroll));
+    this.scroll = Math.min(this.maxScroll(), Math.max(0, this.scroll));
+  }
+
+  private maxScroll(): number {
+    const over = this.contentH - this.area.h;
+    return over > 0 ? over : 0;
+  }
+
+  private tap: TapScroll | null = null;
+
+  private pager(): TapScroll {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 11, (v) => {
+      this.scroll = v;
+      this.draw();
+    }));
+  }
+
+  /** The tap path for the drag that scrolls (M4h). */
+  private placeTap(): void {
+    const tap = this.pager();
+    const shown = this.isShown && this.selected === null;
+    tap.place(shown ? this.area : null, this.scroll, this.maxScroll());
   }
 
   // --- drawing ----------------------------------------------------------------------------------------------
@@ -527,10 +598,11 @@ export class ResearchView {
     }
     const tx = this.texts[this.textUsed++]!;
     tx.setFontFamily(st.font ?? FONT_MONO)
-      .setFontSize(st.size)
+      .setFontSize(st.art ? st.size : textPx(st.size))
       .setFontStyle(st.bold ? 'bold' : '')
       .setColor(st.color ?? COLORS.text)
       .setAlign(st.align ?? 'left')
+      .setScale(1)
       .setWordWrapWidth(st.wrap ?? 10000)
       .setMaxLines(st.lines ?? 0)
       .setOrigin(st.originX ?? 0, 0)
@@ -572,6 +644,7 @@ export class ResearchView {
     if (this.page === 'trees') this.drawTrees(view, ox, oy);
     else this.drawOfficers(ox, oy);
     this.clampScroll();
+    this.placeTap();
     // a thin scroll cue at the right edge
     if (this.contentH > this.area.h) {
       const frac = this.area.h / this.contentH;
@@ -584,7 +657,8 @@ export class ResearchView {
 
   private drawTrees(view: ResearchViewModel, ox: number, oy: number): void {
     const g = this.g;
-    const lay = treesLayout(view, this.tree, this.col.w);
+    const k_ = textScale();
+    const lay = treesLayout(view, this.tree, this.col.w, k_);
     this.contentH = lay.contentH;
     const q = queueModel(view);
     const shift = (b: Box): Box => ({ x: b.x + ox, y: b.y + oy, w: b.w, h: b.h });
@@ -626,14 +700,14 @@ export class ResearchView {
         });
       }
       const wrapW = b.w - 60 - (row.remove ? 52 : 8);
-      this.text(t(m.nameKey), b.x + 58, b.y + 6, {
+      this.text(t(m.nameKey), b.x + 58, b.y + 6 * k_, {
         font: FONT_DISPLAY,
         size: 17,
         bold: true,
         wrap: wrapW,
-        lines: 1,
+        lines: k_ > 1 ? 0 : 1,
       });
-      this.text(t(m.detailKey, m.detailVars), b.x + 58, b.y + 29, {
+      this.text(t(m.detailKey, m.detailVars), b.x + 58, b.y + 29 * k_, {
         size: 11,
         color: COLORS.textDim,
         wrap: wrapW,
@@ -643,11 +717,20 @@ export class ResearchView {
         g.fillStyle(0x05080d, 1).fillRect(b.x + 58, b.y + b.h - 8, wrapW, 4);
         g.fillStyle(PALETTE.squad, 1).fillRect(b.x + 58, b.y + b.h - 8, wrapW * m.progress, 4);
       }
-      this.hits.push({ box: b, run: () => this.openFromQueue(m.id) });
+      this.hits.push({
+        box: b,
+        run: () => this.openFromQueue(m.id),
+        label: t('ui.access.named', { name: t(m.nameKey), label: t(m.detailKey, m.detailVars) }),
+      });
       if (row.remove) {
         const rb = shift(row.remove);
-        g.lineStyle(1, 0x8a96a0, 0.6).strokeRect(rb.x + 0.5, rb.y + 0.5, rb.w - 1, rb.h - 1);
-        this.text(t('ui.research.queue.remove'), rb.x + rb.w / 2, rb.y + rb.h / 2 - 7, {
+        g.lineStyle(1, COLORS.steel, lineAlpha(0.6)).strokeRect(
+          rb.x + 0.5,
+          rb.y + 0.5,
+          rb.w - 1,
+          rb.h - 1,
+        );
+        this.text(t('ui.research.queue.remove'), rb.x + rb.w / 2, rb.y + rb.h / 2 - 7 * k_, {
           font: FONT_DISPLAY,
           size: 12,
           originX: 0.5,
@@ -655,6 +738,10 @@ export class ResearchView {
         });
         this.hits.unshift({
           box: rb,
+          label: t('ui.access.done_to', {
+            label: t('ui.research.queue.remove'),
+            name: t(m.nameKey),
+          }),
           run: () => {
             this.host.dispatch({ type: 'unqueueResearch', nodeId: m.id });
             this.sig = '';
@@ -665,7 +752,7 @@ export class ResearchView {
     });
     if (lay.queueIdle && this.onScreen(lay.queueIdle)) {
       const b = shift(lay.queueIdle);
-      this.text(t('ui.research.queue.idle'), b.x, b.y + 6, {
+      this.text(t('ui.research.queue.idle'), b.x, b.y + 6 * k_, {
         size: 12,
         color: COLORS.textDim,
         wrap: b.w,
@@ -678,24 +765,31 @@ export class ResearchView {
       const on = tab.tree === this.tree;
       const tv = view.trees.find((x) => x.tree === tab.tree)!;
       g.fillStyle(on ? COLORS.panelActive : COLORS.panel, 1).fillRect(b.x, b.y, b.w, b.h);
-      g.lineStyle(on ? 2 : 1, on ? TREE_COLOR[tab.tree] : 0x8a96a0, on ? 1 : 0.4).strokeRect(
-        b.x + 0.5,
-        b.y + 0.5,
-        b.w - 1,
-        b.h - 1,
-      );
+      g.lineStyle(
+        on ? 2 : 1,
+        on ? TREE_COLOR[tab.tree] : COLORS.steel,
+        on ? 1 : lineAlpha(0.4),
+      ).strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
       this.img(researchKeys.mark(tab.tree), b.x + (b.w - 32) / 2, b.y + 3, 32, 32);
       this.text(
         t('ui.research.tree_count', { done: tv.done, total: tv.total }),
         b.x + b.w / 2,
-        b.y + 36,
+        b.y + 36 * (k_ > 1 ? 1.1 : 1),
         {
           size: 11,
           color: on ? COLORS.text : COLORS.textDim,
           originX: 0.5,
         },
       );
-      this.hits.push({ box: b, run: () => this.selectTree(tab.tree) });
+      this.hits.push({
+        box: b,
+        run: () => this.selectTree(tab.tree),
+        label: t(on ? 'ui.access.selected' : 'ui.access.tree', {
+          label: t(`research.tree.${tab.tree}.name`),
+          done: tv.done,
+          total: tv.total,
+        }),
+      });
     }
     // --- the tree's header: emblem, name, officer, meter
     const tv = view.trees.find((x) => x.tree === this.tree)!;
@@ -705,24 +799,26 @@ export class ResearchView {
       g.fillStyle(COLORS.panel, 0.7).fillRect(b.x, b.y, b.w, b.h);
       g.fillStyle(color, 1).fillRect(b.x, b.y, 3, b.h);
       this.img(researchKeys.emblem(this.tree), b.x + 8, b.y + 6, 48, 48);
-      this.text(t(`research.tree.${this.tree}.name`), b.x + 64, b.y + 4, {
+      this.text(t(`research.tree.${this.tree}.name`), b.x + 64, b.y + 4 * k_, {
         font: FONT_DISPLAY,
         size: 20,
         bold: true,
         color: hex(color),
         wrap: b.w - 72,
-        lines: 1,
+        lines: k_ > 1 ? 0 : 1,
       });
       const row = officerRows(this.host.state).find((r) => r.officer === tv.officer)!;
-      this.text(
+      const officerLine = this.text(
         t('ui.research.officer_line', { officer: t(row.nameKey), value: row.value }),
         b.x + 64,
-        b.y + 28,
-        { size: 11, color: COLORS.textDim, wrap: b.w - 72, lines: 1 },
+        b.y + (k_ > 1 ? 30 : 28) * k_,
+        { size: 11, color: COLORS.textDim, lines: 1 },
       );
-      this.drawMeter(row.meter, b.x + 64, b.y + 44, 1);
-      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + 42, 16, 16);
-      this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + 44, {
+      // one line, shrunk to the head when large text makes it long
+      fitText(officerLine, b.w - 72);
+      this.drawMeter(row.meter, b.x + 64, b.y + (k_ > 1 ? 46 : 44) * k_, 1);
+      this.img(row.badgeKey, b.x + 64 + 96 + 10, b.y + (k_ > 1 ? 44 : 42) * k_, 16, 16);
+      this.text(t(row.levelKey), b.x + 64 + 96 + 32, b.y + (k_ > 1 ? 46 : 44) * k_, {
         size: 11,
         color: hex(row.meter.color),
       });
@@ -732,7 +828,7 @@ export class ResearchView {
           ? t('ui.research.trust.slow')
           : '';
       if (note) {
-        this.text(note, b.x + 8, b.y + 62, {
+        this.text(note, b.x + 8, b.y + 62 * k_, {
           size: 10,
           color: COLORS.textDim,
           wrap: b.w - 16,
@@ -753,7 +849,12 @@ export class ResearchView {
         b.y + 3,
         { font: FONT_DISPLAY, size: 16, bold: true, color: COLORS.textDim },
       );
-      g.lineStyle(1, 0x8a96a0, 0.25).lineBetween(b.x, b.y + b.h - 1, b.x + b.w, b.y + b.h - 1);
+      g.lineStyle(1, COLORS.steel, lineAlpha(0.25)).lineBetween(
+        b.x,
+        b.y + b.h - 1,
+        b.x + b.w,
+        b.y + b.h - 1,
+      );
     }
     for (const pl of lay.tiles) {
       if (!this.onScreen(pl.cell)) continue;
@@ -794,12 +895,16 @@ export class ResearchView {
         font: FONT_DISPLAY,
         size: 12,
         wrap: cell.w - 2,
-        lines: 2,
+        lines: k_ > 1 ? 0 : 2,
         originX: 0.5,
         align: 'center',
         color: m.state === 'locked' || m.state === 'excluded' ? COLORS.textDim : COLORS.text,
       });
-      this.hits.push({ box: cell, run: () => this.select(this.selected === pl.id ? null : pl.id) });
+      this.hits.push({
+        box: cell,
+        run: () => this.select(this.selected === pl.id ? null : pl.id),
+        label: t('ui.access.named', { name: t(m.nameKey), label: t(`ui.access.node_${m.state}`) }),
+      });
     }
   }
 
@@ -861,7 +966,9 @@ export class ResearchView {
     const lay = officersLayout(
       this.col.w,
       rows.map((r) => officerNote(r) !== ''),
+      textScale(),
     );
+    const k_ = textScale();
     this.contentH = lay.contentH;
     const shift = (b: Box): Box => ({ x: b.x + ox, y: b.y + oy, w: b.w, h: b.h });
     if (this.onScreen(lay.head)) {
@@ -888,17 +995,17 @@ export class ResearchView {
       g.fillStyle(COLORS.panel, 1).fillRect(b.x, b.y, b.w, b.h);
       g.fillStyle(r.treeColor ?? PALETTE.hpMid, 1).fillRect(b.x, b.y, 3, b.h);
       this.img(r.badgeKey, b.x + 8, b.y + 8, 32, 32);
-      this.text(t(r.nameKey), b.x + 48, b.y + 6, {
+      this.text(t(r.nameKey), b.x + 48, b.y + 6 * k_, {
         font: FONT_DISPLAY,
         size: 18,
         bold: true,
         wrap: b.w - 56 - 70,
-        lines: 1,
+        lines: k_ > 1 ? 0 : 1,
       });
       this.text(
         `${t(r.levelKey)} · ${t('ui.research.trust.value', { value: r.value })}`,
         b.x + 48,
-        b.y + 28,
+        b.y + (k_ > 1 ? 30 : 28) * k_,
         {
           size: 11,
           color: hex(r.meter.color),
@@ -907,7 +1014,7 @@ export class ResearchView {
       this.drawMeter(r.meter, b.x + b.w - 96 * 1.2 - 8, b.y + 8, 1.2);
       const note = officerNote(r);
       if (note) {
-        this.text(note, b.x + 8, b.y + 50, {
+        this.text(note, b.x + 8, b.y + 50 * k_, {
           size: 10,
           color: COLORS.textDim,
           wrap: b.w - 16,
@@ -937,11 +1044,13 @@ export class ResearchView {
       });
       this.img(c.cardKey, b.x, b.y, b.w, b.h);
       const p = at(PORTRAIT_SLOT);
+      ensureStoryArt(this.scene, c.portraitKey, DPR);
       this.img(c.portraitKey, p.x, p.y, p.w, p.h, 1.1);
       const bd = at(BADGE_SLOT);
       this.img(c.badgeKey, bd.x, bd.y, 24 * k, 24 * k, 1.1);
       this.text(`${t(c.levelKey)} · ${c.value}`, bd.x + 30 * k, bd.y + 5 * k, {
         size: 12,
+        art: true,
         color: hex(c.meter.color),
         bold: true,
       });
@@ -949,6 +1058,7 @@ export class ResearchView {
       this.text(t(c.nameKey), nm.x, nm.y + 2, {
         font: FONT_DISPLAY,
         size: 17,
+        art: true,
         bold: true,
         color: hex(c.color),
         wrap: nm.w,
@@ -984,7 +1094,11 @@ export class ResearchView {
       this.drawMeter(c.meter, tr.x, tr.y, k);
       if (c.nodeId) {
         const nodeId = c.nodeId;
-        this.hits.push({ box: b, run: () => this.openNode(nodeId) });
+        this.hits.push({
+          box: b,
+          run: () => this.openNode(nodeId),
+          label: t(c.nodeNameKey ?? ''),
+        });
       }
     }
   }

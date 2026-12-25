@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { endingLayout } from '../../src/game/story/endingLayout';
+import { endingLayout, actOneClosingKey } from '../../src/game/story/endingLayout';
+import { t } from '../../src/i18n';
 import { ENDING, ENDING_CORE } from '../../src/game/story/art';
 
 describe('the ending layout', () => {
@@ -14,5 +15,12 @@ describe('the ending layout', () => {
     expect(L.k).toBeGreaterThanOrEqual(1200 / ENDING.w);
     expect(L.y + ENDING.h * L.k).toBeCloseTo(800);
     expect(L.x).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("Act I's closing line", () => {
+  it('does not say "to be continued" above a button that begins Act II', () => {
+    expect(t(actOneClosingKey(true))).not.toContain(t('campaign.ending.tbc'));
+    expect(t(actOneClosingKey(false))).toBe(t('campaign.ending.tbc'));
   });
 });

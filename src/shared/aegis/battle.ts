@@ -4,11 +4,9 @@
  */
 import { DEFENSE_INTEL } from '../../data/aegis/balance';
 import { BATTLE_MAP_SIZE } from '../../data/missions/balance';
-import {
-  AEGIS_SITE_BIOME,
-  AEGIS_SITE_FEATURES,
-  BIOME_BY_TERRAIN,
-} from '../../data/missions/garrison';
+import { fieldShare, handField } from '../missions/handField';
+import { groundWarOn } from '../ground/effects';
+import { biomeOf } from '../../data/missions/garrison';
 import type { Pod } from '../../data/missions/garrison';
 import type { Attack, ColonyState } from '../colony/types';
 import { parseHexKey } from '../eden/hex';
@@ -42,6 +40,8 @@ export interface DefenseBattleSpec {
   /** Defenses standing on the hex: crewed Turret Nests fire in the battle and a Wall gives cover. */
   turrets: number;
   walls: number;
+  /** The soldiers of a Cinder team dropped to answer the warning (M4e): they fight in drop armour. */
+  cinders?: string[];
 }
 
 /** The defense battle of an attack at contact; null for any other attack (or none). */
@@ -53,10 +53,7 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
   const at = parseHexKey(a.hex);
   const owner = at ? ownerOf(state.eden, at.q, at.r) : undefined;
   const crewed = owner ? crewOf(state, owner) : new Set<string>();
-  const biome =
-    h && h.feature !== undefined && AEGIS_SITE_FEATURES.includes(h.feature)
-      ? AEGIS_SITE_BIOME
-      : BIOME_BY_TERRAIN[h?.terrain ?? 'canyon'];
+  const biome = biomeOf(h);
   return {
     missionId: a.id,
     kind: 'defense',
@@ -64,12 +61,16 @@ export function defenseBattleSpec(state: ColonyState, attackId: string): Defense
     biome,
     missionType: 'eliminate',
     mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: attackPods(a.tier),
+    // The Long Convoy's ambushes are set pieces; a strike's squad meets the part of it that comes against them.
+    pods: a.story
+      ? attackPods(a.tier, a.force)
+      : handField(attackPods(a.tier, a.force), fieldShare('defense', !groundWarOn(state))),
     squad: battleSquad(state, a.soldierIds),
     alertTier: a.tier,
     bonuses: battleBonuses(state, a.soldierIds),
     turrets: h?.improvement === 'turret_nest' && crewed.has(a.hex) ? 1 : 0,
     walls: h?.improvement === 'wall' ? 1 : 0,
+    ...(a.dropIds && a.dropIds.length > 0 ? { cinders: [...a.dropIds] } : {}),
   };
 }
 
@@ -82,7 +83,7 @@ export interface DefenseOdds extends Odds {
 /** What Auto would give right now: the garrison's odds against the force, for the warning strip. */
 export function defenseOdds(
   state: ColonyState,
-  a: Pick<Attack, 'tier' | 'hex'> & Partial<Pick<Attack, 'garrison'>>,
+  a: Pick<Attack, 'tier' | 'hex'> & Partial<Pick<Attack, 'garrison' | 'force'>>,
 ): DefenseOdds | null {
   if (a.hex === null) return null;
   // Auto fights with the garrison as it stood when the warning began (an attack without one: as it stands).

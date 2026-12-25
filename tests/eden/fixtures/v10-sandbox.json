@@ -1,0 +1,740 @@
+{
+  "version": 10,
+  "seed": 5,
+  "rngState": 1898837812,
+  "minute": 2000,
+  "lastCryoDay": 1,
+  "resources": { "rations": 997, "alloys": 2920, "data": 100, "cryo": 30, "salvage": 0 },
+  "colonists": [
+    {
+      "id": "c1",
+      "givenKey": "colonist.given.34",
+      "familyKey": "colonist.family.38",
+      "age": 27,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": "r3",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c2",
+      "givenKey": "colonist.given.23",
+      "familyKey": "colonist.family.48",
+      "age": 28,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": "r3",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c3",
+      "givenKey": "colonist.given.42",
+      "familyKey": "colonist.family.12",
+      "age": 26,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": "r4",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c4",
+      "givenKey": "colonist.given.34",
+      "familyKey": "colonist.family.26",
+      "age": 23,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": "r4",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c5",
+      "givenKey": "colonist.given.3",
+      "familyKey": "colonist.family.21",
+      "age": 55,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": "r1",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c6",
+      "givenKey": "colonist.given.7",
+      "familyKey": "colonist.family.17",
+      "age": 32,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c7",
+      "givenKey": "colonist.given.15",
+      "familyKey": "colonist.family.37",
+      "age": 19,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c8",
+      "givenKey": "colonist.given.21",
+      "familyKey": "colonist.family.26",
+      "age": 45,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c9",
+      "givenKey": "colonist.given.47",
+      "familyKey": "colonist.family.25",
+      "age": 23,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c10",
+      "givenKey": "colonist.given.32",
+      "familyKey": "colonist.family.42",
+      "age": 29,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c11",
+      "givenKey": "colonist.given.43",
+      "familyKey": "colonist.family.23",
+      "age": 19,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c12",
+      "givenKey": "colonist.given.16",
+      "familyKey": "colonist.family.19",
+      "age": 49,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c13",
+      "givenKey": "colonist.given.21",
+      "familyKey": "colonist.family.32",
+      "age": 20,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c14",
+      "givenKey": "colonist.given.28",
+      "familyKey": "colonist.family.1",
+      "age": 20,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c15",
+      "givenKey": "colonist.given.8",
+      "familyKey": "colonist.family.37",
+      "age": 21,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s5"
+    },
+    {
+      "id": "c16",
+      "givenKey": "colonist.given.15",
+      "familyKey": "colonist.family.24",
+      "age": 48,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c17",
+      "givenKey": "colonist.given.46",
+      "familyKey": "colonist.family.19",
+      "age": 54,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c18",
+      "givenKey": "colonist.given.25",
+      "familyKey": "colonist.family.37",
+      "age": 47,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c19",
+      "givenKey": "colonist.given.7",
+      "familyKey": "colonist.family.27",
+      "age": 50,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c20",
+      "givenKey": "colonist.given.32",
+      "familyKey": "colonist.family.3",
+      "age": 57,
+      "traits": ["haunted", "night_owl", "optimist"],
+      "skills": { "engineering": 5, "combat": 5, "medicine": 5, "agriculture": 5, "command": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "type": "command_bunker",
+      "layer": 0,
+      "x": 0,
+      "cells": 3,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r2",
+      "type": "quarters",
+      "layer": 1,
+      "x": 0,
+      "cells": 2,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r3",
+      "type": "reactor",
+      "layer": 1,
+      "x": 2,
+      "cells": 1,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r4",
+      "type": "hydroponics",
+      "layer": 1,
+      "x": 3,
+      "cells": 1,
+      "tier": 1,
+      "tray": 180,
+      "powered": true
+    }
+  ],
+  "layersOpen": 2,
+  "hungry": false,
+  "nextId": 8,
+  "eden": {
+    "hexes": [
+      {
+        "q": -3,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false,
+        "feature": "ruin"
+      },
+      {
+        "q": -3,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -3,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -3,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": true,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -2,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -2,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": -2,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -1,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false,
+        "feature": "foundry"
+      },
+      {
+        "q": -1,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": true,
+        "feature": "relay"
+      },
+      {
+        "q": 0,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": false,
+        "feature": "stronghold"
+      },
+      {
+        "q": 1,
+        "r": -4,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": false,
+        "revealed": true,
+        "improvement": "farm"
+      },
+      {
+        "q": 1,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false,
+        "feature": "ruin"
+      },
+      {
+        "q": 2,
+        "r": -4,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 2,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 2,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 2,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 2,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 2,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": -4,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": true,
+        "revealed": false,
+        "feature": "dampener"
+      },
+      {
+        "q": 3,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 3,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      }
+    ],
+    "landing": "0,0",
+    "settlements": [
+      {
+        "id": "s5",
+        "q": 0,
+        "r": 0,
+        "foundedAt": 0,
+        "held": ["0,0", "-1,1", "0,1", "1,0", "1,-1", "0,-1", "-1,0"],
+        "crewOrder": ["farm", "mine", "dig_site", "turret_nest"],
+        "stockpile": { "rations": 599.8333333333334, "alloys": 0, "data": 0, "cryo": 0 },
+        "hungry": false
+      }
+    ],
+    "shuttle": {
+      "nextRun": 2160,
+      "down": [],
+      "bound": {},
+      "up": [],
+      "order": "standard",
+      "chaffNext": false,
+      "flyAt": null,
+      "readyAt": 0,
+      "destroyed": false,
+      "upgrades": [],
+      "pilot": null
+    }
+  },
+  "missions": [],
+  "intel": {},
+  "aegis": {
+    "tier": 1,
+    "tierChangedAt": 0,
+    "lastSeen": 180,
+    "nextAt": 3830,
+    "nextExtraAt": 0,
+    "extraRate": 0,
+    "foundriesDestroyed": 0,
+    "attacks": [
+      {
+        "id": "a6",
+        "status": "waiting",
+        "tier": 1,
+        "hex": null,
+        "dueAt": 489,
+        "landAt": 489,
+        "choice": "none",
+        "soldierIds": [],
+        "garrison": 0,
+        "garrisonSize": 3,
+        "battleSeed": 2049299329,
+        "contactAt": null,
+        "openedAt": null
+      }
+    ]
+  },
+  "vault": {
+    "incidents": [],
+    "responders": [],
+    "pending": [],
+    "vigils": [],
+    "shield": { "charges": 0, "progress": 0 },
+    "nextId": 1,
+    "unlocks": [],
+    "fallen": [],
+    "coveringUntil": 0,
+    "armed": [],
+    "pressureDoors": false
+  },
+  "campaign": {
+    "mode": "unstarted",
+    "act": 1,
+    "chapter": 0,
+    "phase": "prologue",
+    "startedAt": 0,
+    "chapterStartedAt": 0,
+    "done": [],
+    "flags": [],
+    "choices": {},
+    "sites": {},
+    "won": [],
+    "attacks": {},
+    "unlocks": [],
+    "trust": { "okafor": 50, "takeda": 50, "moreau": 50, "wren": 50, "hale": 50 },
+    "events": { "seen": [], "pending": null, "nextAt": 0 },
+    "completedAt": null
+  },
+  "research": { "done": [], "active": [], "queue": [], "breakthroughs": [] },
+  "military": {
+    "armory": {},
+    "queue": [],
+    "presets": [null, null, null],
+    "hull": { "shuttle_bay": { "tier": 1 }, "cryo_bay": { "tier": 1 } }
+  },
+  "kindlings": { "wing": [], "emberPods": [], "asleep": 0, "wakesUsed": 0 },
+  "ground": { "charge": 0, "chargeProgress": 0, "drops": [], "repair": [] }
+}

@@ -27,13 +27,21 @@ export interface PanelAction {
   reasonKey?: string;
   /** Variables of the reason line (a shortfall that names the amount: "Need 300 Alloys; you have 120"). */
   reasonVars?: MessageVars;
+  /** A warning under an enabled button: what pressing it risks. */
+  noteKey?: string;
   primary?: boolean;
   danger?: boolean;
+  /** A second choice: a narrower button. */
+  small?: boolean;
+  /** A 16 px picture at the button's left (a texture already made). */
+  icon?: string;
   onClick: () => void;
 }
 
 /** What the panel-action builders and pickers may use from the scene (implemented by `ColonyScene`). */
 export interface ColonyUiHost {
+  /** A setting that changes how everything is drawn was chosen: start the scene again, back in Settings (M4h). */
+  restartForSettings?(): void;
   readonly state: ColonyState;
   readonly mode: Mode;
   /** Run an action through the shared rules; returns the error key on failure (already shown to the player). */
@@ -45,6 +53,16 @@ export interface ColonyUiHost {
   openResearch?(): void;
   /** Open a soldier screen from a room sheet (the craft picker, the trainees list); absent in hosts without one. */
   openSoldierUi?(id: string, arg?: string): void;
+  /** Open the Ship status sheet (M4c), at a tab; absent in hosts without one. */
+  openShip?(tab?: string): void;
+  /** Open the Memorial Wall's list of the fallen (M4c). */
+  openMemorial?(): void;
+  /** Open the list of crew to arm first (M4c). */
+  openArmList?(): void;
+  /** Go to a hex on the war table with its sheet open (the Kindling log's Show on the board). */
+  showHex?(hex: string): void;
+  /** Go to a Located wreck's hex and open the recovery briefing (the Kindling log's Launch recovery). */
+  launchRecovery?(hex: string): void;
 }
 
 /**

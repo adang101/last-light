@@ -1,5 +1,18 @@
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { stampServiceWorker } from './scripts/serviceWorkerStamp.ts';
+
+/** Gives the built service worker its build's name and file list. */
+function serviceWorker(): Plugin {
+  let out = 'dist';
+  return {
+    name: 'service-worker-stamp',
+    apply: 'build',
+    configResolved: (config) => void (out = resolve(config.root, config.build.outDir)),
+    closeBundle: () => stampServiceWorker(out),
+  };
+}
 
 // GitHub Pages serves this repo at /last-light/. Override with VITE_BASE (e.g. "/" for a custom domain).
 export default defineConfig(({ command, mode, isPreview }) => {
@@ -10,6 +23,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       : '/';
   return {
     base,
+    plugins: [serviceWorker()],
     build: {
       chunkSizeWarningLimit: 2000,
       rollupOptions: {

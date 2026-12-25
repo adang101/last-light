@@ -15,11 +15,16 @@ import {
 import { hasAbility } from '../soldiers/ranks';
 import { Rng } from '../rng';
 import type { ColonyEvent, ColonyState, Mission } from '../colony/types';
+import { missionLanded, missionUnattended } from '../signal/spikes';
 import { rollMission } from './autoresolve';
+import { stepEvent } from '../ground/midMission';
 import { intelOf } from './intel';
-import { garrisonOf, oddsFor } from './plan';
+import { meetUnits } from '../codex/met';
+import { battlePods, battleUnits, oddsFor } from './plan';
 import { timeoutResolveAt } from './timeout';
 import { applyBattleResult, finishMission, resolveMission } from './resolve';
+import { fieldIds } from './field';
+import { CALL_GUEST_MARK } from '../../data/calls';
 
 function autoResolve(
   s: ColonyState,
@@ -30,8 +35,13 @@ function autoResolve(
 ): void {
   // A timed-out hand-played mission is fought on Cautious; the odds use that doctrine from here on.
   if (cautious) m.doctrine = 'cautious';
-  const odds = oddsFor(s, m, m.intel, now);
-  const squad = m.soldierIds.flatMap((id) => {
+  const odds = oddsFor(s, m, m.intel, now, true);
+  // Reinforcing Cinders run the same risks as the squad they dropped in beside (their strength is the flat +10).
+  const squad = fieldIds(m).flatMap((id) => {
+    // A call's guest runs the squad's risks, in the plainest armor.
+    if (id === m.guestId) {
+      return [{ id, armorMark: CALL_GUEST_MARK, classId: 'rifleman' as const }];
+    }
     const rec = s.colonists.find((c) => c.id === id)?.soldier;
     return rec ? [{ id, armorMark: rec.armorMark, classId: rec.classId }] : [];
   });
@@ -40,7 +50,7 @@ function autoResolve(
     squad,
     squad.some((f) => f.classId === 'medic'),
     new Rng(m.battleSeed),
-    AUTO_RESOLVE_DEATHS,
+    AUTO_RESOLVE_DEATHS && m.support?.medevac !== true, // a Medevac: a failure loses no one to death
   );
   resolveMission(
     s,
@@ -76,20 +86,26 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
       ) {
         m.intel = 'partial';
       }
+      // M4d: the squad's landing is heard (Act II): its doctrine's spike, and a Silent squad may be noticed.
+      missionLanded(s, m, now, events);
+      meetUnits(s, battlePods(s, m).flat());
       if (m.mode === 'manual') {
         m.status = 'awaiting_battle';
         m.contactAt = now;
-        m.garrisonSize = garrisonOf(s, m.kind, m.hex).reduce((n, pod) => n + pod.length, 0);
+        m.garrisonSize = battleUnits(s, m);
         events.push({ type: 'mission_contact', minute: now, missionId: m.id });
       } else {
         m.status = 'working';
       }
     } else if (m.status === 'working') {
-      if (m.completeAt !== null && now >= m.completeAt) autoResolve(s, m, now, events, false);
+      stepEvent(s, m, now, events); // a mid-mission event may take the squad out of auto (Take Command) or move its end
+      if (m.status === 'working' && m.completeAt !== null && now >= m.completeAt)
+        autoResolve(s, m, now, events, false);
     } else if (m.status === 'awaiting_battle') {
       if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
         // Nobody opened the battle: the squad fights it on its own, Cautious, at the pace of an auto mission.
         m.status = 'working';
+        missionUnattended(s, m, now, events);
         m.doctrine = 'cautious';
         m.completeAt = timeoutResolveAt(m);
       }
@@ -99,6 +115,7 @@ export function stepMissions(s: ColonyState, now: number, events: ColonyEvent[])
         // A result filed before the floor is applied at the first minute the floor allows (always before the cap).
         applyBattleResult(s, m, m.pendingResult, now, events);
       } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
+        missionUnattended(s, m, now, events);
         autoResolve(s, m, now, events, true);
       }
     } else if (m.returnAt !== null && now >= m.returnAt) {

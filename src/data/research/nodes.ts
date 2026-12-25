@@ -76,11 +76,11 @@ export const RESEARCH_NODES: readonly ResearchNodeDef[] = [
   node('field_hospital', 'life', 1, 'M4a'),
   node('deck_restoration', 'life', 1, 'M4a'),
   node('morale_programs', 'life', 1, 'M4a'),
-  node('settler_charter', 'life', 2, 'M4f'),
+  node('settler_charter', 'life', 2, 'M4f', { live: true, unlocksUpgrade: 'second_shuttle' }),
   node('family_units', 'life', 2, 'M4f'),
   node('fortress_settlements', 'life', 2, 'M4a', { excludes: 'open_frontier' }),
   node('open_frontier', 'life', 2, 'M4a', { excludes: 'fortress_settlements' }),
-  node('ash_restoration', 'life', 2, 'M4f'),
+  node('ash_restoration', 'life', 2, 'M4f', { live: true }),
   node('eden_biome_study', 'life', 3, 'M5'),
   node('gene_bank', 'life', 3, 'M5'),
   node('mass_landing', 'life', 3, 'M5'),
@@ -109,7 +109,11 @@ export const RESEARCH_NODES: readonly ResearchNodeDef[] = [
   node('precursor_studies', 'precursor', 3, 'M5'),
 
   // Signals and Starcraft (Wren)
-  node('emission_discipline', 'signals', 1, 'M4d', { live: true, unlocksUpgrade: 'baffled_hull' }),
+  node('emission_discipline', 'signals', 1, 'M4d', {
+    live: true,
+    unlocksUpgrade: 'baffled_hull',
+    opensRoomTier3: 'dampener_core',
+  }),
   node('damage_control', 'signals', 1, 'M4a'),
   node('shield_capacitors', 'signals', 1, 'M4a', { opensRoomTier3: 'shield_array' }),
   node('sensor_suite', 'signals', 1, 'M4a', { opensRoomTier3: 'sensor_suite' }),
@@ -119,7 +123,7 @@ export const RESEARCH_NODES: readonly ResearchNodeDef[] = [
   node('strike_doctrine', 'signals', 2, 'M5'),
   node('gunship_refit', 'signals', 2, 'M4e', { excludes: 'ghost_refit' }),
   node('ghost_refit', 'signals', 2, 'M5', { excludes: 'gunship_refit' }),
-  node('dampener_pylons_ii', 'signals', 2, 'M4d'),
+  node('dampener_pylons_ii', 'signals', 2, 'M4d', { live: true }),
   node('long_orbit', 'signals', 3, 'M5'),
   node('reactor_overhaul', 'signals', 3, 'M5'),
 ];

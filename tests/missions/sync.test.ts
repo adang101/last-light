@@ -79,7 +79,8 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
   });
 
   it('rejects launchMission with bad kinds, hexes, squads, modes, supports and doctrines', () => {
-    expect(accepts(launchBody({ kind: 'sabotage' }))).toBe(false);
+    expect(accepts(launchBody({ kind: 'sabotage' }))).toBe(true); // M4e
+    expect(accepts(launchBody({ kind: 'raid' }))).toBe(false);
     expect(accepts(launchBody({ kind: '__proto__' }))).toBe(false);
     expect(accepts(launchBody({ kind: undefined }))).toBe(false);
     expect(accepts(launchBody({ hex: 5 }))).toBe(false);
@@ -101,7 +102,7 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
     expect(accepts(launchBody({ supportId: '__proto__' }))).toBe(false);
     expect(accepts(launchBody({ supportId: 'constructor' }))).toBe(false);
     expect(accepts(launchBody({ supportId: 3 }))).toBe(false);
-    expect(accepts(launchBody({ doctrine: 'silent' }))).toBe(false);
+    expect(accepts(launchBody({ doctrine: 'reckless' }))).toBe(false);
     expect(accepts(launchBody({ doctrine: 'toString' }))).toBe(false);
   });
 
@@ -122,7 +123,7 @@ describe('parseSyncRequest: the soldier and mission actions', () => {
     expect(report(result({ outcome: 'victory' }))).toBe(false);
     expect(report(result({ soldiers: 'x' }))).toBe(false);
     expect(
-      report(result({ soldiers: Array.from({ length: 6 }, () => result().soldiers[0]) })),
+      report(result({ soldiers: Array.from({ length: 11 }, () => result().soldiers[0]) })),
     ).toBe(false);
     const one = result().soldiers[0]!;
     for (const bad of [

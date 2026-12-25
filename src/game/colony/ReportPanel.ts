@@ -4,23 +4,25 @@
  * On phones it is a bottom sheet with the button in thumb reach; in the wide layout it is a centred card.
  * Tapping outside the card, the button or Escape closes it. All words come from `reportText.ts`.
  */
+import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
 import { colonyKeys } from './art';
 import { HUD_DEPTH } from './ColonyHud';
 import { resourceName } from './colonyText';
+import { REPORT_LIST_MIN, reportWindow, timeColumnWidth } from './reportLayout';
 import { shuttleLines } from './reportText';
 import type { ReportModel } from './reportText';
+import { isModal, mute, speaksSheet, spokenText, type SpokenSheet } from '../access/model';
 
 const DEPTH = HUD_DEPTH + 60;
 const PAD = 14;
 const GAP = 8;
 const TAP_SLOP = 8;
 const WIDE_CARD_W = 560;
-const TIME_COL_W = 96;
 const ICON_H = 20;
 const ROW_MIN_H = 46;
 const ROW_PAD = 8;
@@ -41,6 +43,8 @@ export interface ReportPlace {
   wide: boolean;
 }
 
+type Summary = Phaser.GameObjects.Text | Phaser.GameObjects.Image;
+
 interface Slot {
   time: Phaser.GameObjects.Text;
   after: Phaser.GameObjects.Text;
@@ -57,7 +61,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -78,6 +82,9 @@ export class ReportPanel {
   private readonly eatenValue: Phaser.GameObjects.Text;
   private readonly moraleLabel: Phaser.GameObjects.Text;
   private readonly moraleValue: Phaser.GameObjects.Text;
+  /** Detection's change while away (M4d, Act II only). */
+  private readonly detectionLabel: Phaser.GameObjects.Text;
+  private readonly detectionValue: Phaser.GameObjects.Text;
   private readonly madeLabel: Phaser.GameObjects.Text;
   private readonly madeNone: Phaser.GameObjects.Text;
   private readonly head: Phaser.GameObjects.Text;
@@ -97,6 +104,11 @@ export class ReportPanel {
   private rowY: number[] = [];
   private rowH: number[] = [];
   private contentH = 0;
+  private timeColW = 0;
+  /** The summary that scrolls with the timeline on a short screen, at its unscrolled place. */
+  private summary: { o: Summary; y: number; shown: boolean }[] = [];
+  private summaryH = 0;
+  private scrimPress = false;
   private card_ = { x: 0, y: 0, w: 0, h: 0 };
   private press: { y: number; scroll: number; moved: boolean } | null = null;
 
@@ -106,18 +118,27 @@ export class ReportPanel {
       .setOrigin(0, 0)
       .setDepth(DEPTH)
       .setInteractive();
-    this.scrim.on('pointerup', () => this.close());
+    mute(this.scrim);
+    isModal(this.scrim);
+    speaksSheet(this.scrim, () => this.speech());
+    // Only a tap that began outside closes: a drag of the timeline may well end out here.
+    this.scrim.on('pointerdown', () => (this.scrimPress = true));
+    this.scrim.on('pointerup', () => {
+      if (this.scrimPress) this.close();
+    });
     this.card = scene.add
       .rectangle(0, 0, 10, 10, COLORS.panel, 1)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 1)
       .setInteractive();
+    mute(this.card);
     this.frame = scene.add.graphics().setDepth(DEPTH + 9);
     this.listHit = scene.add
       .rectangle(0, 0, 10, 10, 0xffffff, 0.001)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 3)
       .setInteractive();
+    mute(this.listHit);
     this.rowGfx = scene.add.graphics().setDepth(DEPTH + 4);
     this.topCover = scene.add
       .rectangle(0, 0, 10, 10, COLORS.panel, 1)
@@ -138,6 +159,12 @@ export class ReportPanel {
       .setDepth(DEPTH + 7);
     this.moraleLabel = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(DEPTH + 7);
     this.moraleValue = makeText(scene, FONT_MONO, 13, COLORS.text, true)
+      .setOrigin(1, 0)
+      .setDepth(DEPTH + 7);
+    this.detectionLabel = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(
+      DEPTH + 7,
+    );
+    this.detectionValue = makeText(scene, FONT_MONO, 13, COLORS.text, true)
       .setOrigin(1, 0)
       .setDepth(DEPTH + 7);
     this.head = makeText(scene, FONT_DISPLAY, 15, COLORS.textDim, true).setDepth(DEPTH + 7);
@@ -164,6 +191,7 @@ export class ReportPanel {
       if (pr.moved) this.scrollTo(pr.scroll - dy);
     });
     scene.input.on('pointerup', () => {
+      this.scrimPress = false;
       this.press = null;
     });
     scene.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
@@ -181,11 +209,24 @@ export class ReportPanel {
     return this.opened ? this.model : null;
   }
 
+  /** The report as a screen reader has it: the whole timeline, not only the lines in view. */
+  private speech(): SpokenSheet | null {
+    const m = this.model;
+    if (!this.opened || !m) return null;
+    return {
+      heading: t('ui.access.report', { time: m.away }),
+      rows: m.lines.map((line) => spokenText(line.text)),
+      actions: [],
+      owns: [],
+    };
+  }
+
   open(model: ReportModel, place: ReportPlace, onClose?: () => void): void {
     this.model = model;
     this.onClose = onClose ?? null;
     this.scroll = 0;
     this.press = null;
+    this.scrimPress = false;
     this.opened = true;
     this.buildChips(model);
     this.setShown(true);
@@ -197,6 +238,7 @@ export class ReportPanel {
     this.opened = false;
     this.press = null;
     this.setShown(false);
+    this.tap?.hide();
     const cb = this.onClose;
     this.onClose = null;
     cb?.();
@@ -247,6 +289,8 @@ export class ReportPanel {
       this.eatenValue,
       this.moraleLabel,
       this.moraleValue,
+      this.detectionLabel,
+      this.detectionValue,
       this.madeLabel,
       this.madeNone,
       this.head,
@@ -297,6 +341,7 @@ export class ReportPanel {
       .setVisible(model.capped !== null);
     if (model.capped) y += this.capped.height + 2;
     y += GAP;
+    const fixedH = y;
 
     this.madeLabel.setText(t('colony.report.produced')).setPosition(PAD, y);
     y += this.madeLabel.height + 4;
@@ -337,6 +382,12 @@ export class ReportPanel {
       'colony.report.morale',
       t('colony.report.morale_value', model.morale),
     );
+    const showDetection = model.detection !== null;
+    this.detectionLabel.setVisible(showDetection && this.opened);
+    this.detectionValue.setVisible(showDetection && this.opened);
+    if (model.detection !== null) {
+      rowKv(this.detectionLabel, this.detectionValue, 'colony.report.detection', model.detection);
+    }
     y += 4;
     const shuttle = model.shuttle;
     this.shuttleHead.setVisible(shuttle !== null);
@@ -356,7 +407,13 @@ export class ReportPanel {
     const headerH = y;
 
     // Timeline rows: measure each one, so long lines wrap instead of clipping.
-    const textW = inner - TIME_COL_W - 4;
+    let widest = 0;
+    const { time, after } = this.slot(0);
+    for (const line of model.lines) {
+      widest = Math.max(widest, time.setText(line.time).width, after.setText(line.after).width);
+    }
+    this.timeColW = timeColumnWidth(widest);
+    const textW = inner - this.timeColW - 4;
     this.probe.setWordWrapWidth(textW);
     this.rowY = [];
     this.rowH = [];
@@ -369,11 +426,16 @@ export class ReportPanel {
       ry += rh;
     }
     const quietH = model.lines.length === 0 ? 40 : 0;
-    this.contentH = ry + quietH;
 
     const footerH = 52 + PAD * 2;
-    const want = headerH + Math.max(this.contentH, 0) + footerH;
-    const cardH = Math.min(maxH, want);
+    const rows = { fixedH, summaryH: headerH - fixedH, rowsH: ry + quietH, footerH };
+    let win = reportWindow({ maxH, ...rows });
+    // Too short even so: the card goes up over the top bar (it is a modal).
+    const tall = win.listH < Math.min(REPORT_LIST_MIN, win.contentH);
+    if (tall) win = reportWindow({ maxH: h - bottom, ...rows });
+    const { cardH, compact } = win;
+    this.contentH = win.contentH;
+    this.summaryH = compact ? rows.summaryH : 0;
     const cardX = Math.round((w - cardW) / 2);
     const cardY = wide ? Math.round(top + (areaH - cardH) / 2) : h - bottom - cardH;
     this.card_ = { x: cardX, y: cardY, w: cardW, h: cardH };
@@ -391,16 +453,38 @@ export class ReportPanel {
     ]) {
       o.setPosition(o.x + cardX, o.y + cardY);
     }
-    for (const o of [this.eatenLabel, this.moraleLabel]) o.setPosition(o.x + cardX, o.y + cardY);
-    for (const o of [this.eatenValue, this.moraleValue]) o.setPosition(o.x + cardX, o.y + cardY);
+    for (const o of [this.eatenLabel, this.moraleLabel, this.detectionLabel])
+      o.setPosition(o.x + cardX, o.y + cardY);
+    for (const o of [this.eatenValue, this.moraleValue, this.detectionValue])
+      o.setPosition(o.x + cardX, o.y + cardY);
     this.chips.forEach((c, i) => {
       const p = chipPos[i] as { x: number; y: number };
       c.icon.setPosition(cardX + p.x, cardY + p.y + chipH / 2);
       c.amount.setPosition(cardX + p.x + c.icon.displayWidth + 5, cardY + p.y + 3);
     });
 
-    this.listTop = cardY + headerH;
-    this.listH = Math.max(0, cardH - headerH - footerH);
+    this.listTop = cardY + (compact ? fixedH : headerH);
+    this.listH = win.listH;
+    // with more than fits, the foot of the list is the page button's
+    const room = this.contentH > this.listH ? this.pager().room : 0;
+    this.listH -= room;
+    const scrolled: Summary[] = [
+      this.madeLabel,
+      this.madeNone,
+      this.eatenLabel,
+      this.eatenValue,
+      this.moraleLabel,
+      this.moraleValue,
+      this.detectionLabel,
+      this.detectionValue,
+      this.shuttleHead,
+      this.shuttleText,
+      this.head,
+      ...this.chips.flatMap((c) => [c.icon, c.amount]),
+    ];
+    // Scrolled things go under the covers; fixed ones over them.
+    for (const o of scrolled) o.setDepth(DEPTH + (compact ? 5 : 7));
+    this.summary = compact ? scrolled.map((o) => ({ o, y: o.y, shown: o.visible })) : [];
     this.scrim.setPosition(0, 0).setSize(w, h);
     this.scrim.input?.hitArea.setTo(0, 0, w, h);
     this.card.setPosition(cardX, cardY).setSize(cardW, cardH);
@@ -408,10 +492,10 @@ export class ReportPanel {
     this.listHit.setPosition(cardX, this.listTop).setSize(cardW, this.listH);
     this.listHit.input?.hitArea.setTo(0, 0, cardW, this.listH);
     // Covers hide rows that scroll under the header or the footer (inset so the frame stays clean).
-    this.topCover.setPosition(cardX + 1, cardY + 1).setSize(cardW - 2, headerH - 1);
+    this.topCover.setPosition(cardX + 1, cardY + 1).setSize(cardW - 2, this.listTop - cardY - 1);
     this.bottomCover
       .setPosition(cardX + 1, this.listTop + this.listH)
-      .setSize(cardW - 2, footerH - 1);
+      .setSize(cardW - 2, footerH - 1 + room);
     this.dismiss.setStyle({ primary: true, width: inner });
     this.dismiss.setPosition(cardX + cardW / 2, cardY + cardH - PAD - 26);
     this.frame.clear();
@@ -421,22 +505,39 @@ export class ReportPanel {
     this.frame
       .lineStyle(2, COLORS.accent, 1)
       .lineBetween(cardX + 1, cardY + 1, cardX + cardW - 1, cardY + 1);
+    this.cardX = cardX;
+    this.cardW = cardW;
     this.quiet
       .setText(model.lines.length === 0 ? t('colony.report.quiet') : '')
       .setWordWrapWidth(inner)
-      .setPosition(cardX + PAD, this.listTop + 6)
+      .setPosition(cardX + PAD, this.listTop + this.summaryH + 6)
       .setVisible(model.lines.length === 0);
     this.scrollTo(this.scroll);
   }
 
   private maxScroll(): number {
-    return Math.max(0, this.contentH - this.listH);
+    const over = this.contentH - this.listH;
+    return over > 0 ? over : 0;
   }
 
   private scrollTo(y: number): void {
     this.scroll = Math.min(this.maxScroll(), Math.max(0, y));
     this.draw();
+    this.placeTap();
   }
+
+  private placeTap(): void {
+    const area = { x: this.cardX, y: this.listTop, w: this.cardW, h: this.listH };
+    this.pager().place(this.opened ? area : null, this.scroll, this.maxScroll());
+  }
+
+  private tap: TapScroll | null = null;
+
+  private pager(): TapScroll {
+    return (this.tap ??= new TapScroll(this.scene, DEPTH + 9, (v) => this.scrollTo(v)));
+  }
+  private cardX = 0;
+  private cardW = 0;
 
   private slot(i: number): Slot {
     while (this.slots.length <= i) {
@@ -459,13 +560,23 @@ export class ReportPanel {
       s.text.setVisible(false);
     }
     if (!model || !this.opened) return;
+    const listEnd = this.listTop + this.listH;
+    for (const s of this.summary) {
+      const y = s.y - this.scroll;
+      s.o.y = y;
+      // An image's origin is its middle line; nothing is left outside the card for the covers to miss.
+      const h = s.o.displayHeight;
+      const top = y - h * s.o.originY;
+      s.o.setVisible(s.shown && top >= this.card_.y && top < listEnd && top + h > this.listTop);
+    }
+    if (model.lines.length === 0) this.quiet.y = this.listTop + this.summaryH + 6 - this.scroll;
     const { x, w } = this.card_;
     const inner = w - PAD * 2;
     let used = 0;
     for (let i = 0; i < model.lines.length; i++) {
-      const top = this.listTop + (this.rowY[i] as number) - this.scroll;
+      const top = this.listTop + this.summaryH + (this.rowY[i] as number) - this.scroll;
       const rh = this.rowH[i] as number;
-      if (top + rh <= this.listTop || top >= this.listTop + this.listH) continue;
+      if (top + rh <= this.listTop || top >= listEnd) continue;
       const line = model.lines[i]!;
       g.fillStyle(COLORS.background, 1).fillRect(x + PAD, top + 2, inner, rh - 4);
       g.fillStyle(line.warn ? COLORS.accent : COLORS.holoDim, 1).fillRect(
@@ -486,8 +597,8 @@ export class ReportPanel {
       s.text
         .setText(line.text)
         .setColor(line.warn ? COLORS.amberCss : COLORS.text)
-        .setWordWrapWidth(inner - TIME_COL_W - 4)
-        .setPosition(x + PAD + TIME_COL_W + 4, top + ROW_PAD)
+        .setWordWrapWidth(inner - this.timeColW - 4)
+        .setPosition(x + PAD + this.timeColW + 4, top + ROW_PAD)
         .setVisible(true);
     }
     // A thin scroll thumb when the list is longer than its window.

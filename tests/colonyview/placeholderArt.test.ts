@@ -28,6 +28,25 @@ import {
   ROOM_PAD_X,
   SIDE_MARGIN_R,
   SLAB_H,
+  BOARDER_FRAMES,
+  DEFENSE_ICONS,
+  FLAK_FRAMES,
+  KILL_FRAMES,
+  MEMORIAL_STEPS,
+  SKIFF_FRAMES,
+  CORE_FRAMES,
+  COMMS_FRAMES,
+  SIGNAL_ICONS,
+  CHARGE_FRAMES,
+  CHARGE_LEVELS,
+  DROP_TUBE_FRAMES,
+  DROP_TUBE_STATES,
+  GROUND_ICONS,
+  HANGAR_UNITS,
+  WEAPONS_FIRE_FRAMES,
+  CRYO_THAW_FRAMES,
+  REGION_ICONS,
+  VAULT_SURGE_FRAMES,
   colonyKeys,
 } from '../../src/game/colony/art';
 import {
@@ -70,6 +89,34 @@ function contractKeys(): string[] {
     for (let f = 0; f < LAB_ACTIVE_FRAMES; f++) keys.push(colonyKeys.labActive(cells, f));
   for (const id of STOCK_IDS)
     for (const size of ['bar', 'inline'] as const) keys.push(colonyKeys.stock(id, size));
+  // Ship defense (M4c).
+  for (let s = 0; s < MEMORIAL_STEPS; s++) keys.push(colonyKeys.memorial(s));
+  for (let f = 0; f < BOARDER_FRAMES; f++) keys.push(colonyKeys.boarders(f));
+  for (let f = 0; f < SKIFF_FRAMES; f++) keys.push(colonyKeys.skiff(f));
+  for (let f = 0; f < FLAK_FRAMES; f++) keys.push(colonyKeys.flak(f));
+  for (let f = 0; f < KILL_FRAMES; f++) keys.push(colonyKeys.skiffDown(f));
+  for (const id of DEFENSE_ICONS) keys.push(colonyKeys.defenseIcon(id));
+  // The Signal (M4d).
+  for (let f = 0; f < CORE_FRAMES; f++) keys.push(colonyKeys.coreActive(f));
+  for (const m of ['broadcast', 'tight'] as const)
+    for (let f = 0; f < COMMS_FRAMES; f++) keys.push(colonyKeys.commsActive(m, f));
+  for (const id of SIGNAL_ICONS) keys.push(colonyKeys.signalIcon(id));
+  // The ground war (M4e).
+  for (const st of DROP_TUBE_STATES)
+    for (let f = 0; f < DROP_TUBE_FRAMES[st]; f++) keys.push(colonyKeys.dropTube(st, f));
+  for (let lv = 0; lv < CHARGE_LEVELS; lv++)
+    for (let f = 0; f < CHARGE_FRAMES; f++) keys.push(colonyKeys.weaponsCharge(lv, f));
+  for (let f = 0; f < WEAPONS_FIRE_FRAMES; f++) keys.push(colonyKeys.weaponsFire(f));
+  for (const u of HANGAR_UNITS) keys.push(colonyKeys.hangarUnit(u));
+  for (const id of GROUND_ICONS) keys.push(colonyKeys.groundIcon(id));
+  // The Act II regions (M4f).
+  for (let f = 0; f < VAULT_SURGE_FRAMES; f++) keys.push(colonyKeys.vaultSurge(f));
+  for (const tier of [1, 2, 3] as const) {
+    keys.push(colonyKeys.cryoBay(tier, 'idle', 0));
+    for (let f = 0; f < CRYO_THAW_FRAMES; f++) keys.push(colonyKeys.cryoBay(tier, 'thaw', f));
+    keys.push(colonyKeys.shuttleBay(tier, 'home'), colonyKeys.shuttleBay(tier, 'lost'));
+  }
+  for (const id of REGION_ICONS) keys.push(colonyKeys.regionIcon(id));
   return keys;
 }
 

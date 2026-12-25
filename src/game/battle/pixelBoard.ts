@@ -18,6 +18,7 @@ import type { BlockArt, GroundArt } from '../art/envArt';
 import type { ArtKind } from '../art/unitArt';
 import { chunkSignature, planChunks, type ArtBiome, type ChunkRect } from '../art3d/shared';
 import { PixelBoard, type PieceRef } from '../pixel/board';
+import type { BoardTheme } from '../pixel/boardThemes';
 import type { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
 import { decodeIndexedPng } from '../pixel/png';
@@ -26,7 +27,8 @@ import {
   PIXEL_TILES_VERSION,
   PIXEL_TILE_DIR,
   bakeTileSet,
-  setsForBiome,
+  setsForTheme,
+  type BoardThemeId,
   type TileAtlas,
   type TileAtlasFile,
   type TileSet,
@@ -91,6 +93,8 @@ export interface PixelBoardMap {
   mood: LightMood;
   surfaces?: readonly string[] | null;
   buildings?: readonly BuildingDef[] | null;
+  /** P7: a theme over the biome (the Kindling crash site, the Anvil range) and the tile sets it needs. */
+  theme?: { id: BoardThemeId; def: BoardTheme } | null;
 }
 
 interface Composed {
@@ -123,7 +127,14 @@ export class PixelBoardArt implements ArtProvider {
     atlases: readonly TileAtlas[],
     private readonly map: PixelBoardMap,
   ) {
-    this.board = new PixelBoard(atlases, map.tiles, map.biome, map.surfaces, map.buildings);
+    this.board = new PixelBoard(
+      atlases,
+      map.tiles,
+      map.biome,
+      map.surfaces,
+      map.buildings,
+      map.theme?.def ?? null,
+    );
     this.lut = moodTable(map.mood);
   }
 
@@ -229,6 +240,14 @@ export class PixelBoardArt implements ArtProvider {
     );
   }
 
+  prop(frame: string): BlockArt | null {
+    return this.art({ frame });
+  }
+
+  propKey(frame: string): string {
+    return `pxp${PIXEL_TILES_VERSION}_${this.map.mood}_${frame}`;
+  }
+
   roof(x: number, y: number, rot: Rotation): BlockArt | null {
     return this.art(this.board.roofFor(x, y, rot));
   }
@@ -313,6 +332,8 @@ export async function preparePixelBoard(
   map: PixelBoardMap,
 ): Promise<{ provider: PixelBoardArt; ms: number }> {
   const t0 = performance.now();
-  const atlases = await Promise.all(setsForBiome(map.biome).map(loadTileSet));
+  const atlases = await Promise.all(
+    setsForTheme(map.biome, map.theme?.id ?? null).map(loadTileSet),
+  );
   return { provider: new PixelBoardArt(atlases, map), ms: performance.now() - t0 };
 }

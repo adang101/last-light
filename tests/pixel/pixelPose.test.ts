@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POSE_MS } from '../../src/game/pixel/atlas';
+import { POSE_FRAMES, POSE_MS } from '../../src/game/pixel/atlas';
 import {
   HIT_FLASH_MS,
   MOVE_HOLD_MS,
@@ -33,6 +33,9 @@ describe('pixel pose selection', () => {
     expect([0, 1, 2, 3, 4].map((k) => f(k * POSE_MS.idle))).toEqual([0, 1, 2, 3, 0]);
     expect(f(0, POSE_MS.idle)).toBe(1);
   });
+  it('a walk cycle keeps its length whatever the frame count, so steps match the move', () => {
+    expect(POSE_FRAMES.walk * POSE_MS.walk).toBe(360);
+  });
   it('walk plays while moving, aim while firing or on overwatch', () => {
     expect(selectPose(at({ moving: true, timeMs: 2 * POSE_MS.walk }))).toEqual({
       pose: 'walk',
@@ -41,11 +44,12 @@ describe('pixel pose selection', () => {
     expect(selectPose(at({ overwatch: true })).pose).toBe('aim');
     expect(selectPose(at({ aiming: true })).pose).toBe('aim');
   });
-  it('a shot plays shoot 0 (flash) then shoot 1 then holds aim', () => {
+  it('a shot plays shoot 0 (flash), 1 (recoil) and 2 (settle), then holds aim', () => {
     const s = (age: number) => selectPose(at({ aiming: true, shotAgeMs: age }));
     expect(s(0)).toEqual({ pose: 'shoot', frame: 0 });
     expect(s(POSE_MS.shoot - 1)).toEqual({ pose: 'shoot', frame: 0 });
     expect(s(POSE_MS.shoot)).toEqual({ pose: 'shoot', frame: 1 });
+    expect(s(2 * POSE_MS.shoot)).toEqual({ pose: 'shoot', frame: 2 });
     expect(s(SHOOT_MS)).toEqual({ pose: 'aim', frame: 0 });
   });
   it('hit overrides walk and aim for POSE_MS.hit; downed beats everything', () => {

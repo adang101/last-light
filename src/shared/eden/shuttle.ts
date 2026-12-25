@@ -19,25 +19,57 @@ import {
   RUN_ORDERS,
   getUpgradeDef,
 } from '../../data/eden/shuttle';
+import { SHUTTLE_CARRY_CAP } from '../../data/eden/balance';
+import { linkedGroups } from './roads';
 import { getImprovementDef } from '../../data/eden/improvements';
-import { alertTierOf } from '../aegis/footprint';
+import { actOf, alertTierOf } from '../aegis/footprint';
+import { isUnlocked } from '../campaign/state';
+import { coveringReady } from '../vault/defense';
+import { pilotIntercept } from '../kindlings/pilots';
+import { swarmPoints } from '../kindlings/states';
+import { START_REGION } from '../../data/eden/regions';
+import { VIGIL_INTERCEPT_ACT1 } from '../../data/vault/balance';
 import { isOnline } from '../aegis/online';
 import { storageCap } from '../colony/core';
 import { RESOURCE_IDS } from '../colony/types';
-import type { ColonyState, ResourceId, RunOrder, RunOutcome } from '../colony/types';
+import type { ColonyState, RegionId, ResourceId, RunOrder, RunOutcome } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
 import { hexKey } from './hex';
-import { heldKeys, housingOf } from './rules';
+import { heldKeys, housingOf, settlementKey } from './rules';
 
 export type { RunOutcome };
 
+/** The region the run lands in: where the landing hex is (the Landfall Base's region). */
+export function landingRegion(state: Pick<ColonyState, 'eden'>): RegionId {
+  return (
+    state.eden.hexes.find((h) => hexKey(h.q, h.r) === state.eden.landing)?.region ?? START_REGION
+  );
+}
+
+/** The regions a run touches: the landing hex's, and every region a settlement it serves stands in. */
+export function runRegions(state: Pick<ColonyState, 'eden'>): Set<RegionId> {
+  const out = new Set<RegionId>([landingRegion(state)]);
+  for (const s of state.eden.settlements) {
+    const at = settlementKey(s);
+    const region = state.eden.hexes.find((h) => hexKey(h.q, h.r) === at)?.region;
+    if (region !== undefined) out.add(region);
+  }
+  return out;
+}
+
 /**
- * Is a Vigil active over the run's landing region? The Vigils arrive with the vault incidents (M3e) and Uplink
- * nodes (M4); until then none is, so this is the hook the interception table's +15% reads.
+ * Is a Vigil active over a region the run lands in (the +15% of the interception table)? Act II and later always;
+ * in Act I the data's `VIGIL_INTERCEPT_ACT1` decides (default: once the story has opened the Shield Array, chapter 3).
  */
-export function vigilActive(state: Pick<ColonyState, 'eden'>): boolean {
-  void state;
-  return false;
+export function vigilActive(
+  state: Pick<ColonyState, 'eden' | 'vault' | 'campaign' | 'aegis'>,
+): boolean {
+  const regions = runRegions(state);
+  if (!state.vault.vigils.some((v) => v.active && regions.has(v.region))) return false;
+  if (actOf(state) >= 2) return true;
+  if (VIGIL_INTERCEPT_ACT1 === 'from_start') return true;
+  if (VIGIL_INTERCEPT_ACT1 === 'never') return false;
+  return isUnlocked(state, 'shield_array');
 }
 
 /** Does the Ember run dark (Act III, the Signal)? Not before M4. */
@@ -51,6 +83,7 @@ export function effectiveOrder(state: Readonly<ColonyState>, minute: number): Ru
   const order = state.eden.shuttle.order;
   if (order === 'standard') return order;
   if (!isOnline(state.aegis, minute)) return 'standard'; // a run that takes off offline flies Standard, free
+  if (order === 'covering') return coveringReady(state, minute) ? order : 'standard'; // needs a staffed Point Defense
   return state.resources.alloys >= RUN_ORDERS[order].cost ? order : 'standard';
 }
 
@@ -67,6 +100,10 @@ export interface InterceptionOdds {
     order: number;
     chaff: number;
     upgrades: number;
+    /** The swarm study (M4j): every 3 recovered black boxes take 1 point off, up to 4. */
+    swarm: number;
+    /** A recovered Kindling pilot at the stick takes 2, 3 or 4 points off (M4j). */
+    pilot: number;
   };
   order: RunOrder;
 }
@@ -80,6 +117,7 @@ export function interceptionOdds(
   minute: number,
   carries: boolean,
   order: RunOrder = effectiveOrder(state, minute),
+  which: ShuttleNo = 1,
 ): InterceptionOdds {
   const shuttle = state.eden.shuttle;
   const held = heldKeys(state.eden);
@@ -90,15 +128,22 @@ export function interceptionOdds(
   }
   let upgrades = 0;
   for (const id of shuttle.upgrades) upgrades += getUpgradeDef(id).chance ?? 0;
+  // A repair a speed-up shortened keeps the Aegis's figures of the moment it was paid for (M4i).
+  const hull = which === 1 ? shuttle : shuttle.second;
+  const frozen = hull && hull.flyAt !== null ? hull.rollThreat : undefined;
   const parts = {
-    base: INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1] as number,
-    vigil: vigilActive(state) ? INTERCEPT_VIGIL : 0,
+    base:
+      frozen?.base ??
+      (INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1] as number),
+    vigil: frozen?.vigil ?? (vigilActive(state) ? INTERCEPT_VIGIL : 0),
     pad,
     passengers: carries ? INTERCEPT_PASSENGERS : 0,
-    dark: runsDark(state) ? INTERCEPT_DARK : 0,
+    dark: frozen?.dark ?? (runsDark(state) ? INTERCEPT_DARK : 0),
     order: RUN_ORDERS[order].chance,
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
     upgrades,
+    swarm: -swarmPoints(state.kindlings),
+    pilot: which === 1 ? pilotIntercept(state, minute) : 0, // the one pilot flies the first shuttle
   };
   const sum = Object.values(parts).reduce((a, b) => a + b, 0);
   return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum)), parts, order };
@@ -129,18 +174,27 @@ function defenceOf(state: Readonly<ColonyState>): {
   return { steps, armor, keepsCargo };
 }
 
+/** Which shuttle: the first, or the second (M4f). */
+export type ShuttleNo = 1 | 2;
+
+/** The seed of one shuttle's run at `minute` (the first keeps the stream it has always had). */
+export const runSeed = (seed: number, minute: number, which: ShuttleNo): string =>
+  `${seed}:run:${minute}${which === 2 ? ':second' : ''}`;
+
 /**
- * Roll one shuttle run at `minute`. Pure and deterministic: three draws from a stream seeded by the campaign seed and
- * the minute (the interception, the outcome, the cargo lost). Upgrades then move the outcome toward Evaded, one
+ * Roll one shuttle run at `minute`. Pure and deterministic: three draws from a stream seeded by the campaign seed,
+ * the shuttle and the minute (the interception, the outcome, the cargo lost). Upgrades then move the outcome toward Evaded, one
  * step each, and Armor plating turns a remaining Shot down into Damaged (once per run).
  */
 export function rollRunDetail(
   state: Readonly<ColonyState>,
   minute: number,
   carries: boolean,
+  which: ShuttleNo = 1,
+  diceMinute: number = minute,
 ): RunRoll {
-  const odds = interceptionOdds(state, minute, carries);
-  const rng = new Rng(seedFromString(`${state.seed}:run:${minute}`));
+  const odds = interceptionOdds(state, minute, carries, effectiveOrder(state, minute), which);
+  const rng = new Rng(seedFromString(runSeed(state.seed, diceMinute, which)));
   const hit = rng.int(1, 100) <= odds.chance;
   const pick = rng.next();
   const lost = DAMAGE_CARGO_MIN + rng.next() * (DAMAGE_CARGO_MAX - DAMAGE_CARGO_MIN);
@@ -170,18 +224,28 @@ export interface ShuttlePlan {
   stay: string[];
   /** Queued colonists that no longer have a valid target or are not aboard: dropped from the queue. */
   dead: string[];
-  /** Whole units each settlement sends (amounts under 1 are left out). */
-  takes: { settlementId: string; resource: ResourceId; amount: number }[];
+  /**
+   * Whole units each shared stockpile sends (amounts under 1 are left out). `settlementId` is the group's oldest
+   * settlement and `from` every settlement the units are drawn from, in order (just itself when no road links it).
+   */
+  takes: { settlementId: string; resource: ResourceId; amount: number; from: string[] }[];
   /** The takes added up per resource. */
   delivered: Record<ResourceId, number>;
 }
 
 const SHIPPED: readonly ResourceId[] = RESOURCE_IDS.filter((r) => r !== 'cryo');
 
+/** What one run carries of each surface resource: the Shuttle Bay's tier from Act II, no limit in Act I. */
+export function carryCap(state: Pick<ColonyState, 'aegis' | 'military'>): number {
+  if (actOf(state) < 2) return Infinity;
+  return SHUTTLE_CARRY_CAP[state.military.hull.shuttle_bay.tier - 1] as number;
+}
+
 /**
- * Plan a clear run in the run's own order: colonists up, colonists down (housing permitting), then each
- * settlement ships whole units above its Rations reserve (its upkeep for a few hours, counted on the
- * population after the moves), limited by the room left in the ship's stores. Pure.
+ * Plan a clear run in the run's own order: colonists up, colonists down (housing permitting), then each shared
+ * stockpile (a settlement, or several joined by road) ships whole units above its Rations reserve (its upkeep for a
+ * few hours, counted on the population after the moves), limited by the room left in the ship's stores and by what
+ * the shuttle carries. Older settlements load first. Pure.
  */
 export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
   const eden = state.eden;
@@ -211,7 +275,7 @@ export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
       dead.push(id);
       continue;
     }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
+    if ((pops.get(target.id) ?? 0) >= housingOf(state, target)) {
       stay.push(id);
       continue;
     }
@@ -222,20 +286,25 @@ export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
 
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
   const takes: ShuttlePlan['takes'] = [];
-  for (const settlement of eden.settlements) {
+  const carry = carryCap(state);
+  for (const group of linkedGroups(eden)) {
+    const from = group.map((x) => x.id);
+    const people = from.reduce((n, id) => n + (pops.get(id) ?? 0), 0);
     for (const resource of SHIPPED) {
       const reserve =
         resource === 'rations'
-          ? (pops.get(settlement.id) ?? 0) * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR
+          ? people * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR
           : 0;
-      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
+      const stock = group.reduce((n, x) => n + x.stockpile[resource], 0);
+      // Shared shares are fractions of a whole: a hair under a unit still counts as the unit.
+      const whole = Math.floor(Math.max(0, stock - reserve) + 1e-9);
       const space = Math.max(
         0,
         storageCap(state.rooms, resource) - state.resources[resource] - delivered[resource],
       );
-      const amount = Math.min(whole, space);
+      const amount = Math.min(whole, space, carry - delivered[resource]);
       if (amount < 1) continue;
-      takes.push({ settlementId: settlement.id, resource, amount });
+      takes.push({ settlementId: from[0] as string, resource, amount, from });
       delivered[resource] += amount;
     }
   }

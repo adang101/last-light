@@ -22,6 +22,8 @@ export const RUN_ORDERS: Readonly<Record<RunOrder, RunOrderDef>> = {
   standard: { chance: 0, cost: 0 },
   burn: { chance: -5, cost: 30 },
   chaff: { chance: -10, cost: 20 },
+  // Covering fire (M4c): free, but needs a staffed Point Defense room, which then stops nothing for 30 minutes.
+  covering: { chance: -8, cost: 0 },
 };
 
 /** What an interception does: the odds of Evaded, Damaged and Shot down (the rest). */
@@ -105,6 +107,14 @@ export const SHUTTLE_UPGRADES: readonly ShuttleUpgradeDef[] = [
     cost: 500,
     salvage: 30,
     chance: -10,
+    unlock: 'research',
+  },
+  // M4f: a second hull on the same schedule, 90 minutes apart; it rolls, breaks and is rebuilt on its own.
+  {
+    id: 'second_shuttle',
+    nameKey: 'eden.upgrade.second_shuttle',
+    descKey: 'eden.upgrade.second_shuttle.desc',
+    cost: 600,
     unlock: 'research',
   },
 ];

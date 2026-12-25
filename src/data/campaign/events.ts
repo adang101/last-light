@@ -1,5 +1,6 @@
 import type { ResourceId, RoomTypeId } from '../../shared/colony/types';
 import type { Officer } from './trust';
+import { ACT_TWO_EVENTS, COURIER_EVENT } from './actTwo';
 
 export type { Officer };
 
@@ -31,14 +32,23 @@ export interface EventChoice {
   effects: readonly EventEffect[];
 }
 
+/** A held sensor dampener, a trained Cinder, Sgt. Hale aboard, a farm in Silverrun, people living on Eden. */
+export type EventNeed = 'dampener' | 'cinder' | 'hale' | 'basin_farm' | 'settlers';
+
 export interface EventDef {
   id: string;
-  /** The first chapter it can appear in (1 to 4). */
+  /** The first chapter it can appear in. */
   minChapter: number;
+  /** The act it belongs to (absent: Act I). */
+  act?: number;
+  /** It waits for the player: nothing is chosen for them after a day. */
+  waits?: boolean;
   /** A story flag it needs (the Hale event). */
   requires?: string;
   /** A room that must stand (finished, not Wrecked) for the event to make sense. */
   needsRoom?: RoomTypeId;
+  /** Other things the colony must have for the event to make sense. */
+  needs?: readonly EventNeed[];
   titleKey: string;
   textKey: string;
   choices: readonly EventChoice[];
@@ -133,4 +143,8 @@ export const EVENTS: readonly EventDef[] = [
 ];
 
 export const EVENT_IDS: readonly string[] = EVENTS.map((x) => x.id);
-export const getEvent = (id: string): EventDef | undefined => EVENTS.find((x) => x.id === id);
+/** An event of either act (the courier case among them). */
+export const getEvent = (id: string): EventDef | undefined =>
+  EVENTS.find((x) => x.id === id) ??
+  ACT_TWO_EVENTS.find((x) => x.id === id) ??
+  (id === COURIER_EVENT.id ? COURIER_EVENT : undefined);

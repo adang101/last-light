@@ -190,6 +190,13 @@ export interface LandfallOptions {
   onSession?: (s: ColonyState, minute: number) => void;
   /** Called with each strike in its warning, just before the Auto answer. */
   onWarning?: (s: ColonyState, a: ColonyState['aegis']['attacks'][number], minute: number) => void;
+  /** Build no more Mines: a player keeping quiet with its stores already full (Act II). */
+  noMoreMines?: (s: ColonyState) => boolean;
+  /**
+   * Play to the story's "crew the land" goal: build a Farm when there is no ground for a Mine, and when the Farm or Mine
+   * the crew could staff costs more than is in hand, wait for it rather than spend the Alloys on a Road each visit.
+   */
+  saveForCrews?: boolean;
 }
 
 /** Soldiers the player keeps at the Landfall Base (M3d: the tips teach garrisoning before the first strike). */
@@ -265,7 +272,7 @@ export function landfallEdenSession(
     landed + queuedDown === 0
       ? FIRST_LANDING
       : Math.max(0, 2 * (crewables + 1) - (landed + queuedDown));
-  const room = housingOf(s.eden, base) - landed - queuedDown;
+  const room = housingOf(s, base) - landed - queuedDown;
   const count = Math.min(
     wanted > 0 && landed + queuedDown > 0 ? Math.max(wanted, TOP_UP) : wanted,
     room,
@@ -284,7 +291,11 @@ export function landfallEdenSession(
   const canCrew = landed >= 2 * (crewables + 1);
   const farms = countOf(s, 'farm');
   const mines = countOf(s, 'mine');
-  const all = options(s, minute).sort(byNear(s));
+  // A player who saves reads the build sheet's prices: what they cannot pay for yet is still on it.
+  const seen = on.saveForCrews ? { ...s, resources: { ...s.resources, alloys: 1e6 } } : s;
+  const all = options(seen, minute)
+    .filter((o) => o.id !== 'mine' || mines === 0 || on.noMoreMines?.(s) !== true)
+    .sort(byNear(s));
   const pick = (id: ImprovementId, edgeFirst = true) => {
     const of = all.filter((o) => o.id === id);
     return (edgeFirst ? of.find((o) => o.edge) : undefined) ?? of[0];
@@ -296,6 +307,8 @@ export function landfallEdenSession(
   else if (canCrew && mines === 0) want = pick('mine');
   else if (canCrew)
     want = (farms <= mines ? pick('farm') : undefined) ?? pick('mine') ?? pick('farm');
+  // No ground for a Mine in reach: a Farm is crewed land too, and better than a Road to nowhere.
+  if (on.saveForCrews && canCrew) want ??= pick('farm');
   // Fortify: every few builds, a Wall (or, now and then, a crewed Turret Nest) on the hex the Aegis would hit first.
   if (on.fortify !== false && on.garrison !== false) {
     const standing = countOf(s, 'wall') + countOf(s, 'turret_nest');
@@ -328,9 +341,12 @@ export function landfallEdenSession(
   }
   // Not enough hands (or nothing suited): a Road on the edge costs 20 and still claims a hex.
   // The wallet is thin after a lost shuttle (300 Alloys): a Road still claims a hex while the Alloys come back.
-  if (want && getImprovementDef(want.id).cost > s.resources.alloys) want = undefined;
+  if (want && getImprovementDef(want.id).cost > s.resources.alloys) {
+    if (on.saveForCrews && (want.id === 'farm' || want.id === 'mine')) return s;
+    want = undefined;
+  }
   want ??= pick('road') ?? pick('landing_pad');
-  if (!want) return s;
+  if (!want || (on.saveForCrews && getImprovementDef(want.id).cost > s.resources.alloys)) return s;
   const before = s;
   s = act(
     s,

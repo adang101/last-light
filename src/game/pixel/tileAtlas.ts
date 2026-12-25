@@ -13,6 +13,8 @@
  */
 import { PixelBuffer } from './buffer';
 import {
+  RANGE_SURFACE_TEX,
+  WRECK_SURFACE_TEX,
   FACE_STYLES,
   HAZARD_STYLES,
   HIGH_PX,
@@ -21,24 +23,47 @@ import {
   paintFace,
   paintHazard,
   paintSurfacePatch,
+  type SurfaceTex,
 } from './ground';
 import {
+  RANGE_PROP_KINDS,
+  CALL_PROP_KINDS,
+  WAR_PROP_KINDS,
+  WRECK_PROP_KINDS,
   PROP_KINDS,
   PROP_ROTATIONS,
   propPiece,
   runPiece,
   runVariants,
   type PieceSprite,
+  type PropKind,
   type RunKind,
 } from './boardProps';
 import type { ArtBiome } from '../art3d/shared';
 
 /** Bump when any board art changes (and run `npm run build:pixel`). */
-export const PIXEL_TILES_VERSION = 2;
+export const PIXEL_TILES_VERSION = 4;
 /** Where the files live, relative to the site base. */
 export const PIXEL_TILE_DIR = 'pixel/tiles/';
 
-export const TILE_SETS = ['ground', 'props', 'human', 'aegis', 'canyon', 'farmland'] as const;
+/**
+ * The sets. `war` (M4e: the drop pod's frames, the Sabotage cores and charge, the Rescue pen and captives) is loaded
+ * by the ground war's maps, `calls` (M4k: boardCall.ts) by a call's. `wreck` (P7: the Kindling crash site's furrow, hull, wing, debris, pod and objective sprites) and `range`
+ * (P7: the Anvil range's floor, lanes, barriers, blast walls and targets) are loaded on top of a biome's sets by the
+ * maps that need them (`setsForTheme`).
+ */
+export const TILE_SETS = [
+  'ground',
+  'props',
+  'human',
+  'aegis',
+  'canyon',
+  'farmland',
+  'wreck',
+  'range',
+  'war',
+  'calls',
+] as const;
 export type TileSet = (typeof TILE_SETS)[number];
 
 const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
@@ -48,7 +73,41 @@ const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
   aegis: ['a_wall', 'a_window', 'a_inner', 'a_roof', 'a_roofdoor', 'vwall', 'vlow'],
   canyon: ['cliff'],
   farmland: ['hedge', 'stonewall', 'fence', 'drystone'],
+  wreck: ['wreck_hull'],
+  range: [],
+  war: [],
+  calls: [],
 };
+
+/** Extra surfaces and props of the P7 sets. */
+const SET_SURFACES: Partial<Record<TileSet, readonly SurfaceTex[]>> = {
+  ground: SURFACE_TEX,
+  wreck: WRECK_SURFACE_TEX,
+  range: RANGE_SURFACE_TEX,
+};
+const SET_PROPS: Partial<Record<TileSet, readonly PropKind[]>> = {
+  props: PROP_KINDS,
+  wreck: WRECK_PROP_KINDS,
+  range: RANGE_PROP_KINDS,
+  war: WAR_PROP_KINDS,
+  calls: CALL_PROP_KINDS,
+};
+
+/** A board theme over a biome (P7): the Kindling crash site or the Anvil range. */
+export type BoardThemeId = 'crash_site' | 'range' | 'ground_war' | 'call' | 'call_pod';
+
+/** The sets a map's battle loads: its biome's, plus its theme's. */
+export function setsForTheme(b: ArtBiome, theme?: BoardThemeId | null): TileSet[] {
+  const base = setsForBiome(b);
+  if (theme === 'crash_site') return [...base, 'wreck'];
+  if (theme === 'range') return [...base, 'range'];
+  // M4e: a Sabotage or Rescue map, or a Cinder drop: the cores, the pen, the pods (boardWar.ts).
+  if (theme === 'ground_war') return [...base, 'war'];
+  // M4k: a call: its own pieces and the ground war's (cores, pen, charge); a lifeboat's needs the crash site's too.
+  if (theme === 'call') return [...base, 'war', 'calls'];
+  if (theme === 'call_pod') return [...base, 'wreck', 'war', 'calls'];
+  return base;
+}
 
 /** The sets a biome's battle loads. */
 export function setsForBiome(b: ArtBiome): TileSet[] {
@@ -84,9 +143,9 @@ function setSpecs(set: TileSet): FrameSpec[] {
   const add = (name: string, make: () => TileFrame): void => {
     out.push({ name, make });
   };
+  for (const t of SET_SURFACES[set] ?? [])
+    add(`s:${t}`, () => ({ name: `s:${t}`, buf: paintSurfacePatch(t), ax: 0, ay: 0 }));
   if (set === 'ground') {
-    for (const t of SURFACE_TEX)
-      add(`s:${t}`, () => ({ name: `s:${t}`, buf: paintSurfacePatch(t), ax: 0, ay: 0 }));
     for (const st of FACE_STYLES)
       for (const h of [HIGH_PX, SKIRT_PX])
         for (const side of ['l', 'r'] as const) {
@@ -99,12 +158,11 @@ function setSpecs(set: TileSet): FrameSpec[] {
         add(name, () => ({ name, buf: paintHazard(st, v), ax: 32, ay: 0 }));
       }
   }
-  if (set === 'props')
-    for (const k of PROP_KINDS)
-      for (let r = 0; r < PROP_ROTATIONS; r++) {
-        const name = `p:${k}:${r}`;
-        add(name, () => piece(name, propPiece(k, r)));
-      }
+  for (const k of SET_PROPS[set] ?? [])
+    for (let r = 0; r < PROP_ROTATIONS; r++) {
+      const name = `p:${k}:${r}`;
+      add(name, () => piece(name, propPiece(k, r)));
+    }
   for (const k of SET_RUNS[set])
     for (let m = 0; m < 16; m++)
       for (let v = 0; v < runVariants(k); v++) {

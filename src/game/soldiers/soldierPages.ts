@@ -2,8 +2,8 @@
  * The pages of a soldier's sheet that M4b adds (pure): the rank-up pick, the class tree with respec and training, and
  * the loadout. Each returns rows and sheet actions; `squads/soldierSheet` puts them together with the service record.
  */
+import { TRAINING_CAP_XP } from '../../shared/soldiers/ranks';
 import { TRAINING_MAX_RANK, TRAINING_XP_PER_HOUR } from '../../data/soldiers/balance';
-import { RANK_XP } from '../../data/missions/balance';
 import { t } from '../../i18n';
 import type { Colonist, ColonyState, SoldierRecord } from '../../shared/colony';
 import {
@@ -176,10 +176,9 @@ export function trainingRows(state: ColonyState, rec: SoldierRecord): Row[] {
     text: t('ui.soldier.range_xp'),
     value: t('ui.soldier.range_xp_value', { n: TRAINING_XP_PER_HOUR[tier - 1] as number }),
   });
-  const cap = RANK_XP.find(([r]) => r === TRAINING_MAX_RANK)?.[1] ?? 0;
   rows.push({
     kind: 'dim',
-    text: t(rec.xp >= cap ? 'ui.soldier.range_capped' : 'ui.soldier.range_note', {
+    text: t(rec.xp >= TRAINING_CAP_XP ? 'ui.soldier.range_capped' : 'ui.soldier.range_note', {
       rank: t(`rank.${TRAINING_MAX_RANK}.name`),
     }),
   });

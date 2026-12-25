@@ -7,8 +7,12 @@
 import type { RunOrder, ShuttleUpgradeId } from '../../../shared/colony/types';
 import type { AlertTierGlyph, InterceptOutcome, PodMark } from '../../eden/art';
 import { PixelBuffer } from '../buffer';
+import { undyingFlame } from '../ember/marks';
 import { Sketch, ink, type Rows } from '../icons/ink';
 import {
+  GOLD,
+  GREEN,
+  OLIVE_PLATE,
   ACCENT,
   ALERT,
   AMBER,
@@ -117,6 +121,20 @@ const RUN_ORDER: Readonly<Record<RunOrder, () => PixelBuffer>> = {
       },
       { w: IVORY },
     ),
+  // Covering fire (M4c): the shuttle diving under the ship's guns, tracers streaking past it, flak bursts behind
+  covering: () =>
+    icon(
+      (sk) => {
+        sk.line(1, 2, 9, 20, 'f').line(7, 0, 15, 16, 'f').line(14, 0, 22, 12, 'f');
+        for (const [x, y] of [
+          [3, 4],
+          [17, 3],
+        ] as const)
+          sk.put(['m.m.m', '.mMm.', 'mMFMm', '.mMm.', 'm.m.m'], x, y);
+        sk.put(SHUTTLE_ROWS, 7, 13);
+      },
+      { f: FLASH, m: AMBER },
+    ),
 };
 
 const UPGRADE: Readonly<Record<ShuttleUpgradeId, () => PixelBuffer>> = {
@@ -205,6 +223,32 @@ const UPGRADE: Readonly<Record<ShuttleUpgradeId, () => PixelBuffer>> = {
         sk.line(17, 6, 23, 18, 'r');
       },
       { c: SCREEN, r: ALERT },
+    ),
+  // M4f: the hauler from above, two rotor pods, twin booms and a gold tail, with a plus: one more shuttle
+  second_shuttle: () =>
+    icon(
+      (sk) => {
+        sk.put(
+          [
+            '........cc........',
+            '.......iCCi.......',
+            '..g...iiiiii...g..',
+            '.ggg..iiiiii..ggg.',
+            '.gFgssiiiiiissgFg.',
+            '.gFgssyyyyyyssgFg.',
+            '.ggg..iiiiii..ggg.',
+            '..g...iiiiii...g..',
+            '......s....s......',
+            '......s....s......',
+            '......s....s......',
+            '.....yyyyyyyy.....',
+          ],
+          1,
+          3,
+        );
+        sk.put(['..e..', '..e..', 'eeeee', '..e..', '..e..'], 18, 17);
+      },
+      { i: OLIVE_PLATE, y: GOLD, g: GUN, s: ARMOR, c: VISOR, f: FLASH, e: GREEN },
     ),
 };
 
@@ -388,5 +432,13 @@ export function tableBackdrop(): PixelBuffer {
         c = d < 0.5 ? tn(SCREEN, 0) : tn(HULL, 1);
       b.set(x, y, c);
     }
+  // the UTSC's Undying Flame projected faintly on the table's frame (P7), bottom right, in the holo's tones
+  const mark = new PixelBuffer(41, 41);
+  undyingFlame(mark, 0, 0, 41, {
+    ring: tn(SCREEN, 1),
+    blade: tn(SCREEN, 2),
+    bladeDark: tn(SCREEN, 1),
+  });
+  b.blit(mark, B.w - 64, B.h - 62);
   return b;
 }

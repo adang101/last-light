@@ -21,12 +21,9 @@ import { dropUnknownActions, parseSyncRequest } from '../../src/shared/colony/sy
 import type { ColonyAction, ColonyState } from '../../src/shared/colony/types';
 import { isWrecked } from '../../src/shared/vault';
 import { runActOne } from './actOnePlayer';
+import { startedStory } from './prologuePlayer';
 
-const begun = (seed = 1): ColonyState => {
-  const r = applyAction(createColony(seed, 0), { type: 'beginStory' }, 0);
-  expect(r.ok).toBe(true);
-  return r.state;
-};
+const begun = (seed = 1): ColonyState => startedStory(seed, 0);
 const reached = (until: (s: ColonyState) => boolean, seed = 3): ColonyState =>
   runActOne(seed, { until, maxSessions: 30 }).state;
 /** The state as the player finds it when a session opens, before they do anything in it. */
@@ -34,23 +31,23 @@ const found = (before: (s: ColonyState) => boolean, seed = 3): ColonyState =>
   runActOne(seed, { before, maxSessions: 30 }).state;
 
 describe('the story begins', () => {
-  it('a new colony has not started the story; beginStory starts the prologue under the Vigil', () => {
+  it('a new colony has not started the story; the prologue ends with it begun under the Vigil', () => {
     const fresh = createColony(1, 0);
     expect(fresh.campaign.mode).toBe('unstarted');
     const s = begun();
     expect(s.campaign.mode).toBe('story');
-    expect(s.campaign.phase).toBe('prologue');
+    expect(s.campaign.phase).toBe('chapter');
+    expect(s.campaign.opening).toBeUndefined();
     expect(s.aegis.act).toBe(1);
     expect(s.vault.vigils.find((v) => v.id === 'v1')?.active).toBe(true);
     // three simultaneous strikes: the Reactor, Hydroponics and Quarters (Quarters stand in for the Barracks)
     const hit = s.rooms.filter((r) => s.vault.prologue?.roomIds.includes(r.id)).map((r) => r.type);
     expect(hit.sort()).toEqual(['hydroponics', 'quarters', 'reactor']);
-    expect(s.vault.incidents.filter((i) => i.source === 'prologue')).toHaveLength(3);
   });
 
   it('can only begin once', () => {
     const s = begun();
-    expect(canPerform(s, { type: 'beginStory' }, 0)).toEqual({
+    expect(canPerform(s, { type: 'beginPrologue' }, 0)).toEqual({
       ok: false,
       error: 'colony.error.story_started',
     });
@@ -66,11 +63,7 @@ describe('the story begins', () => {
   });
 
   it('finishes the prologue when the room is held and the fires are out, and sets the weakness', () => {
-    let s = begun(2);
-    const room = s.rooms.find((r) => r.type === 'reactor')!.id;
-    const crew = s.colonists.slice(0, 4).map((c) => c.id);
-    s = applyAction(s, { type: 'sendCrew', roomId: room, colonistIds: crew }, 0).state;
-    s = simulate(markSeen(s, 30), 30).state;
+    const s = startedStory(2, 0, { save: 1 }); // the crew are dragged into the Reactor
     expect(s.campaign.phase).toBe('chapter');
     expect(s.campaign.chapter).toBe(1);
     expect(s.campaign.flags).toContain('prologue_done');
@@ -88,11 +81,10 @@ describe('the story begins', () => {
   });
 
   it('with nobody there the Bridge saves the first room and the story moves on', () => {
-    const s = begun(4);
-    s.aegis.lastSeen = -10_000;
-    const r = simulate(s, 120).state;
-    expect(r.campaign.chapter).toBe(1);
-    expect(r.colonists).toHaveLength(s.colonists.length);
+    const s = startedStory(4, 0, { bridge: true });
+    expect(s.campaign.chapter).toBe(1);
+    expect(s.campaign.choices.saved).toBe('hydroponics');
+    expect(s.colonists).toHaveLength(createColony(4, 0).colonists.length);
   });
 });
 
@@ -108,7 +100,7 @@ describe('saves', () => {
     expect(objectives(s)).toEqual([]);
     expect(campaignView(s).complete).toBe(false);
     // and the story's gates do not apply to it
-    expect(canPerform(s, { type: 'beginStory' }, 0)).toEqual({
+    expect(canPerform(s, { type: 'beginPrologue' }, 0)).toEqual({
       ok: false,
       error: 'colony.error.story_started',
     });
@@ -251,7 +243,7 @@ describe('Sgt. Kestrel Hale', () => {
     });
   });
 
-  it('is gravely wounded instead of dying in Act I, and can die from Act II', () => {
+  it('is gravely wounded instead of dying in Acts I and II, and can die from Act III', () => {
     const s = reached((x) => x.colonists.some((c) => c.named === 'hale'));
     const hale = s.colonists.find((c) => c.named === 'hale')!;
     const t = cloneState(s);
@@ -261,7 +253,10 @@ describe('Sgt. Kestrel Hale', () => {
     expect(spared.soldier!.woundedUntil).toBeGreaterThan(t.minute + 4000);
     const later = cloneState(s);
     later.aegis.act = 2;
-    expect(spareHale(later, hale.id, later.minute)).toBe(false);
+    expect(spareHale(later, hale.id, later.minute)).toBe(true);
+    const third = cloneState(s);
+    third.aegis.act = 3;
+    expect(spareHale(third, hale.id, third.minute)).toBe(false);
   });
 });
 
@@ -393,7 +388,10 @@ describe('sync', () => {
       actions: [{ seq: 1, minute: 10, action }],
     });
     for (const action of [
-      { type: 'beginStory' },
+      { type: 'beginPrologue' },
+      { type: 'engage' },
+      { type: 'engage', card: 'dawnbreaker', target: 0 },
+      { type: 'playLiveFire', mode: 'skip' },
       { type: 'startHold' },
       { type: 'answerEvent', eventId: 'x', choice: 1 },
       { type: 'chooseWake', choice: 'needed' },
@@ -402,6 +400,8 @@ describe('sync', () => {
       expect(() => parseSyncRequest(req(action)), JSON.stringify(action)).not.toThrow();
     }
     for (const action of [
+      { type: 'engage', card: 'fireworks' },
+      { type: 'playLiveFire', mode: 'both' },
       { type: 'answerEvent', eventId: 4, choice: 1 },
       { type: 'answerEvent', eventId: 'x', choice: 1.5 },
       { type: 'chooseWake', choice: 'both' },
@@ -410,7 +410,8 @@ describe('sync', () => {
       expect(() => parseSyncRequest(req(action)), JSON.stringify(action)).toThrow();
     }
     const kept = dropUnknownActions([
-      { seq: 1, minute: 1, action: { type: 'beginStory' } },
+      { seq: 1, minute: 1, action: { type: 'beginPrologue' } },
+      { seq: 3, minute: 1, action: { type: 'beginStory' } },
       { seq: 2, minute: 1, action: { type: 'chooseWake', choice: 'nope' } },
     ] as never);
     expect(kept).toHaveLength(1);

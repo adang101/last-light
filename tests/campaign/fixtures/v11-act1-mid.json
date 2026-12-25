@@ -1,0 +1,2996 @@
+{
+  "version": 11,
+  "seed": 5,
+  "rngState": 1898837812,
+  "minute": 6003,
+  "lastCryoDay": 4,
+  "resources": { "rations": 998, "alloys": 1000, "data": 275, "cryo": 42, "salvage": 0 },
+  "colonists": [
+    {
+      "id": "c1",
+      "givenKey": "colonist.given.34",
+      "familyKey": "colonist.family.38",
+      "age": 27,
+      "traits": ["restless", "light_sleeper", "loyal"],
+      "skills": { "engineering": 7, "agriculture": 5, "medicine": 3, "combat": 3, "command": 2 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c2",
+      "givenKey": "colonist.given.23",
+      "familyKey": "colonist.family.48",
+      "age": 28,
+      "traits": ["camp_cook", "haunted", "packrat"],
+      "skills": { "agriculture": 9, "command": 7, "combat": 6, "medicine": 3, "engineering": 3 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c3",
+      "givenKey": "colonist.given.42",
+      "familyKey": "colonist.family.12",
+      "age": 26,
+      "traits": ["light_sleeper", "superstitious", "claustrophobic"],
+      "skills": { "agriculture": 9, "combat": 6, "medicine": 6, "engineering": 4, "command": 6 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "rifleman",
+        "rank": "recruit",
+        "xp": 15,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": null,
+        "woundedUntil": 0,
+        "stationedAt": "s6",
+        "arrivesAt": 3175
+      }
+    },
+    {
+      "id": "c4",
+      "givenKey": "colonist.given.34",
+      "familyKey": "colonist.family.26",
+      "age": 23,
+      "traits": ["thrifty", "grudge_holder", "tunnel_rat"],
+      "skills": { "command": 10, "engineering": 9, "agriculture": 2, "medicine": 3, "combat": 4 },
+      "morale": 70,
+      "roomId": "r14",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c5",
+      "givenKey": "colonist.given.3",
+      "familyKey": "colonist.family.21",
+      "age": 55,
+      "traits": ["superstitious", "grudge_holder", "sharp_mind"],
+      "skills": { "engineering": 9, "agriculture": 2, "medicine": 5, "command": 5, "combat": 2 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c6",
+      "givenKey": "colonist.given.7",
+      "familyKey": "colonist.family.17",
+      "age": 32,
+      "traits": ["grudge_holder", "optimist", "thrifty"],
+      "skills": { "command": 10, "combat": 7, "engineering": 3, "medicine": 6, "agriculture": 3 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "heavy",
+        "rank": "recruit",
+        "xp": 95,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": "m17",
+        "woundedUntil": 4104,
+        "fatigueUntil": 4806
+      }
+    },
+    {
+      "id": "c7",
+      "givenKey": "colonist.given.15",
+      "familyKey": "colonist.family.37",
+      "age": 19,
+      "traits": ["light_sleeper", "night_owl", "haunted"],
+      "skills": { "medicine": 8, "agriculture": 3, "engineering": 4, "command": 3, "combat": 3 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c8",
+      "givenKey": "colonist.given.21",
+      "familyKey": "colonist.family.26",
+      "age": 45,
+      "traits": ["optimist", "loyal", "born_farmer"],
+      "skills": { "medicine": 10, "agriculture": 9, "engineering": 3, "combat": 2, "command": 6 },
+      "morale": 70,
+      "roomId": "r4",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c9",
+      "givenKey": "colonist.given.47",
+      "familyKey": "colonist.family.25",
+      "age": 23,
+      "traits": ["night_owl", "loyal", "optimist"],
+      "skills": { "agriculture": 10, "command": 4, "combat": 4, "engineering": 4, "medicine": 3 },
+      "morale": 70,
+      "roomId": "r4",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c10",
+      "givenKey": "colonist.given.32",
+      "familyKey": "colonist.family.42",
+      "age": 29,
+      "traits": ["steady_hands", "night_owl", "optimist"],
+      "skills": { "medicine": 7, "command": 7, "engineering": 3, "combat": 6, "agriculture": 6 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "rifleman",
+        "rank": "recruit",
+        "xp": 15,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": null,
+        "woundedUntil": 0,
+        "stationedAt": "s6",
+        "arrivesAt": 3175
+      }
+    },
+    {
+      "id": "c11",
+      "givenKey": "colonist.given.43",
+      "familyKey": "colonist.family.23",
+      "age": 19,
+      "traits": ["optimist", "superstitious", "loyal"],
+      "skills": { "engineering": 8, "agriculture": 7, "command": 3, "medicine": 3, "combat": 2 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c12",
+      "givenKey": "colonist.given.16",
+      "familyKey": "colonist.family.19",
+      "age": 49,
+      "traits": ["night_owl", "light_sleeper", "grudge_holder"],
+      "skills": { "engineering": 7, "command": 2, "combat": 2, "medicine": 3, "agriculture": 6 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c13",
+      "givenKey": "colonist.given.21",
+      "familyKey": "colonist.family.32",
+      "age": 20,
+      "traits": ["haunted", "thrifty", "optimist"],
+      "skills": { "command": 10, "engineering": 8, "medicine": 3, "agriculture": 4, "combat": 2 },
+      "morale": 70,
+      "roomId": "r14",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c14",
+      "givenKey": "colonist.given.28",
+      "familyKey": "colonist.family.1",
+      "age": 20,
+      "traits": ["optimist", "haunted", "thrifty"],
+      "skills": { "engineering": 8, "combat": 8, "medicine": 5, "command": 6, "agriculture": 6 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "rifleman",
+        "rank": "recruit",
+        "xp": 95,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": "m17",
+        "woundedUntil": 0,
+        "fatigueUntil": 4806
+      }
+    },
+    {
+      "id": "c15",
+      "givenKey": "colonist.given.8",
+      "familyKey": "colonist.family.37",
+      "age": 21,
+      "traits": ["restless", "camp_cook", "night_owl"],
+      "skills": { "medicine": 10, "combat": 8, "engineering": 3, "command": 2, "agriculture": 4 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "marksman",
+        "rank": "recruit",
+        "xp": 95,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": "m17",
+        "woundedUntil": 0,
+        "fatigueUntil": 4806
+      }
+    },
+    {
+      "id": "c16",
+      "givenKey": "colonist.given.15",
+      "familyKey": "colonist.family.24",
+      "age": 48,
+      "traits": ["packrat", "camp_cook", "light_sleeper"],
+      "skills": { "medicine": 7, "engineering": 2, "agriculture": 3, "command": 4, "combat": 3 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c17",
+      "givenKey": "colonist.given.46",
+      "familyKey": "colonist.family.19",
+      "age": 54,
+      "traits": ["grudge_holder", "optimist", "packrat"],
+      "skills": { "command": 9, "agriculture": 4, "combat": 3, "medicine": 5, "engineering": 5 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c18",
+      "givenKey": "colonist.given.25",
+      "familyKey": "colonist.family.37",
+      "age": 47,
+      "traits": ["tunnel_rat", "optimist", "haunted"],
+      "skills": { "medicine": 8, "engineering": 10, "command": 4, "combat": 2, "agriculture": 6 },
+      "morale": 70,
+      "roomId": "r5",
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c19",
+      "givenKey": "colonist.given.7",
+      "familyKey": "colonist.family.27",
+      "age": 50,
+      "traits": ["claustrophobic", "optimist", "restless"],
+      "skills": { "engineering": 9, "command": 10, "medicine": 6, "combat": 4, "agriculture": 6 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "rifleman",
+        "rank": "recruit",
+        "xp": 95,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": "m17",
+        "woundedUntil": 0,
+        "fatigueUntil": 4806
+      }
+    },
+    {
+      "id": "c20",
+      "givenKey": "colonist.given.32",
+      "familyKey": "colonist.family.3",
+      "age": 57,
+      "traits": ["tunnel_rat", "optimist", "thrifty"],
+      "skills": { "command": 9, "agriculture": 5, "combat": 4, "engineering": 4, "medicine": 2 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6"
+    },
+    {
+      "id": "c21",
+      "givenKey": "colonist.given.kestrel",
+      "familyKey": "colonist.family.hale",
+      "age": 34,
+      "traits": ["loyal", "grudge_holder", "haunted"],
+      "skills": { "engineering": 4, "combat": 9, "medicine": 3, "agriculture": 2, "command": 7 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "named": "hale",
+      "soldier": {
+        "classId": "rifleman",
+        "rank": "sergeant",
+        "xp": 515,
+        "kills": 12,
+        "weaponMark": 2,
+        "armorMark": 2,
+        "active": true,
+        "missionId": "m17",
+        "woundedUntil": 0
+      }
+    },
+    {
+      "id": "c22",
+      "givenKey": "colonist.given.24",
+      "familyKey": "colonist.family.10",
+      "age": 26,
+      "traits": ["packrat", "loyal", "grudge_holder"],
+      "skills": { "combat": 10, "medicine": 7, "engineering": 6, "agriculture": 6, "command": 6 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null
+    },
+    {
+      "id": "c23",
+      "givenKey": "colonist.given.42",
+      "familyKey": "colonist.family.6",
+      "age": 36,
+      "traits": ["restless", "light_sleeper", "tunnel_rat"],
+      "skills": { "agriculture": 8, "command": 8, "medicine": 5, "combat": 3, "engineering": 2 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6",
+      "kindling": { "id": "K-03", "role": "captain" }
+    },
+    {
+      "id": "c24",
+      "givenKey": "colonist.given.22",
+      "familyKey": "colonist.family.17",
+      "age": 23,
+      "traits": ["restless", "superstitious", "packrat"],
+      "skills": { "medicine": 9, "agriculture": 7, "engineering": 6, "combat": 2, "command": 6 },
+      "morale": 70,
+      "roomId": "r16",
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "kindling": { "id": "K-03", "role": "pilot", "rating": 3 }
+    },
+    {
+      "id": "c25",
+      "givenKey": "colonist.given.8",
+      "familyKey": "colonist.family.24",
+      "age": 41,
+      "traits": ["haunted", "restless", "loyal"],
+      "skills": { "command": 10, "combat": 5, "medicine": 5, "engineering": 6, "agriculture": 2 },
+      "morale": 70,
+      "roomId": "r1",
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "kindling": { "id": "K-03", "role": "engineer" }
+    },
+    {
+      "id": "c26",
+      "givenKey": "colonist.given.34",
+      "familyKey": "colonist.family.28",
+      "age": 24,
+      "traits": ["optimist", "loyal", "claustrophobic"],
+      "skills": { "combat": 8, "medicine": 8, "command": 6, "agriculture": 2, "engineering": 2 },
+      "morale": 70,
+      "roomId": "r16",
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "soldier": {
+        "classId": "scout",
+        "rank": "private",
+        "xp": 100,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": false,
+        "missionId": null,
+        "woundedUntil": 0
+      }
+    },
+    {
+      "id": "c27",
+      "givenKey": "colonist.given.15",
+      "familyKey": "colonist.family.14",
+      "age": 56,
+      "traits": ["packrat", "light_sleeper", "haunted"],
+      "skills": { "medicine": 9, "command": 8, "engineering": 2, "combat": 4, "agriculture": 4 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": null,
+      "kindling": { "id": "K-11", "role": "captain" },
+      "soldier": {
+        "classId": "rifleman",
+        "rank": "recruit",
+        "xp": 0,
+        "kills": 0,
+        "weaponMark": 1,
+        "armorMark": 1,
+        "active": true,
+        "missionId": null,
+        "woundedUntil": 0
+      }
+    },
+    {
+      "id": "c28",
+      "givenKey": "colonist.given.31",
+      "familyKey": "colonist.family.46",
+      "age": 54,
+      "traits": ["light_sleeper", "born_farmer", "optimist"],
+      "skills": { "agriculture": 7, "command": 8, "medicine": 3, "engineering": 3, "combat": 4 },
+      "morale": 70,
+      "roomId": null,
+      "building": false,
+      "locked": false,
+      "settlementId": "s6",
+      "kindling": { "id": "K-11", "role": "pilot", "rating": 1 }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r1",
+      "type": "command_bunker",
+      "layer": 0,
+      "x": 0,
+      "cells": 3,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r2",
+      "type": "quarters",
+      "layer": 1,
+      "x": 0,
+      "cells": 2,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r4",
+      "type": "hydroponics",
+      "layer": 1,
+      "x": 3,
+      "cells": 1,
+      "tier": 1,
+      "tray": 488.4000000000001,
+      "powered": true
+    },
+    {
+      "id": "r5",
+      "type": "reactor",
+      "layer": 1,
+      "x": 2,
+      "cells": 1,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r11",
+      "type": "quarters",
+      "layer": 1,
+      "x": 4,
+      "cells": 3,
+      "tier": 1,
+      "tray": 0,
+      "powered": true
+    },
+    {
+      "id": "r14",
+      "type": "mine_shaft",
+      "layer": 1,
+      "x": 7,
+      "cells": 1,
+      "tier": 1,
+      "tray": 175.86666666666656,
+      "powered": true
+    },
+    {
+      "id": "r16",
+      "type": "lab",
+      "layer": 1,
+      "x": 8,
+      "cells": 1,
+      "tier": 1,
+      "tray": 4.533333333333332,
+      "powered": true
+    }
+  ],
+  "layersOpen": 2,
+  "hungry": false,
+  "nextId": 18,
+  "eden": {
+    "hexes": [
+      {
+        "q": -3,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": false,
+        "feature": "ruin"
+      },
+      {
+        "q": -3,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -3,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -3,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": -2,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": -2,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -2,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -2,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true,
+        "improvement": "farm"
+      },
+      {
+        "q": -2,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": true,
+        "feature": "foundry"
+      },
+      {
+        "q": -1,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": -1,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true,
+        "improvement": "farm"
+      },
+      {
+        "q": -1,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true,
+        "improvement": "mine"
+      },
+      {
+        "q": -1,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 0,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": true,
+        "feature": "relay"
+      },
+      {
+        "q": 0,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 0,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": true,
+        "improvement": "road"
+      },
+      {
+        "q": 0,
+        "r": 3,
+        "region": "ashfall_canyon",
+        "terrain": "glass",
+        "river": false,
+        "revealed": true,
+        "feature": "stronghold"
+      },
+      {
+        "q": 1,
+        "r": -4,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 1,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 1,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true,
+        "improvement": "mine"
+      },
+      {
+        "q": 1,
+        "r": 2,
+        "region": "ashfall_canyon",
+        "terrain": "forest",
+        "river": false,
+        "revealed": true,
+        "feature": "ruin"
+      },
+      {
+        "q": 2,
+        "r": -4,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": false
+      },
+      {
+        "q": 2,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 2,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "flats",
+        "river": true,
+        "revealed": true,
+        "improvement": "farm"
+      },
+      {
+        "q": 2,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 2,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 2,
+        "r": 1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 3,
+        "r": -4,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 3,
+        "r": -3,
+        "region": "ashfall_canyon",
+        "terrain": "ash",
+        "river": true,
+        "revealed": true,
+        "feature": "dampener"
+      },
+      {
+        "q": 3,
+        "r": -2,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 3,
+        "r": -1,
+        "region": "ashfall_canyon",
+        "terrain": "canyon",
+        "river": false,
+        "revealed": true
+      },
+      {
+        "q": 3,
+        "r": 0,
+        "region": "ashfall_canyon",
+        "terrain": "mountains",
+        "river": false,
+        "revealed": true
+      }
+    ],
+    "landing": "0,0",
+    "settlements": [
+      {
+        "id": "s6",
+        "q": 0,
+        "r": 0,
+        "foundedAt": 2725,
+        "held": [
+          "0,0",
+          "-1,1",
+          "0,1",
+          "1,0",
+          "1,-1",
+          "0,-1",
+          "-1,0",
+          "-1,2",
+          "-2,2",
+          "2,-2",
+          "1,1",
+          "0,2"
+        ],
+        "crewOrder": ["farm", "mine", "dig_site", "turret_nest"],
+        "stockpile": { "rations": 599.8333333333334, "alloys": 600, "data": 0, "cryo": 0 },
+        "hungry": false,
+        "job": { "hex": "0,1", "improvement": "habitat", "remaining": 108 }
+      }
+    ],
+    "shuttle": {
+      "nextRun": 6180,
+      "down": ["c22", "c5"],
+      "bound": { "c22": "s6", "c5": "s6" },
+      "up": [],
+      "order": "standard",
+      "chaffNext": false,
+      "flyAt": 6180,
+      "readyAt": 0,
+      "destroyed": false,
+      "upgrades": [],
+      "pilot": null
+    }
+  },
+  "missions": [
+    {
+      "id": "m17",
+      "kind": "assault",
+      "hex": "1,-2",
+      "mode": "auto",
+      "doctrine": "standard",
+      "soldierIds": ["c21", "c6", "c14", "c15", "c19"],
+      "supportId": null,
+      "originId": "s6",
+      "origin": { "q": 0, "r": 0 },
+      "launchedAt": 5995,
+      "departAt": 5995,
+      "arriveAt": 6045,
+      "completeAt": 6285,
+      "travelBack": 50,
+      "returnAt": null,
+      "status": "outbound",
+      "intel": "none",
+      "battleSeed": 1969001229,
+      "contactAt": null,
+      "garrisonSize": 0,
+      "openedAt": null,
+      "story": "lander"
+    }
+  ],
+  "intel": { "0,2": 3932, "-3,2": 4313, "3,-2": 4703 },
+  "aegis": {
+    "tier": 2,
+    "tierChangedAt": 5996,
+    "lastSeen": 6003,
+    "nextAt": 6663,
+    "nextExtraAt": 0,
+    "extraRate": 0,
+    "foundriesDestroyed": 0,
+    "attacks": [],
+    "act": 1
+  },
+  "vault": {
+    "incidents": [],
+    "responders": [],
+    "pending": [],
+    "vigils": [{ "id": "v1", "region": "ashfall_canyon", "active": true, "nextPass": 13 }],
+    "shield": { "charges": 0, "progress": 0 },
+    "nextId": 15,
+    "unlocks": ["shield_array"],
+    "fallen": [
+      {
+        "id": "K-13:captain",
+        "givenKey": "colonist.given.19",
+        "familyKey": "colonist.family.9",
+        "cause": "ambush",
+        "minute": 4371,
+        "skill": "agriculture"
+      },
+      {
+        "id": "K-13:pilot",
+        "givenKey": "colonist.given.34",
+        "familyKey": "colonist.family.16",
+        "cause": "ambush",
+        "minute": 4371,
+        "skill": "command"
+      },
+      {
+        "id": "K-13:engineer",
+        "givenKey": "colonist.given.24",
+        "familyKey": "colonist.family.30",
+        "cause": "ambush",
+        "minute": 4371,
+        "skill": "engineering"
+      },
+      {
+        "id": "K-13:gunnery",
+        "givenKey": "colonist.given.26",
+        "familyKey": "colonist.family.26",
+        "cause": "ambush",
+        "minute": 4371,
+        "skill": "engineering"
+      }
+    ],
+    "coveringUntil": 0,
+    "armed": [],
+    "pressureDoors": false,
+    "prologue": { "roomIds": ["r4", "r5", "r2"], "startedAt": 2425, "saved": "r4" }
+  },
+  "campaign": {
+    "mode": "story",
+    "act": 1,
+    "chapter": 3,
+    "phase": "chapter",
+    "startedAt": 2425,
+    "chapterStartedAt": 5645,
+    "done": ["salvage_lab", "new_mine", "stores"],
+    "flags": [
+      "lost_reactor",
+      "lost_quarters",
+      "prologue_done",
+      "first_light_launched",
+      "hale_joined"
+    ],
+    "choices": { "exercise_grade": "2", "live_fire": "auto", "saved": "hydroponics" },
+    "sites": { "pod": "0,2", "lander": "1,-2", "sentinel_line": "2,-3", "canyon_mouth": "3,-4" },
+    "won": ["first_light", "pod"],
+    "attacks": {},
+    "unlocks": ["missions", "research", "briefings", "shield_array"],
+    "trust": { "okafor": 58, "takeda": 60, "moreau": 55, "wren": 50, "hale": 50 },
+    "events": {
+      "seen": [
+        "takeda_ash",
+        "hydro_blight",
+        "moreau_still",
+        "cradle_fault",
+        "okafor_drill",
+        "ration_crate"
+      ],
+      "pending": null,
+      "nextAt": 6262
+    },
+    "completedAt": null
+  },
+  "research": {
+    "done": [],
+    "active": [{ "id": "fireteam_doctrine", "startedAt": 5995, "remaining": 22, "total": 30 }],
+    "queue": [],
+    "breakthroughs": []
+  },
+  "military": {
+    "armory": {},
+    "queue": [],
+    "presets": [null, null, null],
+    "hull": { "shuttle_bay": { "tier": 1 }, "cryo_bay": { "tier": 1 } }
+  },
+  "kindlings": {
+    "wing": [
+      {
+        "id": "K-01",
+        "no": 1,
+        "place": "aboard",
+        "hex": null,
+        "fate": "aboard",
+        "status": "aboard",
+        "survivors": 0,
+        "officers": [
+          {
+            "givenKey": "colonist.given.40",
+            "familyKey": "colonist.family.21",
+            "age": 31,
+            "traits": ["haunted", "packrat", "grudge_holder"],
+            "skills": {
+              "combat": 8,
+              "medicine": 2,
+              "command": 7,
+              "agriculture": 4,
+              "engineering": 4
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.22",
+            "familyKey": "colonist.family.11",
+            "age": 38,
+            "traits": ["optimist", "claustrophobic", "light_sleeper"],
+            "skills": {
+              "engineering": 9,
+              "medicine": 7,
+              "command": 6,
+              "agriculture": 5,
+              "combat": 6
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 2
+          },
+          {
+            "givenKey": "colonist.given.3",
+            "familyKey": "colonist.family.15",
+            "age": 51,
+            "traits": ["sharp_mind", "haunted", "loyal"],
+            "skills": {
+              "command": 7,
+              "combat": 10,
+              "agriculture": 6,
+              "engineering": 8,
+              "medicine": 5
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.28",
+            "familyKey": "colonist.family.9",
+            "age": 37,
+            "traits": ["claustrophobic", "sharp_mind", "grudge_holder"],
+            "skills": {
+              "medicine": 9,
+              "agriculture": 5,
+              "command": 5,
+              "engineering": 2,
+              "combat": 6
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "survey",
+        "pods": [],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-02",
+        "no": 2,
+        "place": "aboard",
+        "hex": null,
+        "fate": "aboard",
+        "status": "aboard",
+        "survivors": 0,
+        "officers": [
+          {
+            "givenKey": "colonist.given.11",
+            "familyKey": "colonist.family.48",
+            "age": 38,
+            "traits": ["tunnel_rat", "optimist", "loyal"],
+            "skills": {
+              "command": 8,
+              "agriculture": 4,
+              "engineering": 5,
+              "combat": 6,
+              "medicine": 6
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.3",
+            "familyKey": "colonist.family.30",
+            "age": 34,
+            "traits": ["haunted", "restless", "superstitious"],
+            "skills": {
+              "command": 8,
+              "agriculture": 7,
+              "combat": 4,
+              "medicine": 4,
+              "engineering": 5
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.34",
+            "familyKey": "colonist.family.36",
+            "age": 20,
+            "traits": ["thrifty", "claustrophobic", "optimist"],
+            "skills": {
+              "agriculture": 8,
+              "command": 5,
+              "medicine": 2,
+              "engineering": 6,
+              "combat": 3
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.31",
+            "familyKey": "colonist.family.20",
+            "age": 54,
+            "traits": ["optimist", "superstitious", "grudge_holder"],
+            "skills": {
+              "combat": 6,
+              "command": 7,
+              "agriculture": 5,
+              "engineering": 3,
+              "medicine": 5
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "spares",
+        "pods": [],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-03",
+        "no": 3,
+        "place": "ashfall_canyon",
+        "hex": "-2,3",
+        "fate": "survived",
+        "status": "recovered",
+        "survivors": 114,
+        "officers": [
+          {
+            "givenKey": "colonist.given.42",
+            "familyKey": "colonist.family.6",
+            "age": 36,
+            "traits": ["restless", "light_sleeper", "tunnel_rat"],
+            "skills": {
+              "agriculture": 8,
+              "command": 8,
+              "medicine": 5,
+              "combat": 3,
+              "engineering": 2
+            },
+            "role": "captain",
+            "alive": true,
+            "colonistId": "c23"
+          },
+          {
+            "givenKey": "colonist.given.22",
+            "familyKey": "colonist.family.17",
+            "age": 23,
+            "traits": ["restless", "superstitious", "packrat"],
+            "skills": {
+              "medicine": 9,
+              "agriculture": 7,
+              "engineering": 6,
+              "combat": 2,
+              "command": 6
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 3,
+            "colonistId": "c24"
+          },
+          {
+            "givenKey": "colonist.given.8",
+            "familyKey": "colonist.family.24",
+            "age": 41,
+            "traits": ["haunted", "restless", "loyal"],
+            "skills": {
+              "command": 10,
+              "combat": 5,
+              "medicine": 5,
+              "engineering": 6,
+              "agriculture": 2
+            },
+            "role": "engineer",
+            "alive": true,
+            "colonistId": "c25"
+          },
+          {
+            "givenKey": "colonist.given.41",
+            "familyKey": "colonist.family.11",
+            "age": 53,
+            "traits": ["thrifty", "optimist", "claustrophobic"],
+            "skills": {
+              "medicine": 9,
+              "agriculture": 8,
+              "combat": 7,
+              "engineering": 3,
+              "command": 3
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "rations",
+        "pods": [
+          {
+            "id": "K-03:p1",
+            "from": "K-03",
+            "hex": "1,1",
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-03:p2",
+            "from": "K-03",
+            "hex": "-1,3",
+            "pods": 1,
+            "people": 10,
+            "load": null,
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-03:p3",
+            "from": "K-03",
+            "hex": "0,2",
+            "pods": 2,
+            "people": 11,
+            "load": "medical",
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-03:p4",
+            "from": "K-03",
+            "hex": "-2,2",
+            "pods": 2,
+            "people": 12,
+            "load": null,
+            "found": true,
+            "home": true
+          }
+        ],
+        "site": null,
+        "fix": "-2,2",
+        "heardAt": 2425,
+        "locatedAt": 3175,
+        "doneAt": 3932,
+        "box": true,
+        "home": 114,
+        "wounded": false,
+        "story": "hale"
+      },
+      {
+        "id": "K-04",
+        "no": 4,
+        "place": "ashfall_canyon",
+        "hex": "1,-3",
+        "fate": "survived",
+        "status": "heard",
+        "survivors": 78,
+        "officers": [
+          {
+            "givenKey": "colonist.given.5",
+            "familyKey": "colonist.family.14",
+            "age": 22,
+            "traits": ["tunnel_rat", "light_sleeper", "claustrophobic"],
+            "skills": {
+              "medicine": 8,
+              "combat": 3,
+              "engineering": 4,
+              "agriculture": 5,
+              "command": 9
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.23",
+            "familyKey": "colonist.family.18",
+            "age": 33,
+            "traits": ["superstitious", "tunnel_rat", "packrat"],
+            "skills": {
+              "command": 6,
+              "agriculture": 9,
+              "engineering": 2,
+              "medicine": 6,
+              "combat": 5
+            },
+            "role": "pilot",
+            "alive": false,
+            "rating": 1
+          },
+          {
+            "givenKey": "colonist.given.34",
+            "familyKey": "colonist.family.31",
+            "age": 25,
+            "traits": ["grudge_holder", "superstitious", "night_owl"],
+            "skills": {
+              "combat": 7,
+              "engineering": 8,
+              "agriculture": 6,
+              "medicine": 2,
+              "command": 5
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.40",
+            "familyKey": "colonist.family.2",
+            "age": 24,
+            "traits": ["thrifty", "light_sleeper", "tunnel_rat"],
+            "skills": {
+              "engineering": 10,
+              "combat": 8,
+              "medicine": 3,
+              "command": 6,
+              "agriculture": 5
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "spares",
+        "pods": [
+          {
+            "id": "K-04:p1",
+            "from": "K-04",
+            "hex": "2,-4",
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-04:p2",
+            "from": "K-04",
+            "hex": "0,-3",
+            "pods": 2,
+            "people": 11,
+            "load": null,
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": "1,-4",
+        "heardAt": 2425,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-05",
+        "no": 5,
+        "place": "glass_flats",
+        "hex": null,
+        "fate": "survived",
+        "status": "missing",
+        "survivors": 63,
+        "officers": [
+          {
+            "givenKey": "colonist.given.4",
+            "familyKey": "colonist.family.14",
+            "age": 28,
+            "traits": ["restless", "loyal", "superstitious"],
+            "skills": {
+              "agriculture": 8,
+              "command": 8,
+              "combat": 3,
+              "engineering": 3,
+              "medicine": 5
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.31",
+            "familyKey": "colonist.family.22",
+            "age": 49,
+            "traits": ["superstitious", "claustrophobic", "haunted"],
+            "skills": {
+              "agriculture": 10,
+              "medicine": 9,
+              "command": 8,
+              "combat": 4,
+              "engineering": 3
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 1
+          },
+          {
+            "givenKey": "colonist.given.46",
+            "familyKey": "colonist.family.40",
+            "age": 49,
+            "traits": ["haunted", "camp_cook", "night_owl"],
+            "skills": {
+              "agriculture": 9,
+              "engineering": 7,
+              "command": 4,
+              "combat": 3,
+              "medicine": 3
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.5",
+            "familyKey": "colonist.family.36",
+            "age": 58,
+            "traits": ["restless", "packrat", "sharp_mind"],
+            "skills": {
+              "engineering": 8,
+              "command": 6,
+              "combat": 6,
+              "agriculture": 5,
+              "medicine": 3
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "rations",
+        "pods": [
+          {
+            "id": "K-05:p1",
+            "from": "K-05",
+            "hex": null,
+            "pods": 1,
+            "people": 10,
+            "load": "medical",
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-05:p2",
+            "from": "K-05",
+            "hex": null,
+            "pods": 1,
+            "people": 8,
+            "load": "medical",
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-05:p3",
+            "from": "K-05",
+            "hex": null,
+            "pods": 2,
+            "people": 11,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-05:p4",
+            "from": "K-05",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-06",
+        "no": 6,
+        "place": "silverrun_basin",
+        "hex": null,
+        "fate": "taken",
+        "status": "missing",
+        "survivors": 147,
+        "officers": [
+          {
+            "givenKey": "colonist.given.38",
+            "familyKey": "colonist.family.9",
+            "age": 39,
+            "traits": ["night_owl", "optimist", "packrat"],
+            "skills": {
+              "combat": 10,
+              "command": 8,
+              "agriculture": 6,
+              "medicine": 4,
+              "engineering": 4
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.29",
+            "familyKey": "colonist.family.20",
+            "age": 26,
+            "traits": ["night_owl", "thrifty", "restless"],
+            "skills": {
+              "command": 8,
+              "medicine": 7,
+              "agriculture": 5,
+              "combat": 6,
+              "engineering": 6
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.27",
+            "familyKey": "colonist.family.41",
+            "age": 25,
+            "traits": ["sharp_mind", "night_owl", "loyal"],
+            "skills": {
+              "medicine": 10,
+              "agriculture": 8,
+              "combat": 3,
+              "engineering": 7,
+              "command": 3
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.41",
+            "familyKey": "colonist.family.27",
+            "age": 26,
+            "traits": ["optimist", "claustrophobic", "steady_hands"],
+            "skills": {
+              "agriculture": 8,
+              "medicine": 10,
+              "engineering": 5,
+              "combat": 6,
+              "command": 2
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "survey",
+        "pods": [
+          {
+            "id": "K-06:p1",
+            "from": "K-06",
+            "hex": null,
+            "pods": 3,
+            "people": 22,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-06:p2",
+            "from": "K-06",
+            "hex": null,
+            "pods": 3,
+            "people": 21,
+            "load": null,
+            "found": false,
+            "home": false,
+            "specialist": {
+              "kind": "scout",
+              "person": {
+                "givenKey": "colonist.given.8",
+                "familyKey": "colonist.family.25",
+                "age": 54,
+                "traits": ["superstitious", "camp_cook", "night_owl"],
+                "skills": {
+                  "agriculture": 8,
+                  "command": 9,
+                  "medicine": 4,
+                  "engineering": 3,
+                  "combat": 9
+                }
+              }
+            }
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-07",
+        "no": 7,
+        "place": "silverrun_basin",
+        "hex": null,
+        "fate": "survived",
+        "status": "missing",
+        "survivors": 126,
+        "officers": [
+          {
+            "givenKey": "colonist.given.7",
+            "familyKey": "colonist.family.25",
+            "age": 36,
+            "traits": ["haunted", "claustrophobic", "restless"],
+            "skills": {
+              "command": 9,
+              "agriculture": 4,
+              "combat": 5,
+              "engineering": 4,
+              "medicine": 2
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.17",
+            "familyKey": "colonist.family.12",
+            "age": 32,
+            "traits": ["camp_cook", "claustrophobic", "packrat"],
+            "skills": {
+              "medicine": 9,
+              "agriculture": 9,
+              "engineering": 3,
+              "command": 8,
+              "combat": 5
+            },
+            "role": "pilot",
+            "alive": false,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.13",
+            "familyKey": "colonist.family.44",
+            "age": 37,
+            "traits": ["optimist", "packrat", "claustrophobic"],
+            "skills": {
+              "combat": 8,
+              "medicine": 4,
+              "agriculture": 6,
+              "engineering": 8,
+              "command": 6
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.12",
+            "familyKey": "colonist.family.47",
+            "age": 30,
+            "traits": ["packrat", "optimist", "camp_cook"],
+            "skills": {
+              "combat": 7,
+              "engineering": 2,
+              "command": 5,
+              "agriculture": 3,
+              "medicine": 5
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "rations",
+        "pods": [
+          {
+            "id": "K-07:p1",
+            "from": "K-07",
+            "hex": null,
+            "pods": 2,
+            "people": 15,
+            "load": null,
+            "found": false,
+            "home": false,
+            "specialist": {
+              "kind": "medic",
+              "person": {
+                "givenKey": "colonist.given.25",
+                "familyKey": "colonist.family.10",
+                "age": 36,
+                "traits": ["light_sleeper", "loyal", "tunnel_rat"],
+                "skills": {
+                  "combat": 7,
+                  "engineering": 6,
+                  "medicine": 9,
+                  "agriculture": 2,
+                  "command": 5
+                }
+              }
+            }
+          },
+          {
+            "id": "K-07:p2",
+            "from": "K-07",
+            "hex": null,
+            "pods": 2,
+            "people": 18,
+            "load": null,
+            "found": false,
+            "home": false,
+            "specialist": {
+              "kind": "medic",
+              "person": {
+                "givenKey": "colonist.given.42",
+                "familyKey": "colonist.family.43",
+                "age": 51,
+                "traits": ["haunted", "born_farmer", "superstitious"],
+                "skills": {
+                  "medicine": 9,
+                  "engineering": 9,
+                  "agriculture": 3,
+                  "command": 3,
+                  "combat": 6
+                }
+              }
+            }
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false,
+        "story": "courier_case"
+      },
+      {
+        "id": "K-08",
+        "no": 8,
+        "place": "ashfall_canyon",
+        "hex": "-2,-1",
+        "fate": "survived",
+        "status": "heard",
+        "survivors": 123,
+        "officers": [
+          {
+            "givenKey": "colonist.given.11",
+            "familyKey": "colonist.family.27",
+            "age": 24,
+            "traits": ["packrat", "grudge_holder", "claustrophobic"],
+            "skills": {
+              "agriculture": 10,
+              "engineering": 9,
+              "command": 8,
+              "combat": 2,
+              "medicine": 4
+            },
+            "role": "captain",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.16",
+            "familyKey": "colonist.family.8",
+            "age": 30,
+            "traits": ["night_owl", "restless", "superstitious"],
+            "skills": {
+              "command": 7,
+              "combat": 10,
+              "engineering": 5,
+              "medicine": 3,
+              "agriculture": 4
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 1
+          },
+          {
+            "givenKey": "colonist.given.4",
+            "familyKey": "colonist.family.44",
+            "age": 20,
+            "traits": ["night_owl", "camp_cook", "thrifty"],
+            "skills": {
+              "agriculture": 7,
+              "command": 4,
+              "engineering": 8,
+              "medicine": 4,
+              "combat": 3
+            },
+            "role": "engineer",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.22",
+            "familyKey": "colonist.family.39",
+            "age": 34,
+            "traits": ["thrifty", "superstitious", "tunnel_rat"],
+            "skills": {
+              "agriculture": 9,
+              "combat": 6,
+              "engineering": 5,
+              "command": 5,
+              "medicine": 2
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "rations",
+        "pods": [
+          {
+            "id": "K-08:p1",
+            "from": "K-08",
+            "hex": "-3,1",
+            "pods": 2,
+            "people": 19,
+            "load": "spares",
+            "found": false,
+            "home": false,
+            "specialist": {
+              "kind": "rifleman",
+              "person": {
+                "givenKey": "colonist.given.33",
+                "familyKey": "colonist.family.45",
+                "age": 44,
+                "traits": ["haunted", "optimist", "sharp_mind"],
+                "skills": {
+                  "agriculture": 8,
+                  "medicine": 9,
+                  "command": 2,
+                  "combat": 9,
+                  "engineering": 5
+                }
+              }
+            }
+          },
+          {
+            "id": "K-08:p2",
+            "from": "K-08",
+            "hex": "1,-2",
+            "pods": 2,
+            "people": 15,
+            "load": null,
+            "found": true,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": "-2,-1",
+        "heardAt": 2425,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-09",
+        "no": 9,
+        "place": "silverrun_basin",
+        "hex": null,
+        "fate": "survived",
+        "status": "missing",
+        "survivors": 111,
+        "officers": [
+          {
+            "givenKey": "colonist.given.21",
+            "familyKey": "colonist.family.29",
+            "age": 44,
+            "traits": ["superstitious", "steady_hands", "restless"],
+            "skills": {
+              "agriculture": 9,
+              "medicine": 3,
+              "command": 9,
+              "combat": 2,
+              "engineering": 4
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.18",
+            "familyKey": "colonist.family.11",
+            "age": 57,
+            "traits": ["light_sleeper", "optimist", "grudge_holder"],
+            "skills": {
+              "engineering": 10,
+              "agriculture": 10,
+              "command": 6,
+              "medicine": 4,
+              "combat": 3
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.14",
+            "familyKey": "colonist.family.47",
+            "age": 25,
+            "traits": ["thrifty", "sharp_mind", "grudge_holder"],
+            "skills": {
+              "command": 7,
+              "agriculture": 10,
+              "combat": 2,
+              "engineering": 7,
+              "medicine": 4
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.7",
+            "familyKey": "colonist.family.12",
+            "age": 25,
+            "traits": ["light_sleeper", "camp_cook", "claustrophobic"],
+            "skills": {
+              "medicine": 8,
+              "engineering": 5,
+              "combat": 7,
+              "agriculture": 2,
+              "command": 2
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "spares",
+        "pods": [
+          {
+            "id": "K-09:p1",
+            "from": "K-09",
+            "hex": null,
+            "pods": 2,
+            "people": 11,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-09:p2",
+            "from": "K-09",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-09:p3",
+            "from": "K-09",
+            "hex": null,
+            "pods": 2,
+            "people": 12,
+            "load": null,
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-10",
+        "no": 10,
+        "place": "silverrun_basin",
+        "hex": null,
+        "fate": "lost",
+        "status": "missing",
+        "survivors": 0,
+        "officers": [
+          {
+            "givenKey": "colonist.given.2",
+            "familyKey": "colonist.family.45",
+            "age": 24,
+            "traits": ["tunnel_rat", "grudge_holder", "thrifty"],
+            "skills": {
+              "command": 8,
+              "medicine": 3,
+              "agriculture": 6,
+              "combat": 4,
+              "engineering": 6
+            },
+            "role": "captain",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.43",
+            "familyKey": "colonist.family.13",
+            "age": 51,
+            "traits": ["grudge_holder", "claustrophobic", "restless"],
+            "skills": {
+              "agriculture": 9,
+              "combat": 2,
+              "command": 6,
+              "engineering": 6,
+              "medicine": 6
+            },
+            "role": "pilot",
+            "alive": false,
+            "rating": 2
+          },
+          {
+            "givenKey": "colonist.given.8",
+            "familyKey": "colonist.family.6",
+            "age": 54,
+            "traits": ["superstitious", "claustrophobic", "grudge_holder"],
+            "skills": {
+              "agriculture": 7,
+              "engineering": 7,
+              "combat": 6,
+              "command": 3,
+              "medicine": 6
+            },
+            "role": "engineer",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.31",
+            "familyKey": "colonist.family.31",
+            "age": 21,
+            "traits": ["restless", "loyal", "tunnel_rat"],
+            "skills": {
+              "engineering": 8,
+              "agriculture": 7,
+              "command": 2,
+              "medicine": 5,
+              "combat": 8
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "spares",
+        "pods": [
+          {
+            "id": "K-10:p1",
+            "from": "K-10",
+            "hex": null,
+            "pods": 2,
+            "people": 11,
+            "load": "spares",
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-10:p2",
+            "from": "K-10",
+            "hex": null,
+            "pods": 1,
+            "people": 10,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-10:p3",
+            "from": "K-10",
+            "hex": null,
+            "pods": 1,
+            "people": 10,
+            "load": "spares",
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-10:p4",
+            "from": "K-10",
+            "hex": null,
+            "pods": 2,
+            "people": 11,
+            "load": "rations",
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-11",
+        "no": 11,
+        "place": "ashfall_canyon",
+        "hex": "3,-2",
+        "fate": "survived",
+        "status": "recovered",
+        "survivors": 78,
+        "officers": [
+          {
+            "givenKey": "colonist.given.15",
+            "familyKey": "colonist.family.14",
+            "age": 56,
+            "traits": ["packrat", "light_sleeper", "haunted"],
+            "skills": {
+              "medicine": 9,
+              "command": 8,
+              "engineering": 2,
+              "combat": 4,
+              "agriculture": 4
+            },
+            "role": "captain",
+            "alive": true,
+            "colonistId": "c27"
+          },
+          {
+            "givenKey": "colonist.given.31",
+            "familyKey": "colonist.family.46",
+            "age": 54,
+            "traits": ["light_sleeper", "born_farmer", "optimist"],
+            "skills": {
+              "agriculture": 7,
+              "command": 8,
+              "medicine": 3,
+              "engineering": 3,
+              "combat": 4
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 1,
+            "colonistId": "c28"
+          },
+          {
+            "givenKey": "colonist.given.27",
+            "familyKey": "colonist.family.23",
+            "age": 53,
+            "traits": ["loyal", "optimist", "night_owl"],
+            "skills": {
+              "agriculture": 7,
+              "medicine": 3,
+              "combat": 4,
+              "engineering": 7,
+              "command": 2
+            },
+            "role": "engineer",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.2",
+            "familyKey": "colonist.family.36",
+            "age": 22,
+            "traits": ["grudge_holder", "claustrophobic", "light_sleeper"],
+            "skills": {
+              "medicine": 10,
+              "combat": 7,
+              "engineering": 3,
+              "agriculture": 2,
+              "command": 5
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "survey",
+        "pods": [
+          {
+            "id": "K-11:p1",
+            "from": "K-11",
+            "hex": "3,-1",
+            "pods": 1,
+            "people": 8,
+            "load": null,
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-11:p2",
+            "from": "K-11",
+            "hex": "2,1",
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": true,
+            "home": false
+          },
+          {
+            "id": "K-11:p3",
+            "from": "K-11",
+            "hex": "2,-2",
+            "pods": 1,
+            "people": 8,
+            "load": null,
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-11:p4",
+            "from": "K-11",
+            "hex": "2,-1",
+            "pods": 1,
+            "people": 8,
+            "load": null,
+            "found": true,
+            "home": true
+          }
+        ],
+        "site": null,
+        "fix": "3,-2",
+        "heardAt": 2425,
+        "locatedAt": 4205,
+        "doneAt": 4761,
+        "box": true,
+        "home": 78,
+        "wounded": false
+      },
+      {
+        "id": "K-12",
+        "no": 12,
+        "place": "glass_flats",
+        "hex": null,
+        "fate": "taken",
+        "status": "missing",
+        "survivors": 120,
+        "officers": [
+          {
+            "givenKey": "colonist.given.1",
+            "familyKey": "colonist.family.17",
+            "age": 42,
+            "traits": ["night_owl", "grudge_holder", "restless"],
+            "skills": {
+              "agriculture": 10,
+              "medicine": 5,
+              "combat": 6,
+              "engineering": 3,
+              "command": 8
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.34",
+            "familyKey": "colonist.family.23",
+            "age": 42,
+            "traits": ["light_sleeper", "born_farmer", "haunted"],
+            "skills": {
+              "medicine": 9,
+              "agriculture": 10,
+              "combat": 5,
+              "command": 8,
+              "engineering": 5
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 2
+          },
+          {
+            "givenKey": "colonist.given.48",
+            "familyKey": "colonist.family.27",
+            "age": 40,
+            "traits": ["haunted", "night_owl", "steady_hands"],
+            "skills": {
+              "engineering": 6,
+              "agriculture": 5,
+              "combat": 5,
+              "command": 5,
+              "medicine": 4
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.8",
+            "familyKey": "colonist.family.14",
+            "age": 48,
+            "traits": ["loyal", "sharp_mind", "haunted"],
+            "skills": {
+              "medicine": 7,
+              "combat": 8,
+              "agriculture": 2,
+              "command": 3,
+              "engineering": 2
+            },
+            "role": "gunnery",
+            "alive": true
+          }
+        ],
+        "load": "survey",
+        "pods": [
+          {
+            "id": "K-12:p1",
+            "from": "K-12",
+            "hex": null,
+            "pods": 2,
+            "people": 13,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-12:p2",
+            "from": "K-12",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false,
+            "specialist": {
+              "kind": "engineer",
+              "person": {
+                "givenKey": "colonist.given.4",
+                "familyKey": "colonist.family.17",
+                "age": 30,
+                "traits": ["night_owl", "superstitious", "loyal"],
+                "skills": {
+                  "combat": 10,
+                  "agriculture": 7,
+                  "command": 3,
+                  "medicine": 6,
+                  "engineering": 9
+                }
+              }
+            }
+          },
+          {
+            "id": "K-12:p3",
+            "from": "K-12",
+            "hex": null,
+            "pods": 2,
+            "people": 12,
+            "load": "rations",
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-12:p4",
+            "from": "K-12",
+            "hex": null,
+            "pods": 2,
+            "people": 11,
+            "load": "medical",
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false,
+        "story": "taken_story"
+      },
+      {
+        "id": "K-13",
+        "no": 13,
+        "place": "ashfall_canyon",
+        "hex": "-3,2",
+        "fate": "lost",
+        "status": "lost",
+        "survivors": 0,
+        "officers": [
+          {
+            "givenKey": "colonist.given.19",
+            "familyKey": "colonist.family.9",
+            "age": 37,
+            "traits": ["grudge_holder", "night_owl", "superstitious"],
+            "skills": {
+              "agriculture": 9,
+              "command": 8,
+              "engineering": 3,
+              "medicine": 2,
+              "combat": 2
+            },
+            "role": "captain",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.34",
+            "familyKey": "colonist.family.16",
+            "age": 39,
+            "traits": ["steady_hands", "loyal", "claustrophobic"],
+            "skills": {
+              "command": 8,
+              "medicine": 6,
+              "engineering": 6,
+              "agriculture": 5,
+              "combat": 2
+            },
+            "role": "pilot",
+            "alive": false,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.24",
+            "familyKey": "colonist.family.30",
+            "age": 44,
+            "traits": ["haunted", "tunnel_rat", "optimist"],
+            "skills": {
+              "engineering": 6,
+              "agriculture": 3,
+              "medicine": 3,
+              "combat": 3,
+              "command": 5
+            },
+            "role": "engineer",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.26",
+            "familyKey": "colonist.family.26",
+            "age": 43,
+            "traits": ["thrifty", "grudge_holder", "night_owl"],
+            "skills": {
+              "engineering": 9,
+              "medicine": 9,
+              "combat": 6,
+              "command": 2,
+              "agriculture": 3
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "spares",
+        "pods": [
+          {
+            "id": "K-13:p1",
+            "from": "K-13",
+            "hex": "-2,1",
+            "pods": 1,
+            "people": 10,
+            "load": null,
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-13:p2",
+            "from": "K-13",
+            "hex": "-1,3",
+            "pods": 1,
+            "people": 8,
+            "load": null,
+            "found": true,
+            "home": true
+          },
+          {
+            "id": "K-13:p3",
+            "from": "K-13",
+            "hex": "-3,3",
+            "pods": 2,
+            "people": 11,
+            "load": null,
+            "found": true,
+            "home": true,
+            "specialist": {
+              "kind": "scout",
+              "person": {
+                "givenKey": "colonist.given.34",
+                "familyKey": "colonist.family.28",
+                "age": 24,
+                "traits": ["optimist", "loyal", "claustrophobic"],
+                "skills": {
+                  "combat": 8,
+                  "medicine": 8,
+                  "command": 6,
+                  "agriculture": 2,
+                  "engineering": 2
+                }
+              }
+            }
+          }
+        ],
+        "site": null,
+        "fix": "-3,3",
+        "heardAt": 2425,
+        "locatedAt": 3905,
+        "doneAt": 4371,
+        "box": true,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-14",
+        "no": 14,
+        "place": "glass_flats",
+        "hex": null,
+        "fate": "lost",
+        "status": "missing",
+        "survivors": 0,
+        "officers": [
+          {
+            "givenKey": "colonist.given.23",
+            "familyKey": "colonist.family.48",
+            "age": 49,
+            "traits": ["born_farmer", "night_owl", "thrifty"],
+            "skills": {
+              "agriculture": 8,
+              "medicine": 7,
+              "engineering": 4,
+              "command": 8,
+              "combat": 6
+            },
+            "role": "captain",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.27",
+            "familyKey": "colonist.family.8",
+            "age": 29,
+            "traits": ["haunted", "loyal", "steady_hands"],
+            "skills": {
+              "medicine": 7,
+              "combat": 7,
+              "command": 7,
+              "engineering": 5,
+              "agriculture": 2
+            },
+            "role": "pilot",
+            "alive": false,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.20",
+            "familyKey": "colonist.family.45",
+            "age": 33,
+            "traits": ["grudge_holder", "optimist", "loyal"],
+            "skills": {
+              "medicine": 10,
+              "combat": 2,
+              "engineering": 8,
+              "command": 6,
+              "agriculture": 6
+            },
+            "role": "engineer",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.46",
+            "familyKey": "colonist.family.26",
+            "age": 58,
+            "traits": ["grudge_holder", "thrifty", "born_farmer"],
+            "skills": {
+              "medicine": 7,
+              "engineering": 2,
+              "command": 6,
+              "combat": 7,
+              "agriculture": 5
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "rations",
+        "pods": [
+          {
+            "id": "K-14:p1",
+            "from": "K-14",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-14:p2",
+            "from": "K-14",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-15",
+        "no": 15,
+        "place": "glass_flats",
+        "hex": null,
+        "fate": "lost",
+        "status": "missing",
+        "survivors": 0,
+        "officers": [
+          {
+            "givenKey": "colonist.given.35",
+            "familyKey": "colonist.family.8",
+            "age": 49,
+            "traits": ["camp_cook", "restless", "optimist"],
+            "skills": {
+              "combat": 10,
+              "medicine": 4,
+              "command": 7,
+              "agriculture": 3,
+              "engineering": 5
+            },
+            "role": "captain",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.25",
+            "familyKey": "colonist.family.30",
+            "age": 42,
+            "traits": ["thrifty", "optimist", "light_sleeper"],
+            "skills": {
+              "agriculture": 9,
+              "medicine": 8,
+              "combat": 5,
+              "engineering": 5,
+              "command": 6
+            },
+            "role": "pilot",
+            "alive": false,
+            "rating": 1
+          },
+          {
+            "givenKey": "colonist.given.24",
+            "familyKey": "colonist.family.37",
+            "age": 44,
+            "traits": ["haunted", "superstitious", "claustrophobic"],
+            "skills": {
+              "medicine": 8,
+              "engineering": 7,
+              "command": 5,
+              "agriculture": 6,
+              "combat": 2
+            },
+            "role": "engineer",
+            "alive": false
+          },
+          {
+            "givenKey": "colonist.given.33",
+            "familyKey": "colonist.family.6",
+            "age": 50,
+            "traits": ["loyal", "light_sleeper", "steady_hands"],
+            "skills": {
+              "agriculture": 7,
+              "engineering": 9,
+              "medicine": 6,
+              "command": 6,
+              "combat": 8
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "medical",
+        "pods": [
+          {
+            "id": "K-15:p1",
+            "from": "K-15",
+            "hex": null,
+            "pods": 1,
+            "people": 8,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-15:p2",
+            "from": "K-15",
+            "hex": null,
+            "pods": 1,
+            "people": 10,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-15:p3",
+            "from": "K-15",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": "medical",
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false
+      },
+      {
+        "id": "K-16",
+        "no": 16,
+        "place": "shardspine_mountains",
+        "hex": null,
+        "fate": "survived",
+        "status": "missing",
+        "survivors": 135,
+        "officers": [
+          {
+            "givenKey": "colonist.given.12",
+            "familyKey": "colonist.family.28",
+            "age": 45,
+            "traits": ["claustrophobic", "light_sleeper", "loyal"],
+            "skills": {
+              "medicine": 8,
+              "combat": 8,
+              "agriculture": 2,
+              "engineering": 5,
+              "command": 8
+            },
+            "role": "captain",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.14",
+            "familyKey": "colonist.family.12",
+            "age": 31,
+            "traits": ["steady_hands", "loyal", "superstitious"],
+            "skills": {
+              "command": 6,
+              "combat": 7,
+              "medicine": 2,
+              "agriculture": 6,
+              "engineering": 3
+            },
+            "role": "pilot",
+            "alive": true,
+            "rating": 3
+          },
+          {
+            "givenKey": "colonist.given.43",
+            "familyKey": "colonist.family.7",
+            "age": 27,
+            "traits": ["loyal", "thrifty", "steady_hands"],
+            "skills": {
+              "agriculture": 9,
+              "command": 2,
+              "combat": 5,
+              "engineering": 8,
+              "medicine": 2
+            },
+            "role": "engineer",
+            "alive": true
+          },
+          {
+            "givenKey": "colonist.given.24",
+            "familyKey": "colonist.family.32",
+            "age": 49,
+            "traits": ["light_sleeper", "sharp_mind", "packrat"],
+            "skills": {
+              "engineering": 10,
+              "command": 2,
+              "combat": 8,
+              "agriculture": 5,
+              "medicine": 5
+            },
+            "role": "gunnery",
+            "alive": false
+          }
+        ],
+        "load": "survey",
+        "pods": [
+          {
+            "id": "K-16:p1",
+            "from": "K-16",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-16:p2",
+            "from": "K-16",
+            "hex": null,
+            "pods": 1,
+            "people": 8,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-16:p3",
+            "from": "K-16",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          },
+          {
+            "id": "K-16:p4",
+            "from": "K-16",
+            "hex": null,
+            "pods": 1,
+            "people": 9,
+            "load": null,
+            "found": false,
+            "home": false
+          }
+        ],
+        "site": null,
+        "fix": null,
+        "heardAt": null,
+        "locatedAt": null,
+        "doneAt": null,
+        "box": false,
+        "home": 0,
+        "wounded": false,
+        "story": "oast"
+      }
+    ],
+    "emberPods": [
+      {
+        "id": "ember:p1",
+        "from": "ember",
+        "hex": "0,-3",
+        "pods": 3,
+        "people": 30,
+        "load": null,
+        "found": false,
+        "home": false
+      },
+      {
+        "id": "ember:p2",
+        "from": "ember",
+        "hex": "-3,1",
+        "pods": 3,
+        "people": 29,
+        "load": null,
+        "found": false,
+        "home": false
+      },
+      {
+        "id": "ember:p3",
+        "from": "ember",
+        "hex": "2,1",
+        "pods": 3,
+        "people": 30,
+        "load": "rations",
+        "found": true,
+        "home": false,
+        "specialist": {
+          "kind": "rifleman",
+          "person": {
+            "givenKey": "colonist.given.18",
+            "familyKey": "colonist.family.25",
+            "age": 48,
+            "traits": ["steady_hands", "light_sleeper", "night_owl"],
+            "skills": {
+              "engineering": 8,
+              "command": 10,
+              "medicine": 2,
+              "combat": 9,
+              "agriculture": 3
+            }
+          }
+        }
+      },
+      {
+        "id": "ember:p4",
+        "from": "ember",
+        "hex": "1,-2",
+        "pods": 3,
+        "people": 31,
+        "load": null,
+        "found": true,
+        "home": false
+      }
+    ],
+    "asleep": 286,
+    "wakesUsed": 0
+  },
+  "ground": { "charge": 0, "chargeProgress": 0, "drops": [], "repair": [] }
+}

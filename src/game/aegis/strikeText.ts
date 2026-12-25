@@ -10,9 +10,12 @@ import type { Attack, ColonyState } from '../../shared/colony';
 import { defenseOdds } from '../../shared/aegis';
 import type { Tone } from '../squads/rosterText';
 import { timeLeft } from '../squads/missionSheet';
-import { placeLabel } from '../squads/squadText';
+import { placeLabel, chanceText } from '../squads/squadText';
+import { groundWarOn } from '../../shared/ground/effects';
+import { dropRefusal } from '../../shared/ground/rules';
+import { readyCinders } from '../ground/groundModel';
 
-export type StrikeActionId = 'defend' | 'auto' | 'leave' | 'fight' | 'show';
+export type StrikeActionId = 'defend' | 'auto' | 'leave' | 'fight' | 'show' | 'drop';
 
 export interface StrikeAction {
   id: StrikeActionId;
@@ -48,7 +51,7 @@ function oddsText(state: ColonyState, a: Attack): string {
   return t('ui.strike.odds', {
     strength: odds.strength,
     force: odds.force,
-    chance: odds.chance,
+    odds: chanceText(odds.chance),
   });
 }
 
@@ -73,19 +76,48 @@ export function strikeLines(
     if (a.status === 'warning') {
       const garrisoned = a.soldierIds.length > 0; // the defenders were named when the warning began
       const defending = a.choice === 'defend';
+      // The ground war (Act II): with a Drop Bay aboard, a team of Cinders can drop in before the strike lands
+      const bay = groundWarOn(state) && state.rooms.some((r) => r.type === 'drop_bay');
+      const dropped = (a.dropIds?.length ?? 0) > 0;
+      const now = Math.max(state.minute, Math.floor(nowMs / 60_000));
+      const refused = bay && !dropped ? dropRefusal(state, hex, now) : null;
+      const noTeam = bay && !dropped && readyCinders(state, now).length === 0;
+      const dropAction: StrikeAction[] =
+        bay && !dropped
+          ? [
+              {
+                id: 'drop',
+                labelKey: 'ui.ground.action.drop_strip',
+                enabled: refused === null && !noTeam,
+                ...(refused
+                  ? { reasonKey: refused }
+                  : noTeam
+                    ? { reasonKey: 'ui.ground.reason.no_team' }
+                    : {}),
+              },
+            ]
+          : [];
       lines.push({
         attackId: a.id,
         status: a.status,
         hex,
-        text: t('ui.strike.warning', { place, time: timeLeft(a.landAt, nowMs) }),
+        text: t(a.story === 'convoy' ? 'ui.act2.strike.warning' : 'ui.strike.warning', {
+          place,
+          time: timeLeft(a.landAt, nowMs),
+        }),
         detail: [
           oddsText(state, a),
+          dropped ? t('ui.ground.strip.dropped', { n: a.dropIds?.length ?? 0 }) : '',
+          a.story === 'convoy' ? t('ui.act2.strike.leave_note') : '',
           defending ? t('ui.strike.defending') : garrisoned ? '' : t('ui.strike.no_garrison'),
         ]
           .filter((x) => x !== '')
           .join(' '),
         tone: 'bad',
-        chip: t('ui.strike.chip_warning', { place, time: timeLeft(a.landAt, nowMs) }),
+        chip: t(a.story === 'convoy' ? 'ui.act2.strike.chip' : 'ui.strike.chip_warning', {
+          place,
+          time: timeLeft(a.landAt, nowMs),
+        }),
         actions: [
           {
             id: 'defend',
@@ -95,6 +127,7 @@ export function strikeLines(
             primary: !defending,
           },
           { id: 'auto', labelKey: 'ui.strike.action.auto', enabled: true },
+          ...dropAction,
           { id: 'leave', labelKey: 'ui.strike.action.leave', enabled: true, danger: true },
         ],
         tap: null,

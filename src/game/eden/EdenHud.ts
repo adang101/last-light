@@ -5,13 +5,14 @@
 import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
-import { COLORS, FONT_DISPLAY, FONT_MONO } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textPx } from '../ui/theme';
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import { t } from '../../i18n';
 import { MIN_TAP } from '../ui/theme';
 import { stripNeedsLayout } from './shuttleStrip';
 import type { StripModel } from './shuttleStrip';
 import type { RunOrder } from '../../shared/colony';
+import { objectRect, speaks, spokenText } from '../access/model';
 
 const PAD = 8;
 const GAP = 2;
@@ -45,7 +46,7 @@ const makeText = (
   scene.add
     .text(0, 0, '', {
       fontFamily: font,
-      fontSize: `${size}px`,
+      fontSize: fontPx(size),
       color,
       ...(bold ? { fontStyle: 'bold' } : {}),
     })
@@ -101,7 +102,7 @@ export class ShuttleStrip {
       this.odds,
       this.short,
     );
-    for (let i = 0; i < 3; i++) this.buttons.push(this.makeButton(() => this.tapOrder(i)));
+    for (let i = 0; i < 4; i++) this.buttons.push(this.makeButton(() => this.tapOrder(i)));
     this.bay = this.makeButton(() => this.host.bay());
     this.bay.name.setText(t('ui.eden.shuttle.bay'));
     this.setVisible(false);
@@ -122,8 +123,20 @@ export class ShuttleStrip {
       .setDepth(HUD_DEPTH + 5)
       .setInteractive({ useHandCursor: true });
     hit.on('pointerup', onTap);
+    speaks(hit, () => ({
+      id: hit,
+      label: spokenText([name.text, detail.text].filter(Boolean).join(', ')),
+      enabled: this.spokenEnabled(hit),
+      press: onTap,
+      rect: () => objectRect(hit),
+    }));
     this.objects.push(box, icon, name, detail, hit);
     return { box, icon, name, detail, hit, id: null };
+  }
+
+  private spokenEnabled(hit: Phaser.GameObjects.Rectangle): boolean {
+    const i = this.buttons.findIndex((b) => b.hit === hit);
+    return i < 0 || (this.model?.orders[i]?.enabled ?? false);
   }
 
   private tapOrder(i: number): void {
@@ -160,7 +173,7 @@ export class ShuttleStrip {
     const m = this.model;
     if (!m) return;
     this.countdown
-      .setFontSize(this.compact ? 15 : 22)
+      .setFontSize(textPx(this.compact ? 15 : 22))
       .setText(this.compact ? m.line : m.countdown)
       .setColor(m.due ? COLORS.amberCss : COLORS.text);
   }
@@ -181,8 +194,8 @@ export class ShuttleStrip {
     this.manifest.setText(model.manifest);
     this.cargo.setText(model.cargo);
     this.last.setText(model.last ?? '').setVisible(this.bg.visible && model.last !== null);
-    this.status.setText(model.status ?? '');
-    this.odds.setText(model.odds);
+    this.status.setText(model.brief === null ? (model.status ?? '') : '');
+    this.odds.setText(model.brief ?? model.odds);
     this.short.setText(model.orderShort ?? '');
     this.setOrders(model);
     if (this.bg.visible) this.place(this.box.x, this.box.y, this.box.w);
@@ -216,15 +229,19 @@ export class ShuttleStrip {
     this.setVisible(true);
     const inner = Math.max(80, w - PAD * 2);
     if (this.compact) return this.placeCompact(x, y, w);
-    this.countdown.setPosition(x + PAD, y + 5);
+    this.countdown.setWordWrapWidth(inner).setPosition(x + PAD, y + 5);
+    // beside the countdown, or on its own line when the two do not fit (large text)
+    const under = this.countdown.width + this.manifest.width + 8 > inner;
     this.manifest.setPosition(
       x + w - PAD,
-      y + 5 + (this.countdown.height - this.manifest.height) / 2,
+      under
+        ? y + 5 + this.countdown.height
+        : y + 5 + (this.countdown.height - this.manifest.height) / 2,
     );
-    let cy = y + 5 + this.countdown.height + GAP;
+    let cy = y + 5 + this.countdown.height + (under ? this.manifest.height : 0) + GAP;
     this.cargo.setWordWrapWidth(inner).setPosition(x + PAD, cy);
     cy += this.cargo.height + GAP;
-    const hasStatus = (this.model?.status ?? '') !== '';
+    const hasStatus = this.model?.brief === null && (this.model.status ?? '') !== '';
     this.status
       .setWordWrapWidth(inner)
       .setPosition(x + PAD, cy)
@@ -253,10 +270,11 @@ export class ShuttleStrip {
 
   /** The one-line strip: the countdown and manifest, and the Bay button (which holds the run orders) at its end. */
   private placeCompact(x: number, y: number, w: number): number {
-    const h = 38;
-    this.countdown
-      .setWordWrapWidth(w - PAD * 2 - BAY_W - 8)
-      .setPosition(x + PAD, y + (h - this.countdown.height) / 2);
+    // large text: the button is as wide as its word, and the strip as tall as the countdown wraps to
+    const bayW = Math.max(BAY_W, this.bay.name.width + 12);
+    this.countdown.setWordWrapWidth(w - PAD * 2 - bayW - 8);
+    const h = Math.max(38, this.countdown.height + 8, this.bay.name.height + 12);
+    this.countdown.setPosition(x + PAD, y + (h - this.countdown.height) / 2);
     for (const o of [this.manifest, this.cargo, this.last, this.status, this.odds, this.short])
       o.setVisible(false);
     for (const b of this.buttons) {
@@ -271,39 +289,58 @@ export class ShuttleStrip {
     }
     b.icon.setVisible(false);
     b.hit.setInteractive();
-    const bx = x + w - PAD - BAY_W;
-    b.box.setSize(BAY_W, h - 6).setPosition(bx, y + 3);
+    const bx = x + w - PAD - bayW;
+    b.box.setSize(bayW, h - 6).setPosition(bx, y + 3);
     b.name.setPosition(bx + 6, y + (h - b.name.height) / 2);
-    b.hit.setPosition(bx - 8, y).setSize(BAY_W + 16, Math.max(h, MIN_TAP));
-    b.hit.input?.hitArea.setTo(0, 0, BAY_W + 16, Math.max(h, MIN_TAP));
+    b.hit.setPosition(bx - 8, y).setSize(bayW + 16, Math.max(h, MIN_TAP));
+    b.hit.input?.hitArea.setTo(0, 0, bayW + 16, Math.max(h, MIN_TAP));
     this.bg.setSize(w, h).setPosition(x, y);
     this.rect = { x, y, w, h };
     return h;
   }
 
-  /** The order buttons and the Bay button in one row; returns the row's height with its gap. */
+  /**
+   * The three order buttons and the Bay button in one row; returns the row's height with its gap. Covering fire (M4c),
+   * when the ship has a Point Defense, takes a row of its own under them with its note.
+   */
   private placeButtons(x: number, y: number, inner: number): number {
     const gap = 4;
     const orders = this.model?.orders ?? [];
-    const n = Math.max(1, orders.length);
+    const row = Math.min(3, orders.length);
+    const n = Math.max(1, row);
     const w = Math.floor((inner - BAY_W - gap * n) / n);
     let bx = x;
-    const place = (b: OrderButton, bw: number, withIcon: boolean, shown: boolean): void => {
+    const place = (b: OrderButton, bw: number, withIcon: boolean, shown: boolean, at = y): void => {
       for (const o of [b.box, b.name, b.detail, b.hit])
         (o as unknown as Phaser.GameObjects.Image).setVisible(shown);
       b.icon.setVisible(shown && withIcon && this.scene.textures.exists(b.icon.texture.key));
       if (!shown) return;
-      b.box.setSize(bw, ORDER_H).setPosition(bx, y);
-      b.icon.setPosition(bx + 4 + ICON / 2, y + 5 + ICON / 2);
-      b.name.setPosition(bx + (withIcon ? ICON + 8 : 6), y + 5);
-      b.detail.setPosition(bx + 6, y + 5 + ICON + 3);
-      b.hit.setPosition(bx, y).setSize(bw, Math.max(ORDER_H, MIN_TAP));
+      b.box.setSize(bw, ORDER_H).setPosition(bx, at);
+      b.icon.setPosition(bx + 4 + ICON / 2, at + 5 + ICON / 2);
+      b.name.setPosition(bx + (withIcon ? ICON + 8 : 6), at + 5);
+      b.detail.setPosition(bx + 6, at + 5 + ICON + 3);
+      b.hit.setPosition(bx, at).setSize(bw, Math.max(ORDER_H, MIN_TAP));
       b.hit.input?.hitArea.setTo(0, 0, bw, Math.max(ORDER_H, MIN_TAP));
       bx += bw + gap;
     };
-    this.buttons.forEach((b, i) => place(b, w, true, i < orders.length));
+    this.buttons.forEach((b, i) => {
+      if (i < 3) place(b, w, true, i < orders.length);
+    });
     this.bay.detail.setText('');
     place(this.bay, BAY_W, false, true);
-    return ORDER_H + GAP + 2;
+    let height = ORDER_H + GAP + 2;
+    const wide = this.buttons[3]!;
+    const cover = orders[3];
+    if (cover) {
+      bx = x;
+      place(wide, inner, true, true, y + height);
+      wide.detail
+        .setText(t('ui.eden.covering.detail', { detail: cover.detail, note: cover.note ?? '' }))
+        .setWordWrapWidth(inner - 12);
+      height += ORDER_H + GAP + 2;
+    } else {
+      place(wide, 0, false, false);
+    }
+    return height;
   }
 }

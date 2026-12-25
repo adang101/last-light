@@ -6,6 +6,7 @@ import {
   EDEN_RATIONS_PER_COLONIST_HOUR,
   SHUTTLE_RESERVE_HOURS,
   STOCKPILE_CAP,
+  HOUSING_MAX,
 } from '../../data/eden/balance';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
@@ -22,11 +23,13 @@ import {
   settlementPops,
   settlementYield,
   improveTerms,
+  crewedHexes,
 } from '../../shared/eden/rules';
 import { fullName, resourceName } from '../colony/colonyText';
 import type { Row } from '../colony/colonyText';
 import { formatDuration, settlementName } from '../colony/reportText';
 import { contestedRows, garrisonRows, stationedRows, strikeRows } from '../aegis/garrisonText';
+import { foundingRows, linkSection } from './actTwoSheet';
 import { availability } from './sheetModel';
 import type { SheetAction, SheetModel } from './sheetModel';
 
@@ -66,6 +69,22 @@ export function sendCandidates(state: ColonyState): PickerEntry[] {
     .filter((c) => isCrew(state, c) && !c.building)
     .map(entry)
     .sort(byName);
+}
+
+/**
+ * What the send-down sheet warns of before people ride down: a settlement whose centre is Contested, or one with no
+ * Rations in store that would make none with them there. Null when they would be fed.
+ */
+export function sendWarning(state: ColonyState, settlementId: string): string | null {
+  const s = state.eden.settlements.find((x) => x.id === settlementId);
+  if (!s) return null;
+  const index = edenIndex(state.eden);
+  if (index.get(hexKey(s.q, s.r))?.contested !== undefined) return t('ui.eden.send.contested');
+  if (s.stockpile.rations >= 1) return null;
+  // with everybody aboard down there, so an empty settlement's farms count
+  const pop = Math.max(1, state.colonists.length);
+  const made = settlementYield(index, s, pop, crewedHexes(index, s, pop, true)).rations;
+  return made > 0 ? null : t('ui.eden.send.no_rations');
 }
 
 /** Colonists of a settlement who can be recalled: not already queued to come up. */
@@ -113,23 +132,34 @@ function rows(state: ColonyState, s: Settlement, minute: number, nowMs: number):
   const centre = hexKey(s.q, s.r);
   out.push(...strikeRows(state, centre, nowMs), ...contestedRows(state, centre, minute));
   if (pop === 0) out.push({ kind: 'warn', text: t('ui.eden.settlement.empty') });
+  const housing = housingOf(state, s);
   out.push({
     kind: 'kv',
     text: t('ui.eden.settlement.pop'),
-    value: t('ui.eden.settlement.pop_value', { pop, housing: housingOf(eden, s) }),
+    value: t('ui.eden.settlement.pop_value', { pop, housing }),
   });
+  if (pop > housing) {
+    const key = housing < HOUSING_MAX ? 'no_beds' : 'no_beds_full';
+    out.push({ kind: 'warn', text: t(`ui.eden.settlement.${key}`, { n: pop - housing }) });
+  }
   if (s.hungry) out.push({ kind: 'warn', text: t('ui.eden.settlement.hungry') });
 
-  out.push({ kind: 'head', text: t('ui.eden.settlement.stock') });
-  for (const id of RESOURCES) {
-    out.push({
-      kind: 'kv',
-      text: resourceName(id),
-      value: t('ui.eden.settlement.stock_value', {
-        amount: Math.floor(s.stockpile[id] + 1e-9),
-        cap: STOCKPILE_CAP,
-      }),
-    });
+  // Act II (M4f): the road link, and the stockpile it shares
+  const link = linkSection(state, s);
+  out.push(...link.rows, ...foundingRows(state));
+  if (link.stockpile) out.push(...link.stockpile);
+  else {
+    out.push({ kind: 'head', text: t('ui.eden.settlement.stock') });
+    for (const id of RESOURCES) {
+      out.push({
+        kind: 'kv',
+        text: resourceName(id),
+        value: t('ui.eden.settlement.stock_value', {
+          amount: Math.floor(s.stockpile[id] + 1e-9),
+          cap: STOCKPILE_CAP,
+        }),
+      });
+    }
   }
   out.push({
     kind: 'dim',

@@ -20,7 +20,7 @@ export type SheetCommand =
   /** Select another hex (a settlement centre). */
   | { kind: 'select'; hex: string }
   /** Open the briefing for a mission kind against a hex (M3c). */
-  | { kind: 'brief'; hex: string; missionKind: MissionKind }
+  | { kind: 'brief'; hex: string; missionKind: MissionKind; drop?: boolean }
   /** Open the sheet of a mission in the field. */
   | { kind: 'mission'; missionId: string }
   /** Fight (or resume) the hand-played battle of a mission. */
@@ -37,14 +37,20 @@ export interface SheetAction {
   reasonKey?: ColonyErrorKey | string;
   /** Variables of the reason line (a shortfall that names the amount). */
   reasonVars?: MessageVars;
+  /** A warning under the button while it can be pressed. */
+  noteKey?: string;
   primary?: boolean;
   danger?: boolean;
+  /** A second choice: a narrower button. */
+  small?: boolean;
   command: SheetCommand;
 }
 
 export interface SheetModel {
   rows: Row[];
   actions: SheetAction[];
+  /** How much of a phone's screen the sheet may take, when it needs more than usual. */
+  sheetFrac?: number;
 }
 
 /** Whether the shared rules would accept an action now, and why not. */

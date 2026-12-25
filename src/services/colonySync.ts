@@ -6,6 +6,7 @@
  */
 import { COLONY_VERSION } from '../data/colony/balance';
 import { listSlots, processSync, serializeColony } from '../shared/colony';
+import type { ServerStore } from '../shared/store';
 import type {
   ColonyRow,
   ColonyState,
@@ -21,7 +22,7 @@ import { type Backend, FunctionCallError, SupabaseBackend } from './backend';
 export interface ColonySync {
   readonly kind: 'local' | 'supabase';
   /** Resolves with the server's answer; rejects (FunctionCallError for HTTP failures) when unreachable. */
-  request(request: SyncRequest): Promise<SyncResponse>;
+  request(request: SyncRequest): Promise<ColonyAnswer>;
   /** Summaries of slots 0..2 (null = empty). Never creates a colony. */
   list(): Promise<ListResponse>;
   /** Empty a slot (the server removes the colony). */
@@ -29,6 +30,23 @@ export interface ColonySync {
 }
 
 export const FUNCTION_NAME = 'colony-sync';
+
+/** The colony has been written by a newer game than this one, which can neither read it nor safely write it. */
+/** The local backend's answer when the save could not be read: it is kept aside and this colony is a new one. */
+export type ColonyAnswer = SyncResponse & { setAside?: boolean };
+
+export class NewerGameError extends Error {
+  constructor(readonly version: number) {
+    super(`the colony is from a newer game (v${version})`);
+  }
+}
+
+/** The server's side of the store, for the local backend's dev switch (M4i). */
+export interface StoreServer {
+  server(): ServerStore;
+  /** The colony holding the grants has been written. */
+  stored(): void;
+}
 
 export class SupabaseColonySync implements ColonySync {
   readonly kind = 'supabase';
@@ -63,6 +81,15 @@ export class SupabaseColonySync implements ColonySync {
   }
 }
 
+/** The save version a stored colony says it is, or 0 when it cannot be told. */
+function versionOf(state: string): number {
+  try {
+    return Number((JSON.parse(state) as { version?: unknown }).version) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Keeps the colony in campaign slot `slot` of the local backend, under `colony` (plus its action number). */
 export class LocalColonySync implements ColonySync {
   readonly kind = 'local';
@@ -71,6 +98,7 @@ export class LocalColonySync implements ColonySync {
     private readonly now: () => number = Date.now,
     /** Dev only: builds the first colony of an empty slot (the `?story=act2` URL). */
     private readonly starter?: (seed: number, nowMs: number) => Promise<ColonyState>,
+    private readonly store?: StoreServer,
   ) {}
 
   private async read(slot: number): Promise<{
@@ -110,8 +138,10 @@ export class LocalColonySync implements ColonySync {
     await this.backend.writeSave(slot, rest);
   }
 
-  async request(request: SyncRequest): Promise<SyncResponse> {
+  async request(request: SyncRequest): Promise<ColonyAnswer> {
     const { data, row: stored } = await this.read(request.slot);
+    const version = stored ? versionOf(stored.state) : 0;
+    if (version > COLONY_VERSION) throw new NewerGameError(version);
     let row: ColonyRow | null = stored;
     const seed = Math.floor(Math.random() * 0x7fffffff) + 1;
     if (row === null && this.starter) {
@@ -119,28 +149,35 @@ export class LocalColonySync implements ColonySync {
       row = { state: serializeColony(st), minute: st.minute, seq: 0, version: COLONY_VERSION };
     }
     let result: ReturnType<typeof processSync>;
+    let unreadable: string | null = null;
     try {
-      result = processSync(row, request, this.now(), seed);
+      result = processSync(row, request, this.now(), seed, this.store?.server());
     } catch (err) {
-      // An unreadable save: start a new colony (the old behaviour) rather than get stuck.
+      // An unreadable save: start a new colony rather than get stuck, and keep the old one.
       console.warn('[colony] could not read the colony save, starting a new one', err);
+      unreadable = row?.state ?? null;
       result = processSync(null, request, this.now(), seed);
     }
+    // every save ever set aside stays, under its own key beside the colony's
+    const aside = Array.isArray(data.colonyUnreadable) ? (data.colonyUnreadable as unknown[]) : [];
     await this.backend.writeSave(request.slot, {
       ...data,
+      ...(unreadable === null ? {} : { colonyUnreadable: [...aside, unreadable] }),
       colony: result.row.state,
       colonyMinute: result.row.minute,
       colonySeq: result.row.seq,
     });
-    return result.response;
+    this.store?.stored();
+    return unreadable === null ? result.response : { ...result.response, setAside: true };
   }
 }
 
 export function createColonySync(
   backend: Backend,
   starter?: (seed: number, nowMs: number) => Promise<ColonyState>,
+  store?: StoreServer,
 ): ColonySync {
   return backend instanceof SupabaseBackend
     ? new SupabaseColonySync(backend)
-    : new LocalColonySync(backend, Date.now, starter);
+    : new LocalColonySync(backend, Date.now, starter, store);
 }

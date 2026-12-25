@@ -74,6 +74,7 @@ export function alertSheetRows(state: ColonyState): Row[] {
       f.foundries,
     );
   }
+  if (f.calls > 0) part(t('ui.aegis.sheet.calls'), f.calls);
   rows.push({ kind: 'kv', text: t('ui.aegis.sheet.total'), value: String(f.total) });
   if (a.nextTierAt !== null) {
     rows.push({

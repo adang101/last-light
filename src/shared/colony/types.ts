@@ -1,5 +1,12 @@
+import type { Action } from '../battle/types';
+import type { BattleSpec } from '../missions/battle';
 import type { ClassId, RankId } from '../types';
+import type { SpeedLedger, StoreState } from '../store/types';
+import type { StoreAction } from '../store/actions';
+import type { ArchetypeId, TwistId } from '../../data/calls';
 import type { SoldierPicks } from '../../data/abilities';
+import type { MidEventId } from '../../data/missions/events';
+import type { ModifierId } from '../../data/missions/modifiers';
 
 /**
  * Colony rules contract (bible: "M2 plan: colony prototype"). Pure data types shared by the game, the
@@ -45,7 +52,16 @@ export type RoomTypeId =
   | 'training_range'
   | 'armory'
   | 'fabricator'
-  | 'foundry';
+  | 'foundry'
+  | 'point_defense'
+  | 'chapel'
+  | 'dampener_core'
+  | 'comms_array'
+  | 'drop_bay'
+  | 'weapons_deck'
+  | 'hangar'
+  | 'rec_deck'
+  | 'precursor_vault';
 
 export type Tier = 1 | 2 | 3;
 
@@ -82,6 +98,10 @@ export interface RoomDef {
   fixed?: boolean;
   /** Cannot be built until `vault.unlocks` holds this id (the campaign opens it; M3e). Absent: open from the start. */
   gate?: string;
+  /** Can only be built on the hull ring (the surface deck, layer 0): the Drop Bay (M4e). */
+  hullRing?: boolean;
+  /** Precursor salvage paid with the Alloys for the whole room (the Precursor Vault, M4f). */
+  salvage?: number;
 }
 
 export interface TraitDef {
@@ -118,6 +138,14 @@ export interface Colonist {
   soldier?: SoldierRecord;
   /** A named, unique character of the story (M3e: `hale`). Absent for the ordinary crew. */
   named?: string;
+  /** A Kindling officer brought home (M4j): which Kindling and post they held, and a pilot's flight rating (1 to 3). */
+  kindling?: { id: string; role: KindlingRole; rating?: number };
+  /** A settler on the road with the Long Convoy (M4g): away from the ship's work until it arrives. */
+  convoy?: true;
+  /** A guest out on a call (M4k): away from the ship's work until the squad is home. */
+  onCall?: true;
+  /** Speed-ups of the current injury or wound (M4i). */
+  healSped?: SpeedLedger;
 }
 
 /** A colonist's soldier record (bible: "Military structure"). The colonist keeps their id, morale, traits and skills. */
@@ -156,11 +184,22 @@ export interface SoldierRecord {
   gadget?: string;
   utility?: string;
   attachments?: string[];
+  /** A Cinder (M4e): trained in the Drop Bay, they keep their class and may be dropped into any hex. */
+  cinder?: boolean;
+  /** In the Drop Bay's 12-hour course until this minute; they become a Cinder then (M4e). */
+  cinderUntil?: number;
+  /** A Cinder coming home after a drop to defend a hex: the minute the shuttle brings them aboard. */
+  homeAt?: number;
+  /** Speed-ups of a dropped Cinder team's way home (M4i). */
+  dropSped?: SpeedLedger;
 }
 
-export type MissionKind = 'scout' | 'gather' | 'capture' | 'assault';
+/** `recovery` is the Kindling recovery (M4j, replacing Rescue on the board); `pickup` a pod pickup (M4j). */
+export type MissionKind =
+  'scout' | 'gather' | 'capture' | 'assault' | 'sabotage' | 'recovery' | 'pickup';
 export type MissionMode = 'auto' | 'manual';
-export type Doctrine = 'cautious' | 'standard' | 'aggressive';
+/** `silent` and `overwhelming` arrive with the Signal in Act II (M4d). */
+export type Doctrine = 'cautious' | 'standard' | 'aggressive' | 'silent' | 'overwhelming';
 export type IntelLevel = 'none' | 'partial' | 'full';
 export type MissionStatus = 'outbound' | 'working' | 'awaiting_battle' | 'in_battle' | 'returning';
 /** The five outcome grades of the bible's table: clean, success and hard are successes. */
@@ -182,6 +221,12 @@ export interface MissionResult {
   kills: Record<string, number>;
   injured: string[];
   dead: string[];
+  /** A hand-played Sabotage or Assault on a site holding a taken crew: captives brought out, of those on the map. */
+  captives?: { out: number; of: number };
+  /** A hand-played Kindling recovery: the wreck's survivors who reached the evac zone (0 to 4). Absent: the crew all come home. */
+  survivors?: number;
+  /** The squad was pulled out before it did anything: `outcome` is failure to the rules, never a defeat to the player. */
+  extracted?: true;
 }
 
 export interface Mission {
@@ -191,6 +236,8 @@ export interface Mission {
   hex: string;
   mode: MissionMode;
   doctrine: Doctrine;
+  /** Launched while the Signal was on (Act II): only such a mission's landing is heard. Missing on one sent in Act I. */
+  signalLaunch?: boolean;
   /** The squad (the fallen are removed when the mission resolves). */
   soldierIds: string[];
   supportId: string | null;
@@ -226,6 +273,78 @@ export interface Mission {
   result?: MissionResult;
   /** The story site this mission fights for (M3e): a campaign story mission. Absent for an ordinary mission. */
   story?: string;
+  /** The call this mission answers (M4k). Its garrison, terms and twist are the call's. */
+  callId?: string;
+  /** That call's archetype, so the mission is named for it after the call has closed. */
+  callKind?: ArchetypeId;
+  /** The colonist who comes along as a guest (M4k). */
+  guestId?: string;
+  /** A Silent-only call (M4k): the squad can be noticed even where the mission makes no noise. */
+  silentCall?: true;
+  /** A Kindling recovery's wreck (M4j): the Kindling it brings home, fixed at launch. */
+  kindlingId?: string;
+  /** A Silent squad that was noticed on landing (M4d): the mission was made Standard, spike and all. */
+  noticed?: boolean;
+  /** What the hex rolled (M4e): one modifier, and one mission in three a second. Absent on a story mission. */
+  modifiers?: ModifierId[];
+  /** The mid-mission event this auto mission draws (M4e): one mission in three. */
+  event?: MissionEvent;
+  /** Support called on this mission (M4e): see `SupportCalled`. */
+  support?: SupportCalled;
+  /** A Cinder drop (M4e): the Cinders went down in pods (15 minutes), land with +1 AP and come home by the next shuttle. */
+  drop?: boolean;
+  /** A Cinder drop's whole way home in minutes (M4i): its walk and shuttle, fixed when it turned back. */
+  homeMinutes?: number;
+  /** Minutes speed-ups have removed from the way home (M4i). */
+  homeSped?: number;
+  /** The battle's setup as it was opened, for the server's replay of a hand-played result. */
+  battle?: BattleSpec;
+}
+
+/** A mid-mission event as the mission carries it (M4e). */
+export interface MissionEvent {
+  kind: MidEventId;
+  /** The minute it comes due (a Comms Array shows it 5 minutes earlier). */
+  at: number;
+  /** The minute the card was shown to the player; absent until then. */
+  shownAt?: number;
+  /** How it ended: the choice's index, or `command` (the mission became a hand-played battle). */
+  done?: {
+    choice: number | 'command';
+    how: 'answered' | 'default' | 'offline' | 'relaxed';
+    at: number;
+  };
+}
+
+/** The support options a mission has used (M4e). */
+export interface SupportCalled {
+  orbital?: boolean;
+  /** Cinders dropped into the fight (their ids are on the squad too). */
+  reinforce?: string[];
+  medevac?: boolean;
+  /** The squad was pulled out (Extraction): it came home unharmed and empty-handed. */
+  extracted?: boolean;
+}
+
+export type SupportOption = 'orbital' | 'reinforce' | 'medevac';
+
+/** The ground war's own state (M4e, save v10): Weapons Deck Charge, the day's Cinder drops, Hangar repairs and the relaxed-timers setting. */
+export interface GroundState {
+  /** Charge stored in the Weapons Deck for orbital strikes. */
+  charge: number;
+  /** Minutes the next Charge has been refilling (counts only while the Deck is built, powered and staffed). */
+  chargeProgress: number;
+  /** The minutes of the Cinder drops in the last day (oldest first). */
+  drops: number[];
+  /** Support units being repaired (a failed mission brings them back damaged): item key and the minute they are ready. */
+  repair: { item: string; readyAt: number; sped?: SpeedLedger }[];
+  /**
+   * Missions carried through since the ground war opened (never an extracted one), by `hex:kind`. With the hex and the kind it
+   * seeds what a launch there rolls, so queuing, cancelling or extracting cannot reroll it. Absent: none yet.
+   */
+  runs?: Record<string, number>;
+  /** Relaxed timers (bible: Accessibility): mid-mission event windows doubled, or off (the leader always decides). Absent: standard. */
+  relaxed?: 'doubled' | 'off';
 }
 
 /** One soldier's result of a hand-played battle (bible: "write the result back"). */
@@ -241,8 +360,17 @@ export interface BattleSoldierResult {
 export interface BattleResult {
   /** Must equal the mission's `battleSeed`: a result belongs to one battle. */
   battleSeed: number;
+  /** The battle's action log and end fingerprint, for the server's replay. Never stored in the colony. */
+  log?: Action[];
+  digest?: string;
+  /** Set by the server on a result it could not check: it pays no Cryo-stock. */
+  unproven?: true;
   outcome: 'success' | 'partial' | 'failure';
   soldiers: BattleSoldierResult[];
+  /** Survivors who reached the evac zone (0 to 4): a Kindling recovery's crew, or the captives of a held crew's pen. */
+  survivors?: number;
+  /** A Timed mission won before the bonus clock ran out (M4e). */
+  beatClock?: boolean;
 }
 
 export interface Construction {
@@ -251,6 +379,8 @@ export interface Construction {
   /** Whole minutes of work left at normal speed (a fast builder removes 1.5 per minute). */
   remaining: number;
   builderId: string;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 export interface Room {
@@ -274,16 +404,29 @@ export interface Room {
   down?: boolean;
   /** The minute the room was last overclocked (absent: never). */
   overclockedAt?: number;
+  /** Comms Array (M4d): set to tight-beam, which adds no Signature (absent: broadcasting). */
+  tightBeam?: boolean;
 }
 
 export interface DigJob {
   layer: number;
   remaining: number;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
 export type FeatureId =
-  'ruin' | 'relay' | 'dampener' | 'vault' | 'uplink' | 'foundry' | 'stronghold';
+  | 'ruin'
+  | 'relay'
+  | 'dampener'
+  | 'vault'
+  | 'uplink'
+  | 'foundry'
+  | 'stronghold'
+  | 'pylon'
+  /** The Pale probe wrecked in the Glass Flats (M4f places it; chapter 6 is M4g's). */
+  | 'probe';
 export type ImprovementId =
   | 'farm'
   | 'mine'
@@ -293,7 +436,8 @@ export type ImprovementId =
   | 'sensor_mast'
   | 'dig_site'
   | 'turret_nest'
-  | 'wall';
+  | 'wall'
+  | 'dampener_pylon';
 
 /** Terrain catalog entry: yields per hour when worked (`riverRations` is added on a river hex). */
 export interface TerrainDef {
@@ -328,6 +472,10 @@ export interface ImprovementDef {
   housing?: number;
   /** Reveals hexes within `SENSOR_MAST_SIGHT` (Sensor Mast). */
   reveals?: boolean;
+  /** Precursor salvage paid with the Alloys (the Dampener Pylon, M4d). */
+  salvage?: number;
+  /** Buildable only from this act (the Dampener Pylon: 2). */
+  fromAct?: number;
   /** Garrison strength added to its own hex (a Turret Nest only while crewed; a Wall always). */
   garrison?: number;
   /** Only on a border hex: held land with a neighbour nobody holds, or the edge hex being added (Wall). */
@@ -338,20 +486,34 @@ export interface ImprovementDef {
   interception?: number;
 }
 
+/** The regions of Eden (bible: "Regions of Eden"); the board grows into the others in M4f. */
+export type RegionId = 'ashfall_canyon' | 'silverrun_basin' | 'glass_flats';
+
 /** One hex of Eden's map; `"q,r"` (axial) is its key everywhere. */
 export interface EdenHex {
   q: number;
   r: number;
+  /** The region of Eden the hex belongs to (M4c); Act I has one, Ashfall Canyon. */
+  region: RegionId;
   terrain: TerrainId;
   river: boolean;
   feature?: FeatureId;
   revealed: boolean;
   improvement?: ImprovementId;
   /**
+   * A Road laid beside another improvement (M4f): the hex keeps what stands on it and carries the line too. A hex
+   * with nothing else on it has `improvement: 'road'` instead.
+   */
+  road?: true;
+  /**
    * Contested (M3d): an unanswered counterattack took the hex. `left` counts down in online minutes; at 0 the hex is
    * lost with its improvement unless its garrison has risen to `force` (the strength of the attack that took it).
    */
   contested?: { left: number; force: number };
+  /** Ash Restoration under way (M4f): whole minutes left before the ash is grassland again. */
+  restoring?: number;
+  /** This grassland was ash and has been restored (M4f): it keeps its own look on the board. */
+  restored?: true;
 }
 
 export interface SettlementJob {
@@ -360,6 +522,10 @@ export interface SettlementJob {
   improvement: ImprovementId;
   /** Whole minutes of work left at normal speed (fast builders remove 1.5 per minute). */
   remaining: number;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
+  /** The job's full length as it started (M4i), for the quarter floor. */
+  total?: number;
 }
 
 export interface Settlement {
@@ -402,11 +568,44 @@ export interface ShuttleState {
   destroyed: boolean;
   /** Transport upgrades bought in the Shuttle Bay. */
   upgrades: ShuttleUpgradeId[];
+  /** The recovered Kindling pilot at the stick (M4j, save v8); null or absent: nobody. */
+  pilot?: string | null;
+  /**
+   * The second shuttle (M4f, Settler Charter): its own damage, repairs and loss. It shares the queues, the run order and
+   * the transport upgrades, and flies 90 minutes after the first. Present once the upgrade is bought.
+   */
+  second?: ShuttleHull;
+  /** Speed-ups of its rebuild and of a damaged run's repair (M4i). */
+  rebuildSped?: SpeedLedger;
+  repairSped?: SpeedLedger;
+  /** The minute a late run was due before a speed-up moved it (M4i): its dice stay that minute's. */
+  rollAt?: number;
+  /** The Aegis's side of that run's odds as they stood when first paid (M4i): paying never changes them. */
+  rollThreat?: { base: number; vigil: number; dark: number };
 }
 
-export type RunOrder = 'standard' | 'burn' | 'chaff';
+/** What one shuttle has to itself. */
+export interface ShuttleHull {
+  flyAt: number | null;
+  readyAt: number;
+  destroyed: boolean;
+  /** Speed-ups of its rebuild and of a damaged run's repair (M4i). */
+  rebuildSped?: SpeedLedger;
+  repairSped?: SpeedLedger;
+  /** The minute a late run was due before a speed-up moved it (M4i): its dice stay that minute's. */
+  rollAt?: number;
+  /** The Aegis's side of that run's odds as they stood when first paid (M4i): paying never changes them. */
+  rollThreat?: { base: number; vigil: number; dark: number };
+}
+
+export type RunOrder = 'standard' | 'burn' | 'chaff' | 'covering';
 export type ShuttleUpgradeId =
-  'armor_plating' | 'countermeasure_pods' | 'tail_turret' | 'escort_drone' | 'baffled_hull';
+  | 'armor_plating'
+  | 'countermeasure_pods'
+  | 'tail_turret'
+  | 'escort_drone'
+  | 'baffled_hull'
+  | 'second_shuttle';
 
 /** How a run crossed the orbit: clear (nobody came), evaded, damaged or shot down. */
 export type RunOutcome = 'clear' | 'evaded' | 'damaged' | 'shot_down';
@@ -436,6 +635,8 @@ export interface Attack {
   soldierIds: string[];
   /** The garrison's strength when the warning began: what Auto and the strip's odds use. Absent in older saves. */
   garrison?: number;
+  /** A Cinder team dropped to answer the warning (M4e): its strength is in `garrison`; they fight beside the defenders. */
+  dropIds?: string[];
   /** Units in the force, fixed at contact (a hand-played result cannot claim more kills). */
   garrisonSize: number;
   battleSeed: number;
@@ -444,6 +645,12 @@ export interface Attack {
   pendingResult?: BattleResult;
   /** A story attack (M3e): `first_light` (chapter 1's drone pack), `hold` or `hold_final` (Hold the Landfall). */
   story?: string;
+  /** A call's doing (M4k): the force's strength is this many times the usual. Absent: 1. */
+  force?: number;
+  /** A call let go (M4k): the held hex the patrol set out for. */
+  target?: string;
+  /** As a mission's `battle`. */
+  battle?: BattleSpec;
 }
 
 export interface AegisState {
@@ -476,8 +683,133 @@ export interface EdenState {
 
 /** `unstarted`: a new colony before the story begins; `story`: the Act I campaign; `sandbox`: a colony that predates it. */
 export type CampaignMode = 'unstarted' | 'story' | 'sandbox';
-/** Where Act I is: the opening strikes, a chapter (1 to 4), Hold the Landfall, the Kel-Vas fight, or done. */
-export type CampaignPhase = 'prologue' | 'chapter' | 'hold' | 'boss' | 'complete';
+/**
+ * Where the story is: the opening strikes, a chapter (Act I 1 to 4, Act II 5 to 8), Hold the Landfall, the Kel-Vas
+ * fight, Act II's Long Convoy and Plough, or done.
+ */
+export type CampaignPhase =
+  'prologue' | 'chapter' | 'hold' | 'boss' | 'convoy' | 'plough' | 'complete';
+export type ConvoyRoute = 'river' | 'highway';
+export type WreckChoice = 'strip' | 'bury';
+
+/** The Long Convoy (M4g): the settlers' column, counted in online minutes. */
+export interface ConvoyState {
+  /** `ready`: waiting for the player to send it; `moving`: on the road; `arrived`. */
+  status: 'ready' | 'moving' | 'arrived';
+  route: ConvoyRoute | null;
+  /** The road as hex keys, start and destination included, and the minutes to enter each hex after the first. */
+  path: string[];
+  costs: number[];
+  /** Online minutes the road takes, and how far along it the column is. */
+  total: number;
+  progress: number;
+  /** The progress at which each ambush waits, and how many have been beaten. */
+  ambushAt: number[];
+  passed: number;
+  /** The ambush in flight (an `Attack`'s id), if any. */
+  attackId: string | null;
+  soldierIds: string[];
+  settlerIds: string[];
+}
+
+/** What a call pays on a success (M4k), fixed when it opens. */
+export interface CallPay {
+  alloys?: number;
+  data?: number;
+  salvage?: number;
+  colonists?: number;
+  /** One of the colonists carries this trait. */
+  trait?: string;
+  /** Hexes that get full intel. */
+  intel?: string[];
+  /** Every garrison of this region gets full intel. */
+  intelRegion?: RegionId;
+  detection?: number;
+  signature?: number;
+  stopsStrike?: true;
+  /** A piece of gear (an item id). */
+  gear?: string;
+}
+
+/** One call from Eden (M4k). Everything in it but `missionId` and `spent` is fixed when it opens. */
+export interface Call {
+  id: string;
+  /** Its number: with the campaign seed it is what every roll of the call is drawn from. */
+  n: number;
+  archetype: ArchetypeId;
+  twist: TwistId;
+  /** Which of the archetype's opening lines Wren says. */
+  line: number;
+  hex: string;
+  openedAt: number;
+  closesAt: number;
+  /** The Alert tier its garrison was built at. */
+  tier: number;
+  pay: CallPay;
+  modifier?: ModifierId;
+  /** The other call of a pair. */
+  pair?: string;
+  /** 1 for a call of its own, 2 and 3 for the leads that follow. */
+  chain: number;
+  /** A won call leaves a lead of this kind. */
+  lead?: ArchetypeId;
+  /** People who went to ground before are among these. */
+  theirs?: true;
+  guestId?: string;
+  /** False call: the odds Wren gives (percent), and what is true. Screens show only the odds. */
+  trapOdds?: number;
+  trap?: boolean;
+  /** Second wave: the turn it arrives and which pod it is. */
+  waveTurn?: number;
+  wave?: number;
+  /** Borrowed ground: the battle biome. */
+  biome?: string;
+  /** Garrison relief: the held hex the patrol means to strike. */
+  target?: string;
+  /** The squad on it. */
+  missionId?: string;
+  /** Soldiers who went on the other call of the pair: they cannot take this one. */
+  spent?: string[];
+}
+
+/** Something a call's end left behind for a while (M4k). */
+export type CallEffect =
+  | { kind: 'garrison'; region: RegionId; amount: number; until: number }
+  | { kind: 'signature'; amount: number; until: number }
+  | { kind: 'footprint'; amount: number; until: number };
+
+/** Calls from Eden (M4k, save v13). Absent until the story first makes calls possible, and for ever in a sandbox. */
+export interface CallsState {
+  /** Calls drawn so far (chain calls included). */
+  count: number;
+  open: Call[];
+  /** The minute the next draw is due; null until it is scheduled. */
+  nextAt: number | null;
+  /** A won call's lead, waiting for its minute. */
+  lead: { archetype: ArchetypeId; at: number; chain: number } | null;
+  /** Leads won while one was already waiting, oldest first (absent: none). */
+  queued?: { archetype: ArchetypeId; at: number; chain: number }[];
+  /** The last call drawn: the same archetype with the same twist never comes twice running. */
+  last: { archetype: ArchetypeId; twist: TwistId } | null;
+  /** How often each archetype has come: the rarer ones are drawn first. */
+  seen: Partial<Record<ArchetypeId, number>>;
+  effects: CallEffect[];
+  /** The next counterattack is this share stronger. */
+  strikeBoost: number;
+  /** Survivor calls let go: the next one may be theirs. */
+  gone: number;
+}
+
+/** How a call ended. */
+export type CallResult = 'won' | 'partial' | 'failed' | 'let_go';
+
+/** Act II's own state (M4g, save v12). */
+export interface ActTwoState {
+  /** The first Skiff boarding: not yet due, waiting for the player, aboard, or beaten. */
+  boarding: 'none' | 'pending' | 'active' | 'repelled';
+  boardingId: string | null;
+  convoy: ConvoyState | null;
+}
 export type WakeChoice = 'needed' | 'volunteers';
 export type HoldSacrifice = 'rearguard' | 'kill_zone' | 'overclock';
 
@@ -524,6 +856,49 @@ export interface HoldState {
   attempts: number;
 }
 
+/** The prologue's steps, in order (M4j): the Steadfast trials, the Fall and the Eden ambush. */
+export type OpeningStep = 'rooms' | 'exercise' | 'live_fire' | 'fall' | 'ambush';
+export type EngagementId = 'exercise' | 'fall' | 'ambush';
+export type EngagementCard = 'dawnbreaker' | 'brace' | 'kindlings';
+
+/** A ship engagement in progress (M4j): scripted, paced by the player, impossible to lose. */
+export interface EngagementState {
+  id: EngagementId;
+  /** Exchanges played so far (an exchange is an order, a volley and an answer). */
+  exchange: number;
+  /** The Dawnbreaker's charge (fires at `DAWNBREAKER_FIRES_AT`). */
+  charge: number;
+  /** Brace was played: the next volley's incidents start at half strength. */
+  brace: boolean;
+  /** Hull pips left on each contact (the script's order). */
+  hull: number[];
+  /** The Dawnbreaker's shots so far. */
+  shots: number;
+  /** The Kindlings are launched and screening the ship; `wing` is how many of the sixteen still fly. */
+  launched: boolean;
+  wing: number;
+  /** The Fall: the jump drive's spool. */
+  spool: number;
+  /** Exchanges in which the Reactor was online by the end of the answer (the Fall's spool bonus). */
+  online: number;
+  /** The ambush's last volley (the three lances) has struck: the crew choose the room they hold. */
+  last: boolean;
+  /** The fleet exercise's grade (0 best), set when it ends. */
+  grade?: number;
+}
+
+/** Where the prologue stands (M4j). Present from the first step until the ambush ends. */
+export interface OpeningState {
+  step: OpeningStep;
+  /** The Steadfast rooms trial: 0 crew Hydroponics, 1 build a Reactor, 2 put out the drill fire. */
+  stage: number;
+  /** Minutes the prologue's own sub-clock has run (the colony's minute stays where it was). */
+  t: number;
+  engagement?: EngagementState;
+  /** The live-fire squad's colonist ids (set when the step begins). */
+  squad?: string[];
+}
+
 /** The Act I campaign (M3e part 2): the story's state, derived goals aside. Pure data; the rules are in shared/campaign. */
 export interface CampaignState {
   mode: CampaignMode;
@@ -553,8 +928,12 @@ export interface CampaignState {
    */
   trust: Record<string, number>;
   events: CampaignEvents;
+  /** The prologue in progress (M4j): where a new story colony is, until the Eden ambush ends and the clock starts. */
+  opening?: OpeningState;
   wake?: WakeState;
   hold?: HoldState;
+  /** Act II (M4g): present from the moment the act opens. */
+  act2?: ActTwoState;
   /** Set when Act I ends: the act-complete flag. Act II is out of scope: the screens show "to be continued". */
   completedAt: number | null;
 }
@@ -566,6 +945,8 @@ export interface ActiveResearch {
   remaining: number;
   /** The minutes it started with (low trust makes them longer). */
   total: number;
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 /** A node waiting in the queue; `rec` marks one that its officer had recommended when it was queued. */
@@ -595,7 +976,19 @@ export interface ResearchState {
 
 export type IncidentKind = 'fire' | 'breach' | 'surge' | 'boarding' | 'lamprey' | 'probe';
 /** What started an incident. `prologue` is the opening lance strike (see `shared/vault/prologue.ts`). */
-export type IncidentSource = 'overclock' | 'lance' | 'spread' | 'surge' | 'prologue';
+export type IncidentSource =
+  | 'overclock'
+  | 'lance'
+  | 'spread'
+  | 'surge'
+  /** The Precursor Vault woke something (M4f): a power surge in its own room. */
+  | 'reactivation'
+  | 'prologue'
+  | 'boarding'
+  /** The prologue's trials (M4j): a drill fire that burns nothing and hurts nobody. */
+  | 'drill'
+  /** A volley of a prologue ship engagement (M4j): an ordinary incident that never costs integrity. */
+  | 'engagement';
 
 /** A crew member sent to answer the incidents in a room, and the room they left (null: they were idle). */
 export interface Responder {
@@ -627,11 +1020,15 @@ export interface Incident {
   contained?: boolean;
   /** Hold the Landfall's red-lined Reactor: nobody can put it out until the night is over. */
   redline?: boolean;
+  /** Boarders (M4c): the last minute somebody fought them (they cut into the next room when nobody has for a while). */
+  fought?: number;
 }
 
 /** An Aegis Vigil overhead (bible: "Incident sources overhead"). */
 export interface Vigil {
   id: string;
+  /** The region it hangs over (M4c): shuttle runs landing there are +15% to be intercepted while it is active. */
+  region: RegionId;
   /** False once its Uplink is captured: it no longer passes over. */
   active: boolean;
   /** The next pass (period index of `PASS_MINUTES`) not yet scheduled. */
@@ -670,6 +1067,27 @@ export interface VaultState {
   /** Room (and other) unlocks the campaign has opened (`RoomDef.gate`). */
   unlocks: string[];
   prologue?: PrologueState;
+  /** The Memorial Wall (M4c): everyone the ship has lost, oldest first. */
+  fallen: FallenEntry[];
+  /** Covering fire (M4c): the Point Defense rooms stop nothing before this minute (0: ready). */
+  coveringUntil: number;
+  /** Crew the player has asked to be armed first (M4c), in order; the Armory arms as many as it can. */
+  armed: string[];
+  /** The Pressure doors upgrade (M4c): fire and boarders spread after 20 minutes instead of 10. */
+  pressureDoors: boolean;
+}
+
+/** Who died and how (the Memorial Wall, bible: "Chapel and Memorial"). `cause` is the incident, the run or the fight. */
+export type FallenCause = 'boarding' | 'shuttle' | 'mission' | 'defense' | 'ambush';
+export interface FallenEntry {
+  id: string;
+  givenKey: string;
+  familyKey: string;
+  cause: FallenCause;
+  /** The server minute of the death. */
+  minute: number;
+  /** Their best skill when they fell: the role the wall names (absent on entries from before it was kept). */
+  skill?: SkillId;
 }
 
 /** One crafting job in a Fabricator's or Foundry's queue (M4b). It is paid when it is queued. */
@@ -685,12 +1103,16 @@ export interface CraftJob {
   total: number;
   /** What was paid when it was queued, refunded in full if cancelled (absent in older saves: today's price). */
   paid?: { alloys: number; salvage: number };
+  /** Minutes speed-ups have removed from this timer (M4i). */
+  sped?: number;
 }
 
 /** The Shuttle Bay and the Cryo Bay are fixed rooms off the grid: their tier, and an upgrade under way (M4b). */
 export interface HullRoom {
   tier: Tier;
-  upgrading?: { remaining: number };
+  upgrading?: { remaining: number; sped?: number };
+  /** The Cryo Bay only (M4f): a standard wake under way, `count` colonists thawing. */
+  thawing?: { count: number; remaining: number; startedAt: number; sped?: number };
 }
 
 /** The shared armory, the crafting queues, squad presets and the fixed hull rooms' tiers (M4b, save v6). */
@@ -737,6 +1159,55 @@ export interface ColonyState {
   research: ResearchState;
   /** The shared armory, crafting, presets and the hull rooms' tiers (M4b). */
   military: MilitaryState;
+  /** The lost wing (M4j, save v8): empty until the story's Eden ambush, and for ever in a sandbox. */
+  kindlings: KindlingsState;
+  /** The Signal (M4d, save v9): Detection, the Pale's sweeps and the Aegis's anger. Absent in Act I: nothing there counts. */
+  signal?: SignalState;
+  /** The ship-wide production priorities, first first (M4d); absent or empty: none. Quiet is Act II's. */
+  priorities?: PriorityId[];
+  /** The ground war (M4e, save v10): Weapons Deck Charge, Cinder drops, Hangar repairs. */
+  ground: GroundState;
+  /** Aegis unit ids the colony has met, sorted (M4h, the Codex's files). Absent: none yet. */
+  met?: string[];
+  /** Calls from Eden (M4k, save v13). */
+  calls?: CallsState;
+  /** The store (M4i): the server's switch and wallet bookkeeping. Absent until the server first opens it. */
+  store?: StoreState;
+}
+
+/** What made a spike (the bible's table, M4d). */
+export type SpikeSource =
+  | 'assault'
+  | 'capture'
+  | 'sabotage'
+  | 'gather'
+  | 'orbital_strike'
+  | 'cinder_drop'
+  | 'fabrication_drop'
+  | 'breakthrough'
+  | 'founding'
+  | 'probe_escaped'
+  | 'probe_wreck'
+  | 'convoy'
+  /** A call let go that left the Aegis listening (M4k). */
+  | 'call';
+
+export type PriorityId = 'food' | 'industry' | 'war' | 'science' | 'quiet';
+
+/** What Detection is made of and when the Pale last passed (bible: "Signature and Detection"). */
+export interface SignalState {
+  /** 0 to the act's cap. */
+  detection: number;
+  /** The minute the Signal began (Act II's start): its first 24 hours are the grace day. */
+  since: number;
+  /** The sweep passing now, if any: from `start` to `end`. */
+  sweep: { start: number; end: number } | null;
+  /** The last server day whose sweep slot was settled (passed or not). -1: none yet. */
+  sweepDay: number;
+  /** Until which minute a region's attacks and lances are one tier higher (a noisy spike in it). */
+  boosts: Partial<Record<RegionId, number>>;
+  /** The shuttle's last run adds +1 Signature until this minute. */
+  runUntil: number;
 }
 
 export interface PowerStatus {
@@ -747,6 +1218,7 @@ export interface PowerStatus {
 }
 
 export type ColonyAction =
+  | StoreAction
   | {
       type: 'build';
       roomType: RoomTypeId;
@@ -780,7 +1252,13 @@ export type ColonyAction =
       supportId?: string;
       mode: MissionMode;
       doctrine?: Doctrine;
+      /** Cinder drop (M4e): every soldier must be a Cinder; the squad goes down in pods in 15 minutes. */
+      drop?: boolean;
+      /** The call being answered (M4k): the kind and hex must be the call's. */
+      callId?: string;
     }
+  /** Let a call go now (M4k): it takes its consequence in full. */
+  | { type: 'letGoCall'; callId: string }
   /** `missionId` may also name a hand-played defense (an `Attack`'s id). */
   | { type: 'openBattle'; missionId: string }
   | { type: 'reportBattle'; missionId: string; result: BattleResult }
@@ -797,12 +1275,24 @@ export type ColonyAction =
   | { type: 'repairRoom'; roomId: string; builderId?: string }
   /** Finish a room's cycle at once, at the risk of an incident. */
   | { type: 'overclock'; roomId: string }
-  /** Begin the Act I story on a new colony: the prologue strikes at once (M3e). */
-  | { type: 'beginStory' }
+  /** Begin the prologue on a new colony: the Steadfast trials (M4j). The story proper begins when the Eden ambush ends. */
+  | { type: 'beginPrologue' }
+  /** One exchange of a ship engagement, or one minute of the rooms trial's drill: play an order card (or none) (M4j). */
+  | { type: 'engage'; card?: EngagementCard; target?: number }
+  /** Live fire (M4j): leave the range to Auto-resolve or skip it. A hand-played result goes through `reportBattle`. */
+  | { type: 'playLiveFire'; mode: 'auto' | 'skip' }
   /** Answer the waiting story event with one of its choices. */
   | { type: 'answerEvent'; eventId: string; choice: number }
   /** The irreversible wake choice of chapter 4: the 50 you need or the 50 who volunteered. */
   | { type: 'chooseWake'; choice: WakeChoice }
+  /** Open Act II on a finished Act I colony (M4g). */
+  | { type: 'beginActTwo' }
+  /** The irreversible choice over the Pale probe in the Glass Flats (M4g, chapter 6). */
+  | { type: 'chooseWreck'; choice: WreckChoice }
+  /** Send the Long Convoy out by a route with an escort squad (M4g). */
+  | { type: 'startConvoy'; route: ConvoyRoute; soldierIds: string[] }
+  /** Turn the convoy round (M4g): everyone comes home and it can set out again. */
+  | { type: 'abortConvoy' }
   /** Call the night: Hold the Landfall begins. */
   | { type: 'startHold' }
   /** Commit the sacrifice Hold the Landfall asks for: `target` is a soldier id (rearguard) or a hex key (kill zone). */
@@ -841,7 +1331,41 @@ export type ColonyAction =
   /** The Foundry turns Precursor salvage into Alloys, 1 for 5 (M4b). */
   | { type: 'convertSalvage'; amount: number }
   /** Upgrade the Shuttle Bay or the Cryo Bay on its sheet: 500 A, then 1,500 A and 20 S (M4b). */
-  | { type: 'upgradeHull'; room: 'shuttle_bay' | 'cryo_bay' };
+  | { type: 'upgradeHull'; room: 'shuttle_bay' | 'cryo_bay' }
+  /** Ask for crew to be armed first by the Armory (M4c); an empty list clears the request. */
+  | { type: 'armCrew'; colonistIds: string[] }
+  /** Buy a ship upgrade on the Ship status sheet (M4c: Pressure doors, 300 A, needs Damage Control). */
+  | { type: 'upgradeShip'; upgrade: ShipUpgradeId }
+  /** Post a recovered Kindling pilot at the shuttle's stick (M4j); `null` stands the pilot down. */
+  | { type: 'assignPilot'; colonistId: string | null }
+  /** The Cryo Bay's standard wake (M4f): 25 Cryo-stock, 5 to 7 colonists by tier, thawed in an hour. */
+  | { type: 'wake' }
+  /** Ash Restoration (M4f): turn an ash hex back into grassland (300 Alloys, 24 hours). */
+  | { type: 'restore'; hex: string }
+  /** Spend one banked free wake: 5 colonists thaw from the survivors the Kindlings sent home (M4j). */
+  | { type: 'freeWake' }
+  /** Set a Comms Array to tight-beam (no Signature) or back to broadcasting (M4d, Act II). */
+  | { type: 'tightBeam'; roomId: string; on: boolean }
+  /** Order a located Kindling wreck's crew to go quiet, or to stop (M4d, Act II). */
+  | { type: 'goQuiet'; kindlingId: string; on: boolean }
+  /** Wren has said her piece about the Signal (M4d): the one-time prompt, remembered by the colony, not the device. */
+  | { type: 'tellSignal' }
+  /** Set the ship-wide production priorities, first first; an empty list clears them (M4d). */
+  | { type: 'setPriorities'; priorities: PriorityId[] }
+  /** Answer a mid-mission event with one of its choices, or `command` to Take Command of the mission (M4e). */
+  | { type: 'answerMissionEvent'; missionId: string; choice: number | 'command' }
+  /** Call support on a mission in the field: an orbital strike, Cinder reinforcements (their ids) or a Medevac (M4e). */
+  | { type: 'callSupport'; missionId: string; option: SupportOption; soldierIds?: string[] }
+  /** Pull a squad out: it comes home unharmed, with no loot (M4e). */
+  | { type: 'extractSquad'; missionId: string }
+  /** Send a soldier to the Drop Bay's 12-hour Cinder course (M4e). */
+  | { type: 'trainCinder'; colonistId: string }
+  /** Set the relaxed-timers setting: mid-mission event windows doubled, switched off, or standard (M4e). */
+  | { type: 'setRelaxedTimers'; mode: 'standard' | 'doubled' | 'off' }
+  /** Drop a Cinder team into a hex to answer a counterattack's warning: its strength joins the hex's garrison for that strike (M4e). */
+  | { type: 'dropToDefend'; attackId: string; soldierIds: string[] };
+
+export type ShipUpgradeId = 'pressure_doors';
 
 /**
  * What happened, with the server minute it happened at: the colony report (M2e) is built from these.
@@ -872,6 +1396,8 @@ export type ColonyEvent =
   | {
       type: 'shuttle_run';
       minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
       /** Whole units that reached the ship's stores, per resource. */
       delivered: Record<ResourceId, number>;
       /** Colonist ids landed on Eden / returned aboard. */
@@ -880,7 +1406,14 @@ export type ColonyEvent =
       /** How the run crossed the orbit; absent for a clear run (M3d). */
       outcome?: Exclude<RunOutcome, 'clear'>;
     }
-  | { type: 'mission_launched'; minute: number; missionId: string; kind: MissionKind; hex: string }
+  | {
+      type: 'mission_launched';
+      minute: number;
+      missionId: string;
+      kind: MissionKind;
+      hex: string;
+      callKind?: ArchetypeId;
+    }
   /** A hand-played mission has reached its target and waits for the battle. */
   | { type: 'mission_contact'; minute: number; missionId: string }
   | {
@@ -888,11 +1421,14 @@ export type ColonyEvent =
       minute: number;
       missionId: string;
       kind: MissionKind;
+      callKind?: ArchetypeId;
       hex: string;
       outcome: MissionOutcome;
       auto: boolean;
       injured: string[];
       dead: string[];
+      /** The squad was pulled out: no battle and no defeat (`outcome` reads failure to the rules). */
+      extracted?: true;
     }
   | {
       type: 'mission_returned';
@@ -900,9 +1436,11 @@ export type ColonyEvent =
       missionId: string;
       /** The mission's record, carried so a report that missed the resolution still shows it. */
       kind: MissionKind;
+      callKind?: ArchetypeId;
       hex: string;
       outcome: MissionOutcome | null;
       auto: boolean;
+      extracted?: true;
       held: boolean;
       injured: number;
       dead: number;
@@ -957,14 +1495,27 @@ export type ColonyEvent =
   | {
       type: 'shuttle_intercepted';
       minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
       outcome: Exclude<RunOutcome, 'clear'>;
       chance: number;
       cargoLost: number;
       injured: string[];
       dead: string[];
     }
-  | { type: 'shuttle_grounded'; minute: number }
-  | { type: 'shuttle_rebuilt'; minute: number; readyAt: number }
+  | {
+      type: 'shuttle_grounded';
+      minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
+    }
+  | {
+      type: 'shuttle_rebuilt';
+      minute: number;
+      /** 2: the second shuttle's (M4f); absent: the first. */
+      shuttle?: 2;
+      readyAt: number;
+    }
   /** A vault incident began (M3e). */
   | {
       type: 'incident_started';
@@ -1027,14 +1578,230 @@ export type ColonyEvent =
       to: number;
       why: TrustReason;
     }
+  /** An Aegis Skiff came for the *Ember* (M4c): Point Defense may have stopped it before it clamped to `roomId`. */
+  | {
+      type: 'boarding_launched';
+      minute: number;
+      attackId: string;
+      tier: number;
+      /** The hull-ring room the craft clamped to; null when Point Defense destroyed it first. */
+      roomId: string | null;
+      stopped: boolean;
+    }
+  /** Boarders cut through the bulkhead into the next room toward the Bridge. */
+  | { type: 'boarders_advanced'; minute: number; fromRoomId: string; roomId: string }
+  /** A crew member was killed by boarders (online only, never in Act I): on the Memorial Wall. */
+  | {
+      type: 'crew_died';
+      minute: number;
+      colonistId: string;
+      roomId: string;
+      cause: FallenCause;
+    }
+  /** The shuttle flew with Covering fire: its Point Defense stops nothing for 30 minutes (M4c). */
+  | { type: 'covering_fire'; minute: number; until: number }
   /** A crafting job finished and the item is in the shared armory (M4b). */
   | { type: 'craft_done'; minute: number; item: string; mark: number }
   /** The Shuttle Bay or the Cryo Bay reached a new tier (M4b). */
   | { type: 'hull_upgraded'; minute: number; room: 'shuttle_bay' | 'cryo_bay'; tier: Tier }
   /** A soldier earned a rank from training (a mission's promotions are in `mission_returned`) (M4b). */
   | { type: 'soldier_promoted'; minute: number; colonistId: string; rank: RankId }
+  /** Eden calls (M4k). `lead` marks one that follows a won call. */
+  | {
+      type: 'call_opened';
+      minute: number;
+      callId: string;
+      archetype: ArchetypeId;
+      twist: TwistId;
+      hex: string;
+      closesAt: number;
+      lead: boolean;
+      paired: boolean;
+    }
+  /** A call ended. `away`: it closed while the player was gone, so its cost is half. */
+  | {
+      type: 'call_closed';
+      minute: number;
+      callId: string;
+      archetype: ArchetypeId;
+      hex: string;
+      result: CallResult;
+      away: boolean;
+      /** Colonists who came aboard. */
+      colonists: number;
+      /** It left a lead. */
+      lead: boolean;
+      /** It opened and closed with nobody there: it cost nothing, and the report passes over it. */
+      unseen?: true;
+    }
   /** The story moved (M3e part 2): `what` names it, `id` is the chapter, site, event, wake or sacrifice it is about. */
-  | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number };
+  | { type: 'story'; minute: number; what: StoryEventKind; id?: string; n?: number }
+  /** A Kindling's wreck hex was revealed (M4j): it is Located for good. */
+  | { type: 'kindling_located'; minute: number; kindlingId: string }
+  /** Detection rose at once (M4d, Act II only): `amount` is what was asked, `added` what the cap and a sweep made of it. */
+  | {
+      type: 'signal_spike';
+      minute: number;
+      source: SpikeSource;
+      amount: number;
+      added: number;
+      detection: number;
+      /** True when a Pale sweep was passing and doubled it. */
+      doubled: boolean;
+    }
+  /** A Pale recon sweep began or ended over Harrow (M4d). */
+  | { type: 'sweep_started'; minute: number; endsAt: number }
+  | { type: 'sweep_ended'; minute: number }
+  /** A noisy spike in an Aegis region raised its attack tier for 24 hours (M4d). */
+  | { type: 'aegis_riled'; minute: number; region: RegionId; until: number }
+  /** A Silent squad was noticed on landing: the mission is Standard now, spike and all (M4d). */
+  | { type: 'signal_noticed'; minute: number; missionId: string }
+  /** A Kindling's beacon was heard (M4j): a fix is on the board. */
+  | { type: 'kindling_heard'; minute: number; kindlingId: string }
+  /** A Kindling recovery came home (M4j): its survivors, box and load (`fate` is the wreck's: Recovered, Lost or Taken). */
+  | {
+      type: 'kindling_recovered';
+      minute: number;
+      kindlingId: string;
+      fate: 'recovered' | 'partial' | 'lost' | 'taken';
+      survivors: number;
+      officers: string[];
+      /** True when the survivors came home Wounded (the wreck waited more than 3 days). */
+      wounded: boolean;
+    }
+  /** A taken crew was freed by clearing the site that held it (M4j). */
+  | { type: 'kindling_freed'; minute: number; kindlingId: string; survivors: number }
+  /** A mid-mission event card was shown to the player (M4e). */
+  | { type: 'mid_event'; minute: number; missionId: string; kind: MidEventId; closesAt: number }
+  /** A mid-mission event was settled: answered, taken by the leader or taken at once (offline or relaxed). */
+  | {
+      type: 'mid_event_done';
+      minute: number;
+      missionId: string;
+      kind: MidEventId;
+      choice: number | 'command';
+      how: 'answered' | 'default' | 'offline' | 'relaxed';
+    }
+  /** Support was called on a mission (M4e). */
+  | {
+      type: 'support_called';
+      minute: number;
+      missionId: string;
+      option: SupportOption | 'extraction';
+    }
+  /** A Weapons Deck Charge refilled (M4e). */
+  | { type: 'charge_gained'; minute: number; charge: number }
+  /** A soldier finished the Cinder course (M4e). */
+  | { type: 'cinder_trained'; minute: number; colonistId: string }
+  /** A Cinder team was dropped to answer a counterattack's warning (M4e). */
+  | { type: 'cinder_defense'; minute: number; attackId: string; hex: string; strength: number }
+  /** A repaired support unit is back in the armory (M4e). */
+  | { type: 'support_repaired'; minute: number; item: string }
+  /** Escape pods were found (their hex was revealed, or a recovered officer named them). */
+  | { type: 'pods_found'; minute: number; clusterIds: string[] }
+  /** Escape pods came home: `people` joined the headcount and `named` specialists joined awake. */
+  | { type: 'pods_home'; minute: number; clusterIds: string[]; people: number; named: string[] }
+  /** One banked free wake was spent (M4j): `n` colonists thawed. */
+  | { type: 'free_wake'; minute: number; n: number }
+  /** A standard wake's colonists have thawed (M4f). */
+  | { type: 'wake_done'; minute: number; n: number }
+  /** An ash hex is grassland again (M4f). */
+  | { type: 'hex_restored'; minute: number; hex: string }
+  /** A captured Uplink silenced the Vigil over its region, for good (M4f). */
+  | { type: 'vigil_silenced'; minute: number; vigilId: string; region: RegionId };
+
+/** The five numbers behind a Kindling's wreck: where it fell, its fate and its state (see `src/shared/kindlings`). */
+export type KindlingPlace = 'aboard' | RegionId | 'shardspine_mountains';
+export type KindlingFate = 'aboard' | 'survived' | 'lost' | 'taken';
+export type KindlingStatus =
+  'aboard' | 'missing' | 'heard' | 'located' | 'recovered' | 'lost' | 'taken';
+export type KindlingRole = 'captain' | 'pilot' | 'engineer' | 'gunnery';
+export type KindlingLoad = 'spares' | 'rations' | 'medical' | 'survey';
+/** A soldier class a pod's named specialist may carry (a Medic, an Engineer or a Marine). */
+export type PodSpecialist = 'medic' | 'engineer' | 'rifleman' | 'heavy' | 'marksman' | 'scout';
+
+/** A person made at the ambush and not yet home: a named officer, or a pod's named specialist. */
+export interface PodPerson {
+  givenKey: string;
+  familyKey: string;
+  age: number;
+  traits: string[];
+  skills: Record<SkillId, number>;
+}
+
+/** One of a Kindling's four named command crew, fixed at the ambush. */
+export interface KindlingOfficer extends PodPerson {
+  role: KindlingRole;
+  /** Alive when the Kindling fell (the dead are on the Memorial Wall once the wreck is reached). */
+  alive: boolean;
+  /** A pilot's flight rating, 1 to 3. */
+  rating?: number;
+  /** The colonist id once they are home (aboard from the start for K-01 and K-02). */
+  colonistId?: string;
+}
+
+/** A cluster of escape pods (2 to 4 pods, 8 to 30 people): what they carry and whether they are found and home. */
+export interface PodCluster {
+  id: string;
+  /** The Kindling whose pods these are; `ember` for the flagship's own twelve. */
+  from: string;
+  /** The hex they landed on; null until the region exists on the board. */
+  hex: string | null;
+  pods: number;
+  people: number;
+  /** A named specialist among them (a Medic, an Engineer or a Marine with a class). */
+  specialist?: { kind: PodSpecialist; person: PodPerson };
+  /** A small load (half a wreck's): one pod cluster in three. */
+  load: KindlingLoad | null;
+  found: boolean;
+  home: boolean;
+}
+
+/** One Kindling, K-01 to K-16. Everything but the state and the counters is fixed at the ambush. */
+export interface Kindling {
+  id: string;
+  no: number;
+  place: KindlingPlace;
+  /** The wreck's hex key; null until its region is on the board (and for K-01 and K-02, which are aboard). */
+  hex: string | null;
+  fate: KindlingFate;
+  status: KindlingStatus;
+  /** Alive at the wreck (or held in stasis) when it fell; 0 for a Lost crew and the aboard pair. */
+  survivors: number;
+  officers: KindlingOfficer[];
+  load: KindlingLoad;
+  pods: PodCluster[];
+  /** The Aegis site holding a taken crew (a hex key); null until its region is on the board. */
+  site: string | null;
+  /** A beacon fix: the centre of the dashed circle (radius 2), a hex within 1 of the wreck, fixed when the wreck is placed. Shown while the Kindling is Heard. */
+  fix: string | null;
+  heardAt: number | null;
+  locatedAt: number | null;
+  /** The minute its recovery came home (Recovered, Lost or Taken). */
+  doneAt: number | null;
+  /** The black box is out (always recoverable once the wreck is reached). */
+  box: boolean;
+  /** Survivors brought home from the wreck itself (pods are counted in their clusters). */
+  home: number;
+  /** Its survivors came home Wounded (the wreck waited more than 3 days and nothing healed them). */
+  wounded: boolean;
+  /** Story crew: Hale rides K-03, a sealed case K-07, an OAST team K-16. */
+  story?: 'hale' | 'courier_case' | 'taken_story' | 'oast';
+  /** Ordered to go quiet (M4d, Act II): a located wreck adds no Signature while its crew keep silent. */
+  quiet?: boolean;
+}
+
+/** The lost wing (M4j, save v8). */
+export interface KindlingsState {
+  /** K-01 to K-16 in order; empty before the story's ambush and in a sandbox. */
+  wing: Kindling[];
+  /** The Ember's own twelve pods, as cluster records (`from: 'ember'`). */
+  emberPods: PodCluster[];
+  /** Survivors returned to cold sleep, in all (wrecks, freed crews and pods): every 50 earns a free wake. */
+  asleep: number;
+  /** Free wakes already spent. */
+  wakesUsed: number;
+}
 
 export type SalvageSource = 'dig_site' | 'vault' | 'turret' | 'boarding';
 export type TrustReason = 'event' | 'advice' | 'research' | 'story';
@@ -1060,9 +1827,49 @@ export type StoryEventKind =
   | 'hold_failed'
   | 'boss_open'
   | 'act_complete'
-  | 'hale_wounded';
+  | 'hale_wounded'
+  | 'act_two_started'
+  | 'wreck_reached'
+  | 'wreck_skiff'
+  | 'wreck_chosen'
+  | 'first_cinder'
+  | 'crew_freed'
+  | 'boarding_story'
+  | 'boarding_repelled'
+  | 'convoy_ready'
+  | 'convoy_started'
+  | 'convoy_ambush'
+  | 'convoy_ambush_won'
+  | 'convoy_lost_ground'
+  | 'convoy_turned_back'
+  | 'convoy_arrived'
+  | 'plough_open'
+  | 'act_two_complete';
 
 export type ColonyErrorKey =
+  | 'colony.error.call_gone'
+  | 'colony.error.call_mismatch'
+  | 'colony.error.call_taken'
+  | 'colony.error.call_pair_spent'
+  | 'colony.error.call_guest_away'
+  | 'colony.error.call_silent_only'
+  | 'colony.error.call_no_drop'
+  | 'colony.error.call_no_squad'
+  | 'colony.error.call_no_dropship'
+  | 'colony.error.story_act_two_not_ready'
+  | 'colony.error.story_wreck_not_ready'
+  | 'colony.error.story_wreck_chosen'
+  | 'colony.error.story_needs_drop'
+  | 'colony.error.story_hale_leads'
+  | 'colony.error.convoy_not_ready'
+  | 'colony.error.convoy_bad_route'
+  | 'colony.error.convoy_not_moving'
+  | 'colony.error.convoy_under_attack'
+  | 'colony.error.convoy_away'
+  | 'colony.error.on_the_road'
+  | 'colony.error.story_hale_fatigued'
+  | 'colony.error.story_hale_resting'
+  | 'colony.error.story_hale_course'
   | 'colony.error.unknown_room'
   | 'colony.error.unknown_colonist'
   | 'colony.error.cannot_afford'
@@ -1170,6 +1977,7 @@ export type ColonyErrorKey =
   | 'colony.error.soldier_not_aboard'
   | 'colony.error.soldier_range_full'
   | 'colony.error.soldier_no_range'
+  | 'colony.error.soldier_range_capped'
   | 'colony.error.mission_no_leader'
   | 'colony.error.preset_bad'
   | 'colony.error.gear_unknown'
@@ -1183,7 +1991,71 @@ export type ColonyErrorKey =
   | 'colony.error.gear_not_waiting'
   | 'colony.error.hull_max'
   | 'colony.error.hull_busy'
-  | 'colony.error.fixed_room_busy';
+  | 'colony.error.fixed_room_busy'
+  | 'colony.error.no_point_defense'
+  | 'colony.error.ship_upgrade_unknown'
+  | 'colony.error.ship_upgrade_owned'
+  | 'colony.error.ship_upgrade_locked'
+  | 'colony.error.kindling_not_located'
+  | 'colony.error.kindling_no_pods'
+  | 'colony.error.kindling_not_pilot'
+  | 'colony.error.kindling_no_wake'
+  | 'colony.error.kindling_no_beds'
+  | 'colony.error.kindling_at_stick'
+  | 'colony.error.prologue_not_started'
+  | 'colony.error.prologue_wrong_step'
+  | 'colony.error.prologue_bad_card'
+  | 'colony.error.prologue_no_charge'
+  | 'colony.error.prologue_final'
+  | 'colony.error.prologue_bad_result'
+  | 'colony.error.signal_locked'
+  | 'colony.error.doctrine_no_use'
+  | 'colony.error.signal_no_comms'
+  | 'colony.error.signal_bad_priorities'
+  | 'colony.error.kindling_not_quiet'
+  | 'colony.error.event_none'
+  | 'colony.error.event_bad_choice'
+  | 'colony.error.event_no_command'
+  | 'colony.error.support_unknown'
+  | 'colony.error.support_done'
+  | 'colony.error.support_late'
+  | 'colony.error.support_no_charge'
+  | 'colony.error.support_storm'
+  | 'colony.error.support_vigil'
+  | 'colony.error.support_no_cinders'
+  | 'colony.error.extract_late'
+  | 'colony.error.cinder_no_bay'
+  | 'colony.error.cinder_course'
+  | 'colony.error.cinder_already'
+  | 'colony.error.cinder_not_cinder'
+  | 'colony.error.cinder_no_drops'
+  | 'colony.error.cinder_not_drop'
+  | 'colony.error.sabotage_locked'
+  | 'colony.error.hangar_none'
+  | 'colony.error.hangar_full'
+  | 'colony.error.support_unavailable'
+  | 'colony.error.relaxed_bad'
+  | 'colony.error.hull_ring_only'
+  // M4f: Eden grows.
+  | 'colony.error.cryo_no_beds'
+  | 'colony.error.cryo_busy'
+  | 'colony.error.restore_locked'
+  | 'colony.error.restore_not_ash'
+  | 'colony.error.restore_busy'
+  // M4i: the store and rewarded ads.
+  | 'colony.error.store_off'
+  | 'colony.error.store_no_provider'
+  | 'colony.error.store_unverified'
+  | 'colony.error.store_unknown_pack'
+  | 'colony.error.speed_bad'
+  | 'colony.error.speed_no_timer'
+  | 'colony.error.speed_floor'
+  | 'colony.error.speed_stale'
+  | 'colony.error.ad_cap'
+  | 'colony.error.ad_first_session'
+  | 'colony.error.ad_battle'
+  | 'colony.error.ad_incident'
+  | 'colony.error.ad_story';
 
 export interface ColonyResult {
   ok: boolean;

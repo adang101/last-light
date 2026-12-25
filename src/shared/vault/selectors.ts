@@ -7,6 +7,7 @@ import {
   MEDBAY_CAPACITY_PER_CELL,
   MEDBAY_SPEED_BONUS,
 } from '../../data/vault/balance';
+import { vigilRegion } from '../../data/eden/regions';
 import { medbaySpeed } from '../campaign/trust';
 import type { ColonyState, IncidentKind, IncidentSource } from '../colony/types';
 import { answerPerMinute } from './answer';
@@ -137,7 +138,12 @@ export function activateVigil(s: ColonyState, id: string, minute: number): void 
     }
     return;
   }
-  s.vault.vigils.push({ id, active: true, nextPass: firstPass(s.seed, id, minute) });
+  s.vault.vigils.push({
+    id,
+    region: vigilRegion(id),
+    active: true,
+    nextPass: firstPass(s.seed, id, minute),
+  });
 }
 
 /** The Vigil's Uplink is captured: it no longer passes over. */

@@ -11,7 +11,9 @@ var SKILL_IDS = [
 ];
 
 // src/data/colony/balance.ts
-var COLONY_VERSION = 6;
+var COLONY_VERSION = 13;
+var EDEN_ACT_TWO_ROOMS = ["rec_deck", "precursor_vault_room"];
+var GROUND_WAR_ROOMS = ["drop_bay", "weapons_deck", "hangar"];
 var GRID_WIDTH = 10;
 var MAX_LAYERS = 6;
 var START_LAYERS_OPEN = 2;
@@ -99,12 +101,19 @@ var HELD_SIGHT = 1;
 var SENSOR_MAST_SIGHT = 3;
 var HELD_RING_RADIUS = 1;
 var AEGIS_ZONE_RADIUS = 2;
+var PYLON_ZONE_EXTENSION = 1;
+var PYLON_ZONE_REACH = 1;
 var MAX_SETTLEMENTS = 3;
+var MAX_SETTLEMENTS_ACT_TWO = 6;
 var SETTLEMENT_MIN_DISTANCE = 3;
 var FOUND_COST_ALLOYS = 300;
+var FOUND_COST_CHARTER = 200;
+var RESTORE_COST_ALLOYS = 300;
+var RESTORE_MINUTES = 24 * 60;
 var CREW_SIZE = 2;
 var EMBER_RATIONS_ALARM_HOURS = 6;
 var HOUSING_BASE = 12;
+var HOUSING_BASE_CHARTER = 18;
 var HOUSING_MAX = 30;
 var STOCKPILE_CAP = 600;
 var EDEN_RATIONS_PER_COLONIST_HOUR = 1;
@@ -112,6 +121,62 @@ var IMPROVE_FAST_SKILL = 7;
 var IMPROVE_FAST_SPEED = 1.5;
 var SHUTTLE_RESERVE_HOURS = 6;
 var SHUTTLE_PERIOD_MINUTES = 180;
+var SECOND_SHUTTLE_OFFSET = 90;
+var SHUTTLE_CARRY_CAP = [300, 800, 2e3];
+
+// src/data/eden/regions.ts
+var REGIONS = [
+  { id: "ashfall_canyon", nameKey: "eden.region.ashfall_canyon" },
+  { id: "silverrun_basin", nameKey: "eden.region.silverrun_basin" },
+  { id: "glass_flats", nameKey: "eden.region.glass_flats" }
+];
+var START_REGION = "ashfall_canyon";
+var VIGIL_REGIONS = {
+  v1: "ashfall_canyon",
+  v2: "silverrun_basin"
+};
+var vigilRegion = (id) => VIGIL_REGIONS[id] ?? START_REGION;
+var REGION_RADIUS = 3;
+var SILVERRUN = {
+  region: "silverrun_basin",
+  river: true,
+  terrain: [
+    ["flats", 13],
+    ["forest", 11],
+    ["canyon", 6]
+  ],
+  features: [
+    { feature: "foundry", count: 1, from: 8, to: 10 },
+    { feature: "pylon", count: 2, from: 7, to: 10, byFoundry: [2, 3] },
+    { feature: "stronghold", count: 1, from: 7, to: 10 },
+    { feature: "uplink", count: 1, from: 7, to: 10 },
+    { feature: "dampener", count: 1, from: 6, to: 7 },
+    { feature: "relay", count: 1, from: 6, to: 8 },
+    { feature: "ruin", count: 2, from: 5, to: 10 }
+  ]
+};
+var GLASS_FLATS = {
+  region: "glass_flats",
+  river: false,
+  terrain: [
+    ["glass", 22],
+    ["ash", 8],
+    ["mountains", 7]
+  ],
+  features: [
+    { feature: "foundry", count: 1, from: 8, to: 10 },
+    { feature: "pylon", count: 1, from: 7, to: 10, byFoundry: [2, 3] },
+    { feature: "stronghold", count: 1, from: 7, to: 10 },
+    { feature: "probe", count: 1, from: 7, to: 10 },
+    { feature: "vault", count: 1, from: 6, to: 9 },
+    { feature: "ruin", count: 3, from: 5, to: 10 }
+  ]
+};
+var RIM_TERRAIN = [
+  ["canyon", 3],
+  ["mountains", 3]
+];
+var RIM_HEXES = 6;
 
 // src/shared/rng.ts
 var Rng = class {
@@ -176,12 +241,12 @@ var HEX_DIRECTIONS = [
 ];
 var hex = (q, r) => ({ q: q + 0, r: r + 0 });
 var hexKey = (q, r) => `${q + 0},${r + 0}`;
-function parseHexKey(key) {
-  if (typeof key !== "string") return null;
-  const m = /^(-?\d+),(-?\d+)$/.exec(key);
+function parseHexKey(key5) {
+  if (typeof key5 !== "string") return null;
+  const m = /^(-?\d+),(-?\d+)$/.exec(key5);
   if (!m) return null;
   const a2 = hex(Number(m[1]), Number(m[2]));
-  return hexKey(a2.q, a2.r) === key ? a2 : null;
+  return hexKey(a2.q, a2.r) === key5 ? a2 : null;
 }
 function hexDistance(a2, b) {
   const dq = a2.q - b.q;
@@ -212,14 +277,29 @@ function range(centre, radius) {
 
 // src/shared/eden/generate.ts
 var LANDING = hex(0, 0);
-function nextShuttleRun(minute) {
-  return (Math.floor(minute / SHUTTLE_PERIOD_MINUTES) + 1) * SHUTTLE_PERIOD_MINUTES;
+function nextShuttleRun(minute, period = SHUTTLE_PERIOD_MINUTES) {
+  return (Math.floor(minute / period) + 1) * period;
 }
-function nextRunOf(shuttle, minute) {
+function nextRunOf(shuttle, minute, period = SHUTTLE_PERIOD_MINUTES) {
   if (shuttle.flyAt != null) return shuttle.flyAt;
-  const next = nextShuttleRun(minute);
+  const next = nextShuttleRun(minute, period);
   const ready = shuttle.readyAt ?? 0;
-  return ready > next ? Math.ceil(ready / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES : next;
+  return ready > next ? Math.ceil(ready / period) * period : next;
+}
+function nextSecondRun(minute) {
+  return nextShuttleRun(minute - SECOND_SHUTTLE_OFFSET, SHUTTLE_PERIOD_MINUTES) + SECOND_SHUTTLE_OFFSET;
+}
+function nextRunOfSecond(hull, minute) {
+  if (hull.flyAt !== null) return hull.flyAt;
+  const next = nextSecondRun(minute);
+  return hull.readyAt > next ? nextSecondRun(hull.readyAt - 1) : next;
+}
+function nextDeparture(shuttle, minute, period = SHUTTLE_PERIOD_MINUTES) {
+  const first = nextRunOf(shuttle, minute, period);
+  const second = shuttle.second;
+  if (!second || second.destroyed) return first;
+  const other = nextRunOfSecond(second, minute);
+  return shuttle.destroyed ? other : Math.min(first, other);
 }
 function regionOf(rng) {
   const cells = range(LANDING, MAP_RADIUS);
@@ -239,22 +319,23 @@ function generateEden(seed, minute) {
   const riverKeys = /* @__PURE__ */ new Set();
   const flatKeys = /* @__PURE__ */ new Set([hexKey(0, 0)]);
   for (let k = -MAP_RADIUS; k <= MAP_RADIUS; k++) {
-    const key = hexKey(dir.q * k, dir.r * k);
-    riverKeys.add(key);
-    if (Math.abs(k) <= RIVER_FLATS_PER_SIDE) flatKeys.add(key);
+    const key5 = hexKey(dir.q * k, dir.r * k);
+    riverKeys.add(key5);
+    if (Math.abs(k) <= RIVER_FLATS_PER_SIDE) flatKeys.add(key5);
   }
   const mix = [];
   for (const [terrain, count] of TERRAIN_MIX) for (let i = 0; i < count; i++) mix.push(terrain);
   const shuffled = rng.shuffle(mix);
   let next = 0;
   const hexes = cells.map((c2) => {
-    const key = hexKey(c2.q, c2.r);
-    const terrain = flatKeys.has(key) ? "flats" : shuffled[next++];
+    const key5 = hexKey(c2.q, c2.r);
+    const terrain = flatKeys.has(key5) ? "flats" : shuffled[next++];
     return {
       q: c2.q,
       r: c2.r,
+      region: START_REGION,
       terrain,
-      river: riverKeys.has(key),
+      river: riverKeys.has(key5),
       revealed: hexDistance(c2, LANDING) <= START_REVEAL_RADIUS
     };
   });
@@ -288,7 +369,8 @@ function generateEden(seed, minute) {
       flyAt: null,
       readyAt: 0,
       destroyed: false,
-      upgrades: []
+      upgrades: [],
+      pilot: null
     }
   };
 }
@@ -355,6 +437,11 @@ var DEFENSE_MIN_MAX = 20;
 var DEFENSE_XP = 50;
 var CONTESTED_MINUTES = 180;
 var CONTESTED_HOLD_FACTOR = 1;
+var TIER_WARDEN_SHIELD = 2;
+var TIER_WARDEN_SHIELD_FROM = 2;
+var TIER_LANCER_CLOAK_FROM = 3;
+var TIER_HP_FROM = 5;
+var TIER_HP_MULT = 1.2;
 
 // src/shared/aegis/schedule.ts
 var cadenceOf = (tier) => CADENCE_MINUTES[Math.min(CADENCE_MINUTES.length, Math.max(1, tier)) - 1];
@@ -400,6 +487,7 @@ var TRUST_SILENT = 10;
 var TRUST_PER_EVENT_POINT = 5;
 var TRUST_ADVICE_FOLLOWED = 3;
 var TRUST_NODE_DONE = 1;
+var TRUST_STORY_CHOICE = 10;
 var TRUST_PER_OLD_POINT = 5;
 var OKAFOR_AIM = 5;
 var OKAFOR_AUTO_POINTS = 2;
@@ -480,11 +568,32 @@ function cloneCampaign(c2) {
       nextAt: c2.events.nextAt
     }
   };
+  if (c2.opening) {
+    out.opening = { ...c2.opening };
+    if (c2.opening.squad) out.opening.squad = [...c2.opening.squad];
+    if (c2.opening.engagement) {
+      out.opening.engagement = { ...c2.opening.engagement, hull: [...c2.opening.engagement.hull] };
+    }
+  } else delete out.opening;
   if (c2.wake) out.wake = { ...c2.wake };
   else delete out.wake;
   if (c2.hold)
     out.hold = { ...c2.hold, sacrifice: c2.hold.sacrifice ? { ...c2.hold.sacrifice } : null };
   else delete out.hold;
+  if (c2.act2) {
+    const v = c2.act2.convoy;
+    out.act2 = {
+      ...c2.act2,
+      convoy: v ? {
+        ...v,
+        path: [...v.path],
+        costs: [...v.costs],
+        ambushAt: [...v.ambushAt],
+        soldierIds: [...v.soldierIds],
+        settlerIds: [...v.settlerIds]
+      } : null
+    };
+  } else delete out.act2;
   return out;
 }
 var hasFlag = (c2, flag) => c2.flags.includes(flag);
@@ -492,6 +601,233 @@ function addFlag(c2, flag) {
   if (!c2.flags.includes(flag)) c2.flags.push(flag);
 }
 var isUnlocked = (s, id) => s.campaign.mode !== "story" || s.campaign.unlocks.includes(id);
+
+// src/shared/calls/state.ts
+var newCalls = () => ({
+  count: 0,
+  open: [],
+  nextAt: null,
+  lead: null,
+  last: null,
+  seen: {},
+  effects: [],
+  strikeBoost: 0,
+  gone: 0
+});
+var cloneCalls = (c2) => ({
+  ...c2,
+  open: c2.open.map((x) => ({
+    ...x,
+    pay: { ...x.pay, ...x.pay.intel ? { intel: [...x.pay.intel] } : {} },
+    ...x.spent ? { spent: [...x.spent] } : {}
+  })),
+  lead: c2.lead ? { ...c2.lead } : null,
+  ...c2.queued ? { queued: c2.queued.map((x) => ({ ...x })) } : {},
+  last: c2.last ? { ...c2.last } : null,
+  seen: { ...c2.seen },
+  effects: c2.effects.map((e2) => ({ ...e2 }))
+});
+var sum = (s, pick) => s.calls?.effects.reduce((n, e2) => pick(e2) ? n + e2.amount : n, 0) ?? 0;
+var callSignature = (s) => sum(s, (e2) => e2.kind === "signature");
+var callFootprint = (s) => sum(s, (e2) => e2.kind === "footprint");
+var callGarrisonShare = (s, region) => sum(s, (e2) => e2.kind === "garrison" && e2.region === region);
+
+// src/data/signal/balance.ts
+var SIGNAL_FROM_ACT = 2;
+var NOISE_FLOOR = 8;
+var GHOST_REFIT_FLOOR = 2;
+var DETECTION_RISE_PER_POINT_HOUR = 0.1;
+var DETECTION_FALL_PER_HOUR = 0.25;
+var GRACE_MINUTES = 24 * 60;
+var GRACE_FACTOR = 0.5;
+var ACT_DETECTION_CAP = [0, 50, 75, 90, 100];
+var SWEEP_FROM_DETECTION = 26;
+var SWEEP_MINUTES = 120;
+var SWEEP_WARNING_MINUTES = 60;
+var SWEEP_SPIKE_FACTOR = 2;
+var EMBER_SIGNATURE = 3;
+var REACTOR_CELL_SIGNATURE = 1;
+var COMMS_ARRAY_SIGNATURE = 2;
+var SHUTTLE_RUN_SIGNATURE = 1;
+var SHUTTLE_RUN_MINUTES = 60;
+var WRECK_SIGNATURE = 1;
+var EMISSION_DISCIPLINE_FACTOR = 0.5;
+var SETTLEMENT_SIGNATURE = 2;
+var SETTLEMENT_PEOPLE_PER_POINT = 10;
+var IMPROVEMENT_SIGNATURE = {
+  mine: 2,
+  habitat: 1,
+  landing_pad: 1,
+  turret_nest: 1,
+  sensor_mast: 1
+};
+var NODE_SIGNATURE = {
+  relay: 1,
+  vault: 3
+};
+var CORE_DAMPENING = [3, 6, 10];
+var CORE_OTHERS_FACTOR = 0.5;
+var ENGINEER_SKILL = 7;
+var PYLON_DAMPENING = 2;
+var DAMPENER_NODE_DAMPENING = 4;
+var PYLON_RADIUS = 1;
+var PYLON_RADIUS_II = 2;
+var NODE_RADIUS = 1;
+var PYLON_COST_ALLOYS = 250;
+var PYLON_COST_SALVAGE = 20;
+var PYLON_MINUTES = 150;
+var MISSION_SPIKE = {
+  assault: 3,
+  capture: 2,
+  gather: 1,
+  sabotage: 2,
+  scout: 0,
+  recovery: 0,
+  pickup: 0
+};
+var SPIKES = {
+  orbital_strike: 4,
+  cinder_drop: 3,
+  fabrication_drop: 1,
+  founding: 3,
+  probe_escaped: 15,
+  probe_wreck: 5,
+  convoy: 4,
+  /** A call let go sets its own amount. */
+  call: 3
+};
+var OVERWHELMING_FACTOR = 3;
+var SILENT_NOTICE_PERCENT = 20;
+var SILENT_NOTICE_SUPPRESSED_PERCENT = 10;
+var SUPPRESSOR_ID = "suppressor";
+var RILED_MIN_SPIKE = 2;
+var RILED_MINUTES = 24 * 60;
+
+// src/shared/signal/state.ts
+var newSignal = (since) => ({
+  detection: 0,
+  since,
+  sweep: null,
+  sweepDay: -1,
+  boosts: {},
+  runUntil: 0
+});
+var cloneSignal = (g) => ({
+  ...g,
+  sweep: g.sweep ? { ...g.sweep } : null,
+  boosts: { ...g.boosts }
+});
+var actOfState = (s) => s.aegis.act ?? 1;
+var signalOn = (s) => actOfState(s) >= SIGNAL_FROM_ACT;
+function detectionCap(s) {
+  const act = Math.min(ACT_DETECTION_CAP.length, Math.max(1, actOfState(s)));
+  return ACT_DETECTION_CAP[act - 1];
+}
+function ensureSignal(s, now) {
+  if (!signalOn(s)) return void 0;
+  if (!s.signal) s.signal = newSignal(now);
+  return s.signal;
+}
+
+// src/data/missions/modifiers.ts
+var mod = (def2) => ({
+  nameKey: `modifier.${def2.id}.name`,
+  descKey: `modifier.${def2.id}.desc`,
+  garrison: 0,
+  chance: 0,
+  loot: 1,
+  xp: 1,
+  travel: 1,
+  salvage: 0,
+  cryo: 0,
+  noOrbital: false,
+  stealth: 0,
+  ...def2
+});
+var MODIFIERS = [
+  // The battle map is dark (sight ranges are the day's), a stealth bonus for a Silent squad.
+  mod({ id: "night", garrison: 0.1, stealth: 10 }),
+  // No air support, slower travel.
+  mod({ id: "storm", garrison: 0.1, travel: 1.25, noOrbital: true }),
+  // A Castellan buffs the garrison.
+  mod({ id: "elite", garrison: 0.25 }),
+  // A countdown for a bonus: a rush that pays a quarter more, and is a little harder to pull off.
+  mod({ id: "timed", chance: -5, loot: 1.25 }),
+  // Held colonists: more guards, and a success brings them out.
+  mod({ id: "hostages", garrison: 0.15, cryo: 10 }),
+  // Another squad's rival claim on the spoils: a quarter less loot, a harder-fought race (more XP).
+  mod({ id: "contested", loot: 0.75, xp: 1.25 }),
+  // The garrison lies in wait: an ambush, always, on the way in.
+  mod({ id: "ambush_site", event: "ambush" }),
+  // Extra salvage, with a risk.
+  mod({ id: "relic", chance: -5, salvage: 10 })
+];
+var getModifier = (id) => MODIFIERS.find((m) => m.id === id);
+var SECOND_MODIFIER_PERCENT = 100 / 3;
+var WEATHER = ["night", "storm", "ambush_site"];
+var MODIFIERS_FOR = {
+  scout: ["night", "storm", "elite", "ambush_site"],
+  gather: ["night", "storm", "elite", "timed", "contested", "ambush_site", "relic"],
+  capture: ["night", "storm", "elite", "timed", "contested", "ambush_site", "relic"],
+  assault: ["night", "storm", "elite", "timed", "hostages", "ambush_site", "relic"],
+  sabotage: ["night", "storm", "elite", "timed", "hostages", "ambush_site", "relic"],
+  recovery: WEATHER,
+  pickup: WEATHER
+};
+
+// src/shared/ground/state.ts
+var newGround = () => ({
+  charge: 0,
+  chargeProgress: 0,
+  drops: [],
+  repair: []
+});
+var cloneGround = (g) => ({
+  ...g,
+  drops: [...g.drops],
+  ...g.runs ? { runs: { ...g.runs } } : {},
+  repair: g.repair.map((r) => ({ ...r }))
+});
+var runKey = (kind, hex2) => `${hex2}:${kind}`;
+function cleanRuns(g) {
+  const raw = g.runs;
+  if (raw === void 0) return g;
+  const entries = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? Object.entries(raw) : [];
+  const kinds = Object.keys(MODIFIERS_FOR);
+  const good = {};
+  let changed = entries.length === 0;
+  for (const [k, v] of entries) {
+    const at = /^(-?\d+,-?\d+)(?::([a-z]+))?$/.exec(k);
+    const kind = at?.[2];
+    if (!at || !Number.isSafeInteger(v) || v <= 0) changed = true;
+    else if (kind === void 0) {
+      changed = true;
+      for (const x of kinds) good[runKey(x, at[1])] ??= v;
+    } else if (kinds.includes(kind)) good[k] = v;
+    else changed = true;
+  }
+  if (!changed) return g;
+  const rest = { ...g };
+  delete rest.runs;
+  return Object.keys(good).length > 0 ? { ...rest, runs: good } : rest;
+}
+
+// src/shared/kindlings/state.ts
+var emptyKindlings = () => ({
+  wing: [],
+  emberPods: [],
+  asleep: 0,
+  wakesUsed: 0
+});
+var clonePod = (c2) => ({ ...c2 });
+var cloneKindling = (k) => ({
+  ...k,
+  officers: k.officers.map((o) => ({ ...o })),
+  pods: k.pods.map(clonePod)
+});
+function cloneKindlings(k) {
+  return { ...k, wing: k.wing.map(cloneKindling), emberPods: k.emberPods.map(clonePod) };
+}
 
 // src/shared/research/state.ts
 function newResearch() {
@@ -555,7 +891,12 @@ function cloneMilitary(m) {
     }
   };
 }
-var cloneHull = (h) => h.upgrading ? { ...h, upgrading: { ...h.upgrading } } : { ...h };
+var cloneHull = (h) => {
+  const out = { ...h };
+  if (h.upgrading) out.upgrading = { ...h.upgrading };
+  if (h.thawing) out.thawing = { ...h.thawing };
+  return out;
+};
 
 // src/data/vault/balance.ts
 var MAX_INTEGRITY = 100;
@@ -566,6 +907,7 @@ var AUTO_RESPONDERS = 2;
 var BRIDGE_BONUS_CAP = 30;
 var ANSWER_SKILL_NORM = 5;
 var ANSWER_TRAIT_MULT = 2;
+var ARMED_BOARDER_MULT = 1.5;
 var INCIDENTS = {
   fire: {
     kind: "fire",
@@ -633,6 +975,22 @@ var SHIELD_RECHARGE_MINUTES = 4 * 60;
 var SENSOR_WARNING_MINUTES = [10, 20, 30];
 var PROLOGUE_FIRE_STRENGTH = 30;
 var PROLOGUE_AUTO_MINUTES = 3;
+var POINT_DEFENSE_STOP = [20, 35, 50];
+var COVERING_FIRE_MINUTES = 30;
+var ARMORY_ARMS = [4, 8, 12];
+var ARMED_INJURY_PERCENT = 3;
+var BOARDER_DEATH_PERCENT = 20;
+var BOARDING_FROM_CHAPTER = 7;
+var BOARDING_SHARE_PERCENT = [0, 10, 15, 20, 25];
+var BOARDING_SALVAGE = 5;
+var BOARDERS_UNFOUGHT_MINUTES = 10;
+var PRESSURE_DOORS_MINUTES = 20;
+var SHIP_UPGRADES = {
+  pressure_doors: { cost: 300, node: "damage_control" }
+};
+var CHAPEL_MORALE = [3, 6, 9];
+var VIGIL_INTERCEPT_ACT1 = "chapter3";
+var REACTIVATION_PERCENT = 2;
 
 // src/shared/vault/state.ts
 function newVault() {
@@ -643,7 +1001,11 @@ function newVault() {
     vigils: [],
     shield: { charges: 0, progress: 0 },
     nextId: 1,
-    unlocks: []
+    unlocks: [],
+    fallen: [],
+    coveringUntil: 0,
+    armed: [],
+    pressureDoors: false
   };
 }
 function cloneVault(v) {
@@ -654,7 +1016,11 @@ function cloneVault(v) {
     vigils: v.vigils.map((x) => ({ ...x })),
     shield: { ...v.shield },
     nextId: v.nextId,
-    unlocks: [...v.unlocks]
+    unlocks: [...v.unlocks],
+    fallen: v.fallen.map((f) => ({ ...f })),
+    coveringUntil: v.coveringUntil,
+    armed: [...v.armed],
+    pressureDoors: v.pressureDoors
   };
   if (v.prologue) out.prologue = { ...v.prologue, roomIds: [...v.prologue.roomIds] };
   return out;
@@ -670,10 +1036,10 @@ function firstPass(seed, vigilId, minute) {
 }
 
 // src/data/colony/rooms.ts
-var room = (def) => ({
-  ...def,
-  nameKey: `room.${def.id}.name`,
-  descKey: `room.${def.id}.desc`
+var room = (def2) => ({
+  ...def2,
+  nameKey: `room.${def2.id}.name`,
+  descKey: `room.${def2.id}.desc`
 });
 var ROOMS = [
   // The Bridge takes two Command posts whatever its size (M3e): their Command skills are the Bridge bonus.
@@ -819,7 +1185,8 @@ var ROOMS = [
   }),
   room({
     id: "armory",
-    workersPerCell: 0,
+    skill: "combat",
+    workersPerCell: 1,
     minCells: 2,
     maxCells: 2,
     cost: 200,
@@ -843,14 +1210,148 @@ var ROOMS = [
     cost: 250,
     drawsPower: true,
     shutdownOrder: 2
+  }),
+  // M4c: Point Defense (hull ring; Combat crew stop boarding craft and give the shuttle Covering fire; it opens with
+  // chapter 4) and the Chapel (holds the Memorial Wall; no crew).
+  room({
+    id: "point_defense",
+    skill: "combat",
+    workersPerCell: 2,
+    minCells: 1,
+    maxCells: 2,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 0,
+    gate: "point_defense"
+  }),
+  room({
+    id: "chapel",
+    workersPerCell: 0,
+    minCells: 1,
+    maxCells: 1,
+    cost: 120,
+    drawsPower: true,
+    shutdownOrder: 7
+  }),
+  // M4d: the Signal's rooms. The Dampener Core (Act II; Engineers on its two posts) takes Signature off the ship; the
+  // Comms Array adds 2 unless it is set to tight-beam (its mid-mission events come with M4e).
+  room({
+    id: "dampener_core",
+    skill: "engineering",
+    workersPerCell: 1,
+    minCells: 2,
+    maxCells: 2,
+    cost: 250,
+    drawsPower: true,
+    shutdownOrder: 3,
+    gate: "dampener_core"
+  }),
+  room({
+    id: "comms_array",
+    workersPerCell: 0,
+    minCells: 1,
+    maxCells: 1,
+    cost: 200,
+    drawsPower: true,
+    shutdownOrder: 6
+  }),
+  // M4e: the ground war's rooms (Act II). The Drop Bay sits on the hull ring (Cinder drops 1 / 2 / 3 a day), the Weapons
+  // Deck stores the Charge for orbital strikes while staffed, the Hangar holds the support units and repairs them.
+  room({
+    id: "drop_bay",
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 400,
+    drawsPower: true,
+    shutdownOrder: 5,
+    gate: "drop_bay",
+    hullRing: true
+  }),
+  room({
+    id: "weapons_deck",
+    skill: "combat",
+    workersPerCell: 1,
+    minCells: 2,
+    maxCells: 2,
+    cost: 300,
+    drawsPower: true,
+    shutdownOrder: 5,
+    gate: "weapons_deck"
+  }),
+  room({
+    id: "hangar",
+    skill: "engineering",
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 350,
+    drawsPower: true,
+    shutdownOrder: 6,
+    gate: "hangar"
+  }),
+  // M4f: Act II's two rooms. The Rec Deck lifts morale on top of the Mess Hall (no crew; its tier 3 trauma treatment
+  // waits for a trauma system). The Precursor Vault opens Precursor Engineering's tier 2 and now and then wakes something.
+  room({
+    id: "rec_deck",
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 250,
+    moraleBonus: [5, 10, 15],
+    drawsPower: true,
+    shutdownOrder: 6,
+    gate: "rec_deck"
+  }),
+  room({
+    id: "precursor_vault",
+    workersPerCell: 0,
+    minCells: 2,
+    maxCells: 2,
+    cost: 400,
+    salvage: 50,
+    drawsPower: true,
+    shutdownOrder: 5,
+    gate: "precursor_vault_room"
   })
 ];
-var slotsOf = (def, cells) => def.crewSlots ?? def.workersPerCell * cells;
-var takesCrew = (def) => slotsOf(def, 1) > 0;
+var slotsOf = (def2, cells) => def2.crewSlots ?? def2.workersPerCell * cells;
+var takesCrew = (def2) => slotsOf(def2, 1) > 0;
 function getRoomDef(id) {
-  const def = ROOMS.find((r) => r.id === id);
-  if (!def) throw new Error(`unknown room type "${id}"`);
-  return def;
+  const def2 = ROOMS.find((r) => r.id === id);
+  if (!def2) throw new Error(`unknown room type "${id}"`);
+  return def2;
+}
+
+// src/data/signal/priorities.ts
+var PRIORITY_IDS = ["food", "industry", "war", "science", "quiet"];
+var MAX_PRIORITIES = 3;
+var PRIORITY_ROOMS = {
+  food: ["hydroponics", "mess_hall"],
+  industry: ["mine_shaft", "fabricator", "foundry"],
+  war: ["barracks", "training_range", "armory", "point_defense", "shield_array"],
+  science: ["lab", "medbay"],
+  quiet: ["dampener_core"]
+};
+var PRIORITY_FROM_ACT = {
+  food: 1,
+  industry: 1,
+  war: 1,
+  science: 1,
+  quiet: 2
+};
+
+// src/shared/signal/priorities.ts
+function priorityPull(s, type) {
+  const list = s.priorities;
+  if (!list || list.length === 0) return 0;
+  const act = actOfState(s);
+  for (let i = 0; i < list.length; i++) {
+    const id = list[i];
+    if (act < PRIORITY_FROM_ACT[id]) continue;
+    if (PRIORITY_ROOMS[id].includes(type)) return list.length - i;
+  }
+  return 0;
 }
 
 // src/data/colony/names.ts
@@ -916,9 +1417,9 @@ function rollTraits(rng) {
   }
   return rng.shuffle(out);
 }
-function ensure(rng, skillsList, skill, min, need, lo, hi) {
+function ensure(rng, skillsList, skill, min, need2, lo, hi) {
   const have = () => skillsList.filter((s) => s[skill] >= min).length;
-  while (have() < need) {
+  while (have() < need2) {
     const lacking = skillsList.filter((s) => s[skill] < min);
     rng.pick(lacking)[skill] = Math.min(SKILL_MAX, rng.int(lo, hi));
   }
@@ -972,8 +1473,10 @@ function workerContribution(colonist, room2) {
   return base * (doubled ? TRAIT_MULT : 1);
 }
 function isAboard(state, c2) {
-  return c2.settlementId === null && !state.eden.shuttle.down.includes(c2.id) && (c2.soldier?.missionId ?? null) === null && (c2.soldier?.stationedAt ?? null) === null;
+  return c2.settlementId === null && c2.convoy !== true && c2.onCall !== true && !state.eden.shuttle.down.includes(c2.id) && (c2.soldier?.missionId ?? null) === null && (c2.soldier?.stationedAt ?? null) === null && c2.soldier?.homeAt === void 0;
 }
+var onConvoy = (c2) => c2.convoy === true || c2.soldier?.missionId === "convoy";
+var onTheRoad = (c2) => onConvoy(c2) || c2.onCall === true;
 function isCrew(state, c2) {
   return isAboard(state, c2) && !c2.soldier?.active;
 }
@@ -1019,9 +1522,9 @@ var deckOpen = (s, layer) => s.campaign.mode !== "story" || layer < DECK_RESTORA
 function isStriking(c2) {
   return c2.morale < MORALE_STRIKE;
 }
-function moraleFactor(morale) {
-  if (morale < MORALE_STRIKE) return 0;
-  if (morale < MORALE_LOW) return MORALE_LOW_FACTOR;
+function moraleFactor(morale2) {
+  if (morale2 < MORALE_STRIKE) return 0;
+  if (morale2 < MORALE_LOW) return MORALE_LOW_FACTOR;
   return 1;
 }
 function buildRuntime(state) {
@@ -1034,32 +1537,32 @@ function buildRuntime(state) {
     else byRoom.set(c2.roomId, [c2]);
   }
   return state.rooms.map((room2) => {
-    const def = getRoomDef(room2.type);
+    const def2 = getRoomDef(room2.type);
     const workers = byRoom.get(room2.id) ?? [];
     const rt = {
       room: room2,
-      def,
+      def: def2,
       workers,
-      contrib: workers.map((w2) => workerContribution(w2, def))
+      contrib: workers.map((w2) => workerContribution(w2, def2))
     };
-    if (rations !== 1 && def.produces?.resource === "rations") rt.mult = rations;
+    if (rations !== 1 && def2.produces?.resource === "rations") rt.mult = rations;
     return rt;
   });
 }
 function fullRatePerHour(rt) {
-  const { room: room2, def } = rt;
-  if (!def.produces || room2.construction || room2.down) return 0;
-  const capacity = slotsOf(def, room2.cells);
+  const { room: room2, def: def2 } = rt;
+  if (!def2.produces || room2.construction || room2.down) return 0;
+  const capacity = slotsOf(def2, room2.cells);
   if (capacity <= 0) return 0;
-  let sum = 0;
+  let sum2 = 0;
   for (let i = 0; i < rt.workers.length; i++) {
-    sum += rt.contrib[i] * moraleFactor(rt.workers[i].morale);
+    sum2 += rt.contrib[i] * moraleFactor(rt.workers[i].morale);
   }
-  const base = def.produces.perCellPerHour[room2.tier - 1];
-  return base * room2.cells * (1 + MERGE_BONUS_PER_CELL * (room2.cells - 1)) * sum * (rt.mult ?? 1) / capacity;
+  const base = def2.produces.perCellPerHour[room2.tier - 1];
+  return base * room2.cells * (1 + MERGE_BONUS_PER_CELL * (room2.cells - 1)) * sum2 * (rt.mult ?? 1) / capacity;
 }
-function powerDraw(room2, def) {
-  if (!def.drawsPower || room2.construction || room2.down) return 0;
+function powerDraw(room2, def2) {
+  if (!def2.drawsPower || room2.construction || room2.down) return 0;
   return room2.cells * (POWER_PER_CELL + (room2.layer > DEEP_LAYER ? DEEP_EXTRA_POWER : 0));
 }
 function isStanding(room2) {
@@ -1068,8 +1571,8 @@ function isStanding(room2) {
 function bedCount(rooms) {
   let beds = 0;
   for (const r of rooms) {
-    const def = getRoomDef(r.type);
-    if (def.bedsPerCell && isStanding(r)) beds += def.bedsPerCell[r.tier - 1] * r.cells;
+    const def2 = getRoomDef(r.type);
+    if (def2.bedsPerCell && isStanding(r)) beds += def2.bedsPerCell[r.tier - 1] * r.cells;
   }
   return beds;
 }
@@ -1078,13 +1581,13 @@ function storageCap(rooms, resource) {
   if (resource === "salvage") return SALVAGE_CAP;
   let cap = BASE_STORAGE_CAP;
   for (const r of rooms) {
-    const def = getRoomDef(r.type);
-    if (def.storagePerCell && isStanding(r)) cap += def.storagePerCell[r.tier - 1] * r.cells;
+    const def2 = getRoomDef(r.type);
+    if (def2.storagePerCell && isStanding(r)) cap += def2.storagePerCell[r.tier - 1] * r.cells;
   }
   return cap;
 }
-function trayResource(def) {
-  const p = def.produces;
+function trayResource(def2) {
+  const p = def2.produces;
   return p && p.resource !== "power" ? p.resource : void 0;
 }
 
@@ -1114,15 +1617,16 @@ function isCrewed(s, room2, now) {
 }
 
 // src/shared/colony/autoassign.ts
-function fit(c2, def) {
-  return workerContribution(c2, def) * moraleFactor(c2.morale);
+function fit(c2, def2) {
+  return workerContribution(c2, def2) * moraleFactor(c2.morale);
 }
 function priorityRooms(s) {
   const rank = (r) => getRoomDef(r.type).shutdownOrder ?? Infinity;
   return s.rooms.filter((r) => !r.construction && !isWrecked(r) && takesCrew(getRoomDef(r.type))).sort(
     (x, y) => (
       // The Bridge (M3e) takes whoever is left: it never outranks the rooms that make power, food and alloys.
-      Number(x.type === "command_bunker") - Number(y.type === "command_bunker") || rank(y) - rank(x) || (x.id < y.id ? -1 : 1)
+      Number(x.type === "command_bunker") - Number(y.type === "command_bunker") || // The production priorities (M4d) reorder the rooms that can be shut down; the never-shut ones stay first.
+      Number(rank(y) === Infinity) - Number(rank(x) === Infinity) || priorityPull(s, y.type) - priorityPull(s, x.type) || rank(y) - rank(x) || (x.id < y.id ? -1 : 1)
     )
   );
 }
@@ -1132,7 +1636,7 @@ function autoAssignColonists(s, only) {
   const waiting = new Set(s.eden.shuttle.down);
   const responding = new Set(s.vault.responders.map((r) => r.id));
   const pool = s.colonists.filter(
-    (c2) => (only === void 0 || only.has(c2.id)) && !c2.locked && !c2.building && (c2.injuredUntil ?? 0) <= s.minute && c2.settlementId === null && !c2.soldier?.active && !waiting.has(c2.id) && !responding.has(c2.id) && !(c2.roomId !== null && underConstruction.has(c2.roomId))
+    (c2) => (only === void 0 || only.has(c2.id)) && !c2.locked && !c2.building && !onTheRoad(c2) && (c2.injuredUntil ?? 0) <= s.minute && c2.settlementId === null && !c2.soldier?.active && !waiting.has(c2.id) && !responding.has(c2.id) && !(c2.roomId !== null && underConstruction.has(c2.roomId))
   );
   const inPool = new Set(pool.map((c2) => c2.id));
   const order = new Map(s.colonists.map((c2, i) => [c2.id, i]));
@@ -1150,10 +1654,10 @@ function autoAssignColonists(s, only) {
     if (rebalance) for (const c2 of pool) result.set(c2.id, null);
     const taken = /* @__PURE__ */ new Set();
     for (const r of rooms) {
-      const def = defOf(r);
+      const def2 = defOf(r);
       let slots = free.get(r.id);
       const ranked = movable.filter((c2) => !taken.has(c2.id)).sort(
-        (p, q) => fit(q, def) - fit(p, def) || Number(q.roomId === r.id) - Number(p.roomId === r.id) || order.get(p.id) - order.get(q.id)
+        (p, q) => fit(q, def2) - fit(p, def2) || Number(q.roomId === r.id) - Number(p.roomId === r.id) || order.get(p.id) - order.get(q.id)
       );
       for (const c2 of ranked) {
         if (slots <= 0) break;
@@ -1263,619 +1767,149 @@ var IMPROVEMENTS = [
     minutes: 45,
     border: true,
     garrison: WALL_GARRISON
+  },
+  // M4d: Act II's Dampener Pylon takes 2 off the Signature of its hex and the six around it; no crew.
+  {
+    id: "dampener_pylon",
+    nameKey: "eden.improvement.dampener_pylon",
+    descKey: "eden.improvement.dampener_pylon.desc",
+    cost: PYLON_COST_ALLOYS,
+    salvage: PYLON_COST_SALVAGE,
+    minutes: PYLON_MINUTES,
+    fromAct: SIGNAL_FROM_ACT
   }
 ];
 var IMPROVEMENT_IDS = IMPROVEMENTS.map((i) => i.id);
 function getImprovementDef(id) {
-  const def = IMPROVEMENTS.find((i) => i.id === id);
-  if (!def) throw new Error(`unknown improvement ${id}`);
-  return def;
+  const def2 = IMPROVEMENTS.find((i) => i.id === id);
+  if (!def2) throw new Error(`unknown improvement ${id}`);
+  return def2;
 }
 var CREWED_IMPROVEMENTS = IMPROVEMENTS.filter(
   (i) => (i.crew ?? 0) > 0
 ).map((i) => i.id);
 
-// src/shared/colony/migrate.ts
-var MIGRATIONS = {
-  /** v1 -> v2 (M3b1): add Eden (generated from the seed, its shuttle scheduled from the save's minute) and `settlementId`. */
-  1: (save) => {
-    const seed = typeof save.seed === "number" ? save.seed : 0;
-    const minute = typeof save.minute === "number" ? save.minute : 0;
-    const colonists = Array.isArray(save.colonists) ? save.colonists : [];
-    return {
-      ...save,
-      colonists: colonists.map((c2) => ({ ...c2, settlementId: null })),
-      eden: generateEden(seed, minute)
-    };
-  },
-  /**
-   * v2 -> v3 (M3b3): borders and worked hexes become held land. Every hex a settlement's old border covered (its
-   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, except
-   * Aegis sites, which are held only once captured; no colonist or stockpile is lost. The crew priority starts at the default.
-   */
-  2: (save) => {
-    const eden = save.eden ?? {};
-    const settlements = Array.isArray(eden.settlements) ? eden.settlements : [];
-    const radiusOf = (s) => typeof s.radius === "number" && s.radius >= 1 ? s.radius : 1;
-    const num = (v) => typeof v === "number" ? v : 0;
-    const owner = (q, r) => {
-      let best = -1;
-      let bestDistance = Infinity;
-      settlements.forEach((s, i) => {
-        const d = hexDistance({ q: num(s.q), r: num(s.r) }, { q, r });
-        if (d <= radiusOf(s) && d < bestDistance) {
-          best = i;
-          bestDistance = d;
-        }
-      });
-      return best;
-    };
-    const mapHexes = Array.isArray(eden.hexes) ? eden.hexes : [];
-    const known = new Set(mapHexes.map((h) => hexKey(h.q, h.r)));
-    const sites = new Set(
-      mapHexes.filter((h) => h.feature !== void 0 && h.feature !== "ruin").map((h) => hexKey(h.q, h.r))
-    );
-    const taken = /* @__PURE__ */ new Set();
-    const migrated = settlements.map((s, i) => {
-      const centre = { q: num(s.q), r: num(s.r) };
-      const held = [];
-      const own = hexKey(centre.q, centre.r);
-      const take = (key) => {
-        if (taken.has(key) || key !== own && sites.has(key) || known.size > 0 && !known.has(key))
-          return;
-        taken.add(key);
-        held.push(key);
-      };
-      take(hexKey(centre.q, centre.r));
-      for (const c2 of range(centre, radiusOf(s))) {
-        if (owner(c2.q, c2.r) === i) take(hexKey(c2.q, c2.r));
-      }
-      for (const key of Array.isArray(s.worked) ? s.worked : []) take(key);
-      const rest = { ...s };
-      delete rest.radius;
-      delete rest.worked;
-      return { ...rest, held, crewOrder: [...CREWED_IMPROVEMENTS] };
-    });
-    return { ...save, eden: { ...eden, settlements: migrated } };
-  },
-  /** v3 -> v4 (M3c): no squads in the field and no scouting yet; colonists are not soldiers until they enlist. */
-  3: (save) => ({ ...save, missions: [], intel: {} }),
-  /**
-   * v4 -> v5 (M4a): Precursor salvage joins the stores (none yet), nothing is researched, and officer trust becomes a
-   * 0 to 100 meter: 50 plus 5 for each point of the old counter, kept between 0 and 100 (an officer who never had a
-   * counter starts at 50). Stock, rooms and everything else are kept as they are; a room's tier is unchanged.
-   */
-  4: (save) => {
-    const resources = save.resources && typeof save.resources === "object" ? save.resources : {};
-    const out = {
-      ...save,
-      resources: {
-        ...resources,
-        salvage: typeof resources.salvage === "number" ? resources.salvage : 0
-      },
-      research: newResearch()
-    };
-    if (save.campaign && typeof save.campaign === "object") {
-      const campaign = save.campaign;
-      const old = campaign.trust && typeof campaign.trust === "object" ? campaign.trust : {};
-      const trust2 = newTrust();
-      for (const [who, n] of Object.entries(old)) {
-        if (typeof n === "number" && Number.isFinite(n)) {
-          trust2[who] = clampTrust(TRUST_START + TRUST_PER_OLD_POINT * n);
-        }
-      }
-      out.campaign = { ...campaign, trust: trust2 };
-    }
-    return out;
-  },
-  /** v5 -> v6 (M4b): an empty armory, no crafting, no presets, and the Shuttle Bay and Cryo Bay at tier 1. */
-  5: (save) => ({ ...save, military: newMilitary() })
+// src/data/kindlings/balance.ts
+var CREW_PER_KINDLING = 300;
+var OFFICERS_PER_KINDLING = 4;
+var TOTAL_CREW = 16 * CREW_PER_KINDLING;
+var TOTAL_OFFICERS = 16 * OFFICERS_PER_KINDLING;
+var SURVIVOR_PERCENT = [20, 45];
+var TAKEN_PERCENT = [35, 50];
+var PILOT_SURVIVES_PERCENT = 75;
+var OFFICER_SURVIVES_PERCENT = 60;
+var MIN_OFFICERS_ALIVE = 2;
+var LOST_BY_PLACE = {
+  ashfall_canyon: 1,
+  silverrun_basin: 1,
+  glass_flats: 2
 };
-function withAegisDefaults(save) {
-  const seed = typeof save.seed === "number" ? save.seed : 0;
-  const minute = typeof save.minute === "number" ? save.minute : 0;
-  const fresh = newAegis(seed, minute);
-  const have = save.aegis && typeof save.aegis === "object" ? save.aegis : {};
-  const eden = save.eden ?? {};
-  const shuttle = eden.shuttle ?? {};
-  const fill = (have2, defaults) => {
-    const out = { ...have2 };
-    for (const [k, v] of Object.entries(defaults)) if (!(k in out)) out[k] = v;
-    return out;
-  };
-  const vault = fill(
-    save.vault && typeof save.vault === "object" ? save.vault : {},
-    newVault()
-  );
-  const sandbox = !(save.campaign && typeof save.campaign === "object");
-  if (sandbox) {
-    const have2 = Array.isArray(vault.unlocks) ? vault.unlocks : [];
-    vault.unlocks = [.../* @__PURE__ */ new Set([...have2, "shield_array", "sensor_suite"])];
-  }
-  const resources = save.resources && typeof save.resources === "object" ? save.resources : {};
-  return {
-    ...save,
-    resources: "salvage" in resources ? resources : { ...resources, salvage: 0 },
-    research: save.research && typeof save.research === "object" ? save.research : newResearch(),
-    aegis: fill(have, fresh),
-    vault,
-    campaign: sandbox ? newCampaign("sandbox") : save.campaign,
-    eden: {
-      ...eden,
-      shuttle: fill(shuttle, {
-        order: "standard",
-        chaffNext: false,
-        flyAt: null,
-        readyAt: 0,
-        destroyed: false,
-        upgrades: []
-      })
-    }
-  };
-}
-function migrateColony(raw, migrations = MIGRATIONS, target = COLONY_VERSION) {
-  let save = typeof raw === "string" ? JSON.parse(raw) : raw;
-  if (!save || typeof save !== "object" || Array.isArray(save)) {
-    throw new Error("colony save is not an object");
-  }
-  let version = save.version;
-  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
-    throw new Error("colony save has no version");
-  }
-  if (version > target) throw new Error(`colony save is from a newer game (v${version})`);
-  while (version < target) {
-    const step = migrations[version];
-    if (!step) throw new Error(`no migration from colony save v${version}`);
-    save = { ...step(save), version: version + 1 };
-    version += 1;
-  }
-  if (target !== COLONY_VERSION) return save;
-  return withAegisDefaults(save);
-}
-
-// src/shared/colony/state.ts
-var MINUTES_PER_DAY = 1440;
-function dayOf(minute) {
-  return Math.floor(minute / MINUTES_PER_DAY);
-}
-function createColony(seed, minute) {
-  const rng = new Rng(seed);
-  const colonists = generateColonists(rng, START_COLONISTS, 1);
-  let nextId = 1;
-  const rooms = START_ROOMS.map(([type, layer, x, cells]) => ({
-    id: `r${nextId++}`,
-    type,
-    layer,
-    x,
-    cells,
-    tier: 1,
-    tray: 0,
-    powered: true
-  }));
-  const state = {
-    version: COLONY_VERSION,
-    seed,
-    rngState: rng.getState(),
-    minute,
-    lastCryoDay: dayOf(minute),
-    resources: { ...START_RESOURCES },
-    colonists,
-    rooms,
-    layersOpen: START_LAYERS_OPEN,
-    hungry: false,
-    nextId,
-    eden: generateEden(seed, minute),
-    // its own generator: `rng` above is never used for the map
-    missions: [],
-    intel: {},
-    aegis: newAegis(seed, minute),
-    vault: newVault(),
-    campaign: newCampaign("unstarted"),
-    research: newResearch(),
-    military: newMilitary()
-  };
-  autoAssignColonists(state);
-  return state;
-}
-function cloneColonist(c2) {
-  return c2.soldier ? { ...c2, soldier: { ...c2.soldier } } : { ...c2 };
-}
-function cloneMission(m) {
-  const out = { ...m, soldierIds: [...m.soldierIds] };
-  if (m.result) {
-    out.result = {
-      ...m.result,
-      loot: { ...m.result.loot },
-      xp: { ...m.result.xp },
-      kills: { ...m.result.kills },
-      injured: [...m.result.injured],
-      dead: [...m.result.dead]
-    };
-  }
-  return out;
-}
-function cloneAegis(a2) {
-  return {
-    ...a2,
-    attacks: a2.attacks.map((x) => {
-      const out = { ...x, soldierIds: [...x.soldierIds] };
-      if (x.pendingResult) {
-        out.pendingResult = {
-          ...x.pendingResult,
-          soldiers: x.pendingResult.soldiers.map((e2) => ({ ...e2 }))
-        };
-      }
-      return out;
-    })
-  };
-}
-function cloneRoom(r) {
-  return r.construction ? { ...r, construction: { ...r.construction } } : { ...r };
-}
-function cloneEden(e2) {
-  return {
-    hexes: e2.hexes.map((h) => h.contested ? { ...h, contested: { ...h.contested } } : { ...h }),
-    landing: e2.landing,
-    settlements: e2.settlements.map((st) => {
-      const copy = {
-        ...st,
-        held: [...st.held],
-        crewOrder: [...st.crewOrder],
-        stockpile: { ...st.stockpile }
-      };
-      if (st.job) copy.job = { ...st.job };
-      else delete copy.job;
-      return copy;
-    }),
-    shuttle: {
-      ...e2.shuttle,
-      down: [...e2.shuttle.down],
-      bound: { ...e2.shuttle.bound },
-      up: [...e2.shuttle.up],
-      upgrades: [...e2.shuttle.upgrades]
-    }
-  };
-}
-function cloneState(s) {
-  const out = {
-    ...s,
-    resources: { ...s.resources },
-    colonists: s.colonists.map(cloneColonist),
-    rooms: s.rooms.map(cloneRoom),
-    eden: cloneEden(s.eden),
-    missions: s.missions.map(cloneMission),
-    intel: { ...s.intel },
-    aegis: cloneAegis(s.aegis),
-    vault: cloneVault(s.vault),
-    campaign: cloneCampaign(s.campaign),
-    research: cloneResearch(s.research),
-    military: cloneMilitary(s.military)
-  };
-  if (s.dig) out.dig = { ...s.dig };
-  else delete out.dig;
-  return out;
-}
-function serializeColony(state) {
-  return JSON.stringify(state);
-}
-function deserializeColony(json) {
-  return migrateColony(json);
-}
-
-// src/shared/colony/power.ts
-function powerOfRuntime(rts) {
-  let supply = 0;
-  let demand = 0;
-  const candidates = [];
-  for (const rt of rts) {
-    if (rt.def.produces?.resource === "power") supply += fullRatePerHour(rt);
-    const draw = powerDraw(rt.room, rt.def);
-    demand += draw;
-    if (draw > 0 && rt.def.shutdownOrder !== void 0) {
-      candidates.push({ rt, draw, order: rt.def.shutdownOrder });
-    }
-  }
-  const shutdown = [];
-  if (demand > supply) {
-    candidates.sort(
-      (a2, b) => a2.order !== b.order ? a2.order - b.order : a2.rt.room.id < b.rt.room.id ? -1 : 1
-    );
-    let left = demand;
-    for (const c2 of candidates) {
-      if (left <= supply) break;
-      shutdown.push(c2.rt.room.id);
-      left -= c2.draw;
-    }
-  }
-  return { supply, demand, shutdown };
-}
-function powerStatus(state) {
-  return powerOfRuntime(buildRuntime(state));
-}
-
-// src/data/missions/garrison.ts
-var ENEMY_VALUE = {
-  mote: 8,
-  skitter: 10,
-  sentry: 18,
-  warden: 20,
-  stalker: 22,
-  skiff: 35,
-  colossus: 22.5,
-  // one of a Bulwark pair (the pair is 45)
-  walker: 50,
-  hierarch: 60,
-  kel_vas: 100
+var TAKEN_BY_PLACE = {
+  silverrun_basin: 1,
+  glass_flats: 1
 };
-var GATHER_POD = ["skitter", "sentry", "warden"];
-var GATHER_BASE_PODS = 1;
-var SCOUT_PATROL = [
-  ["mote", "mote", "skitter"],
-  ["mote", "skitter", "skitter"]
+var MIN_LANDFALL_DISTANCE = 3;
+var MIN_WRECK_SPACING = 2;
+var FIX_OFFSET = 1;
+var PLACEMENT_TRIES = 60;
+var LOAD_SHARES = [
+  ["spares", 30],
+  ["rations", 25],
+  ["medical", 20],
+  ["survey", 25]
 ];
-var FEATURE_GARRISON = {
-  ruin: [
-    ["skitter", "skitter", "warden"],
-    ["skitter", "skitter", "sentry", "sentry"],
-    ["warden", "sentry"]
-  ],
-  relay: [
-    ["warden", "sentry", "sentry"],
-    ["warden", "sentry", "stalker"],
-    ["warden", "stalker", "skiff"]
-  ],
-  dampener: [
-    ["warden", "sentry", "sentry"],
-    ["warden", "sentry", "stalker"],
-    ["warden", "stalker", "skiff"]
-  ],
-  vault: [
-    ["warden", "sentry", "stalker"],
-    ["warden", "sentry", "stalker", "skiff"],
-    ["warden", "stalker", "skiff", "colossus"]
-  ],
-  uplink: [
-    ["warden", "stalker", "skiff"],
-    ["warden", "stalker", "colossus"],
-    ["stalker", "skiff", "colossus"]
-  ],
-  foundry: [
-    ["sentry", "sentry", "stalker", "skiff"],
-    ["sentry", "sentry", "stalker", "colossus"],
-    ["stalker", "skiff", "colossus", "walker"]
-  ],
-  stronghold: [
-    ["warden", "warden", "sentry", "sentry", "stalker"],
-    ["warden", "warden", "sentry", "sentry", "stalker", "skiff"],
-    ["stalker", "stalker", "skiff", "colossus", "walker"],
-    ["colossus", "walker", "hierarch"],
-    ["stalker", "stalker", "colossus"]
-  ]
+var LOAD_REWARD = {
+  spares: { alloys: 100 },
+  rations: { rations: 150 },
+  medical: { cryo: 10 },
+  survey: { data: 40 }
 };
-var GARRISON_TIER_FROM = {
-  mote: 1,
-  skitter: 1,
-  warden: 1,
-  sentry: 2,
-  // a Lancer in every pod after the first
-  colossus: 3,
-  // the Bulwark pair
-  stalker: 3,
-  // one guards every stronghold
-  walker: 4,
-  // Breakers join counterattacks (Act III's tier)
-  hierarch: 4
-  // a Castellan commands every stronghold (never before Act III: tier 4 needs it)
+var SURVEY_SCAN_RADIUS = 2;
+var LOAD_SHARE_BY_OUTCOME = {
+  clean: 1,
+  success: 1,
+  hard: 0.5,
+  partial: 0,
+  failure: 0
 };
-function garrisonAtTier(pods, tier, feature) {
-  const out = pods.map((pod, i) => {
-    const units = [];
-    let lancers = 0;
-    for (const id of pod) {
-      if (id === "sentry") {
-        if (tier >= GARRISON_TIER_FROM.sentry && i > 0 && lancers === 0) {
-          units.push("sentry");
-          lancers++;
-        } else units.push("warden");
-      } else if (id === "colossus") {
-        if (tier >= GARRISON_TIER_FROM.colossus) units.push("colossus", "colossus");
-        else units.push("warden", "warden");
-      } else if (id === "skiff") units.push("warden");
-      else if (id === "stalker") {
-        units.push(tier >= GARRISON_TIER_FROM.stalker && feature === "stronghold" ? id : "warden");
-      } else if (id === "walker") {
-        if (tier >= GARRISON_TIER_FROM.walker) units.push(id);
-        else units.push("warden", "warden");
-      } else if (id === "hierarch") {
-        units.push(
-          tier >= GARRISON_TIER_FROM.hierarch && feature === "stronghold" ? id : "warden"
-        );
-      } else units.push(id);
-    }
-    return units;
-  });
-  if (feature === "stronghold" && out.length > 0) {
-    const all = out.flat();
-    if (tier >= GARRISON_TIER_FROM.stalker && !all.includes("stalker")) out[0].push("stalker");
-    if (tier >= GARRISON_TIER_FROM.hierarch && !all.includes("hierarch")) out[0].push("hierarch");
-    for (const id of ["stalker", "hierarch"]) {
-      let seen = false;
-      for (const pod of out)
-        for (let k = 0; k < pod.length; k++)
-          if (pod[k] === id) {
-            if (seen) pod[k] = "warden";
-            seen = true;
-          }
-    }
-  }
-  return out;
-}
-function garrisonPods(kind, feature, distance, tier = 1) {
-  if (kind === "scout") return SCOUT_PATROL.map((p) => [...p]);
-  if (kind === "gather" || feature === void 0) {
-    const n = GATHER_BASE_PODS + Math.max(1, distance);
-    return garrisonAtTier(
-      Array.from({ length: n }, () => [...GATHER_POD]),
-      tier
-    );
-  }
-  return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
-}
-function garrisonValue(pods) {
-  let total = 0;
-  for (const pod of pods) for (const id of pod) total += ENEMY_VALUE[id] ?? 0;
-  return total;
-}
-var BIOME_BY_TERRAIN = {
-  flats: "farmland",
-  coast: "farmland",
-  canyon: "canyon",
-  mountains: "canyon",
-  glass: "canyon",
-  forest: "outskirts",
-  ash: "outskirts"
+var BOX_DATA = 30;
+var HULL_ALLOYS = 60;
+var BOXES_PER_SWARM_POINT = 3;
+var SWARM_MAX_POINTS = 4;
+var WOUNDED_AFTER_MINUTES = 3 * 24 * 60;
+var WOUNDED_MINUTES = 6 * 60;
+var FREED_WOUNDED_MINUTES = 12 * 60;
+var SURVIVORS_PER_WAKE = 50;
+var WAKE_SIZE = 5;
+var OFFICER_SKILL = {
+  captain: { skill: "command", range: [7, 9] },
+  pilot: { skill: "command", range: [6, 8] },
+  engineer: { skill: "engineering", range: [6, 8] },
+  gunnery: { skill: "combat", range: [6, 8] }
 };
-var AEGIS_SITE_BIOME = "vael_site";
-var AEGIS_SITE_FEATURES = [
-  "relay",
-  "dampener",
-  "vault",
-  "uplink",
-  "foundry",
-  "stronghold"
+var ROLES = ["captain", "pilot", "engineer", "gunnery"];
+var FLIGHT_RATING = [1, 3];
+var PILOT_INTERCEPT = [2, 3, 4];
+var PILOT_RUN_FACTOR = 0.9;
+var SPOTTER_BLOCK = 5;
+var POD_PERCENT = [5, 15];
+var POD_CLUSTERS = [2, 4];
+var POD_CLUSTER_PEOPLE = [8, 30];
+var POD_RADIUS = 3;
+var POD_SPECIALIST_ONE_IN = 4;
+var POD_LOAD_ONE_IN = 3;
+var POD_LOAD_REWARD = {
+  spares: { alloys: 50 },
+  rations: { rations: 75 },
+  medical: { cryo: 5 }
+};
+var POD_LOADS = [
+  "spares",
+  "rations",
+  "medical"
 ];
-var BATTLE_MISSION = {
-  scout: "eliminate",
-  gather: "eliminate",
-  capture: "capture_node",
-  assault: "eliminate"
-};
+var POD_SPECIALISTS = [
+  "medic",
+  "engineer",
+  "rifleman",
+  "heavy",
+  "marksman",
+  "scout"
+];
+var EMBER_CLUSTERS = 4;
+var EMBER_PODS_PER_CLUSTER = 3;
+var EMBER_PEOPLE_PER_POD = [9, 11];
+var EMBER_POD_DISTANCE = [2, 3];
+var PICKUP_REACH = 1;
 
-// src/data/missions/balance.ts
-var RANK_LEVEL = {
-  recruit: 1,
-  private: 2,
-  corporal: 3,
-  sergeant: 4,
-  lieutenant: 5,
-  captain: 6,
-  major: 7
-};
-var RANK_XP = [
-  ["recruit", 0],
-  ["private", 100],
-  ["corporal", 250],
-  ["sergeant", 500],
-  ["lieutenant", 900],
-  ["captain", 1500]
+// src/data/kindlings/wing.ts
+var WING_SIZE = 16;
+var kindlingId = (no) => `K-${String(no).padStart(2, "0")}`;
+var kindlingNameKey = (no) => `kindling.name.${no}`;
+var RECIPE = [
+  { place: "aboard", count: 2, fixed: [1, 2] },
+  { place: "ashfall_canyon", count: 5, fixed: [3] },
+  { place: "silverrun_basin", count: 4, fixed: [7] },
+  { place: "glass_flats", count: 4, fixed: [12] },
+  { place: "shardspine_mountains", count: 1, fixed: [16] }
 ];
-var CLASS_BASE = {
-  rifleman: 20,
-  marksman: 20,
-  heavy: 24,
-  engineer: 16,
-  medic: 16,
-  scout: 18
+var DOWN_PLACES = RECIPE.filter((r) => r.place !== "aboard").map(
+  (r) => r.place
+);
+var HEARD_FROM_START = ["ashfall_canyon"];
+var HEARD_AT_CHAPTER = {
+  silverrun_basin: 5,
+  glass_flats: 5,
+  shardspine_mountains: 12
 };
-var STRENGTH_PER_RANK_LEVEL = 10;
-var STRENGTH_PER_WEAPON_MARK = 8;
-var STRENGTH_PER_ARMOR_MARK = 8;
-var WOUNDED_STRENGTH_FACTOR = 0.5;
-var START_WEAPON_MARK = 1;
-var START_ARMOR_MARK = 1;
-var SUPPORT_STRENGTH = {
-  drone: 10,
-  turret_kit: 10,
-  mule: 20,
-  bulldog: 30,
-  walker_suit: 35,
-  ironclad: 50
+var STORY_WRECKS = {
+  3: { story: "hale", pilotRating: 3 },
+  7: { story: "courier_case" },
+  12: { story: "taken_story" },
+  16: { story: "oast", pilotRating: 3 }
 };
-var ROSTER_MAX = 8;
-var MIN_SQUAD = 4;
-var MAX_SQUAD = 5;
-var MAX_ACTIVE_MISSIONS = 1;
-var TERRAIN_TRAVEL_MINUTES = {
-  flats: 8,
-  coast: 10,
-  forest: 14,
-  canyon: 12,
-  glass: 10,
-  ash: 10,
-  mountains: 22
-};
-var ROAD_SPEEDUP = 2;
-var DESCENT_MINUTES = 30;
-var DESCENT_PAD_FACTOR = 0.5;
-var MISSION_MINUTES = {
-  scout: 15,
-  gather: 90,
-  capture: 120,
-  assault: 240
-};
-var DOCTRINES = {
-  cautious: { chance: 10, loot: 0.75, duration: 1.5 },
-  standard: { chance: 0, loot: 1, duration: 1 },
-  aggressive: { chance: -5, loot: 1.25, duration: 0.75 }
-};
-var INTEL_BONUS = { none: 0, partial: 10, full: 20 };
-var INTEL_FULL_MINUTES = 24 * 60;
-var CHANCE_BASE = 50;
-var CHANCE_PER_MARGIN = 100;
-var CHANCE_MIN = 5;
-var CHANCE_MAX = 95;
-var STORY_CHANCE_MAX = 75;
-var STORY_BOSS_CHANCE_MAX = 50;
-var ALERT_PENALTY_PER_TIER = 5;
-var CLEAN_MARGIN = 40;
-var SUCCESS_MARGIN = 20;
-var PARTIAL_OVER = 15;
-var CASUALTIES = {
-  clean: { injury: 0, death: 0 },
-  success: { injury: 15, death: 0 },
-  hard: { injury: 35, death: 5 },
-  partial: { injury: 40, death: 5 },
-  failure: { injury: 50, death: 12 }
-};
-var MEDIC_DEATH_FACTOR = 0.5;
-var ARMOR_DEATH_POINTS = 1;
-var AUTO_RESOLVE_DEATHS = false;
-var WOUND_RECOVERY_MINUTES = 120;
-var AUTO_LOOT_FACTOR = 0.9;
-var AUTO_XP_FACTOR = 0.8;
-var PARTIAL_LOOT_FACTOR = 0.5;
-var PARTIAL_XP_FACTOR = 0.5;
-var FAILURE_XP_FACTOR = 0.25;
-var LOOT = {
-  scout: { data: 15 },
-  gather: { alloys: 80, rations: 60, salvage: 5 },
-  capture: { alloys: 100, data: 40, salvage: 15 },
-  assault: { alloys: 200, data: 50, salvage: 20 }
-};
-var BOSS_SALVAGE = 60;
-var RUIN_CAPTURE_DATA = 60;
-var MISSION_XP = {
-  scout: 20,
-  gather: 25,
-  capture: 60,
-  assault: 100
-};
-var KILL_XP = 10;
-var SCOUT_REVEAL_RADIUS = 2;
-var SCOUT_PARTIAL_REVEAL_RADIUS = 1;
-var MANUAL_WAIT_MINUTES = 60;
-var TIMEOUT_DURATION_FACTOR = 1.5;
-var MIN_BATTLE_MINUTES = 5;
-var BATTLE_MAX_MINUTES = 24 * 60;
-var BATTLE_MAP_SIZE = 56;
-var CAPTURE_FEATURES = [
-  "relay",
-  "dampener",
-  "vault",
-  "uplink",
-  "ruin"
-];
-var ASSAULT_FEATURES = ["stronghold"];
+var HALE_KINDLING = 3;
+var STORY_TAKEN = 12;
 
 // src/data/eden/terrain.ts
 var TERRAINS = [
@@ -1910,9 +1944,9 @@ var TERRAINS = [
 ];
 var TERRAIN_IDS = TERRAINS.map((t) => t.id);
 function getTerrainDef(id) {
-  const def = TERRAINS.find((t) => t.id === id);
-  if (!def) throw new Error(`unknown terrain ${id}`);
-  return def;
+  const def2 = TERRAINS.find((t) => t.id === id);
+  if (!def2) throw new Error(`unknown terrain ${id}`);
+  return def2;
 }
 
 // src/shared/eden/rules.ts
@@ -1927,21 +1961,22 @@ function settlementPops(colonists) {
   return pops;
 }
 var byId = (a2, b) => a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0);
-function edenBedHolders(eden, colonists) {
+function edenBedHolders(s) {
+  const { eden, colonists } = s;
   const out = /* @__PURE__ */ new Set();
   for (const home of eden.settlements) {
-    const housing = housingOf(eden, home);
+    const housing = housingOf(s, home);
     colonists.filter((c2) => c2.settlementId === home.id).sort(byId).slice(0, housing).forEach((c2) => out.add(c2.id));
   }
   return out;
 }
 var settlementKey = (s) => hexKey(s.q, s.r);
 function ownerOf(eden, q, r) {
-  const key = hexKey(q, r);
-  return eden.settlements.find((s) => s.held.includes(key));
+  const key5 = hexKey(q, r);
+  return eden.settlements.find((s) => s.held.includes(key5));
 }
-function isCentre(eden, key) {
-  return eden.settlements.some((s) => settlementKey(s) === key);
+function isCentre(eden, key5) {
+  return eden.settlements.some((s) => settlementKey(s) === key5);
 }
 function heldKeys(eden) {
   const out = /* @__PURE__ */ new Set();
@@ -1967,17 +2002,31 @@ function foundingLand(index, centre, busy = /* @__PURE__ */ new Set()) {
   const own = hexKey(centre.q, centre.r);
   return range(centre, HELD_RING_RADIUS).map((c2) => hexKey(c2.q, c2.r)).filter((k) => k === own || holdableWithoutCapture(index.get(k)) && !busy.has(k)).filter((k) => index.has(k));
 }
+function pylonLive(hexes, pylon) {
+  return hexes.some(
+    (f) => f.feature === "foundry" && hexDistance(f, pylon) <= AEGIS_ZONE_RADIUS + PYLON_ZONE_REACH
+  );
+}
 function aegisZoneKeys(hexes) {
   const known = new Set(hexes.map((h) => hexKey(h.q, h.r)));
   const zone = /* @__PURE__ */ new Set();
-  for (const h of hexes) {
-    if (h.feature !== "foundry" || !h.revealed) continue;
-    for (const c2 of range(h, AEGIS_ZONE_RADIUS)) {
+  const add = (centre, radius) => {
+    for (const c2 of range(centre, radius)) {
       const k = hexKey(c2.q, c2.r);
       if (known.has(k)) zone.add(k);
     }
+  };
+  for (const h of hexes) {
+    if (!h.revealed) continue;
+    if (h.feature === "foundry") add(h, AEGIS_ZONE_RADIUS);
+    else if (h.feature === "pylon" && pylonLive(hexes, h)) add(h, PYLON_ZONE_EXTENSION);
   }
   return zone;
+}
+function inAegisZone(hexes, at) {
+  return hexes.some(
+    (h) => h.feature === "foundry" && hexDistance(h, at) <= AEGIS_ZONE_RADIUS || h.feature === "pylon" && hexDistance(h, at) <= PYLON_ZONE_EXTENSION && pylonLive(hexes, h)
+  );
 }
 function isEdgeOf(eden, settlement, q, r) {
   if (heldKeys(eden).has(hexKey(q, r))) return false;
@@ -2016,19 +2065,21 @@ function emberRationsShort(s) {
   for (const c2 of s.colonists) if (c2.settlementId === null) aboard++;
   return s.resources.rations < aboard * RATIONS_PER_COLONIST_HOUR * EMBER_RATIONS_ALARM_HOURS;
 }
+var settlementCap = (s) => (s.aegis.act ?? 1) >= 2 ? MAX_SETTLEMENTS_ACT_TWO : MAX_SETTLEMENTS;
+var foundCost = (s) => hasNode(s, "settler_charter") ? FOUND_COST_CHARTER : FOUND_COST_ALLOYS;
 var farmsFirst = (s, settlement) => settlement.hungry || emberRationsShort(s);
 function crewedHexes(index, settlement, pop, rationsShort) {
   const crewed = /* @__PURE__ */ new Set();
   let free = pop;
   for (const kind of crewPriority(settlement, rationsShort)) {
-    const need = getImprovementDef(kind).crew ?? 0;
-    if (need <= 0) continue;
-    for (const key of settlement.held) {
-      const h = index.get(key);
+    const need2 = getImprovementDef(kind).crew ?? 0;
+    if (need2 <= 0) continue;
+    for (const key5 of settlement.held) {
+      const h = index.get(key5);
       if (h?.improvement !== kind || h.contested !== void 0) continue;
-      if (free < need) break;
-      free -= need;
-      crewed.add(key);
+      if (free < need2) break;
+      free -= need2;
+      crewed.add(key5);
     }
   }
   return crewed;
@@ -2053,8 +2104,8 @@ function settlementYield(index, settlement, pop, crewed, rationsMult2 = 1) {
     total.alloys += y.alloys;
     total.data += y.data;
   }
-  for (const key of crewed) {
-    const h = index.get(key);
+  for (const key5 of crewed) {
+    const h = index.get(key5);
     if (!h || h.contested !== void 0) continue;
     const y = hexYield(h);
     total.rations += y.rations;
@@ -2064,8 +2115,9 @@ function settlementYield(index, settlement, pop, crewed, rationsMult2 = 1) {
   total.rations *= rationsMult2;
   return total;
 }
-function housingOf(eden, settlement) {
-  let housing = HOUSING_BASE;
+function housingOf(s, settlement) {
+  const { eden } = s;
+  let housing = hasNode(s, "settler_charter") ? HOUSING_BASE_CHARTER : HOUSING_BASE;
   const held = new Set(settlement.held);
   for (const h of eden.hexes) {
     if (h.improvement === void 0) continue;
@@ -2083,8 +2135,8 @@ function revealAll(eden, index) {
   };
   for (const s of eden.settlements) {
     reveal2(s, SETTLEMENT_SIGHT);
-    for (const key of s.held) {
-      const a2 = parseHexKey(key);
+    for (const key5 of s.held) {
+      const a2 = parseHexKey(key5);
       if (a2) reveal2(a2, HELD_SIGHT);
     }
   }
@@ -2094,58 +2146,837 @@ function revealAll(eden, index) {
     }
   }
 }
-function hexAt(index, key) {
-  const a2 = parseHexKey(key);
+function hexAt(index, key5) {
+  const a2 = parseHexKey(key5);
   return a2 ? index.get(hexKey(a2.q, a2.r)) : void 0;
 }
-function improveTerms(state, key, def) {
-  const at = parseHexKey(key);
+function improveTerms(state, key5, def2) {
+  const at = parseHexKey(key5);
   const held = at !== null && ownerOf(state.eden, at.q, at.r) !== void 0;
   const f = held ? { cost: 1, time: 1 } : frontier(state);
-  return { cost: Math.ceil(def.cost * f.cost), minutes: Math.ceil(def.minutes * f.time) };
+  return { cost: Math.ceil(def2.cost * f.cost), minutes: Math.ceil(def2.minutes * f.time) };
 }
 
-// src/shared/campaign/hold.ts
-function failHold(s, now, events) {
-  const h = s.campaign.hold;
-  if (!h) return;
-  const index = edenIndex(s.eden);
-  for (const [id, v] of Object.entries(s.campaign.attacks)) {
-    if (!v.startsWith("hold")) continue;
-    delete s.campaign.attacks[id];
-    const hex2 = v.split("|")[1];
-    const at = hex2 === void 0 ? void 0 : index.get(hex2);
-    if (at) delete at.contested;
+// src/shared/kindlings/states.ts
+var kindlingById = (state, id) => state.kindlings.wing.find((k) => k.id === id);
+var kindlingAtHex = (state, hex2) => state.kindlings.wing.find((k) => k.hex === hex2);
+var allPods = (state) => [
+  ...state.emberPods,
+  ...state.wing.flatMap((k) => k.pods)
+];
+function locateRevealed(state, revealed, minute, events) {
+  let moved = false;
+  for (const k of state.wing) {
+    if (k.status !== "missing" && k.status !== "heard" || k.hex === null || !revealed(k.hex)) {
+      continue;
+    }
+    k.status = "located";
+    k.locatedAt = minute;
+    moved = true;
+    events?.push({ type: "kindling_located", minute, kindlingId: k.id });
   }
-  if (h.hex) {
-    const at = index.get(h.hex);
-    if (at) delete at.contested;
+  const found2 = [];
+  for (const c2 of allPods(state)) {
+    if (c2.found || c2.home || c2.hex === null || !revealed(c2.hex)) continue;
+    c2.found = true;
+    found2.push(c2.id);
   }
-  for (const a2 of s.aegis.attacks) {
-    if (!a2.story?.startsWith("hold")) continue;
-    for (const id of a2.soldierIds) {
-      const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
-      if (rec && rec.missionId === a2.id) rec.missionId = null;
+  if (found2.length > 0) {
+    moved = true;
+    events?.push({ type: "pods_found", minute, clusterIds: found2 });
+  }
+  return moved;
+}
+function hearDueKindlings(s, now, events = []) {
+  const c2 = s.campaign;
+  if (c2.mode !== "story" || c2.act < 2) return 0;
+  let n = 0;
+  for (const [place, chapter2] of Object.entries(HEARD_AT_CHAPTER)) {
+    if (c2.chapter >= chapter2) n += hearKindlings(s, place, now, events);
+  }
+  return n;
+}
+function stepKindlings(s, now, events, index) {
+  const state = s.kindlings;
+  if (state.wing.length === 0) return;
+  hearDueKindlings(s, now, events);
+  locateRevealed(state, (key5) => index.get(key5)?.revealed === true, now, events);
+}
+function hearKindlings(s, place, now, events = []) {
+  let n = 0;
+  for (const k of s.kindlings.wing) {
+    if (k.place !== place || k.status !== "missing") continue;
+    k.status = "heard";
+    k.heardAt = now;
+    n++;
+    events.push({ type: "kindling_heard", minute: now, kindlingId: k.id });
+  }
+  return n;
+}
+var crewHome = (k) => k.home + k.pods.reduce((n, c2) => n + (c2.home ? c2.people : 0), 0);
+var officersHome = (k) => k.place === "aboard" ? k.officers.filter((o) => o.alive).length : k.officers.filter((o) => o.colonistId !== void 0).length;
+var boxesHome = (state) => state.wing.filter((k) => k.box).length;
+var swarmPoints = (state) => Math.min(SWARM_MAX_POINTS, Math.floor(boxesHome(state) / BOXES_PER_SWARM_POINT));
+var bankedWakes = (state) => Math.max(0, Math.floor(state.asleep / SURVIVORS_PER_WAKE) - state.wakesUsed);
+var MAP_SURVIVORS_MAX = 4;
+var CREW_PER_MAP_SURVIVOR = 30;
+function mapSurvivors(k) {
+  if (!k || k.fate !== "survived" || k.survivors <= 0) return 0;
+  return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(k.survivors / CREW_PER_MAP_SURVIVOR)));
+}
+function takenSurvivorsAt(wing, hex2) {
+  const held = wing.filter((k) => k.status === "taken" && k.site === hex2);
+  if (held.length === 0) return 0;
+  const crew = held.reduce((n, k) => n + k.survivors, 0);
+  return Math.max(1, Math.min(MAP_SURVIVORS_MAX, Math.ceil(crew / CREW_PER_MAP_SURVIVOR)));
+}
+
+// src/shared/kindlings/generate.ts
+function placesOf(rng) {
+  const fixed = new Set(RECIPE.flatMap((r) => r.fixed));
+  const pool = rng.shuffle(
+    Array.from({ length: WING_SIZE }, (_, i) => i + 1).filter((n) => !fixed.has(n))
+  );
+  const out = /* @__PURE__ */ new Map();
+  for (const r of RECIPE) {
+    for (const n of r.fixed) out.set(n, r.place);
+    for (let i = r.fixed.length; i < r.count; i++) out.set(pool.shift(), r.place);
+  }
+  return out;
+}
+function fatesOf(rng, places) {
+  const fate = /* @__PURE__ */ new Map();
+  for (const [n, place] of places) fate.set(n, place === "aboard" ? "aboard" : "survived");
+  fate.set(STORY_TAKEN, "taken");
+  for (const place of Object.keys(LOST_BY_PLACE)) {
+    const nos = [...places].filter(([, p]) => p === place).map(([n]) => n);
+    const free = (n) => STORY_WRECKS[n] === void 0 && fate.get(n) === "survived";
+    const lost = rng.shuffle(nos.filter(free)).slice(0, LOST_BY_PLACE[place] ?? 0);
+    for (const n of lost) fate.set(n, "lost");
+    const takenHere = nos.filter((n) => fate.get(n) === "taken").length;
+    const more = (TAKEN_BY_PLACE[place] ?? 0) - takenHere;
+    for (const n of rng.shuffle(nos.filter(free)).slice(0, Math.max(0, more))) fate.set(n, "taken");
+  }
+  return fate;
+}
+var between = (rng, [lo, hi]) => rng.int(lo, hi);
+function personOf(base) {
+  return {
+    givenKey: base.givenKey,
+    familyKey: base.familyKey,
+    age: base.age,
+    traits: [...base.traits],
+    skills: { ...base.skills }
+  };
+}
+function officersOf(rng, people, no, fate) {
+  const pilotRating = STORY_WRECKS[no]?.pilotRating;
+  const alive = ROLES.map((role) => {
+    if (fate === "lost") return false;
+    if (fate === "aboard" || fate === "taken") return true;
+    return rng.chance(role === "pilot" ? PILOT_SURVIVES_PERCENT : OFFICER_SURVIVES_PERCENT);
+  });
+  if (fate === "survived") {
+    while (alive.filter(Boolean).length < MIN_OFFICERS_ALIVE) {
+      const dead = alive.map((a2, i) => a2 ? -1 : i).filter((i) => i >= 0);
+      alive[rng.pick(dead)] = true;
     }
   }
-  s.aegis.attacks = s.aegis.attacks.filter((a2) => !a2.story?.startsWith("hold"));
-  s.campaign.hold = {
-    status: "ready",
-    hex: "",
-    elapsed: 0,
-    waves: 0,
-    sacrifice: null,
-    bonus: 0,
-    attempts: h.attempts + 1
+  return ROLES.map((role, i) => {
+    const person = personOf(people[(no - 1) * OFFICERS_PER_KINDLING + i]);
+    const post = OFFICER_SKILL[role];
+    person.skills[post.skill] = Math.min(SKILL_MAX, between(rng, post.range));
+    const officer = { ...person, role, alive: alive[i] };
+    if (role === "pilot") officer.rating = pilotRating ?? between(rng, FLIGHT_RATING);
+    return officer;
+  });
+}
+function loadOf(rng) {
+  let roll = rng.int(1, 100);
+  for (const [load, share] of LOAD_SHARES) {
+    if (roll <= share) return load;
+    roll -= share;
+  }
+  return LOAD_SHARES[0][0];
+}
+function specialistOf(rng) {
+  const kind = rng.pick(POD_SPECIALISTS);
+  const base = generateColonists(rng, 1, 1)[0];
+  const person = personOf(base);
+  const skill = kind === "medic" ? "medicine" : kind === "engineer" ? "engineering" : "combat";
+  person.skills[skill] = rng.int(7, 9);
+  return { kind, person };
+}
+function clusterSizes(rng) {
+  const clusters = between(rng, POD_CLUSTERS);
+  const [minEach, maxEach] = POD_CLUSTER_PEOPLE;
+  const lo = Math.max(Math.ceil(CREW_PER_KINDLING * POD_PERCENT[0] / 100), minEach * clusters);
+  const hi = Math.min(Math.floor(CREW_PER_KINDLING * POD_PERCENT[1] / 100), maxEach * clusters);
+  let left = rng.int(lo, hi) - minEach * clusters;
+  const sizes = Array.from({ length: clusters }, () => minEach);
+  while (left > 0) {
+    const i = rng.int(0, clusters - 1);
+    if (sizes[i] >= maxEach) continue;
+    sizes[i] = sizes[i] + 1;
+    left--;
+  }
+  return sizes;
+}
+function podsOf(seed, id) {
+  const rng = new Rng(seedFromString(`${seed}:kindlings:pods:${id}`));
+  return clusterSizes(rng).map((people, i) => {
+    const cluster = {
+      id: `${id}:p${i + 1}`,
+      from: id,
+      hex: null,
+      pods: Math.ceil(people / 10),
+      people,
+      load: rng.int(1, POD_LOAD_ONE_IN) === 1 ? rng.pick(POD_LOADS) : null,
+      found: false,
+      home: false
+    };
+    if (rng.int(1, POD_SPECIALIST_ONE_IN) === 1) cluster.specialist = specialistOf(rng);
+    return cluster;
+  });
+}
+function emberPodsOf(seed) {
+  const rng = new Rng(seedFromString(`${seed}:kindlings:pods:ember`));
+  return Array.from({ length: EMBER_CLUSTERS }, (_, i) => {
+    let people = 0;
+    for (let p = 0; p < EMBER_PODS_PER_CLUSTER; p++) people += between(rng, EMBER_PEOPLE_PER_POD);
+    const cluster = {
+      id: `ember:p${i + 1}`,
+      from: "ember",
+      hex: null,
+      pods: EMBER_PODS_PER_CLUSTER,
+      people,
+      load: rng.int(1, POD_LOAD_ONE_IN) === 1 ? rng.pick(POD_LOADS) : null,
+      found: false,
+      home: false
+    };
+    if (rng.int(1, POD_SPECIALIST_ONE_IN) === 1) cluster.specialist = specialistOf(rng);
+    return cluster;
+  });
+}
+function generateKindlings(seed, eden, minute) {
+  const avoid = heldKeys(eden);
+  const rng = new Rng(seedFromString(`${seed}:kindlings:fall`));
+  const places = placesOf(rng);
+  const fates = fatesOf(rng, places);
+  const people = generateColonists(
+    new Rng(seedFromString(`${seed}:kindlings:officers`)),
+    WING_SIZE * OFFICERS_PER_KINDLING,
+    1
+  ).map((c2) => personOf(c2));
+  const wing = [];
+  for (let no = 1; no <= WING_SIZE; no++) {
+    const place = places.get(no);
+    const fate = fates.get(no);
+    const id = kindlingId(no);
+    const own = new Rng(seedFromString(`${seed}:kindlings:${id}`));
+    const officers = officersOf(own, people, no, fate);
+    const survivors = fate === "survived" ? Math.round(CREW_PER_KINDLING * between(own, SURVIVOR_PERCENT) / 100) : fate === "taken" ? Math.round(CREW_PER_KINDLING * between(own, TAKEN_PERCENT) / 100) : 0;
+    const story2 = STORY_WRECKS[no]?.story;
+    wing.push({
+      id,
+      no,
+      place,
+      hex: null,
+      fate,
+      status: place === "aboard" ? "aboard" : HEARD_FROM_START.includes(place) ? "heard" : "missing",
+      survivors,
+      officers,
+      load: loadOf(own),
+      pods: place === "aboard" ? [] : podsOf(seed, id),
+      site: null,
+      fix: null,
+      heardAt: HEARD_FROM_START.includes(place) ? minute : null,
+      locatedAt: null,
+      doneAt: null,
+      box: false,
+      home: 0,
+      wounded: false,
+      ...story2 ? { story: story2 } : {}
+    });
+  }
+  const state = {
+    wing,
+    emberPods: emberPodsOf(seed),
+    asleep: 0,
+    wakesUsed: 0
   };
-  events.push({ type: "story", minute: now, what: "hold_failed", n: h.attempts + 1 });
+  placeKindlings(state, seed, eden, avoid);
+  const revealed = new Set(eden.hexes.filter((h) => h.revealed).map((h) => hexKey(h.q, h.r)));
+  locateRevealed(state, (key5) => revealed.has(key5), minute);
+  return state;
 }
-var killableImprovement = (id) => id === "turret_nest" || getImprovementDef(id).yields !== void 0;
-function canHoldRearguard(s, c2, now) {
-  const base = s.eden.settlements[0];
-  const rec = c2?.soldier;
-  return rec?.active === true && base !== void 0 && rec.stationedAt === base.id && (rec.arrivesAt ?? 0) <= now && rec.missionId === null && (rec.woundedUntil ?? 0) <= now && (c2?.injuredUntil ?? 0) <= now;
+var keyOf = (a2) => hexKey(a2.q, a2.r);
+var plain = (h) => h.feature === void 0;
+var fogFirst = (list) => {
+  const fogged = list.filter((h) => !h.revealed);
+  return fogged.length > 0 ? fogged : list;
+};
+function placeKindlings(state, seed, eden, avoid = eden.settlements ? heldKeys({ settlements: eden.settlements }) : /* @__PURE__ */ new Set()) {
+  const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
+  const wrecks = () => state.wing.flatMap((k) => k.hex === null ? [] : [parseHexKey(k.hex)]);
+  const regions = new Set(eden.hexes.map((h) => h.region));
+  for (const place of new Set(state.wing.map((k) => k.place))) {
+    if (place === "aboard" || !regions.has(place)) continue;
+    const todo = state.wing.filter((k) => k.place === place && k.hex === null);
+    if (todo.length === 0) continue;
+    const pool = eden.hexes.filter(
+      (h) => h.region === place && plain(h) && hexDistance(h, landing) >= MIN_LANDFALL_DISTANCE
+    );
+    const rng2 = new Rng(seedFromString(`${seed}:kindlings:place:${place}`));
+    const order = [...todo].sort(
+      (a2, b) => Number(b.story === "hale") - Number(a2.story === "hale") || a2.no - b.no
+    );
+    const others = wrecks();
+    let best = /* @__PURE__ */ new Map();
+    for (let attempt = 0; attempt < PLACEMENT_TRIES; attempt++) {
+      const got = /* @__PURE__ */ new Map();
+      const taken = [...others];
+      let nearest = 0;
+      for (const k of order) {
+        let cands = pool.filter(
+          (h) => !avoid.has(keyOf(h)) && taken.every((t) => hexDistance(t, h) >= MIN_WRECK_SPACING)
+        );
+        if (k.story === "hale") {
+          const d = Math.min(...cands.map((h) => hexDistance(h, landing)));
+          cands = cands.filter((h) => hexDistance(h, landing) === d);
+        } else if (nearest > 0) {
+          cands = cands.filter((h) => hexDistance(h, landing) >= nearest);
+        }
+        const fogged = cands.filter((h) => !h.revealed);
+        if (fogged.length > 0) cands = fogged;
+        if (cands.length === 0) break;
+        const at = rng2.pick(cands);
+        if (k.story === "hale") nearest = hexDistance(at, landing);
+        got.set(k.id, at);
+        taken.push(at);
+      }
+      if (got.size > best.size) best = got;
+      if (got.size === order.length) break;
+    }
+    for (const k of order) {
+      const at = best.get(k.id);
+      if (at) k.hex = keyOf(at);
+    }
+  }
+  const onBoard = new Set(eden.hexes.map((h) => hexKey(h.q, h.r)));
+  for (const k of state.wing) {
+    if (k.hex === null || k.fix !== null) continue;
+    const at = parseHexKey(k.hex);
+    const near2 = range(at, FIX_OFFSET).filter((c2) => onBoard.has(keyOf(c2)));
+    k.fix = keyOf(new Rng(seedFromString(`${seed}:kindlings:fix:${k.id}`)).pick(near2));
+  }
+  for (const k of state.wing) {
+    if (k.fate !== "taken" || k.site !== null || !regions.has(k.place)) continue;
+    const sites = eden.hexes.filter(
+      (h) => h.region === k.place && (h.feature === "foundry" || h.feature === "stronghold")
+    );
+    if (sites.length === 0) continue;
+    const foundries = sites.filter((h) => h.feature === "foundry");
+    const held = k.no === STORY_TAKEN && foundries.length > 0 ? foundries : sites;
+    k.site = keyOf(new Rng(seedFromString(`${seed}:kindlings:site:${k.id}`)).pick(held));
+  }
+  for (const k of state.wing) {
+    if (k.hex === null) continue;
+    const used = /* @__PURE__ */ new Set([...wrecks().map(keyOf), eden.landing]);
+    const at = parseHexKey(k.hex);
+    const rng2 = new Rng(seedFromString(`${seed}:kindlings:podhex:${k.id}`));
+    for (const c2 of k.pods) {
+      if (c2.hex !== null) continue;
+      const all = eden.hexes.filter((h) => {
+        const d = hexDistance(h, at);
+        return h.region === k.place && plain(h) && d >= 1 && d <= POD_RADIUS && !used.has(keyOf(h)) && !avoid.has(keyOf(h));
+      });
+      const cands = fogFirst(all);
+      if (cands.length === 0) continue;
+      c2.hex = keyOf(rng2.pick(cands));
+      used.add(c2.hex);
+    }
+  }
+  const rng = new Rng(seedFromString(`${seed}:kindlings:podhex:ember`));
+  const [near, far] = EMBER_POD_DISTANCE;
+  const emberUsed = /* @__PURE__ */ new Set([...wrecks().map(keyOf), eden.landing]);
+  for (const c2 of state.emberPods) {
+    if (c2.hex !== null) continue;
+    const cands = fogFirst(
+      eden.hexes.filter((h) => {
+        const d = hexDistance(h, landing);
+        return plain(h) && d >= near && d <= far && !emberUsed.has(keyOf(h)) && !avoid.has(keyOf(h));
+      })
+    );
+    if (cands.length === 0) continue;
+    c2.hex = keyOf(rng.pick(cands));
+    emberUsed.add(c2.hex);
+  }
 }
+
+// src/shared/eden/roads.ts
+var hasRoad = (h) => h.improvement === "road" || h.road === true;
+function linkedGroups(eden, index = edenIndex(eden), built = false) {
+  const all = eden.settlements;
+  if (all.length < 2) return all.map((s) => [s]);
+  const held = heldKeys(eden);
+  const centres = new Map(all.map((s) => [settlementKey(s), s]));
+  const passable = (key5) => {
+    const h = index.get(key5);
+    if (!h || !built && h.contested !== void 0) return false;
+    return centres.has(key5) || hasRoad(h) && held.has(key5);
+  };
+  const seen = /* @__PURE__ */ new Set();
+  const groups = [];
+  for (const start of all) {
+    if (seen.has(start)) continue;
+    const found2 = /* @__PURE__ */ new Set([start]);
+    const from = settlementKey(start);
+    const visited = /* @__PURE__ */ new Set([from]);
+    const queue = passable(from) ? [from] : [];
+    while (queue.length > 0) {
+      const at = parseHexKey(queue.pop());
+      for (const n of neighbours(at)) {
+        const key5 = hexKey(n.q, n.r);
+        if (visited.has(key5) || !passable(key5)) continue;
+        visited.add(key5);
+        queue.push(key5);
+        const s = centres.get(key5);
+        if (s) found2.add(s);
+      }
+    }
+    for (const s of found2) seen.add(s);
+    groups.push(all.filter((s) => found2.has(s)));
+  }
+  return groups;
+}
+function groupOf(eden, settlementId) {
+  return linkedGroups(eden).find((g) => g.some((s) => s.id === settlementId)) ?? [];
+}
+var groupCap = (group) => STOCKPILE_CAP * group.length;
+function linkChanges(before, after) {
+  const was = linkedGroups(before).map((g) => g.map((x) => x.id));
+  const now = linkedGroups(after).map((g) => g.map((x) => x.id));
+  const alive = new Set(after.settlements.map((x) => x.id));
+  const changes = [];
+  const diff = (from, to, formed) => {
+    const root = /* @__PURE__ */ new Map();
+    const find = (id) => {
+      const up = root.get(id);
+      return up === void 0 || up === id ? id : find(up);
+    };
+    const join = (a2, b) => void root.set(find(a2), find(b));
+    for (const g of from) for (const id of g.slice(1)) join(g[0], id);
+    for (const g of to) {
+      const here = g.filter((id) => alive.has(id));
+      for (const id of here.slice(1)) {
+        if (find(here[0]) === find(id)) continue;
+        changes.push({ formed, a: here[0], b: id });
+        join(here[0], id);
+      }
+    }
+  };
+  diff(was, now, true);
+  diff(now, was, false);
+  return changes;
+}
+
+// src/shared/eden/regions.ts
+var ORIGIN = hex(0, 0);
+var REGION_CENTRES = (() => {
+  const out = [];
+  let c2 = hex(2 * MAP_RADIUS + 1, -MAP_RADIUS);
+  for (let i = 0; i < 6; i++) {
+    out.push(c2);
+    c2 = hex(-c2.r, c2.q + c2.r);
+  }
+  return out;
+})();
+var hasActTwoBoard = (eden) => eden.hexes.some((h) => h.region === SILVERRUN.region);
+function terrainMix(rng, mix) {
+  const out = [];
+  for (const [terrain, count] of mix) for (let i = 0; i < count; i++) out.push(terrain);
+  return rng.shuffle(out);
+}
+function buildRegion(seed, recipe, centre) {
+  const rng = new Rng(seedFromString(`${seed ^ EDEN_SEED_SALT}:region:${recipe.region}`));
+  const cells = range(centre, REGION_RADIUS).sort((a2, b) => a2.q - b.q || a2.r - b.r);
+  const river = /* @__PURE__ */ new Set();
+  if (recipe.river) {
+    const dir = HEX_DIRECTIONS[rng.int(0, 2)];
+    for (let k = -REGION_RADIUS; k <= REGION_RADIUS; k++) {
+      river.add(hexKey(centre.q + dir.q * k, centre.r + dir.r * k));
+    }
+  }
+  const mix = terrainMix(rng, recipe.terrain);
+  let next = 0;
+  const hexes = cells.map((c2) => {
+    const onRiver = river.has(hexKey(c2.q, c2.r));
+    return {
+      q: c2.q,
+      r: c2.r,
+      region: recipe.region,
+      terrain: onRiver ? "flats" : mix[next++],
+      river: onRiver,
+      revealed: false
+    };
+  });
+  for (const rule of recipe.features) {
+    for (let i = 0; i < rule.count; i++) {
+      const foundry = hexes.find((h) => h.feature === "foundry");
+      const fits = hexes.filter((h) => {
+        if (h.feature !== void 0 || h.river) return false;
+        const d = hexDistance(h, ORIGIN);
+        if (d < rule.from || d > rule.to) return false;
+        if (!rule.byFoundry) return true;
+        const near = foundry ? hexDistance(h, foundry) : Infinity;
+        return near >= rule.byFoundry[0] && near <= rule.byFoundry[1];
+      });
+      if (fits.length > 0) rng.pick(fits).feature = rule.feature;
+    }
+  }
+  return hexes;
+}
+function buildRim(seed, centre) {
+  const rng = new Rng(seedFromString(`${seed ^ EDEN_SEED_SALT}:region:rim`));
+  const facing2 = range(centre, REGION_RADIUS);
+  const inner = facing2.filter((c2) => hexDistance(c2, ORIGIN) === MAP_RADIUS + 1);
+  const outer = facing2.filter((c2) => hexDistance(c2, ORIGIN) === MAP_RADIUS + 2).map((c2) => ({ c: c2, touching: inner.filter((i) => hexDistance(i, c2) === 1).length })).sort((a2, b) => b.touching - a2.touching || a2.c.q - b.c.q || a2.c.r - b.c.r).slice(0, RIM_HEXES - inner.length).map((x) => x.c);
+  const cells = [...inner, ...outer].sort((a2, b) => a2.q - b.q || a2.r - b.r);
+  const mix = terrainMix(rng, RIM_TERRAIN);
+  const hexes = cells.map((c2, i) => ({
+    q: c2.q,
+    r: c2.r,
+    region: START_REGION,
+    terrain: mix[i],
+    river: false,
+    revealed: false
+  }));
+  const far = hexes.filter((h) => hexDistance(h, ORIGIN) === MAP_RADIUS + 2);
+  rng.pick(far).feature = "uplink";
+  return hexes;
+}
+var ROAD_REGIONS = [SILVERRUN.region, GLASS_FLATS.region];
+function roadGround(hexes, eden) {
+  const settlements = eden.settlements ?? [];
+  const held = heldKeys({ settlements });
+  const centres = new Set(settlements.map(settlementKey));
+  return (h) => {
+    const key5 = hexKey(h.q, h.r);
+    if (centres.has(key5) || held.has(key5) && hasRoad(h)) return true;
+    if (inAegisZone(hexes, h)) return false;
+    if (held.has(key5)) return h.feature === void 0 || h.improvement !== void 0;
+    return h.feature === void 0 && h.terrain !== "ash";
+  };
+}
+function wayTo(hexes, region, road, clearable) {
+  const at = edenIndex({ hexes });
+  const seen = /* @__PURE__ */ new Set();
+  let round = [{ to: ORIGIN, cleared: [] }];
+  while (round.length > 0) {
+    const next = [];
+    for (let i = 0; i < round.length; i++) {
+      const { to, cleared } = round[i];
+      const key5 = hexKey(to.q, to.r);
+      if (seen.has(key5)) continue;
+      seen.add(key5);
+      if (at.get(key5)?.region === region) return cleared;
+      for (const n of neighbours(to)) {
+        const h = at.get(hexKey(n.q, n.r));
+        if (!h || seen.has(hexKey(n.q, n.r))) continue;
+        if (road(h)) round.push({ to: n, cleared });
+        else if (clearable(h)) next.push({ to: n, cleared: [...cleared, h] });
+      }
+    }
+    round = next;
+  }
+  return null;
+}
+function reachable(eden, added) {
+  const hexes = [...eden.hexes, ...added];
+  const road = roadGround(hexes, eden);
+  return ROAD_REGIONS.every((region) => wayTo(hexes, region, road, () => false) !== null);
+}
+function actTwoHexes(seed, eden) {
+  const taken = new Set(eden.hexes.map((h) => hexKey(h.q, h.r)));
+  const free = REGION_CENTRES.map(
+    (c2) => range(c2, REGION_RADIUS).every((x) => !taken.has(hexKey(x.q, x.r)))
+  );
+  const rng = new Rng(seedFromString(`${seed ^ EDEN_SEED_SALT}:board`));
+  const tiles = [0, 1, 2, 3, 4, 5];
+  const pairs = tiles.filter((i) => free[i] && free[(i + 1) % 6]);
+  const at = rng.pick(pairs);
+  const [a2, b] = rng.chance(50) ? [at, (at + 1) % 6] : [(at + 1) % 6, at];
+  const rim = rng.pick(tiles.filter((i) => free[i] && i !== a2 && i !== b));
+  const build2 = ([x, y, z]) => [
+    ...buildRegion(seed, SILVERRUN, REGION_CENTRES[x]),
+    ...buildRegion(seed, GLASS_FLATS, REGION_CENTRES[y]),
+    ...buildRim(seed, REGION_CENTRES[z])
+  ];
+  const first = build2([a2, b, rim]);
+  if (reachable(eden, first)) return first;
+  const others = pairs.flatMap((i) => [
+    [i, (i + 1) % 6],
+    [(i + 1) % 6, i]
+  ]).flatMap(
+    ([x, y]) => tiles.filter((z) => free[z] && z !== x && z !== y).map((z) => [x, y, z])
+  );
+  for (const choice2 of rng.shuffle(others)) {
+    const added = build2(choice2);
+    if (reachable(eden, added)) return added;
+  }
+  return first;
+}
+function openWays(eden, kindlings) {
+  const held = heldKeys({ settlements: eden.settlements ?? [] });
+  const kept = new Set(
+    [
+      ...kindlings.wing.map((k) => k.hex),
+      ...kindlings.wing.flatMap((k) => k.pods.map((c2) => c2.hex)),
+      ...kindlings.emberPods.map((c2) => c2.hex)
+    ].filter((k) => k !== null)
+  );
+  for (const region of ROAD_REGIONS) {
+    const way = wayTo(eden.hexes, region, roadGround(eden.hexes, eden), (h) => {
+      const key5 = hexKey(h.q, h.r);
+      return h.terrain === "ash" && h.feature === void 0 && h.restoring === void 0 && !held.has(key5) && !kept.has(key5) && !inAegisZone(eden.hexes, h);
+    });
+    for (const h of way ?? []) h.terrain = "canyon";
+  }
+}
+function growBoard(s) {
+  if (hasActTwoBoard(s.eden)) return false;
+  s.eden.hexes.push(...actTwoHexes(s.seed, s.eden));
+  openWays(s.eden, s.kindlings);
+  revealAll(s.eden, edenIndex(s.eden));
+  if (s.kindlings.wing.length > 0) placeKindlings(s.kindlings, s.seed, s.eden);
+  return true;
+}
+
+// src/data/campaign/actTwo.ts
+var ACT_TWO_FIRST_CHAPTER = 5;
+var ACT_TWO_LAST_CHAPTER = 8;
+var ACT_TWO_FINALE = 9;
+var actTwoChapterId = (n) => `act2.${n}`;
+var chapter = (n, id, goals, unlocks = []) => ({
+  n,
+  id,
+  nameKey: `campaign.chapter.act2.${n}.name`,
+  introKey: `campaign.chapter.act2.${n}.intro`,
+  outroKey: `campaign.chapter.act2.${n}.outro`,
+  goals,
+  unlocks
+});
+var ACT_TWO_CHAPTERS = [
+  chapter(5, "across_the_river", [
+    { id: "dampener", kind: "held_feature", feature: "dampener" },
+    { id: "linked", kind: "linked" }
+  ]),
+  chapter(6, "the_wreck", [
+    { id: "wreck", kind: "flag", flag: "wreck_reached" },
+    { id: "wreck_choice", kind: "choice", choice: "wreck" }
+  ]),
+  chapter(
+    7,
+    "cinderfall",
+    [
+      { id: "uplink", kind: "vigil_silent", vigil: "v1" },
+      { id: "oast", kind: "research", node: "oast_program" },
+      { id: "drop_bay", kind: "built", rooms: ["drop_bay"] },
+      { id: "cinderfall", kind: "story", story: "cinderfall", orKindling: 12 },
+      { id: "first_boarding", kind: "flag", flag: "boarding_repelled" }
+    ],
+    ["cinders"]
+  ),
+  chapter(
+    8,
+    "glass_and_ash",
+    [
+      { id: "survey", kind: "story", story: "survey_team" },
+      { id: "ash", kind: "restored_ash" }
+    ],
+    ["archive_1"]
+  )
+];
+var site = (id, chapterNo, kind, pods, more = {}) => ({
+  id,
+  chapter: chapterNo,
+  kind,
+  ring: 0,
+  pods,
+  act: 2,
+  nameKey: `campaign.site.${id}.name`,
+  briefKey: `campaign.site.${id}.brief`,
+  winKey: `campaign.site.${id}.win`,
+  ...more
+});
+var ACT_TWO_SITES = [
+  site("dampener_node", 5, "capture", [
+    ["warden", "sentry", "skitter"],
+    ["warden", "sentry", "sentry"],
+    ["warden", "stalker"]
+  ]),
+  // A scout for the first twelve hours; after that a Skiff holds the wreck and it has to be taken (`skiffKind`).
+  site("probe_wreck", 6, "scout", [["mote", "mote", "skitter"]], {
+    lateKind: "assault",
+    latePods: [
+      ["skiff", "warden"],
+      ["warden", "sentry", "skitter"]
+    ]
+  }),
+  site("uplink_v1", 7, "capture", [
+    ["warden", "sentry", "stalker"],
+    ["warden", "sentry", "skitter"]
+  ]),
+  // The first orbital drop: only a Cinder drop can go in behind the lines.
+  site(
+    "cinderfall",
+    7,
+    "sabotage",
+    [
+      ["sentry", "sentry", "stalker"],
+      ["warden", "colossus", "skitter"],
+      ["warden", "sentry"]
+    ],
+    { drop: true }
+  ),
+  // Takeda's survey team, brought out of the glass (a Rescue map by hand).
+  site(
+    "survey_team",
+    8,
+    "assault",
+    [
+      ["warden", "sentry", "stalker"],
+      ["skitter", "skitter", "warden"],
+      ["warden", "sentry"]
+    ],
+    { rescue: 3 }
+  ),
+  // The Plough: three legs and a core, alone on the fields it is tearing up.
+  site("plough", 9, "assault", [["plough_core", "plough_leg", "plough_leg", "plough_leg"]], {
+    boss: true,
+    counterKeys: ["legs", "anti_armor", "gear", "range"].map(
+      (id) => `campaign.site.plough.counter.${id}`
+    )
+  })
+];
+var WRECK_RACE_MINUTES = 12 * 60;
+var WRECK_SALVAGE = 60;
+var WRECK_DETECTION = 5;
+var CONVOY_SETTLERS = 8;
+var CONVOY_SETTLER_GARRISON = 5;
+var CONVOY_AMBUSH_TIER = 3;
+var CONVOY_SIGNATURE = 3;
+var CONVOY_SUPPLIES = 600;
+var CONVOY_INJURY_MINUTES = 6 * 60;
+var CONVOY_TIME_FACTOR = 2;
+var CONVOY_DISTANCE = 5;
+var CONVOY_ROUTES = {
+  // The river road: half again as long, one ambush fewer.
+  river: { time: 1.5, ambushes: 2, spike: 0, trust: { who: "takeda", points: 1 } },
+  // The highway: 30% quicker, three ambushes and a +4 Detection spike.
+  highway: { time: 0.7, ambushes: 3, spike: 4, trust: { who: "okafor", points: 1 } }
+};
+var res = (resource, amount) => ({
+  kind: "resource",
+  resource,
+  amount
+});
+var trust = (who, amount) => ({
+  kind: "trust",
+  who,
+  amount
+});
+var morale = (amount) => ({ kind: "morale", amount });
+var event = (id, minChapter, safe, choices, more = {}) => ({
+  id,
+  minChapter,
+  act: 2,
+  titleKey: `campaign.event.${id}.title`,
+  textKey: `campaign.event.${id}.text`,
+  choices: choices.map((effects) => ({ effects })),
+  safe,
+  ...more
+});
+var ACT_TWO_EVENTS = [
+  event("sweep_echo", 5, 1, [[res("data", -20), trust("wren", 1)], [trust("okafor", 1)]], {
+    needsRoom: "lab"
+  }),
+  event("lamp_order", 5, 1, [
+    [morale(-4), trust("wren", 1)],
+    [morale(3), trust("takeda", 1)]
+  ]),
+  event(
+    "river_seed",
+    5,
+    1,
+    [[res("rations", -40), morale(5), trust("takeda", 1)], [trust("okafor", 1)]],
+    { needsRoom: "hydroponics" }
+  ),
+  event("dampener_hum", 5, 1, [[res("data", 30), trust("moreau", 1)], [trust("takeda", 1)]], {
+    needs: ["dampener"]
+  }),
+  event("high_command_ping", 6, 1, [
+    [res("data", 25), trust("okafor", 1), trust("wren", -1)],
+    [trust("wren", 1)]
+  ]),
+  event("glass_storm", 6, 1, [
+    [res("alloys", -40), trust("moreau", 1)],
+    [{ kind: "reveal", count: 2 }, trust("wren", 1)]
+  ]),
+  event(
+    "wreck_dreams",
+    6,
+    1,
+    [[res("cryo", -3), morale(5), trust("takeda", 1)], [trust("wren", 1)]],
+    {
+      requires: "wreck_chosen"
+    }
+  ),
+  event("cinder_oath", 7, 1, [[res("alloys", -30), trust("hale", 2)], [trust("hale", 1)]], {
+    needsRoom: "drop_bay",
+    needs: ["cinder", "hale"]
+  }),
+  event("home_letters", 7, 1, [
+    [morale(6), trust("okafor", -1), trust("hale", 1)],
+    [trust("okafor", 1)]
+  ]),
+  event(
+    "grey_patient",
+    7,
+    1,
+    [[res("rations", -30), { kind: "heal" }, trust("takeda", 1)], [trust("okafor", 1)]],
+    { needs: ["settlers"] }
+  ),
+  event(
+    "watching_mote",
+    8,
+    1,
+    [[res("data", 40), trust("moreau", 1), trust("takeda", -1)], [trust("takeda", 1)]],
+    { needs: ["basin_farm"] }
+  ),
+  event(
+    "first_harvest",
+    8,
+    0,
+    [
+      [morale(6), trust("takeda", 1)],
+      [res("rations", 80), trust("okafor", 1), morale(-3)]
+    ],
+    { needs: ["basin_farm"] }
+  )
+];
+var COURIER_EVENT = event(
+  "courier_case",
+  5,
+  0,
+  [
+    [trust("okafor", 1), trust("wren", -1)],
+    [trust("wren", 1), trust("okafor", -2)]
+  ],
+  { waits: true }
+);
+var COURIER_KINDLING = 7;
 
 // src/data/campaign/balance.ts
 var VIGIL_ID = "v1";
@@ -2184,8 +3015,16 @@ var HOLD_SACRIFICE_FROM_WAVE = 2;
 var REARGUARD_MINUTES = 3 * 24 * 60;
 var FIRST_LIGHT_POP = 4;
 
+// src/shared/aegis/online.ts
+var isOnline = (a2, now, within = ONLINE_MINUTES) => now - a2.lastSeen <= within;
+var isHereNow = (a2, now) => isOnline(a2, now, ONLINE_STRICT_MINUTES);
+function markSeen(s, minute) {
+  if (minute > s.aegis.lastSeen) s.aegis.lastSeen = minute;
+  return s;
+}
+
 // src/shared/campaign/beds.ts
-var bedCountOf = (s) => bedCount(s.rooms) + s.eden.settlements.reduce((n, st) => n + housingOf(s.eden, st), 0);
+var bedCountOf = (s) => bedCount(s.rooms) + s.eden.settlements.reduce((n, st) => n + housingOf(s, st), 0);
 
 // src/shared/aegis/footprint.ts
 function footprintBreakdown(s) {
@@ -2196,11 +3035,11 @@ function footprintBreakdown(s) {
   let nodePoints = 0;
   for (const st of s.eden.settlements) {
     settlements++;
-    for (const key of st.held) {
-      const at = parseHexKey(key);
+    for (const key5 of st.held) {
+      const at = parseHexKey(key5);
       if (!at) continue;
       if (hexDistance(st, at) <= FOOTPRINT_RING_RADIUS) continue;
-      const feature = index.get(key)?.feature;
+      const feature = index.get(key5)?.feature;
       if (feature !== void 0) {
         const points = FOOTPRINT_NODE[feature] ?? 0;
         if (points > 0) {
@@ -2221,11 +3060,12 @@ function footprintBreakdown(s) {
     heldHexes: heldHexes * FOOTPRINT_HELD_HEX,
     nodes: nodePoints,
     soldiers: soldierPoints,
-    foundries
+    foundries,
+    calls: callFootprint(s)
   };
   return {
     ...parts,
-    total: parts.settlements + parts.heldHexes + parts.nodes + parts.soldiers + parts.foundries,
+    total: parts.settlements + parts.heldHexes + parts.nodes + parts.soldiers + parts.foundries + parts.calls,
     counts: { settlements, heldHexes, nodes, soldiers }
   };
 }
@@ -2293,7 +3133,7 @@ function newHale(s) {
     }
   };
 }
-var isSpared = (s, c2) => c2?.named === HALE && actOf(s) <= 1;
+var isSpared = (s, c2) => c2?.named === HALE && actOf(s) <= 2;
 function spareHale(s, id, now, events) {
   const c2 = s.colonists.find((x) => x.id === id);
   if (!isSpared(s, c2) || !c2) return false;
@@ -2304,15 +3144,18 @@ function spareHale(s, id, now, events) {
   events?.push({ type: "story", minute: now, what: "hale_wounded", id: c2.id });
   return true;
 }
+function joinHale(s, now, events) {
+  if (s.colonists.some((c2) => c2.named === HALE)) return null;
+  const hale = newHale(s);
+  s.colonists.push(hale);
+  addFlag(s.campaign, "hale_joined");
+  events.push({ type: "story", minute: now, what: "hale_joined", id: hale.id });
+  return hale.id;
+}
 function rescuePod(s, now, events) {
   const ids = [];
-  if (!s.colonists.some((c2) => c2.named === HALE)) {
-    const hale = newHale(s);
-    s.colonists.push(hale);
-    ids.push(hale.id);
-    addFlag(s.campaign, "hale_joined");
-    events.push({ type: "story", minute: now, what: "hale_joined", id: hale.id });
-  }
+  const hale = joinHale(s, now, events);
+  if (hale !== null) ids.push(hale);
   const rng = new Rng(seedFromString(`${s.seed}:pod`));
   const survivors = generateColonists(rng, 1, nextColonistNo(s));
   for (const c2 of survivors) {
@@ -2324,14 +3167,14 @@ function rescuePod(s, now, events) {
   return ids;
 }
 function freeBeds(s) {
-  return bedCountOf(s) - s.colonists.length;
+  return bedCountOf(s) - s.colonists.length - (s.military.hull.cryo_bay.thawing?.count ?? 0);
 }
 var topSkills = (c2) => [...SKILL_IDS].sort((a2, b) => c2.skills[b] - c2.skills[a2]).slice(0, 2);
-function wakeBatch(s, choice, count, batch, now, events) {
-  const rng = new Rng(seedFromString(`${s.seed}:wake:${choice}:${batch}`));
+function wakeBatch(s, choice2, count, batch, now, events) {
+  const rng = new Rng(seedFromString(`${s.seed}:wake:${choice2}:${batch}`));
   const fresh = generateColonists(rng, count, nextColonistNo(s));
   const made = fresh.map((c2) => {
-    if (choice === "needed") {
+    if (choice2 === "needed") {
       const skills = { ...c2.skills };
       for (const id of topSkills(c2))
         skills[id] = Math.min(SKILL_MAX, skills[id] + WAKE_SKILL_BONUS);
@@ -2345,75 +3188,6 @@ function wakeBatch(s, choice, count, batch, now, events) {
   events.push({ type: "story", minute: now, what: "wake_arrived", n: made.length });
   autoAssignColonists(s, new Set(ids));
   return ids;
-}
-
-// src/shared/missions/autoresolve.ts
-var WALKOVER_MARGIN = 10;
-function missionOdds(i) {
-  const margin = i.garrison > 0 ? i.strength / i.garrison : WALKOVER_MARGIN;
-  const base = CHANCE_BASE + CHANCE_PER_MARGIN * (margin - 1);
-  const intel = INTEL_BONUS[i.intel];
-  const doctrine = DOCTRINES[i.doctrine].chance;
-  const alert = 0 - ALERT_PENALTY_PER_TIER * Math.max(0, i.alertTier - 1);
-  const officer = i.bonus ?? 0;
-  const raw = Math.round(base + intel + doctrine + alert + officer);
-  const max = Math.min(CHANCE_MAX, i.maxChance ?? CHANCE_MAX);
-  return {
-    margin,
-    max,
-    chance: Math.min(max, Math.max(CHANCE_MIN, raw)),
-    parts: { base: Math.round(base), intel, doctrine, alert, ...officer ? { officer } : {} }
-  };
-}
-function classifyRoll(roll, chance) {
-  if (roll <= chance) {
-    const under = chance - roll;
-    if (under >= CLEAN_MARGIN) return "clean";
-    if (under >= SUCCESS_MARGIN) return "success";
-    return "hard";
-  }
-  return roll - chance <= PARTIAL_OVER ? "partial" : "failure";
-}
-var isSuccess = (o) => o === "clean" || o === "success" || o === "hard";
-function casualtyRisk(outcome, squadHasMedic, armorMark) {
-  const base = CASUALTIES[outcome];
-  if (base.death <= 0) return { injury: base.injury, death: 0 };
-  const halved = base.death * (squadHasMedic ? MEDIC_DEATH_FACTOR : 1);
-  return { injury: base.injury, death: Math.max(0, halved - armorMark * ARMOR_DEATH_POINTS) };
-}
-function rollMission(odds, squad, squadHasMedic, rng, deaths) {
-  const roll = rng.int(1, 100);
-  const outcome = classifyRoll(roll, odds.chance);
-  const injured = [];
-  const dead = [];
-  for (const f of squad) {
-    const risk = casualtyRisk(outcome, squadHasMedic, f.armorMark);
-    const u = rng.next() * 100;
-    if (u < risk.death) (deaths ? dead : injured).push(f.id);
-    else if (u < risk.death + risk.injury) injured.push(f.id);
-  }
-  return { roll, outcome, injured, dead };
-}
-
-// src/shared/missions/squad.ts
-var isWounded = (r, minute) => r.woundedUntil > minute;
-function soldierStrength(r, minute) {
-  const full = CLASS_BASE[r.classId] + STRENGTH_PER_RANK_LEVEL * RANK_LEVEL[r.rank] + STRENGTH_PER_WEAPON_MARK * r.weaponMark + STRENGTH_PER_ARMOR_MARK * r.armorMark;
-  return isWounded(r, minute) ? full * WOUNDED_STRENGTH_FACTOR : full;
-}
-function squadStrength(soldiers, supportId, minute) {
-  let total = supportId !== null ? SUPPORT_STRENGTH[supportId] ?? 0 : 0;
-  for (const r of soldiers) total += soldierStrength(r, minute);
-  return total;
-}
-function rankForXp(xp) {
-  let rank = "recruit";
-  for (const [id, need] of RANK_XP) if (xp >= need) rank = id;
-  return rank;
-}
-function promotedRank(current, xp) {
-  const earned = rankForXp(xp);
-  return RANK_LEVEL[earned] > RANK_LEVEL[current] ? earned : current;
 }
 
 // src/data/classes.ts
@@ -2565,17 +3339,21 @@ var GEAR = [
   ...["scope", "extended_mag", "stock", "laser_sight", "suppressor"].map(
     (id) => small(id, "attachment")
   ),
-  small("recon_drone", "support", "fabricator", NO_EFFECT_YET),
-  small("turret_kit", "support", "fabricator", NO_EFFECT_YET)
+  // M4e: the support units. The drone and the turret kit come from the Fabricator, the Mule and the Bulldog from the
+  // Fabricator once a Hangar stands; all four are held (and repaired) by the Hangar.
+  small("recon_drone", "support"),
+  small("turret_kit", "support"),
+  small("mule", "support"),
+  small("bulldog", "support")
 ];
 var getGear = (id) => GEAR.find((g) => g.id === id);
 var gearKey = (id, mark) => `${id}@${mark}`;
-function parseGearKey(key) {
-  const [id, m] = key.split("@");
+function parseGearKey(key5) {
+  const [id, m] = key5.split("@");
   const mark = Number(m);
   if (!id || !Number.isInteger(mark) || mark < 1 || mark > 3) return null;
-  const def = getGear(id);
-  return def && mark <= def.marks ? { id, mark } : null;
+  const def2 = getGear(id);
+  return def2 && mark <= def2.marks ? { id, mark } : null;
 }
 var MARK_COST = {
   1: { alloys: 100, salvage: 0, minutes: 30 },
@@ -2588,19 +3366,86 @@ var SMALL_COST = {
   attachment: { alloys: 80, salvage: 0, minutes: 30 },
   support: { alloys: 150, salvage: 0, minutes: 30 }
 };
+var VEHICLE_COST = {
+  mule: { alloys: 400, salvage: 0, minutes: 60 },
+  bulldog: { alloys: 800, salvage: 20, minutes: 120 }
+};
 function craftCost(id, mark) {
-  const def = getGear(id);
-  if (!def || mark < 1 || mark > def.marks) return null;
-  if (def.kind === "weapon" || def.kind === "armor") return MARK_COST[mark];
-  return SMALL_COST[def.kind];
+  const def2 = getGear(id);
+  if (!def2 || mark < 1 || mark > def2.marks) return null;
+  const vehicle = VEHICLE_COST[id];
+  if (vehicle) return vehicle;
+  if (def2.kind === "weapon" || def2.kind === "armor") return MARK_COST[mark];
+  return SMALL_COST[def2.kind];
 }
 var MARK_RESEARCH = {
   weapon: ["ballistics_i", "ballistics_ii"],
   armor: ["body_armor_i", "body_armor_ii"]
 };
+var WEAPON_MARK_DAMAGE = [0, 0, 0];
+var WEAPON_MARK_AIM = [0, 2, 4];
+var ARMOR_MARK_ARMOR = [0, 0, 1];
+var ARMOR_MARK_HP = [0, 0, 0];
+var ATTACHMENT_EFFECT = {
+  scope: { aim: 3 },
+  extended_mag: { ammo: 1 },
+  stock: { crit: 4 },
+  laser_sight: { aim: 1, crit: 3 },
+  suppressor: { damage: -1 }
+};
+var UTILITY_EFFECT = {
+  ammo_pouch: { ammo: 1 },
+  plating: { armor: 1 },
+  trauma_kit: {},
+  comms_unit: { commsWill: 5 }
+};
 var ATTACHMENT_SLOTS = [1, 2, 3];
 
 // src/shared/battle/constants.ts
+var AP_PER_TURN = 2;
+var VISION_RANGE = 8;
+var ENEMY_VISION_RANGE = 8;
+var POD_NOISE_RADIUS = 6;
+var AI_SEARCH_RADIUS = 14;
+var COST_ORTHOGONAL = 2;
+var COST_DIAGONAL = 3;
+var DASH_MULTIPLIER = 2;
+var MOBILITY_BASE = 5;
+var SMG_MOBILITY_BONUS = 1;
+var HIT_MIN = 5;
+var HIT_MAX = 95;
+var COVER_HALF = 20;
+var COVER_FULL = 40;
+var HUNKER_COVER_MULTIPLIER = 2;
+var HIGH_GROUND_BONUS = 10;
+var FLANK_CRIT_BONUS = 25;
+var GRIT_THRESHOLD = 60;
+var GRIT_BONUS = 10;
+var GRAZE_BAND = 10;
+var GRAZE_DAMAGE_MULT = 0.5;
+var OVERWATCH_AIM_PENALTY = -15;
+var RANGE_BANDS = {
+  short: { min: 1, max: 4 },
+  medium: { min: 2, max: 7 },
+  medium_long: { min: 3, max: 9 },
+  long: { min: 4, max: 12 },
+  very_long: { min: 5, max: 14 },
+  melee: { min: 1, max: 1 }
+};
+var RANGE_CLOSE_PENALTY = 4;
+var RANGE_FAR_PENALTY = 5;
+var CRIT_MULTIPLIER = 1.5;
+var MIN_DAMAGE = 1;
+var KINETIC_SHIELD_MULT = 0.5;
+var ENERGY_SHIELD_MULT = 2;
+var ENERGY_HEALTH_MULT = 0.75;
+var EXPLOSIVE_ARMOR_STRIP = 1;
+var SHIELD_RECHARGE = 3;
+var SHIELD_BROKEN_TURNS = 2;
+var MOTE_BURST_DAMAGE = 1;
+var HAZARD_DAMAGE = 1;
+var SOLDIER_BASE_HP = 4;
+var SOLDIER_BASE_DEFENSE = 0;
 var CLASS_STATS = {
   rifleman: { aim: 82, will: 70, crit: 5, mobilityMod: 0, defaultWeaponId: "cr7", medkits: 0 },
   marksman: { aim: 92, will: 60, crit: 15, mobilityMod: 0, defaultWeaponId: "dmr11", medkits: 0 },
@@ -2635,6 +3480,16 @@ var M4B_ENEMY_STATS = {
   colossus: { aim: 70, defense: 0, mobility: 3, crit: 0, range: "short", damageType: "kinetic" },
   walker: { aim: 75, defense: 0, mobility: 3, crit: 5, range: "long", damageType: "explosive" },
   skiff: { aim: 75, defense: 5, mobility: 0, crit: 0, range: "medium", damageType: "energy" },
+  // The Plough (M4g) is run by its own rules (plough.ts): these are its numbers as a target.
+  plough_core: {
+    aim: 80,
+    defense: 0,
+    mobility: 0,
+    crit: 0,
+    range: "very_long",
+    damageType: "explosive"
+  },
+  plough_leg: { aim: 0, defense: 0, mobility: 0, crit: 0, range: "melee", damageType: "kinetic" },
   hierarch: {
     aim: 85,
     defense: 5,
@@ -2645,7 +3500,290 @@ var M4B_ENEMY_STATS = {
   }
 };
 Object.assign(ENEMY_STATS, M4B_ENEMY_STATS);
+var KEL_VAS_MOTES = 6;
+var CLOAK_SIGHT_RANGE = 3;
+var BLEED_OUT_TURNS = 3;
+var STABILIZE_HP = 2;
+var MEDKIT_HEAL = 4;
+var MEDKIT_RANGE = 3;
+var PANIC_RADIUS = 6;
+var AI = {
+  /** Points per missing soldier HP when choosing a target. */
+  weakPerMissingHp: 6,
+  /** Bonus when the shot could kill (or down) the target. */
+  killBonus: 25,
+  flankedBonus: 30,
+  /** Target stands with no cover against the shooter's tile. */
+  exposedBonus: 30,
+  /** Target was already hit this enemy phase: finish the job (focus fire). */
+  focusBonus: 35,
+  /** Warden positional terms. */
+  wardenFullCover: 30,
+  wardenHalfCover: 15,
+  wardenFlank: 30,
+  wardenPartnerPerTile: 3,
+  /** Self-preservation for every enemy: cover at the firing tile (Wardens use the larger terms above). */
+  selfFullCover: 12,
+  selfHalfCover: 6,
+  /** Points per point of expected soldier damage aimed at a tile (incoming fire). */
+  exposurePerDamage: 9,
+  /** Points per overwatching soldier that would see the move, scaled by its hit chance (0..1). */
+  overwatchPenalty: 55,
+  /** Motes are expendable swarmers and fear overwatch less. */
+  moteOverwatchScale: 0.4,
+  /** Turn after which the overwatch fear starts to fade, so a stand-off cannot last forever. */
+  overwatchFadeTurn: 5,
+  /** Advance scoring (no shot available). */
+  advancePerTile: 6,
+  advanceFullCover: 14,
+  advanceHalfCover: 7,
+  /** Advance: bonus for a tile that flanks a soldier it cannot yet shoot. */
+  advanceFlank: 16,
+  /** Scamper (free move on waking): points for full / half cover against the soldiers, per tile of ground given up, per damage of incoming fire. */
+  scamperFullCover: 16,
+  scamperHalfCover: 8,
+  scamperGroundPenalty: 1.2,
+  scamperExposure: 4
+};
+var WALL_ARC_RADIUS = 4;
 var WALL_HALF_ARC = Math.PI / 3;
+var SCOUT_VISION_RANGE = 11;
+var SUPPRESS_AIM = -25;
+var STEADY_AIM_BONUS = 15;
+var STEADY_AIM_CRIT = 10;
+var DEADEYE_AIM = -15;
+var DEADEYE_DAMAGE_MULT = 1.5;
+var SPOTTERS_EYE_AIM = -10;
+var SPOTTER_AIM = 10;
+var SPOTTER_RANGE = 6;
+var KILL_ZONE_SHOTS = 3;
+var COORDINATED_AIM = 15;
+var COORDINATED_CRIT = 10;
+var RALLY_AIM = 10;
+var FALL_BACK_DEFENSE = 20;
+var FALL_BACK_MOBILITY = 2;
+var CONE_LENGTH = 3;
+var CONE_COS = 0.7;
+var DOME_RADIUS = 1;
+var DOME_TURNS = 1;
+var DOME_RANGE = 6;
+var FIELD_TURRET_HP = 6;
+var FABRICATOR_TURRETS = 2;
+var FIELD_TURRET_RANGE = 3;
+var REPAIR_RANGE = 1;
+var SCAN_RANGE = 6;
+var SHIELD_BREAK_TURNS = 2;
+var SHREDDER_STRIP = 1;
+var HOLD_LINE_ARMOR = 1;
+var FLANKER_CRIT = 20;
+var TRIAGE_HEAL = 1;
+var SURGEON_HEAL = 6;
+var FIELD_CARE_RANGE = 4;
+var FIELD_CARE_TURNS = 1;
+var BULWARK_BACK_MULT = 2;
+var BULWARK_ENRAGED_AP = 1;
+var AURA_BONUS = {
+  steady: { aim: 5, range: 4 },
+  anchor: { defense: 10, range: 2 },
+  tinker: { aim: 10, range: 4, only: "turret" },
+  pathfinding: { mobility: 1, range: 4 }
+};
+var LANCER_FRONT_ARMOR = 2;
+var FRONT_COS = 0.64;
+var BREAKER_SPLASH = 2;
+var PLOUGH_LEGS_TO_OPEN = 2;
+var PLOUGH_AREA = 1;
+var PLOUGH_REACH = 11;
+var PLOUGH_CLOSE = 7;
+var PLOUGH_STEPS = 3;
+var BREAKER_LEGS_AT = 0.5;
+var CASTELLAN_AURA_AIM = 15;
+var CASTELLAN_AURA_RANGE = 6;
+var CALLERS = {
+  skiff: { every: 3, waves: 3, count: 3 },
+  hierarch: { every: 3, waves: 3, count: 2 }
+};
+var HACK_TURNS2 = 2;
+
+// src/data/missions/balance.ts
+var RANK_LEVEL = {
+  recruit: 1,
+  private: 2,
+  corporal: 3,
+  sergeant: 4,
+  lieutenant: 5,
+  captain: 6,
+  major: 7
+};
+var RANK_XP = [
+  ["recruit", 0],
+  ["private", 100],
+  ["corporal", 250],
+  ["sergeant", 500],
+  ["lieutenant", 900],
+  ["captain", 1500]
+];
+var CLASS_BASE = {
+  rifleman: 20,
+  marksman: 20,
+  heavy: 24,
+  engineer: 16,
+  medic: 16,
+  scout: 18
+};
+var STRENGTH_PER_RANK_LEVEL = 10;
+var STRENGTH_PER_WEAPON_MARK = 8;
+var STRENGTH_PER_ARMOR_MARK = 8;
+var WOUNDED_STRENGTH_FACTOR = 0.5;
+var START_WEAPON_MARK = 1;
+var START_ARMOR_MARK = 1;
+var SUPPORT_STRENGTH = {
+  drone: 10,
+  turret_kit: 10,
+  mule: 20,
+  bulldog: 30,
+  walker_suit: 35,
+  ironclad: 50
+};
+var ROSTER_MAX = 8;
+var MIN_SQUAD = 4;
+var MAX_SQUAD = 5;
+var MAX_ACTIVE_MISSIONS = 1;
+var TERRAIN_TRAVEL_MINUTES = {
+  flats: 8,
+  coast: 10,
+  forest: 14,
+  canyon: 12,
+  glass: 10,
+  ash: 10,
+  mountains: 22
+};
+var ROAD_SPEEDUP = 2;
+var DESCENT_MINUTES = 30;
+var DESCENT_PAD_FACTOR = 0.5;
+var MISSION_MINUTES = {
+  scout: 15,
+  gather: 90,
+  capture: 120,
+  assault: 240,
+  // M4e: a Sabotage takes 1 to 3 hours on Auto (the bible's range; 2 hours between).
+  sabotage: 120,
+  // M4j: a Kindling recovery takes 1 to 2 hours (the bible's range, 90 minutes between), a pod pickup 30 minutes.
+  recovery: 90,
+  pickup: 30
+};
+var DOCTRINES = {
+  cautious: { chance: 10, loot: 0.75, duration: 1.5 },
+  standard: { chance: 0, loot: 1, duration: 1 },
+  aggressive: { chance: -5, loot: 1.25, duration: 0.75 },
+  // Act II (M4d): Silent adds no Signature spike but may be noticed on landing (then it is Standard); Overwhelming force
+  // is +15% to succeed and makes three times the spike.
+  silent: { chance: 0, loot: 1, duration: 1 },
+  overwhelming: { chance: 15, loot: 1, duration: 1 }
+};
+var SIGNAL_DOCTRINES = ["silent", "overwhelming"];
+var INTEL_BONUS = { none: 0, partial: 10, full: 20 };
+var INTEL_FULL_MINUTES = 24 * 60;
+var CHANCE_BASE = 50;
+var CHANCE_PER_MARGIN = 100;
+var CHANCE_MIN = 5;
+var CHANCE_MAX = 95;
+var STORY_CHANCE_MAX = 75;
+var STORY_BOSS_CHANCE_MAX = 50;
+var ALERT_PENALTY_PER_TIER = 5;
+var CLEAN_MARGIN = 40;
+var SUCCESS_MARGIN = 20;
+var PARTIAL_OVER = 15;
+var CASUALTIES = {
+  clean: { injury: 0, death: 0 },
+  success: { injury: 15, death: 0 },
+  hard: { injury: 35, death: 5 },
+  partial: { injury: 40, death: 5 },
+  failure: { injury: 50, death: 12 }
+};
+var MEDIC_DEATH_FACTOR = 0.5;
+var ARMOR_DEATH_POINTS = 1;
+var AUTO_RESOLVE_DEATHS = false;
+var WOUND_RECOVERY_MINUTES = 120;
+var AUTO_LOOT_FACTOR = 0.9;
+var AUTO_XP_FACTOR = 0.8;
+var PARTIAL_LOOT_FACTOR = 0.5;
+var PARTIAL_XP_FACTOR = 0.5;
+var FAILURE_XP_FACTOR = 0.25;
+var LOOT = {
+  scout: { data: 15 },
+  gather: { alloys: 80, rations: 60, salvage: 5 },
+  capture: { alloys: 100, data: 40, salvage: 15 },
+  assault: { alloys: 200, data: 50, salvage: 20 },
+  // M4e: a Sabotage pays 100 Alloys and 25 Precursor salvage.
+  sabotage: { alloys: 100, salvage: 25 },
+  // A Kindling recovery's goods come from the wreck (its hull, black box and load; see shared/kindlings), a pickup's from the pods.
+  recovery: {},
+  pickup: {}
+};
+var BOSS_SALVAGE = 60;
+var RUIN_CAPTURE_DATA = 60;
+var MISSION_XP = {
+  scout: 20,
+  gather: 25,
+  capture: 60,
+  assault: 100,
+  // M4e: a Sabotage is worth 80 XP (between a Capture and an Assault).
+  sabotage: 60,
+  // M4j: the old Rescue's 40 becomes the Kindling recovery's; a pod pickup is a short errand.
+  recovery: 40,
+  pickup: 10
+};
+var KILL_XP = 10;
+var SCOUT_REVEAL_RADIUS = 2;
+var SCOUT_PARTIAL_REVEAL_RADIUS = 1;
+var MANUAL_WAIT_MINUTES = 60;
+var TIMEOUT_DURATION_FACTOR = 1.5;
+var MIN_BATTLE_MINUTES = 5;
+var BATTLE_MAX_MINUTES = 24 * 60;
+var BATTLE_MAP_SIZE = 56;
+var CAPTURE_FEATURES = [
+  "relay",
+  "dampener",
+  "vault",
+  "uplink",
+  "ruin"
+];
+var ASSAULT_FEATURES = ["stronghold"];
+var SABOTAGE_FEATURES = ["foundry", "pylon"];
+var MAX_LOG_ACTIONS = 1500;
+var MAX_LOG_BYTES = 1e5;
+var MAX_REPLAY_ACTIONS = 1800;
+var MAX_REPLAY_MS = 900;
+var HAND_FIELD = {
+  scout: 0.72,
+  gather: 0.45,
+  capture: 0.36,
+  assault: 0.225,
+  sabotage: 0.315,
+  recovery: 1,
+  pickup: 1,
+  defense: 0.75,
+  /** A story mission's own share, whatever its kind: its garrison is smaller than a hex's, and it must stay a set piece. */
+  story: 0.65,
+  /** Kel-Vas's site: the share of the escort. The boss is never taken off the field. */
+  boss: 0.35
+};
+var HAND_FIELD_ACT_ONE = {
+  gather: 0.55,
+  // Act I's counterattack is small: any cut leaves it won nine times in ten.
+  defense: 1
+};
+var HAND_FIELD_ELITE = { counted: 1, floor: 0.4, damage: [3, 5] };
+var HAND_FIELD_INTEL = {
+  none: 1,
+  partial: 0.9,
+  full: 0.8
+};
+var KEL_VAS_HAND = {
+  damage: [2, 4],
+  motes: 4
+};
 
 // src/shared/soldiers/readiness.ts
 function roomTier(s, type) {
@@ -2683,6 +3821,7 @@ function fatigueMinutes(s, onTargetMinutes) {
 var isFatigued = (r, minute) => (r.fatigueUntil ?? 0) > minute;
 var isResting = (r, minute) => (r.respecUntil ?? 0) > minute;
 function notReady(r, minute) {
+  if ((r.cinderUntil ?? 0) > minute) return "colony.error.cinder_course";
   if (isResting(r, minute)) return "colony.error.soldier_resting";
   if (isFatigued(r, minute)) return "colony.error.soldier_fatigued";
   return null;
@@ -2699,9 +3838,330 @@ function presetSquad(s, slot) {
     const c2 = s.colonists.find((x) => x.id === id);
     const r = c2?.soldier;
     if (!c2 || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
+    if (r.homeAt !== void 0) return [];
     if (c2.settlementId !== null || notReady(r, s.minute)) return [];
     return [c2];
   });
+}
+
+// src/data/ground/balance.ts
+var CHARGE_CAP = [3, 4, 5];
+var CHARGE_REFILL_MINUTES = 6 * 60;
+var ORBITAL_CHANCE = 10;
+var REINFORCE_CHANCE = 10;
+var MEDEVAC_HEAL_FACTOR = 0.5;
+var CINDER_COURSE_MINUTES = 12 * 60;
+var DROPS_PER_DAY = [1, 2, 3];
+var DROP_MINUTES = 15;
+var DROP_AMMO_PENALTY = 1;
+var DROP_LANDING_AP = 1;
+var HANGAR_CAPACITY = [2, 4, 6];
+var SUPPORT_REPAIR_MINUTES = 90;
+var TIMED_BONUS_TURNS = 12;
+var ORBITAL_STRIKE_DAMAGE = 6;
+var MEDEVAC_ALLOYS = 40;
+var MULE_TRAVEL_FACTOR = 0.8;
+var SUPPORT_GEAR = {
+  drone: "recon_drone",
+  turret_kit: "turret_kit",
+  mule: "mule",
+  bulldog: "bulldog"
+};
+var DRONE_RANGE = 12;
+var MULE_HP = 20;
+var MULE_ARMOR = 1;
+var MULE_DAMAGE = [3, 5];
+var BULLDOG_HP = 35;
+var BULLDOG_ARMOR = 3;
+var BULLDOG_DAMAGE = [4, 6];
+var TURRET_KIT_TURRETS = 2;
+var TURRET_KIT_DAMAGE = [3, 4];
+var DEFENSE_DROP_MAX = 5;
+
+// src/shared/signal/sweeps.ts
+var DAY = 1440;
+function sweepSlot(seed, day) {
+  const lo = SWEEP_WARNING_MINUTES + 60;
+  const hi = DAY - SWEEP_MINUTES - 1;
+  return day * DAY + new Rng(seedFromString(`${seed}:sweep:${day}`)).int(lo, hi);
+}
+function sweeping(s, now) {
+  return signalOn(s) && s.signal?.sweep != null && now < s.signal.sweep.end;
+}
+var sweepsAt = (d) => d >= SWEEP_FROM_DETECTION;
+
+// src/data/missions/events.ts
+var choice = (id, c2 = {}) => ({
+  id,
+  chance: 0,
+  loot: 0,
+  minutes: 0,
+  cryo: 0,
+  salvage: 0,
+  ...c2
+});
+var def = (id, safe, choices) => ({
+  id,
+  nameKey: `event.${id}.name`,
+  descKey: `event.${id}.desc`,
+  choices,
+  safe
+});
+var MID_EVENTS = [
+  def("ambush", 0, [
+    choice("dig_in", { chance: 5, minutes: 15 }),
+    choice("push_on", { chance: -5, loot: 0.15 }),
+    choice("circle_round", { minutes: 30, loot: -0.1 })
+  ]),
+  def("stranded", 0, [
+    choice("take_aboard", { cryo: 5, minutes: 10 }),
+    choice("leave_beacon", { loot: 0.05 })
+  ]),
+  def("cache", 0, [
+    choice("strip_it", { loot: 0.2, minutes: 10 }),
+    choice("check_traps", { loot: 0.35, minutes: 25, salvage: 5 }),
+    choice("mark_and_move", { chance: 3 })
+  ]),
+  def("castellan", 0, [
+    choice("withdraw", { minutes: 30, loot: -0.25 }),
+    choice("strike_now", { chance: -10, loot: 0.25 }),
+    choice("go_quiet", { chance: 5, minutes: 20 })
+  ])
+];
+var getMidEvent = (id) => MID_EVENTS.find((e2) => e2.id === id);
+var EVENT_ONE_IN = 3;
+var EVENT_WINDOW_MINUTES = 5;
+var EVENT_WINDOW_RELAXED_MINUTES = 10;
+var COMMS_EVENT_LEAD_MINUTES = 5;
+
+// src/shared/ground/effects.ts
+var groundWarOn = (s) => actOfState(s) >= 2;
+var rollKey = (s, kind, hex2) => `${hex2}:${kind}:${s.ground.runs?.[runKey(kind, hex2)] ?? 0}`;
+function rollModifiers(seed, key5, kind) {
+  const pool = MODIFIERS_FOR[kind];
+  const rng = new Rng(seedFromString(`${seed}:mods:${key5}`));
+  const first = rng.pick(pool);
+  const out = [first];
+  const wantsSecond = rng.chance(SECOND_MODIFIER_PERCENT);
+  const rest = pool.filter((p) => p !== first);
+  if (wantsSecond && rest.length > 0) out.push(rng.pick(rest));
+  return out;
+}
+var NO_HAND_BONUS = ["hostages", "relic"];
+function factorsOf(m, hand) {
+  const f = {
+    garrison: 0,
+    chance: 0,
+    loot: 1,
+    xp: 1,
+    salvage: 0,
+    cryo: 0,
+    travel: 1,
+    noOrbital: false,
+    stealth: 0
+  };
+  for (const id of m.modifiers ?? []) {
+    const d = getModifier(id);
+    if (!d) continue;
+    const unpaid = hand !== void 0 && (NO_HAND_BONUS.includes(id) || id === "timed" && hand.beatClock !== true);
+    f.garrison += d.garrison;
+    f.chance += d.chance;
+    f.loot *= unpaid ? 1 : d.loot;
+    f.xp *= d.xp;
+    f.salvage += unpaid ? 0 : d.salvage;
+    f.cryo += unpaid ? 0 : d.cryo;
+    f.travel *= d.travel;
+    f.noOrbital ||= d.noOrbital;
+    f.stealth += d.stealth;
+  }
+  const done2 = m.event?.done;
+  if (done2 && done2.choice !== "command") {
+    const ev = getMidEvent(m.event.kind);
+    const choice2 = ev?.choices[done2.choice];
+    if (choice2) {
+      f.chance += choice2.chance;
+      f.loot += choice2.loot;
+      f.salvage += choice2.salvage;
+      f.cryo += choice2.cryo;
+    }
+  }
+  if (m.support?.orbital) f.chance += ORBITAL_CHANCE;
+  if (m.support?.reinforce && m.support.reinforce.length > 0) f.chance += REINFORCE_CHANCE;
+  return f;
+}
+
+// src/shared/signal/spikes.ts
+function regionOfHex(s, hex2) {
+  const at = parseHexKey(hex2);
+  if (!at) return void 0;
+  const key5 = hexKey(at.q, at.r);
+  return s.eden.hexes.find((h) => hexKey(h.q, h.r) === key5)?.region;
+}
+function aegisHolds(s, region) {
+  return s.vault.vigils.some((v) => v.active && v.region === region) || s.eden.hexes.some((h) => h.region === region && h.feature === "foundry");
+}
+function addSpike(s, source, amount, now, events, region, opts = {}) {
+  if (!signalOn(s) || amount <= 0) return 0;
+  const g = ensureSignal(s, now);
+  if (!g) return 0;
+  const doubled = opts.flat !== true && sweeping(s, now);
+  const asked = amount * (doubled ? SWEEP_SPIKE_FACTOR : 1);
+  const before = g.detection;
+  g.detection = Math.min(detectionCap(s), before + asked);
+  events.push({
+    type: "signal_spike",
+    minute: now,
+    source,
+    amount: asked,
+    added: g.detection - before,
+    detection: g.detection,
+    doubled
+  });
+  if (region !== void 0 && amount >= RILED_MIN_SPIKE && aegisHolds(s, region)) {
+    g.boosts[region] = now + RILED_MINUTES;
+    events.push({ type: "aegis_riled", minute: now, region, until: now + RILED_MINUTES });
+  }
+  return g.detection - before;
+}
+function riledTier(s, tier, region, now, cap) {
+  if (!signalOn(s) || region === void 0) return tier;
+  const until = s.signal?.boosts[region];
+  return until !== void 0 && now < until ? Math.min(cap, tier + 1) : tier;
+}
+function suppressorCarriers(s, soldierIds) {
+  return soldierIds.filter(
+    (id) => s.colonists.find((c2) => c2.id === id)?.soldier?.attachments?.includes(SUPPRESSOR_ID)
+  ).length;
+}
+function silentNoticeChance(s, soldierIds, stealth = 0) {
+  const all = soldierIds.length > 0 && suppressorCarriers(s, soldierIds) === soldierIds.length;
+  return Math.max(0, (all ? SILENT_NOTICE_SUPPRESSED_PERCENT : SILENT_NOTICE_PERCENT) - stealth);
+}
+var signalDoctrineFits = (kind, mode) => (MISSION_SPIKE[kind] ?? 0) > 0 && mode === "auto";
+function missionSpike(kind, doctrine) {
+  const base = MISSION_SPIKE[kind] ?? 0;
+  if (doctrine === "silent") return 0;
+  return doctrine === "overwhelming" ? base * OVERWHELMING_FACTOR : base;
+}
+function noticeRoll(s, m, now, events) {
+  if (m.doctrine !== "silent" || (MISSION_SPIKE[m.kind] ?? 0) === 0 && m.silentCall !== true) {
+    return false;
+  }
+  const pct = silentNoticeChance(s, m.soldierIds, factorsOf(m).stealth);
+  if (!new Rng(seedFromString(`${s.seed}:noticed:${m.battleSeed}`)).chance(pct)) return false;
+  m.doctrine = "standard";
+  m.noticed = true;
+  events.push({ type: "signal_noticed", minute: now, missionId: m.id });
+  return true;
+}
+function missionUnattended(s, m, now, events) {
+  if (!signalOn(s) || m.signalLaunch !== true || m.silentCall !== true || m.mode !== "manual") {
+    return;
+  }
+  if (!noticeRoll(s, m, now, events)) return;
+  const amount = missionSpike(m.kind, m.doctrine);
+  if (amount > 0) {
+    addSpike(s, m.kind, amount, now, events, regionOfHex(s, m.hex));
+  }
+}
+function missionLanded(s, m, now, events) {
+  if (!signalOn(s) || m.signalLaunch !== true) return;
+  if (!(m.silentCall === true && m.mode === "manual")) noticeRoll(s, m, now, events);
+  const amount = missionSpike(m.kind, m.doctrine);
+  if (amount > 0) {
+    addSpike(s, m.kind, amount, now, events, regionOfHex(s, m.hex));
+  }
+  if (m.drop === true) {
+    addSpike(s, "cinder_drop", SPIKES.cinder_drop, now, events, regionOfHex(s, m.hex));
+  }
+}
+
+// src/shared/ground/rules.ts
+var DAY_MINUTES = 1440;
+function usableTier(s, type) {
+  let best = 0;
+  for (const r of s.rooms) {
+    if (r.type !== type || r.construction || r.down || !r.powered || isWrecked(r)) continue;
+    if (r.tier > best) best = r.tier;
+  }
+  return best;
+}
+var weaponsDeckTier = (s) => usableTier(s, "weapons_deck");
+var dropBayTier = (s) => usableTier(s, "drop_bay");
+var hangarTier = (s) => usableTier(s, "hangar");
+var chargeCap = (s) => {
+  const t = weaponsDeckTier(s);
+  return t > 0 ? CHARGE_CAP[t - 1] : 0;
+};
+var builtChargeCap = (s) => {
+  let best = 0;
+  for (const r of s.rooms) {
+    if (r.type !== "weapons_deck" || r.construction?.kind === "build") continue;
+    if (r.tier > best) best = r.tier;
+  }
+  return best > 0 ? CHARGE_CAP[best - 1] : 0;
+};
+function weaponsDeckStaffed(s, now) {
+  return s.rooms.some(
+    (r) => r.type === "weapons_deck" && !r.construction && !r.down && r.powered && !isWrecked(r) && isCrewed(s, r, now)
+  );
+}
+var isCinder = (c2) => c2.named === "hale" || c2.soldier?.cinder === true;
+var dropsInDay = (s, now) => s.ground.drops.filter((t) => t > now - DAY_MINUTES).length;
+var dropsAllowed = (s) => {
+  const t = dropBayTier(s);
+  return t > 0 ? DROPS_PER_DAY[t - 1] : 0;
+};
+function vigilOverHex(s, hex2) {
+  const region = regionOfHex(s, hex2);
+  return region !== void 0 && s.vault.vigils.some((v) => v.active && v.region === region);
+}
+function dropRefusal(s, hex2, now, guided = false) {
+  if (dropBayTier(s) === 0) return "colony.error.cinder_no_bay";
+  if (dropsInDay(s, now) >= dropsAllowed(s)) return "colony.error.cinder_no_drops";
+  if (!guided && vigilOverHex(s, hex2)) return "colony.error.support_vigil";
+  return null;
+}
+function supportHeld(s) {
+  let n = s.ground.repair.length;
+  for (const gear of Object.values(SUPPORT_GEAR)) n += s.military.armory[gearKey(gear, 1)] ?? 0;
+  for (const m of s.missions) if (m.supportId !== null) n++;
+  for (const j of s.military.queue) if (Object.values(SUPPORT_GEAR).includes(j.item)) n++;
+  return n;
+}
+var hangarCapacity = (s) => {
+  const t = hangarTier(s);
+  return t > 0 ? HANGAR_CAPACITY[t - 1] : 0;
+};
+
+// src/shared/ground/units.ts
+function supportUnitError(s, supportId) {
+  if (typeof supportId !== "string" || !Object.prototype.hasOwnProperty.call(SUPPORT_GEAR, supportId) || hangarTier(s) === 0) {
+    return "colony.error.mission_no_support";
+  }
+  const gear = SUPPORT_GEAR[supportId];
+  if ((s.military.armory[gearKey(gear, 1)] ?? 0) < 1) return "colony.error.support_unavailable";
+  return null;
+}
+function takeSupportUnit(s, supportId) {
+  const key5 = gearKey(SUPPORT_GEAR[supportId], 1);
+  s.military.armory[key5] = (s.military.armory[key5] ?? 0) - 1;
+  if (s.military.armory[key5] <= 0) delete s.military.armory[key5];
+}
+function returnSupportUnit(s, m, failed, now) {
+  if (m.supportId === null) return;
+  const gear = SUPPORT_GEAR[m.supportId];
+  if (gear === void 0) return;
+  if (failed) s.ground.repair.push({ item: gear, readyAt: now + SUPPORT_REPAIR_MINUTES });
+  else {
+    const key5 = gearKey(gear, 1);
+    s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
+  }
+}
+var supportTravelFactor = (supportId) => supportId === "mule" ? MULE_TRAVEL_FACTOR : 1;
+function hangarRefusal(s) {
+  if (hangarTier(s) === 0) return "colony.error.hangar_none";
+  return supportHeld(s) >= hangarCapacity(s) ? "colony.error.hangar_full" : null;
 }
 
 // src/data/abilities.ts
@@ -2818,6 +4278,9 @@ var ABILITIES = [
   ab("fall_back", "command", "command", "active", { ap: 1, perBattle: 1, target: "squad" })
 ];
 var ABILITY_IDS = ABILITIES.map((a2) => a2.id);
+function getAbility(id) {
+  return ABILITIES.find((a2) => a2.id === id);
+}
 var SLOT_RANK_LEVEL = {
   recruit: 1,
   private: 2,
@@ -2855,6 +4318,7 @@ function abilitiesOf(classId, rankLevel, picks = {}) {
 }
 
 // src/shared/soldiers/ranks.ts
+var TRAINING_CAP_XP = RANK_XP.find(([id]) => id === TRAINING_MAX_RANK)?.[1] ?? 500;
 var rankLevelOf = (r) => RANK_LEVEL[r.rank];
 var abilitiesFor = (r) => abilitiesOf(r.classId, rankLevelOf(r), r.picks ?? {});
 function choicesFor(classId, slot) {
@@ -2909,37 +4373,41 @@ function jobCost(s, id, mark) {
   if (!c2) return null;
   return { ...c2, alloys: Math.ceil(c2.alloys * craftCostFactor(s)) };
 }
-function isFree(def, mark) {
+function isFree(def2, mark) {
   if (mark !== 1) return false;
-  if (def.kind === "armor") return true;
-  if (def.kind !== "weapon") return false;
-  const classes = def.classes === "any" ? CLASSES.map((c2) => c2.id) : def.classes;
-  return classes.length > 0 && classes.every((c2) => baseWeaponId(c2) === def.id);
+  if (def2.kind === "armor") return true;
+  if (def2.kind !== "weapon") return false;
+  const classes = def2.classes === "any" ? CLASSES.map((c2) => c2.id) : def2.classes;
+  return classes.length > 0 && classes.every((c2) => baseWeaponId(c2) === def2.id);
 }
 function craftRefusal(s, item, mark) {
-  const def = getGear(item);
+  const def2 = getGear(item);
   const cost = jobCost(s, item, mark);
-  if (!def || !cost || !Number.isInteger(mark)) return "colony.error.gear_unknown";
-  if (def.later || isFree(def, mark)) return "colony.error.gear_unknown";
-  if (queuesOf(s, def.room) === 0) return "colony.error.gear_no_room";
+  if (!def2 || !cost || !Number.isInteger(mark)) return "colony.error.gear_unknown";
+  if (def2.later || isFree(def2, mark)) return "colony.error.gear_unknown";
+  if (queuesOf(s, def2.room) === 0) return "colony.error.gear_no_room";
   if (mark >= 2) {
-    const need = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
-    if (roomTier(s, "armory") < need) return "colony.error.gear_no_room";
-    const research = def.kind === "weapon" || def.kind === "armor" ? MARK_RESEARCH[def.kind] : null;
+    const need2 = mark === 2 ? MK2_ARMORY_TIER : MK3_ARMORY_TIER;
+    if (roomTier(s, "armory") < need2) return "colony.error.gear_no_room";
+    const research = def2.kind === "weapon" || def2.kind === "armor" ? MARK_RESEARCH[def2.kind] : null;
     if (research && !hasNode(s, research[mark - 2])) return "colony.error.gear_locked";
   }
-  const mine = s.military.queue.filter((j) => j.room === def.room).length;
-  if (mine >= queuesOf(s, def.room) + CRAFT_WAITING) return "colony.error.gear_queue_full";
-  const key = gearKey(item, mark);
-  const queued = s.military.queue.filter((j) => gearKey(j.item, j.mark) === key).length;
-  if ((s.military.armory[key] ?? 0) + queued >= ARMORY_STACK_MAX) return "colony.error.gear_stack";
+  if (def2.kind === "support") {
+    const why = hangarRefusal(s);
+    if (why) return why;
+  }
+  const mine = s.military.queue.filter((j) => j.room === def2.room).length;
+  if (mine >= queuesOf(s, def2.room) + CRAFT_WAITING) return "colony.error.gear_queue_full";
+  const key5 = gearKey(item, mark);
+  const queued = s.military.queue.filter((j) => gearKey(j.item, j.mark) === key5).length;
+  if ((s.military.armory[key5] ?? 0) + queued >= ARMORY_STACK_MAX) return "colony.error.gear_stack";
   if (s.resources.alloys < cost.alloys || s.resources.salvage < cost.salvage) {
     return "colony.error.cannot_afford";
   }
   return null;
 }
 function queueCraft(s, item, mark) {
-  const def = getGear(item);
+  const def2 = getGear(item);
   const cost = jobCost(s, item, mark);
   s.resources.alloys -= cost.alloys;
   s.resources.salvage -= cost.salvage;
@@ -2947,7 +4415,7 @@ function queueCraft(s, item, mark) {
     id: `j${s.nextId++}`,
     item,
     mark,
-    room: def.room,
+    room: def2.room,
     remaining: cost.minutes,
     total: cost.minutes,
     paid: { alloys: cost.alloys, salvage: cost.salvage }
@@ -2979,8 +4447,8 @@ function stepCrafting(s, now, events) {
       used[j.room] = used[j.room] + 1;
       j.remaining -= 1;
       if (j.remaining <= 0) {
-        const key = gearKey(j.item, j.mark);
-        s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+        const key5 = gearKey(j.item, j.mark);
+        s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
         events.push({ type: "craft_done", minute: now, item: j.item, mark: j.mark });
         finished = true;
         continue;
@@ -3005,19 +4473,19 @@ function cancelCraft(s, jobId) {
 }
 var baseWeaponId = (classId) => CLASS_STATS[classId]?.defaultWeaponId ?? "cr7";
 var takeFromArmory = (s, id, mark) => {
-  const key = gearKey(id, mark);
-  const n = s.military.armory[key] ?? 0;
+  const key5 = gearKey(id, mark);
+  const n = s.military.armory[key5] ?? 0;
   if (n <= 0) return false;
-  if (n === 1) delete s.military.armory[key];
-  else s.military.armory[key] = n - 1;
+  if (n === 1) delete s.military.armory[key5];
+  else s.military.armory[key5] = n - 1;
   return true;
 };
 var giveToArmory = (s, id, mark) => {
-  const key = gearKey(id, mark);
-  s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+  const key5 = gearKey(id, mark);
+  s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
 };
 function equipRefusal(s, rec, slot, item, mark) {
-  const def = getGear(item);
+  const def2 = getGear(item);
   const kindOf = {
     weapon: "weapon",
     armor: "armor",
@@ -3025,11 +4493,11 @@ function equipRefusal(s, rec, slot, item, mark) {
     utility: "utility",
     attachment: "attachment"
   };
-  if (!def || def.kind !== kindOf[slot] || !Number.isInteger(mark) || mark < 1 || mark > def.marks || slot === "armor" && mark === 1) {
+  if (!def2 || def2.kind !== kindOf[slot] || !Number.isInteger(mark) || mark < 1 || mark > def2.marks || slot === "armor" && mark === 1) {
     return "colony.error.gear_unknown";
   }
-  if (def.classes !== "any" && !def.classes.includes(rec.classId)) return "colony.error.gear_class";
-  if (def.branch && branchOf(rec) !== def.branch) return "colony.error.gear_class";
+  if (def2.classes !== "any" && !def2.classes.includes(rec.classId)) return "colony.error.gear_class";
+  if (def2.branch && branchOf(rec) !== def2.branch) return "colony.error.gear_class";
   if (rec.missionId !== null) return "colony.error.soldier_not_aboard";
   const base = slot === "weapon" && item === baseWeaponId(rec.classId) && mark === 1;
   if (!base && armoryCount(s, item, mark) <= 0) return "colony.error.gear_none";
@@ -3107,8 +4575,8 @@ function returnGear(s, rec) {
   while (unequip(s, rec, "attachment")) {
   }
 }
-var stockEntries = (s) => Object.entries(s.military.armory).flatMap(([key, count]) => {
-  const k = parseGearKey(key);
+var stockEntries = (s) => Object.entries(s.military.armory).flatMap(([key5, count]) => {
+  const k = parseGearKey(key5);
   return k && count > 0 ? [{ ...k, count }] : [];
 });
 function convertSalvage(s, amount) {
@@ -3122,1498 +4590,75 @@ function convertSalvage(s, amount) {
   return null;
 }
 
-// src/shared/aegis/online.ts
-var isOnline = (a2, now, within = ONLINE_MINUTES) => now - a2.lastSeen <= within;
-var isHereNow = (a2, now) => isOnline(a2, now, ONLINE_STRICT_MINUTES);
-function markSeen(s, minute) {
-  if (minute > s.aegis.lastSeen) s.aegis.lastSeen = minute;
-  return s;
+// src/shared/kindlings/pilots.ts
+var flightRating = (c2) => c2.kindling?.role === "pilot" ? c2.kindling.rating ?? 0 : 0;
+function shuttlePilot(s, now = s.minute) {
+  const id = s.eden.shuttle.pilot;
+  if (id === void 0 || id === null) return void 0;
+  const c2 = s.colonists.find((x) => x.id === id);
+  if (!c2 || flightRating(c2) <= 0 || c2.soldier?.active || c2.roomId !== null || c2.building || isInjured(c2, now) || !isAboard(s, c2)) {
+    return void 0;
+  }
+  return c2;
 }
+function pilotIntercept(s, now) {
+  const pilot = shuttlePilot(s, now);
+  return pilot ? -PILOT_INTERCEPT[flightRating(pilot) - 1] : 0;
+}
+function shuttlePeriod(s) {
+  return shuttlePilot(s) ? Math.round(SHUTTLE_PERIOD_MINUTES * PILOT_RUN_FACTOR) : SHUTTLE_PERIOD_MINUTES;
+}
+var spotterBlock = (crew) => crew.some((c2) => flightRating(c2) > 0) ? SPOTTER_BLOCK : 0;
 
-// src/shared/aegis/garrison.ts
-function stationedAt(s, settlementId) {
-  return s.colonists.filter((c2) => c2.soldier?.active && c2.soldier.stationedAt === settlementId);
-}
-var hasArrived = (c2, minute) => minute >= (c2.soldier?.arrivesAt ?? 0);
-function defendersAt(s, settlementId, minute, taken = /* @__PURE__ */ new Set()) {
-  const rec = (c2) => c2.soldier;
-  return stationedAt(s, settlementId).filter((c2) => hasArrived(c2, minute) && !taken.has(c2.id)).sort(
-    (a2, b) => Number(isWounded(rec(a2), minute)) - Number(isWounded(rec(b), minute)) || soldierStrength(rec(b), minute) - soldierStrength(rec(a2), minute) || a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0)
-  ).slice(0, MAX_SQUAD);
-}
-function stationShare(settlement, key) {
-  const at = parseHexKey(key);
-  if (!at) return 0;
-  const d = hexDistance(settlement, at);
-  if (d <= STATION_FULL_RADIUS) return 1;
-  return d <= STATION_HALF_RADIUS ? STATION_FAR_FACTOR : 0;
-}
-function strikeAt(s, settlementId) {
-  return s.aegis.attacks.some((x) => {
-    if (x.status === "waiting" || x.hex === null) return false;
-    const at = parseHexKey(x.hex);
-    return !!at && ownerOf(s.eden, at.q, at.r)?.id === settlementId;
+// src/shared/vault/route.ts
+var numeric = (id) => Number(id.slice(1));
+function linked(s, room2) {
+  return s.rooms.filter((r) => {
+    if (r.id === room2.id) return false;
+    const overlap = r.x < room2.x + room2.cells && room2.x < r.x + r.cells;
+    if (r.layer === room2.layer) return r.x + r.cells === room2.x || room2.x + room2.cells === r.x;
+    return Math.abs(r.layer - room2.layer) === 1 && overlap;
   });
 }
-function hexGarrison(s, key, minute = s.minute, crewed, defenders) {
-  const at = parseHexKey(key);
-  const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
-  if (!owner) return { militia: 0, soldiers: 0, wall: 0, turret: 0, story: 0, total: 0 };
-  const pop = settlementPops(s.colonists).get(owner.id) ?? 0;
-  const militia = MILITIA_BASE + MILITIA_PER_COLONIST * pop;
-  const share = stationShare(owner, key);
-  let soldiers = 0;
-  for (const c2 of defenders ?? defendersAt(s, owner.id, minute)) {
-    soldiers += soldierStrength(c2.soldier, minute) * share;
-  }
-  let wall = 0;
-  let turret = 0;
-  const h = edenIndex(s.eden).get(key);
-  if (h?.improvement !== void 0) {
-    const def = getImprovementDef(h.improvement);
-    if (def.garrison !== void 0) {
-      const g = Math.round(def.garrison * fortressFactor(s));
-      if (def.crew === void 0) wall = g;
-      else if ((crewed ?? crewOf(s, owner)).has(key)) turret = g;
+function distanceToBridge(s) {
+  const dist = /* @__PURE__ */ new Map();
+  const bridge = s.rooms.find((r) => r.type === "command_bunker");
+  if (!bridge) return dist;
+  dist.set(bridge.id, 0);
+  let frontier2 = [bridge];
+  while (frontier2.length > 0) {
+    const next = [];
+    for (const r of frontier2) {
+      for (const n of linked(s, r)) {
+        if (dist.has(n.id)) continue;
+        dist.set(n.id, dist.get(r.id) + 1);
+        next.push(n);
+      }
     }
+    frontier2 = next;
   }
-  const hold = s.campaign.hold;
-  const story2 = hold?.status === "running" && hold.hex === key ? hold.bonus : 0;
-  return {
-    militia,
-    soldiers: Math.round(soldiers),
-    wall,
-    turret,
-    story: story2,
-    total: Math.round(militia + soldiers + wall + turret + story2)
-  };
+  return dist;
 }
-function localPressure(s, key) {
-  const at = parseHexKey(key);
-  if (!at) return 1;
-  let pressure = 1;
-  for (const h of s.eden.hexes) {
-    if (h.feature !== "foundry") continue;
-    const d = hexDistance(h, at);
-    if (d <= FOUNDRY_REACH) pressure += (FOUNDRY_REACH + 1 - d) * FOUNDRY_PRESSURE_STEP;
-  }
-  return pressure;
+function nextTowardBridge(s, room2) {
+  const dist = distanceToBridge(s);
+  const here = dist.get(room2.id);
+  if (here === void 0 || here === 0) return void 0;
+  return linked(s, room2).filter((r) => (dist.get(r.id) ?? Infinity) < here).sort(
+    (a2, b) => dist.get(a2.id) - dist.get(b.id) || numeric(a2.id) - numeric(b.id)
+  )[0];
 }
-function weakestHexes(s, skip = /* @__PURE__ */ new Set()) {
-  const out = [];
-  const index = edenIndex(s.eden);
-  const centres = new Set(s.eden.settlements.map(settlementKey));
-  for (const st of s.eden.settlements) {
-    const crewed = crewOf(s, st);
-    const defenders = defendersAt(s, st.id, s.minute);
-    for (const key of st.held) {
-      if (skip.has(key) || index.get(key)?.contested !== void 0) continue;
-      const garrison = hexGarrison(s, key, s.minute, crewed, defenders).total;
-      const pressure = localPressure(s, key);
-      out.push({
-        hex: key,
-        garrison,
-        pressure,
-        score: garrison / pressure,
-        centre: centres.has(key)
-      });
-    }
-  }
-  return out.sort(
-    (a2, b) => a2.score - b.score || Number(a2.centre) - Number(b.centre) || (a2.hex < b.hex ? -1 : a2.hex > b.hex ? 1 : 0)
-  );
-}
-
-// src/shared/aegis/counterattack.ts
-var DAY = 1440;
-var hexPair = (key) => {
-  const at = parseHexKey(key);
-  return at ? [at.q, at.r] : [0, 0];
-};
-function attackPods(tier) {
-  const force = ATTACK_FORCE[Math.min(ATTACK_FORCE.length, Math.max(1, tier)) - 1] ?? [];
-  return force.map((p) => [...p]);
-}
-var attackUnits = (pods) => pods.reduce((n, pod) => n + pod.length, 0);
-var defenseMinMinutes = (units) => Math.min(DEFENSE_MIN_MAX, DEFENSE_MIN_BASE + DEFENSE_MIN_PER_UNIT * Math.max(0, units));
-var committed = (s, except) => new Set(s.aegis.attacks.flatMap((x) => x === except ? [] : x.soldierIds));
-function warningMinutes(s) {
-  const held = heldKeys(s.eden);
-  const mast = s.eden.hexes.some(
-    (h) => h.improvement !== void 0 && (getImprovementDef(h.improvement).warning ?? 0) > 0 && held.has(hexKey(h.q, h.r))
-  );
-  return WARNING_MINUTES + (mast ? SENSOR_MAST_WARNING_MINUTES : 0);
-}
-function attackStrength(s, a2) {
-  const base = Math.round(garrisonValue(attackPods(a2.tier)) * ATTACK_FORCE_SCALE);
-  return a2.hex === null ? base : Math.round(base * localPressure(s, a2.hex));
-}
-function beginWarning(s, a2, hex2, now, events) {
-  a2.hex = hex2;
-  a2.status = "warning";
-  a2.landAt = now + warningMinutes(s);
-  const owner = ownerOf(s.eden, ...hexPair(hex2));
-  const defenders = owner ? defendersAt(s, owner.id, now, committed(s, a2)) : [];
-  a2.soldierIds = defenders.map((c2) => c2.id);
-  a2.garrison = hexGarrison(s, hex2, now, void 0, defenders).total;
-  events.push({
-    type: "counterattack_warning",
-    minute: now,
-    attackId: a2.id,
-    hex: hex2,
-    tier: a2.tier,
-    landAt: a2.landAt
-  });
-}
-function startWarning(s, a2, now, events) {
-  const skip = new Set(s.aegis.attacks.flatMap((x) => x.hex !== null && x !== a2 ? [x.hex] : []));
-  const target = weakestHexes(s, skip)[0];
-  if (!target) return false;
-  beginWarning(s, a2, target.hex, now, events);
+function advanceBoarders(s, incident, now, events) {
+  const room2 = s.rooms.find((r) => r.id === incident.roomId);
+  if (!room2) return false;
+  const next = nextTowardBridge(s, room2);
+  if (!next) return false;
+  incident.roomId = next.id;
+  incident.fought = now;
+  next.down = true;
+  events.push({ type: "boarders_advanced", minute: now, fromRoomId: room2.id, roomId: next.id });
   return true;
 }
-function newAttack(s, tier, now) {
-  const id = `a${s.nextId++}`;
-  return {
-    id,
-    status: "waiting",
-    tier,
-    hex: null,
-    dueAt: now,
-    landAt: now,
-    choice: "none",
-    soldierIds: [],
-    garrison: 0,
-    garrisonSize: attackUnits(attackPods(tier)),
-    battleSeed: seedFromString(`${s.seed}:${id}`),
-    contactAt: null,
-    openedAt: null
-  };
-}
-function fire(s, now, events) {
-  const a2 = s.aegis;
-  if (heldKeys(s.eden).size === 0) return;
-  if (holdRunning(s)) return;
-  const attack = newAttack(s, tierCapped(s), now);
-  if (isOnline(a2, now)) {
-    if (startWarning(s, attack, now, events)) a2.attacks.push(attack);
-  } else if (!a2.attacks.some((x) => x.status === "waiting")) {
-    a2.attacks.push(attack);
-  }
-}
-var holdRunning = (s) => s.campaign.hold?.status === "running";
-var tierCapped = (s) => Math.min(tierCap(s), s.aegis.tier);
-function contest(s, hex2, force) {
-  const h = edenIndex(s.eden).get(hex2);
-  if (h) h.contested = { left: CONTESTED_MINUTES, force };
-}
-var finalHeld = (s, a2) => a2.story !== "hold_final" || (s.campaign.hold?.sacrifice ?? null) !== null;
-function finish(s, a2) {
-  for (const id of a2.soldierIds) {
-    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
-    if (rec && rec.missionId === a2.id) rec.missionId = null;
-  }
-  s.aegis.attacks = s.aegis.attacks.filter((x) => x.id !== a2.id);
-}
-function applyToSoldiers(s, ids, injured, xp, now) {
-  for (const id of ids) {
-    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
-    if (!rec) continue;
-    rec.xp += xp(id);
-    rec.rank = promotedRank(rec.rank, rec.xp);
-    if (injured.includes(id))
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
-  }
-}
-function fighters(s, a2) {
-  const out = [];
-  for (const id of a2.soldierIds) {
-    const c2 = s.colonists.find((x) => x.id === id);
-    const rec = c2?.soldier;
-    if (!c2 || !rec?.active) continue;
-    if (rec.missionId !== null && rec.missionId !== a2.id) continue;
-    out.push(c2);
-  }
-  return out;
-}
-var garrisonFor = (s, a2, now) => a2.garrison !== void 0 && a2.garrison > 0 ? a2.garrison : hexGarrison(s, a2.hex, now).total;
-function autoResolve(s, a2, now, events, doctrine) {
-  const hex2 = a2.hex;
-  const strength = garrisonFor(s, a2, now);
-  const force = attackStrength(s, a2);
-  const odds = missionOdds({
-    strength,
-    garrison: force,
-    intel: DEFENSE_INTEL,
-    doctrine,
-    alertTier: a2.tier,
-    bonus: autoPoints(s)
-    // Okafor-Reyes's trust (High)
-  });
-  const squad = fighters(s, a2).map((c2) => ({
-    id: c2.id,
-    armorMark: c2.soldier.armorMark,
-    classId: c2.soldier.classId
-  }));
-  const roll = rollMission(
-    odds,
-    squad,
-    squad.some((f) => f.classId === "medic"),
-    new Rng(a2.battleSeed),
-    AUTO_RESOLVE_DEATHS
-  );
-  const held = roll.outcome !== "failure" && finalHeld(s, a2);
-  const ratio = strength > 0 ? Math.min(1, force / strength) : 1;
-  const xp = odds.chance >= CHANCE_MAX ? 0 : Math.floor(DEFENSE_XP * AUTO_XP_FACTOR * ratio);
-  applyToSoldiers(
-    s,
-    squad.map((f) => f.id),
-    roll.injured,
-    () => xp,
-    now
-  );
-  if (!held) contest(s, hex2, force);
-  events.push({
-    type: "counterattack_resolved",
-    minute: now,
-    attackId: a2.id,
-    hex: hex2,
-    tier: a2.tier,
-    result: held ? "held" : "contested",
-    how: "auto",
-    injured: roll.injured,
-    dead: roll.dead
-  });
-  finish(s, a2);
-}
-function leaveHex(s, a2, now, events) {
-  const hex2 = a2.hex;
-  const force = attackStrength(s, a2);
-  if (garrisonFor(s, a2, now) >= force) {
-    autoResolve(s, a2, now, events, "standard");
-    return;
-  }
-  contest(s, hex2, force);
-  events.push({
-    type: "counterattack_resolved",
-    minute: now,
-    attackId: a2.id,
-    hex: hex2,
-    tier: a2.tier,
-    result: "contested",
-    how: "left",
-    injured: [],
-    dead: []
-  });
-  finish(s, a2);
-}
-function autoDefend(s, a2, now, events) {
-  autoResolve(s, a2, now, events, "standard");
-}
-function applyDefenseResult(s, a2, result, now, events) {
-  const dead = [];
-  const injured = [];
-  const kills = {};
-  let room2 = a2.garrisonSize;
-  for (const e2 of result.soldiers) {
-    if (!a2.soldierIds.includes(e2.id)) continue;
-    if (e2.dead) dead.push(e2.id);
-    else if (e2.wounded) injured.push(e2.id);
-    const k = Math.min(e2.kills, room2);
-    kills[e2.id] = k;
-    room2 -= k;
-  }
-  const hex2 = a2.hex;
-  for (const id of [...dead]) {
-    if (spareHale(s, id, now, events)) {
-      dead.splice(dead.indexOf(id), 1);
-      injured.push(id);
-    }
-  }
-  const survivors = fighters(s, a2).map((c2) => c2.id).filter((id) => !dead.includes(id));
-  const fallen = new Set(dead);
-  if (result.outcome !== "failure") {
-    for (const c2 of s.colonists) if (fallen.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
-  }
-  s.colonists = s.colonists.filter((c2) => !fallen.has(c2.id));
-  applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
-  const held = result.outcome !== "failure" && finalHeld(s, a2);
-  if (!held) contest(s, hex2, attackStrength(s, a2));
-  events.push({
-    type: "counterattack_resolved",
-    minute: now,
-    attackId: a2.id,
-    hex: hex2,
-    tier: a2.tier,
-    result: held ? "held" : "contested",
-    how: "hand",
-    injured,
-    dead
-  });
-  finish(s, a2);
-  return dead.length > 0;
-}
-function loseSettlement(s, id, now, events) {
-  const st = s.eden.settlements.find((x) => x.id === id);
-  if (!st) return 0;
-  const index = edenIndex(s.eden);
-  const ordinal = s.eden.settlements.indexOf(st) + 1;
-  const home = s.colonists.filter((c2) => c2.settlementId === id);
-  for (const c2 of home) {
-    c2.settlementId = null;
-    c2.roomId = null;
-    c2.locked = false;
-  }
-  for (const c2 of s.colonists) {
-    if (c2.soldier?.stationedAt === id) c2.soldier.stationedAt = null;
-  }
-  const shuttle = s.eden.shuttle;
-  shuttle.down = shuttle.down.filter((cid) => shuttle.bound[cid] !== id);
-  for (const cid of Object.keys(shuttle.bound)) {
-    if (shuttle.bound[cid] === id) delete shuttle.bound[cid];
-  }
-  const homeIds = new Set(home.map((c2) => c2.id));
-  shuttle.up = shuttle.up.filter((cid) => !homeIds.has(cid));
-  for (const m of s.missions) if (m.originId === id) m.originId = null;
-  for (const key of st.held) {
-    const h = index.get(key);
-    if (!h) continue;
-    delete h.improvement;
-    delete h.contested;
-  }
-  s.eden.settlements = s.eden.settlements.filter((x) => x.id !== id);
-  if (home.length > 0) autoAssignColonists(s, homeIds);
-  events.push({
-    type: "settlement_lost",
-    minute: now,
-    settlementId: id,
-    ordinal,
-    hex: settlementKey(st),
-    colonists: home.length
-  });
-  return home.length;
-}
-function stepContested(s, now, events) {
-  let moved = false;
-  for (const h of s.eden.hexes) {
-    const c2 = h.contested;
-    if (!c2) continue;
-    c2.left--;
-    if (c2.left > 0) continue;
-    const key = hexKey(h.q, h.r);
-    const owner = ownerOf(s.eden, h.q, h.r);
-    if (!owner) {
-      delete h.contested;
-      continue;
-    }
-    const strength = hexGarrison(s, key, now).total;
-    if (strength >= c2.force * CONTESTED_HOLD_FACTOR) {
-      delete h.contested;
-      events.push({
-        type: "hex_contest_ended",
-        minute: now,
-        hex: key,
-        settlementId: owner.id,
-        held: true
-      });
-      continue;
-    }
-    const improvement = h.improvement;
-    if (settlementKey(owner) === key && s.campaign.hold?.status === "running") {
-      delete h.contested;
-      failHold(s, now, events);
-      continue;
-    }
-    if (settlementKey(owner) === key) {
-      delete h.contested;
-      events.push({
-        type: "hex_contest_ended",
-        minute: now,
-        hex: key,
-        settlementId: owner.id,
-        held: false
-      });
-      if (loseSettlement(s, owner.id, now, events) > 0) moved = true;
-      continue;
-    }
-    delete h.improvement;
-    delete h.contested;
-    owner.held = owner.held.filter((k) => k !== key);
-    if (owner.job?.hex === key) delete owner.job;
-    events.push({
-      type: "hex_contest_ended",
-      minute: now,
-      hex: key,
-      settlementId: owner.id,
-      held: false,
-      ...improvement !== void 0 ? { improvement } : {}
-    });
-  }
-  return moved;
-}
-var footprintMemo = /* @__PURE__ */ new WeakMap();
-function cachedFootprint(s, events) {
-  let held = 0;
-  for (const st of s.eden.settlements) held += st.held.length + 1;
-  let soldiers = 0;
-  for (const c2 of s.colonists) if (c2.soldier) soldiers++;
-  const memo = footprintMemo.get(events);
-  if (memo && memo.events === events.length && memo.held === held && memo.soldiers === soldiers && memo.foundries === s.aegis.foundriesDestroyed) {
-    return memo.value;
-  }
-  const value = footprintOf(s);
-  footprintMemo.set(events, {
-    events: events.length,
-    held,
-    soldiers,
-    foundries: s.aegis.foundriesDestroyed,
-    value
-  });
-  return value;
-}
-function stepAegis(s, now, events) {
-  const a2 = s.aegis;
-  const footprint = cachedFootprint(s, events);
-  const tier = nextTier(s, footprint, now);
-  if (tier !== a2.tier) {
-    events.push({ type: "alert_changed", minute: now, from: a2.tier, to: tier, footprint });
-    a2.tier = tier;
-    a2.tierChangedAt = now;
-    a2.nextAt = scheduleAfter(s.seed, "main", cadenceOf(tier), now);
-  }
-  const extra = extraAttacksFor(pressureFor(footprint, tierCap(s)));
-  if (extra !== a2.extraRate) {
-    a2.extraRate = extra;
-    a2.nextExtraAt = extra > 0 ? scheduleAfter(s.seed, "extra", Math.floor(DAY / extra), now) : 0;
-  }
-  if (now >= a2.nextAt) {
-    fire(s, now, events);
-    a2.nextAt = scheduleAfter(s.seed, "main", cadenceOf(a2.tier), now);
-  }
-  if (a2.extraRate > 0 && now >= a2.nextExtraAt) {
-    fire(s, now, events);
-    a2.nextExtraAt = scheduleAfter(s.seed, "extra", Math.floor(DAY / a2.extraRate), now);
-  }
-  const online = isOnline(a2, now);
-  let moved = false;
-  for (const atk of [...a2.attacks]) {
-    if (atk.status === "waiting") {
-      if (holdRunning(s)) continue;
-      if (online && !startWarning(s, atk, now, events)) finish(s, atk);
-    } else if (atk.status === "warning") {
-      if (now < atk.landAt) continue;
-      const owner = atk.hex === null ? void 0 : ownerOf(s.eden, ...hexPair(atk.hex));
-      if (!owner) {
-        finish(s, atk);
-        continue;
-      }
-      const defenders = fighters(s, atk).filter(
-        (c2) => c2.soldier.stationedAt === owner.id
-      );
-      if (atk.choice === "defend" && defenders.length > 0) {
-        atk.status = "awaiting_battle";
-        atk.contactAt = now;
-        atk.soldierIds = defenders.map((c2) => c2.id);
-        atk.garrisonSize = attackUnits(attackPods(atk.tier));
-        for (const c2 of defenders)
-          c2.soldier.missionId = atk.id;
-        events.push({ type: "mission_contact", minute: now, missionId: atk.id });
-      } else {
-        autoResolve(s, atk, now, events, "standard");
-      }
-    } else if (atk.status === "awaiting_battle") {
-      if (atk.contactAt !== null && now >= atk.contactAt + DEFENSE_WAIT_MINUTES) {
-        autoResolve(s, atk, now, events, "standard");
-      }
-    } else if (atk.status === "in_battle") {
-      if (atk.openedAt === null) continue;
-      if (atk.pendingResult && now >= atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
-        const result = atk.pendingResult;
-        delete atk.pendingResult;
-        if (applyDefenseResult(s, atk, result, now, events)) moved = true;
-      } else if (now >= atk.openedAt + DEFENSE_OPEN_MAX_MINUTES) {
-        autoResolve(s, atk, now, events, "cautious");
-      }
-    }
-  }
-  if (online && stepContested(s, now, events)) moved = true;
-  return moved;
-}
-
-// src/data/eden/shuttle.ts
-var INTERCEPT_BASE = [5, 10, 15, 20, 25];
-var INTERCEPT_VIGIL = 15;
-var INTERCEPT_PASSENGERS = 5;
-var INTERCEPT_DARK = -10;
-var INTERCEPT_CHAFF_AFTER = 5;
-var INTERCEPT_MIN = 2;
-var INTERCEPT_MAX = 60;
-var RUN_ORDERS = {
-  standard: { chance: 0, cost: 0 },
-  burn: { chance: -5, cost: 30 },
-  chaff: { chance: -10, cost: 20 }
-};
-var OUTCOME_EVADED = 0.4;
-var OUTCOME_DAMAGED = 0.45;
-var DAMAGE_CARGO_MIN = 0.25;
-var DAMAGE_CARGO_MAX = 0.5;
-var REPAIR_MINUTES2 = 60;
-var REBUILD_ALLOYS = 300;
-var REBUILD_MINUTES = 6 * 60;
-var SALVAGE_REBUILD_ALLOYS = 100;
-var SALVAGE_REBUILD_MINUTES = 12 * 60;
-var SHOT_DOWN_DEATH_PERCENT = 10;
-var INJURY_MINUTES = 120;
-var SHUTTLE_UPGRADES = [
-  {
-    id: "armor_plating",
-    nameKey: "eden.upgrade.armor_plating",
-    descKey: "eden.upgrade.armor_plating.desc",
-    cost: 200,
-    armor: true,
-    unlock: "start"
-  },
-  {
-    id: "countermeasure_pods",
-    nameKey: "eden.upgrade.countermeasure_pods",
-    descKey: "eden.upgrade.countermeasure_pods.desc",
-    cost: 250,
-    chance: -5,
-    steps: 1,
-    unlock: "act1"
-  },
-  {
-    id: "tail_turret",
-    nameKey: "eden.upgrade.tail_turret",
-    descKey: "eden.upgrade.tail_turret.desc",
-    cost: 400,
-    steps: 1,
-    unlock: "research"
-  },
-  {
-    id: "escort_drone",
-    nameKey: "eden.upgrade.escort_drone",
-    descKey: "eden.upgrade.escort_drone.desc",
-    cost: 300,
-    salvage: 20,
-    chance: -5,
-    keepsCargo: true,
-    unlock: "research"
-  },
-  {
-    id: "baffled_hull",
-    nameKey: "eden.upgrade.baffled_hull",
-    descKey: "eden.upgrade.baffled_hull.desc",
-    cost: 500,
-    salvage: 30,
-    chance: -10,
-    unlock: "research"
-  }
-];
-var SHUTTLE_UPGRADE_IDS = SHUTTLE_UPGRADES.map((u) => u.id);
-function getUpgradeDef(id) {
-  const def = SHUTTLE_UPGRADES.find((u) => u.id === id);
-  if (!def) throw new Error(`unknown shuttle upgrade ${id}`);
-  return def;
-}
-
-// src/shared/eden/shuttle.ts
-function vigilActive(state) {
-  void state;
-  return false;
-}
-function runsDark(state) {
-  void state;
-  return false;
-}
-function effectiveOrder(state, minute) {
-  const order = state.eden.shuttle.order;
-  if (order === "standard") return order;
-  if (!isOnline(state.aegis, minute)) return "standard";
-  return state.resources.alloys >= RUN_ORDERS[order].cost ? order : "standard";
-}
-function interceptionOdds(state, minute, carries, order = effectiveOrder(state, minute)) {
-  const shuttle = state.eden.shuttle;
-  const held = heldKeys(state.eden);
-  let pad = 0;
-  for (const h of state.eden.hexes) {
-    if (h.improvement === void 0 || !held.has(hexKey(h.q, h.r))) continue;
-    pad = Math.min(pad, getImprovementDef(h.improvement).interception ?? 0);
-  }
-  let upgrades = 0;
-  for (const id of shuttle.upgrades) upgrades += getUpgradeDef(id).chance ?? 0;
-  const parts = {
-    base: INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1],
-    vigil: vigilActive(state) ? INTERCEPT_VIGIL : 0,
-    pad,
-    passengers: carries ? INTERCEPT_PASSENGERS : 0,
-    dark: runsDark(state) ? INTERCEPT_DARK : 0,
-    order: RUN_ORDERS[order].chance,
-    chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
-    upgrades
-  };
-  const sum = Object.values(parts).reduce((a2, b) => a2 + b, 0);
-  return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum)), parts, order };
-}
-function defenceOf(state) {
-  let steps = 0;
-  let armor2 = false;
-  let keepsCargo = false;
-  for (const id of state.eden.shuttle.upgrades) {
-    const def = getUpgradeDef(id);
-    steps += def.steps ?? 0;
-    armor2 ||= def.armor === true;
-    keepsCargo ||= def.keepsCargo === true;
-  }
-  return { steps, armor: armor2, keepsCargo };
-}
-function rollRunDetail(state, minute, carries) {
-  const odds = interceptionOdds(state, minute, carries);
-  const rng = new Rng(seedFromString(`${state.seed}:run:${minute}`));
-  const hit = rng.int(1, 100) <= odds.chance;
-  const pick = rng.next();
-  const lost = DAMAGE_CARGO_MIN + rng.next() * (DAMAGE_CARGO_MAX - DAMAGE_CARGO_MIN);
-  if (!hit) return { outcome: "clear", odds, cargoLost: 0 };
-  const def = defenceOf(state);
-  let grade = pick < OUTCOME_EVADED ? 0 : pick < OUTCOME_EVADED + OUTCOME_DAMAGED ? 1 : 2;
-  grade = Math.max(0, grade - def.steps);
-  if (grade === 2 && def.armor) grade = 1;
-  const outcome = grade === 0 ? "evaded" : grade === 1 ? "damaged" : "shot_down";
-  return { outcome, odds, cargoLost: outcome === "damaged" && !def.keepsCargo ? lost : 0 };
-}
-function rollRun(state, minute) {
-  const plan = planShuttleRun(state);
-  return rollRunDetail(state, minute, plan.up.length + plan.down.length > 0).outcome;
-}
-var SHIPPED = RESOURCE_IDS.filter((r) => r !== "cryo");
-function planShuttleRun(state) {
-  const eden = state.eden;
-  const shuttle = eden.shuttle;
-  const home = new Map(state.colonists.map((c2) => [c2.id, c2.settlementId]));
-  const up = [];
-  for (const id of shuttle.up) {
-    if (home.get(id) != null) {
-      home.set(id, null);
-      up.push(id);
-    }
-  }
-  const popsOf = () => {
-    const pops2 = /* @__PURE__ */ new Map();
-    for (const sid of home.values()) if (sid !== null) pops2.set(sid, (pops2.get(sid) ?? 0) + 1);
-    return pops2;
-  };
-  const pops = popsOf();
-  const down = [];
-  const stay = [];
-  const dead = [];
-  for (const id of shuttle.down) {
-    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
-    if (!home.has(id) || home.get(id) !== null || !target) {
-      dead.push(id);
-      continue;
-    }
-    if ((pops.get(target.id) ?? 0) >= housingOf(eden, target)) {
-      stay.push(id);
-      continue;
-    }
-    home.set(id, target.id);
-    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
-    down.push(id);
-  }
-  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
-  const takes = [];
-  for (const settlement of eden.settlements) {
-    for (const resource of SHIPPED) {
-      const reserve = resource === "rations" ? (pops.get(settlement.id) ?? 0) * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR : 0;
-      const whole = Math.floor(Math.max(0, settlement.stockpile[resource] - reserve));
-      const space = Math.max(
-        0,
-        storageCap(state.rooms, resource) - state.resources[resource] - delivered[resource]
-      );
-      const amount = Math.min(whole, space);
-      if (amount < 1) continue;
-      takes.push({ settlementId: settlement.id, resource, amount });
-      delivered[resource] += amount;
-    }
-  }
-  return { up, down, stay, dead, takes, delivered };
-}
-
-// src/shared/research/salvage.ts
-var HOUR = 60;
-function addSalvage(s, amount, events, info) {
-  const room2 = Math.max(0, SALVAGE_CAP - s.resources.salvage);
-  const added = Math.min(Math.max(0, Math.floor(amount)), room2);
-  s.resources.salvage += added;
-  if (added > 0 && events && info) {
-    events.push({
-      type: "salvage_found",
-      minute: info.minute,
-      source: info.source,
-      amount: added,
-      ...info.hex !== void 0 ? { hex: info.hex } : {}
-    });
-  }
-  return added;
-}
-function digSiteFinds(seed, hex2, minute) {
-  return new Rng(seedFromString(`${seed}:salvage:${hex2}:${Math.floor(minute / HOUR)}`)).chance(
-    DIG_SITE_SALVAGE_CHANCE
-  );
-}
-function stepSalvage(s, now, events, crewed) {
-  if (now % HOUR !== 0) return;
-  const held = /* @__PURE__ */ new Set();
-  for (const st of s.eden.settlements) for (const k of st.held) held.add(k);
-  for (const h of s.eden.hexes) {
-    const key = hexKey(h.q, h.r);
-    if (h.improvement === "dig_site" && crewed.has(key) && h.contested === void 0) {
-      if (digSiteFinds(s.seed, key, now)) {
-        addSalvage(s, DIG_SITE_SALVAGE, events, { source: "dig_site", minute: now, hex: key });
-      }
-    } else if (h.feature === "vault" && held.has(key) && h.contested === void 0) {
-      addSalvage(s, VAULT_SALVAGE_PER_HOUR, events, { source: "vault", minute: now, hex: key });
-    }
-  }
-}
-
-// src/shared/eden/sim.ts
-var HOUR2 = 60;
-function progressJob(s, index, settlement, now, events) {
-  const job = settlement.job;
-  if (!job) return false;
-  const fast = s.colonists.some(
-    (c2) => c2.settlementId === settlement.id && c2.skills.engineering >= IMPROVE_FAST_SKILL
-  );
-  job.remaining -= (fast ? IMPROVE_FAST_SPEED : 1) * STEP_MINUTES;
-  if (job.remaining > 0) return false;
-  const hex2 = index.get(job.hex);
-  if (hex2) {
-    hex2.improvement = job.improvement;
-    if (!heldKeys(s.eden).has(job.hex)) {
-      const home = nearestSettlement(s.eden, hex2.q, hex2.r) ?? settlement;
-      home.held.push(job.hex);
-    }
-  }
-  delete settlement.job;
-  events.push({
-    type: "improve_done",
-    minute: now,
-    settlementId: settlement.id,
-    hex: job.hex,
-    improvement: job.improvement
-  });
-  return true;
-}
-function injure(c2, now) {
-  c2.injuredUntil = now + INJURY_MINUTES;
-  c2.roomId = null;
-}
-function flyShuttle(s, now, events) {
-  const eden = s.eden;
-  const shuttle = eden.shuttle;
-  if (shuttle.destroyed || now < shuttle.readyAt) return false;
-  const plan = planShuttleRun(s);
-  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0);
-  const order = roll.odds.order;
-  s.resources.alloys -= RUN_ORDERS[order].cost;
-  shuttle.order = "standard";
-  shuttle.chaffNext = order === "chaff";
-  const outcome = roll.outcome;
-  const shotDown = outcome === "shot_down";
-  const lostShare = shotDown ? 1 : roll.cargoLost;
-  const byId2 = new Map(s.colonists.map((c2) => [c2.id, c2]));
-  const injured = [];
-  const dead = /* @__PURE__ */ new Set();
-  if (shotDown) {
-    const rng = new Rng(seedFromString(`${s.seed}:run:${now}:crew`));
-    const online = isHereNow(s.aegis, now);
-    for (const id of [...plan.up, ...plan.down]) {
-      const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
-      if (online && death) dead.add(id);
-      else injured.push(id);
-    }
-  }
-  for (const id of plan.up) {
-    const c2 = byId2.get(id);
-    c2.settlementId = null;
-    c2.roomId = null;
-  }
-  shuttle.up = [];
-  for (const id of plan.dead) delete shuttle.bound[id];
-  if (shotDown) {
-    for (const id of plan.down) delete shuttle.bound[id];
-    shuttle.down = plan.stay;
-  } else {
-    for (const id of plan.down) {
-      const c2 = byId2.get(id);
-      c2.settlementId = shuttle.bound[id];
-      c2.roomId = null;
-      delete shuttle.bound[id];
-    }
-    shuttle.down = plan.stay;
-  }
-  for (const id of injured) injure(byId2.get(id), now);
-  if (dead.size > 0) {
-    for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
-    s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
-  }
-  const seated = plan.up.filter((id) => !dead.has(id));
-  if (seated.length > 0) autoAssignColonists(s, new Set(seated));
-  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
-  for (const take of plan.takes) {
-    const settlement = eden.settlements.find((x) => x.id === take.settlementId);
-    const kept = Math.floor(take.amount * (1 - lostShare));
-    s.resources[take.resource] += kept;
-    delivered[take.resource] += kept;
-    settlement.stockpile[take.resource] -= take.amount;
-  }
-  const up = plan.up.filter((id) => !dead.has(id));
-  const down = shotDown ? [] : plan.down;
-  events.push({
-    type: "shuttle_run",
-    minute: now,
-    delivered,
-    down,
-    up,
-    ...outcome !== "clear" ? { outcome } : {}
-  });
-  if (outcome !== "clear") {
-    events.push({
-      type: "shuttle_intercepted",
-      minute: now,
-      outcome,
-      chance: roll.odds.chance,
-      cargoLost: lostShare,
-      injured: injured.filter((id) => !dead.has(id)),
-      dead: [...dead]
-    });
-  }
-  if (outcome !== "clear" && shuttle.upgrades.includes("tail_turret")) {
-    addSalvage(s, TURRET_SALVAGE, events, { source: "turret", minute: now });
-  }
-  if (outcome === "damaged") {
-    shuttle.flyAt = nextRunOf({ flyAt: null, readyAt: shuttle.readyAt }, now) + REPAIR_MINUTES2;
-  } else if (shotDown) {
-    shuttle.destroyed = true;
-    events.push({ type: "shuttle_grounded", minute: now });
-  }
-  return up.length > 0 || down.length > 0 || dead.size > 0;
-}
-function reseatHealed(s, now) {
-  const back = new Set(
-    s.colonists.filter(
-      (c2) => c2.injuredUntil !== void 0 && c2.injuredUntil <= now && c2.injuredUntil > now - STEP_MINUTES && c2.roomId === null
-    ).map((c2) => c2.id)
-  );
-  if (back.size === 0) return false;
-  autoAssignColonists(s, back);
-  return true;
-}
-function rebuildShuttle(s, now, events, salvage = false) {
-  const shuttle = s.eden.shuttle;
-  if (!shuttle.destroyed) return "not_grounded";
-  const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
-  if (salvage && s.resources.alloys >= REBUILD_ALLOYS) return "not_salvage";
-  if (s.resources.alloys < cost) return "poor";
-  s.resources.alloys -= cost;
-  shuttle.destroyed = false;
-  shuttle.readyAt = now + (salvage ? SALVAGE_REBUILD_MINUTES : REBUILD_MINUTES);
-  events.push({ type: "shuttle_rebuilt", minute: now, readyAt: shuttle.readyAt });
-  return "ok";
-}
-function stepEden(s, now, events, index) {
-  const eden = s.eden;
-  const healed = reseatHealed(s, now);
-  if (eden.settlements.length === 0) return healed;
-  const pops = settlementPops(s.colonists);
-  let reveal2 = false;
-  const hourly = now % HOUR2 === 0;
-  const allCrewed = /* @__PURE__ */ new Set();
-  const rations = rationsMult(s);
-  for (const settlement of eden.settlements) {
-    const pop = pops.get(settlement.id) ?? 0;
-    const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
-    const y = settlementYield(index, settlement, pop, crewed, rations);
-    if (hourly) for (const k of crewed) allCrewed.add(k);
-    const stock = settlement.stockpile;
-    stock.rations = Math.min(STOCKPILE_CAP, stock.rations + y.rations * STEP_MINUTES / HOUR2);
-    stock.alloys = Math.min(STOCKPILE_CAP, stock.alloys + y.alloys * STEP_MINUTES / HOUR2);
-    stock.data = Math.min(STOCKPILE_CAP, stock.data + y.data * STEP_MINUTES / HOUR2);
-    const need = pop * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES / HOUR2;
-    const hungry = stock.rations < need;
-    stock.rations = hungry ? 0 : stock.rations - need;
-    if (hungry !== settlement.hungry) {
-      settlement.hungry = hungry;
-      events.push({
-        type: hungry ? "eden_hungry" : "eden_fed",
-        minute: now,
-        settlementId: settlement.id
-      });
-    }
-    if (progressJob(s, index, settlement, now, events)) reveal2 = true;
-  }
-  if (reveal2) revealAll(eden, index);
-  if (hourly) stepSalvage(s, now, events, allCrewed);
-  const shuttle = eden.shuttle;
-  let fly = now % SHUTTLE_PERIOD_MINUTES === 0;
-  if (shuttle.flyAt !== null) {
-    fly = now >= shuttle.flyAt;
-    if (fly) shuttle.flyAt = null;
-  }
-  const moved = fly ? flyShuttle(s, now, events) : false;
-  return moved || healed;
-}
-
-// src/shared/missions/intel.ts
-function intelOf(s, key, minute) {
-  const at = s.intel[key];
-  if (at !== void 0) return minute - at < INTEL_FULL_MINUTES ? "full" : "partial";
-  const a2 = parseHexKey(key);
-  if (!a2) return "none";
-  for (const h of s.eden.hexes) {
-    if (h.improvement === void 0 || !getImprovementDef(h.improvement).reveals) continue;
-    if (hexDistance(h, a2) <= SENSOR_MAST_SIGHT) return "partial";
-  }
-  return "none";
-}
-
-// src/data/campaign/chapters.ts
-var c = (n, id, goals, unlocks) => ({
-  n,
-  id,
-  nameKey: `campaign.chapter.${n}.name`,
-  introKey: `campaign.chapter.${n}.intro`,
-  outroKey: `campaign.chapter.${n}.outro`,
-  goals,
-  unlocks
-});
-var CHAPTERS = [
-  c(
-    1,
-    "first_light",
-    [
-      { id: "restore", kind: "restored", rooms: ["reactor", "hydroponics", "quarters"] },
-      { id: "found", kind: "founded" },
-      { id: "hold_first", kind: "story", story: "first_light" }
-    ],
-    []
-  ),
-  c(
-    2,
-    "eyes_out",
-    [
-      { id: "staffed", kind: "staffed" },
-      { id: "crewed", kind: "crewed", need: 5 },
-      { id: "pod", kind: "story", story: "pod" }
-    ],
-    ["missions"]
-  ),
-  c(
-    3,
-    "scrap_and_steel",
-    [
-      { id: "salvage_lab", kind: "built", rooms: ["mine_shaft", "lab"] },
-      { id: "new_mine", kind: "new_mine" },
-      { id: "stores", kind: "stock", resource: "alloys", need: 300 },
-      { id: "lander", kind: "story", story: "lander" }
-    ],
-    ["research", "briefings", "shield_array"]
-  ),
-  c(
-    4,
-    "canyon_mouth",
-    [
-      { id: "wake", kind: "choice", choice: "wake" },
-      { id: "thaw", kind: "population", need: 40 },
-      { id: "sentinel", kind: "story", story: "sentinel_line" }
-    ],
-    ["walls", "turret_nests", "sensor_suite"]
-  )
-];
-var site = (id, chapter, kind, ring2, pods, boss = false) => ({
-  id,
-  chapter,
-  kind,
-  ring: ring2,
-  pods,
-  ...boss ? { boss } : {},
-  nameKey: `campaign.site.${id}.name`,
-  briefKey: `campaign.site.${id}.brief`,
-  winKey: `campaign.site.${id}.win`
-});
-var SITES = [
-  site("pod", 2, "scout", 2, [["mote", "mote", "skitter"]]),
-  site("lander", 3, "assault", 2, [
-    ["warden", "sentry"],
-    ["skitter", "skitter", "sentry"]
-  ]),
-  site("sentinel_line", 4, "assault", 3, [
-    ["warden", "warden", "sentry"],
-    ["warden", "sentry", "sentry"]
-  ]),
-  site(
-    "canyon_mouth",
-    5,
-    "assault",
-    4,
-    [
-      ["kel_vas", "warden", "warden"],
-      ["mote", "mote", "mote"],
-      ["skitter", "skitter", "sentry"]
-    ],
-    true
-  )
-];
-var SITE_IDS = SITES.map((x) => x.id);
-var getSite = (id) => SITES.find((x) => x.id === id);
-var getChapter = (n) => CHAPTERS.find((x) => x.n === n);
-
-// src/shared/campaign/sites.ts
-function pickSites(seed, eden) {
-  const rng = new Rng(seedFromString(`${seed}:story:sites`));
-  const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
-  const used = /* @__PURE__ */ new Set();
-  const out = {};
-  for (const def of SITES) {
-    const pool = (ring2) => eden.hexes.filter((h2) => {
-      const key2 = hexKey(h2.q, h2.r);
-      return !used.has(key2) && h2.feature === void 0 && !(h2.river && h2.terrain === "flats") && h2.terrain !== "ash" && hexDistance(h2, landing) === ring2;
-    });
-    let candidates = pool(def.ring);
-    for (let step = 1; candidates.length === 0 && step <= 3; step++) {
-      candidates = [...pool(def.ring - step), ...pool(def.ring + step)];
-    }
-    if (candidates.length === 0) continue;
-    const h = candidates[rng.int(0, candidates.length - 1)];
-    const key = hexKey(h.q, h.r);
-    used.add(key);
-    out[def.id] = key;
-  }
-  return out;
-}
-function siteAtHex(c2, key) {
-  for (const [id, hexAtSite] of Object.entries(c2.sites)) if (hexAtSite === key) return getSite(id);
-  return void 0;
-}
-function siteOpen(c2, def) {
-  if (c2.mode !== "story" || c2.won.includes(def.id)) return false;
-  if (def.chapter <= 4) return c2.phase === "chapter" && c2.chapter >= def.chapter;
-  return c2.phase === "boss";
-}
-function launchSite(s, kind, key) {
-  const def = siteAtHex(s.campaign, key);
-  return def && def.kind === kind && siteOpen(s.campaign, def) ? def : void 0;
-}
-function storyGarrison(c2, kind, key) {
-  if (c2.mode !== "story") return void 0;
-  const def = siteAtHex(c2, key);
-  return def && def.kind === kind && !c2.won.includes(def.id) ? def.pods.map((p) => [...p]) : void 0;
-}
-
-// src/shared/missions/alert.ts
-function alertTier(state) {
-  return alertTierOf(state);
-}
-
-// src/shared/missions/timeout.ts
-function timeoutResolveAt(m) {
-  if (m.contactAt === null) return null;
-  return Math.max(
-    m.contactAt + MANUAL_WAIT_MINUTES + 1,
-    m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR)
-  );
-}
-
-// src/shared/missions/plan.ts
-function garrisonOf(s, kind, hexKey2) {
-  const story2 = storyGarrison(s.campaign, kind, hexKey2);
-  if (story2) return story2;
-  const h = hexAt(edenIndex(s.eden), hexKey2);
-  const target = parseHexKey(hexKey2);
-  let distance = 1;
-  if (target) {
-    const bases = s.eden.settlements.length > 0 ? s.eden.settlements : [];
-    const from = bases.length > 0 ? bases : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
-    distance = Math.min(...from.map((b) => hexDistance(b, target)));
-  }
-  return garrisonPods(kind, h?.feature, distance, alertTier(s));
-}
-var forwardRecon = (r) => hasAbility(r, "forward_recon");
-function oddsFor(s, m, intel, minute) {
-  const records = m.soldierIds.flatMap((id) => {
-    const r = s.colonists.find((c2) => c2.id === id)?.soldier;
-    return r ? [r] : [];
-  });
-  const strength = squadStrength(records, m.supportId, minute);
-  const garrison = garrisonValue(garrisonOf(s, m.kind, m.hex));
-  const site2 = storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : void 0;
-  const odds = missionOdds({
-    ...site2 ? { maxChance: site2.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {},
-    strength,
-    garrison,
-    intel,
-    doctrine: m.doctrine,
-    alertTier: alertTier(s),
-    // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
-    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0)
-  });
-  return { ...odds, strength, garrison };
-}
-function briefingOdds(s, m, minute, at = {}) {
-  return oddsFor(s, m, intelOf(s, m.hex, at.intelAt ?? minute), at.rollAt ?? minute);
-}
-function fieldOdds(s, m, minute) {
-  if (m.result) return null;
-  const intel = m.status === "outbound" ? intelOf(s, m.hex, m.arriveAt) : m.intel;
-  const manual = m.mode === "manual" && m.status !== "working";
-  let rollAt = minute;
-  if (m.status === "working" && m.completeAt !== null) rollAt = m.completeAt;
-  else if (m.status === "in_battle" && m.openedAt !== null)
-    rollAt = m.openedAt + BATTLE_MAX_MINUTES;
-  else if (m.status === "awaiting_battle") rollAt = timeoutResolveAt(m) ?? minute;
-  else if (m.status === "outbound" && m.completeAt !== null) rollAt = m.completeAt;
-  else if (m.status === "outbound")
-    rollAt = timeoutResolveAt({ kind: m.kind, contactAt: m.arriveAt }) ?? minute;
-  const doctrine = manual ? "cautious" : m.doctrine;
-  return {
-    odds: oddsFor(s, { ...m, doctrine }, intel, Math.max(minute, rollAt)),
-    ifLeftAlone: manual
-  };
-}
-
-// src/shared/missions/resolve.ts
-var outcomeFactor = (o, partial, failure) => isSuccess(o) ? 1 : o === "partial" ? partial : failure;
-function lootFor(kind, outcome, auto, doctrine, feature, boss = false) {
-  const factor = outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) * (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1);
-  const out = {};
-  if (factor <= 0) return out;
-  const table = { ...LOOT[kind] };
-  if (boss) table.salvage = BOSS_SALVAGE;
-  if (kind === "capture" && feature === "ruin" && isSuccess(outcome)) {
-    table.data = (table.data ?? 0) + RUIN_CAPTURE_DATA;
-  }
-  for (const [id, base] of Object.entries(table)) {
-    const n = Math.floor(base * factor);
-    if (n > 0) out[id] = n;
-  }
-  return out;
-}
-function manualXp(kind, outcome, kills) {
-  return Math.floor(MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR)) + KILL_XP * kills;
-}
-function autoXp(kind, outcome) {
-  return Math.floor(
-    MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR) * AUTO_XP_FACTOR
-  );
-}
-function applyBattleResult(s, m, result, now, events) {
-  const dead = [];
-  const injured = [];
-  const kills = {};
-  let room2 = m.garrisonSize;
-  for (const e2 of result.soldiers) {
-    if (e2.dead) dead.push(e2.id);
-    else if (e2.wounded) injured.push(e2.id);
-    const k = Math.min(e2.kills, room2);
-    kills[e2.id] = k;
-    room2 -= k;
-  }
-  delete m.pendingResult;
-  resolveMission(
-    s,
-    m,
-    { outcome: result.outcome, roll: null, chance: null, auto: false, injured, dead, kills },
-    now,
-    events
-  );
-}
-function applyWorld(s, m, outcome, now) {
-  if (outcome === "failure") return;
-  const index = edenIndex(s.eden);
-  const h = hexAt(index, m.hex);
-  if (!h) return;
-  s.intel[m.hex] = now;
-  if (m.kind === "scout") {
-    const radius = isSuccess(outcome) ? SCOUT_REVEAL_RADIUS : SCOUT_PARTIAL_REVEAL_RADIUS;
-    for (const c2 of range(h, radius)) {
-      const t = index.get(hexKey(c2.q, c2.r));
-      if (t) t.revealed = true;
-    }
-    return;
-  }
-  if (!isSuccess(outcome)) return;
-  if (m.kind === "capture") {
-    if (h.feature === void 0 || heldKeys(s.eden).has(m.hex)) return;
-    const owner = nearestSettlement(s.eden, h.q, h.r);
-    if (!owner) return;
-    owner.held.push(m.hex);
-    revealAll(s.eden, index);
-  } else if (m.kind === "assault") {
-    delete h.feature;
-  }
-}
-function resolveMission(s, m, r, now, events) {
-  const spared = r.dead.filter((id) => spareHale(s, id, now, events));
-  const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
-  if (r.outcome !== "failure") {
-    for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
-  }
-  s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
-  m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
-  const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
-  const xp = {};
-  for (const id of m.soldierIds) {
-    xp[id] = r.auto ? autoXp(m.kind, r.outcome) : manualXp(m.kind, r.outcome, r.kills?.[id] ?? 0);
-  }
-  const held = m.kind !== "scout" && heldKeys(s.eden).has(m.hex);
-  m.result = {
-    outcome: r.outcome,
-    roll: r.roll,
-    chance: r.chance,
-    auto: r.auto,
-    loot: held ? {} : lootFor(
-      m.kind,
-      r.outcome,
-      r.auto,
-      m.doctrine,
-      feature,
-      m.story !== void 0 && getSite(m.story)?.boss === true
-    ),
-    held,
-    xp,
-    kills: { ...r.kills ?? {} },
-    injured: [
-      ...r.injured.filter((id) => !dead.has(id)),
-      ...spared.filter((id) => !r.injured.includes(id))
-    ],
-    dead: [...dead]
-  };
-  applyWorld(s, m, r.outcome, now);
-  m.status = "returning";
-  m.returnAt = now + m.travelBack;
-  events.push({
-    type: "mission_resolved",
-    minute: now,
-    missionId: m.id,
-    kind: m.kind,
-    hex: m.hex,
-    outcome: r.outcome,
-    auto: r.auto,
-    injured: [...m.result.injured],
-    dead: [...m.result.dead]
-  });
-}
-function deliver(s, m, loot) {
-  const home = m.originId === null ? void 0 : s.eden.settlements.find((x) => x.id === m.originId);
-  for (const [id, amount] of Object.entries(loot)) {
-    if (home && id !== "salvage") {
-      home.stockpile[id] = Math.max(
-        home.stockpile[id],
-        Math.min(STOCKPILE_CAP, home.stockpile[id] + amount)
-      );
-    } else {
-      const cap = storageCap(s.rooms, id);
-      s.resources[id] = Math.max(s.resources[id], Math.min(cap, s.resources[id] + amount));
-    }
-  }
-}
-function finishMission(s, m, now, events) {
-  const result = m.result;
-  const promoted = [];
-  let xpTotal = 0;
-  for (const id of m.soldierIds) {
-    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
-    if (!rec) continue;
-    rec.missionId = null;
-    tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
-    if (!result) continue;
-    const gain = result.xp[id] ?? 0;
-    xpTotal += gain;
-    rec.xp += gain;
-    rec.kills += result.kills[id] ?? 0;
-    const rank = promotedRank(rec.rank, rec.xp);
-    if (rank !== rec.rank) {
-      rec.rank = rank;
-      promoted.push(id);
-    }
-    if (result.injured.includes(id)) {
-      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
-    }
-  }
-  const loot = result?.loot ?? {};
-  deliver(s, m, loot);
-  s.missions = s.missions.filter((x) => x.id !== m.id);
-  events.push({
-    type: "mission_returned",
-    minute: now,
-    missionId: m.id,
-    kind: m.kind,
-    hex: m.hex,
-    outcome: result?.outcome ?? null,
-    auto: result?.auto ?? false,
-    held: result?.held ?? false,
-    injured: result?.injured.length ?? 0,
-    dead: result?.dead.length ?? 0,
-    loot,
-    xp: xpTotal,
-    promoted
-  });
-}
-
-// src/shared/missions/sim.ts
-function autoResolve2(s, m, now, events, cautious) {
-  if (cautious) m.doctrine = "cautious";
-  const odds = oddsFor(s, m, m.intel, now);
-  const squad = m.soldierIds.flatMap((id) => {
-    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
-    return rec ? [{ id, armorMark: rec.armorMark, classId: rec.classId }] : [];
-  });
-  const roll = rollMission(
-    odds,
-    squad,
-    squad.some((f) => f.classId === "medic"),
-    new Rng(m.battleSeed),
-    AUTO_RESOLVE_DEATHS
-  );
-  resolveMission(
-    s,
-    m,
-    {
-      outcome: roll.outcome,
-      roll: roll.roll,
-      chance: odds.chance,
-      auto: true,
-      injured: roll.injured,
-      dead: roll.dead
-    },
-    now,
-    events
-  );
-}
-function stepMissions(s, now, events) {
-  if (s.missions.length === 0) return false;
-  const before = s.colonists.length;
-  for (const m of [...s.missions]) {
-    if (m.status === "outbound") {
-      if (now < m.arriveAt) continue;
-      m.intel = intelOf(s, m.hex, now);
-      if (m.intel === "none" && m.soldierIds.some((id) => {
-        const r = s.colonists.find((c2) => c2.id === id)?.soldier;
-        return r !== void 0 && hasAbility(r, "forward_recon");
-      })) {
-        m.intel = "partial";
-      }
-      if (m.mode === "manual") {
-        m.status = "awaiting_battle";
-        m.contactAt = now;
-        m.garrisonSize = garrisonOf(s, m.kind, m.hex).reduce((n, pod) => n + pod.length, 0);
-        events.push({ type: "mission_contact", minute: now, missionId: m.id });
-      } else {
-        m.status = "working";
-      }
-    } else if (m.status === "working") {
-      if (m.completeAt !== null && now >= m.completeAt) autoResolve2(s, m, now, events, false);
-    } else if (m.status === "awaiting_battle") {
-      if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
-        m.status = "working";
-        m.doctrine = "cautious";
-        m.completeAt = timeoutResolveAt(m);
-      }
-    } else if (m.status === "in_battle") {
-      if (m.openedAt === null) continue;
-      if (m.pendingResult && now >= m.openedAt + MIN_BATTLE_MINUTES) {
-        applyBattleResult(s, m, m.pendingResult, now, events);
-      } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
-        autoResolve2(s, m, now, events, true);
-      }
-    } else if (m.returnAt !== null && now >= m.returnAt) {
-      finishMission(s, m, now, events);
-    }
-  }
-  return s.colonists.length !== before;
-}
-
-// src/data/campaign/events.ts
-var e = (id, minChapter, safe, choices, requires) => ({
-  id,
-  minChapter,
-  titleKey: `campaign.event.${id}.title`,
-  textKey: `campaign.event.${id}.text`,
-  choices: choices.map((effects) => ({ effects })),
-  safe,
-  ...requires ? { requires } : {}
-});
-var res = (resource, amount) => ({
-  kind: "resource",
-  resource,
-  amount
-});
-var trust = (who, amount) => ({ kind: "trust", who, amount });
-var EVENTS = [
-  // A pulse in the canyon: share it, keep it quiet, or have it traced.
-  e("wren_static", 1, 1, [
-    [res("data", 20), trust("wren", 1)],
-    [trust("wren", 1)],
-    [res("alloys", -20), { kind: "reveal", count: 2 }]
-  ]),
-  // Moreau's still: a drink for the crew, or the parts for the reactor.
-  e("moreau_still", 1, 1, [
-    [{ kind: "morale", amount: 8 }, trust("moreau", 1)],
-    [trust("okafor", 1)]
-  ]),
-  // Takeda asks for a day to sample the ash.
-  e("takeda_ash", 1, 1, [
-    [res("data", -20), { kind: "reveal", count: 1 }, trust("takeda", 1)],
-    [trust("okafor", 1)]
-  ]),
-  // A muster drill, or a rest.
-  e("okafor_drill", 1, 1, [
-    [{ kind: "xp", amount: 15 }, { kind: "morale", amount: -4 }, trust("okafor", 1)],
-    [{ kind: "morale", amount: 3 }]
-  ]),
-  // Mould in the hydroponics trays.
-  {
-    ...e("hydro_blight", 1, 2, [
-      [res("rations", -40), { kind: "morale", amount: 2 }],
-      [res("alloys", -30), trust("takeda", 1)],
-      [{ kind: "flag", id: "blight_waited" }]
-    ]),
-    needsRoom: "hydroponics"
-  },
-  // A sealed ration crate in the lower deck.
-  e("ration_crate", 1, 1, [
-    [res("rations", 60)],
-    [{ kind: "morale", amount: 6 }, trust("wren", 1)]
-  ]),
-  // The night watch tells the story of the jump.
-  e("night_watch", 1, 1, [[{ kind: "morale", amount: 6 }], [trust("wren", 1)]]),
-  // A downed mote in the canyon, still warm.
-  e("mote_wreck", 2, 1, [
-    [res("alloys", 40), res("data", 10)],
-    [res("data", 25), trust("moreau", 1)],
-    [{ kind: "flag", id: "mote_left" }]
-  ]),
-  // A cradle alarm in the cryo bay.
-  e("cradle_fault", 2, 1, [[res("cryo", -3), trust("takeda", 1)], [trust("wren", 1)]]),
-  // A faint beacon: somebody else came down in the dark.
-  e("faint_beacon", 2, 1, [
-    [res("alloys", -30), { kind: "colonists", count: 1 }],
-    [{ kind: "reveal", count: 1 }]
-  ]),
-  // Ash rain over the canyon.
-  e("ash_rain", 3, 0, [[{ kind: "morale", amount: 4 }], [res("alloys", -20), { kind: "heal" }]]),
-  // Hale's dog tags (she has to be aboard first).
-  e(
-    "hale_tags",
-    2,
-    1,
-    [[{ kind: "flag", id: "hale_asked" }, trust("hale", 2)], [trust("hale", 1)]],
-    "hale_joined"
-  )
-];
-var EVENT_IDS = EVENTS.map((x) => x.id);
-var getEvent = (id) => EVENTS.find((x) => x.id === id);
+var unfoughtMinutes = (s) => s.vault.pressureDoors ? PRESSURE_DOORS_MINUTES : BOARDERS_UNFOUGHT_MINUTES;
 
 // src/shared/vault/incidents.ts
 function startIncident(s, kind, room2, source, now, events) {
@@ -4684,7 +4729,10 @@ function resolveIncident(s, incident, now, events, wrecked = false) {
 function wreckRoom(s, room2, now, events) {
   room2.integrity = 0;
   room2.down = true;
-  for (const i of [...incidentsIn(s, room2.id)]) resolveIncident(s, i, now, events, true);
+  for (const i of [...incidentsIn(s, room2.id)]) {
+    if (i.kind === "boarding" && advanceBoarders(s, i, now, events)) continue;
+    resolveIncident(s, i, now, events, true);
+  }
   releaseResponders(s, room2.id);
   const freed = s.colonists.filter((c2) => c2.roomId === room2.id && !c2.building).map((c2) => c2.id);
   for (const c2 of s.colonists) if (freed.includes(c2.id)) c2.roomId = null;
@@ -4708,14 +4756,15 @@ function lanceHit(s, room2, now, events, source = "lance", damage = LANCE_DAMAGE
 }
 function canRespond(s, id, now) {
   const c2 = s.colonists.find((x) => x.id === id);
-  return c2 !== void 0 && isAboard(s, c2) && !c2.building && !isInjured(c2, now) && !isStriking(c2) && !s.vault.responders.some((r) => r.id === id);
+  return c2 !== void 0 && isAboard(s, c2) && !c2.building && !isInjured(c2, now) && !isStriking(c2) && s.eden.shuttle.pilot !== id && // the pilot at the stick answers nothing (M4j)
+  !s.vault.responders.some((r) => r.id === id);
 }
 
 // src/shared/vault/crew.ts
-var numeric = (id) => Number(id.slice(1));
+var numeric2 = (id) => Number(id.slice(1));
 function pickIdle(s, count, skill, now) {
   const idle = (c2) => c2.roomId === null && canRespond(s, c2.id, now) && !isStriking(c2);
-  const rank = (a2, b) => b.skills[skill] - a2.skills[skill] || numeric(a2.id) - numeric(b.id);
+  const rank = (a2, b) => b.skills[skill] - a2.skills[skill] || numeric2(a2.id) - numeric2(b.id);
   const crew = s.colonists.filter((c2) => idle(c2) && !c2.soldier?.active).sort(rank);
   const soldiers = s.colonists.filter((c2) => idle(c2) && c2.soldier?.active).sort(rank);
   return [...crew, ...soldiers].slice(0, count);
@@ -4740,6 +4789,453 @@ function sendTo(s, room2, ids, auto, now, events) {
       auto
     });
   }
+}
+
+// src/shared/vault/defense.ts
+var standing = (r) => !r.construction && !r.down && r.powered;
+function staffing(s, room2, now) {
+  const slots = slotsOf(getRoomDef(room2.type), room2.cells);
+  if (slots <= 0) return 1;
+  return Math.min(1, crewIn(s, room2.id, now).length / slots);
+}
+var coveringCooling = (s, now) => now < s.vault.coveringUntil;
+function pointDefenseStop(s, now = s.minute) {
+  if (coveringCooling(s, now)) return 0;
+  let miss = 1;
+  let spotter = 0;
+  for (const r of s.rooms) {
+    if (r.type !== "point_defense" || !standing(r)) continue;
+    const share = POINT_DEFENSE_STOP[r.tier - 1] / 100 * staffing(s, r, now);
+    miss *= 1 - share;
+    if (spotter === 0) spotter = spotterBlock(crewIn(s, r.id, now));
+  }
+  return Math.min(100, Math.round((1 - miss) * 1e4 + spotter * 100) / 100);
+}
+function coveringReady(s, now = s.minute) {
+  if (coveringCooling(s, now)) return false;
+  return s.rooms.some(
+    (r) => r.type === "point_defense" && standing(r) && crewIn(s, r.id, now).length > 0
+  );
+}
+function armoryCapacity(s, now = s.minute) {
+  let cap = 0;
+  for (const r of s.rooms) {
+    if (r.type !== "armory" || !standing(r) || crewIn(s, r.id, now).length === 0) continue;
+    cap += ARMORY_ARMS[r.tier - 1];
+  }
+  return cap;
+}
+var canBeArmed = (s, c2, now) => isAboard(s, c2) && !isInjured(c2, now) && !c2.soldier?.active;
+function armedIds(s, now = s.minute) {
+  const out = /* @__PURE__ */ new Set();
+  for (const c2 of s.colonists) if (c2.soldier?.active && isAboard(s, c2)) out.add(c2.id);
+  let room2 = armoryCapacity(s, now);
+  if (room2 <= 0) return out;
+  for (const id of s.vault.armed) {
+    if (room2 <= 0) break;
+    const c2 = s.colonists.find((x) => x.id === id);
+    if (c2 && !out.has(id) && canBeArmed(s, c2, now)) {
+      out.add(id);
+      room2--;
+    }
+  }
+  const rest = s.colonists.filter((c2) => !out.has(c2.id) && canBeArmed(s, c2, now)).sort((a2, b) => b.skills.combat - a2.skills.combat || numeric2(a2.id) - numeric2(b.id));
+  for (const c2 of rest) {
+    if (room2 <= 0) break;
+    out.add(c2.id);
+    room2--;
+  }
+  return out;
+}
+function chapelBonus(s) {
+  let best = 0;
+  for (const r of s.rooms) {
+    if (r.type === "chapel" && standing(r))
+      best = Math.max(best, CHAPEL_MORALE[r.tier - 1]);
+  }
+  return best;
+}
+var hasChapel = (s) => s.rooms.some((r) => r.type === "chapel" && standing(r));
+
+// src/shared/vault/fallen.ts
+function recordFallen(s, c2, cause, now) {
+  if (s.vault.fallen.some((f) => f.id === c2.id)) return;
+  const skills = c2.skills;
+  let best;
+  if (skills) {
+    best = SKILL_IDS[0];
+    for (const id of SKILL_IDS) if (skills[id] > skills[best]) best = id;
+  }
+  s.vault.fallen.push({
+    id: c2.id,
+    givenKey: c2.givenKey,
+    familyKey: c2.familyKey,
+    cause,
+    minute: now,
+    ...best ? { skill: best } : {}
+  });
+  const bonus = chapelBonus(s);
+  if (bonus > 0) {
+    for (const o of s.colonists) {
+      if (o.id !== c2.id) o.morale = Math.min(MORALE_MAX, o.morale + bonus);
+    }
+  }
+}
+function killColonist(s, c2, cause, roomId, now, events) {
+  if (c2.soldier) returnGear(s, c2.soldier);
+  s.colonists = s.colonists.filter((x) => x.id !== c2.id);
+  s.vault.responders = s.vault.responders.filter((r) => r.id !== c2.id);
+  s.vault.armed = s.vault.armed.filter((id) => id !== c2.id);
+  recordFallen(s, c2, cause, now);
+  events.push({ type: "crew_died", minute: now, colonistId: c2.id, roomId, cause });
+}
+
+// src/shared/kindlings/recover.ts
+var loadShare = (outcome) => LOAD_SHARE_BY_OUTCOME[outcome];
+function kindlingLoot(k, outcome) {
+  if (outcome === "failure") return {};
+  const out = { alloys: HULL_ALLOYS, data: BOX_DATA };
+  const share = loadShare(outcome);
+  if (share <= 0) return out;
+  for (const [id, amount] of Object.entries(LOAD_REWARD[k.load])) {
+    out[id] = (out[id] ?? 0) + Math.floor(amount * share);
+  }
+  return out;
+}
+function stock(s, goods) {
+  for (const [id, amount] of Object.entries(goods)) {
+    const cap = storageCap(s.rooms, id);
+    s.resources[id] = Math.max(s.resources[id], Math.min(cap, s.resources[id] + amount));
+  }
+}
+function colonistOf(s, p, extra, injuredFor, now) {
+  const c2 = {
+    id: `c${nextColonistNo(s)}`,
+    givenKey: p.givenKey,
+    familyKey: p.familyKey,
+    age: p.age,
+    traits: [...p.traits],
+    skills: { ...p.skills },
+    morale: MORALE_START,
+    roomId: null,
+    building: false,
+    locked: false,
+    settlementId: null,
+    ...extra
+  };
+  if (injuredFor > 0) c2.injuredUntil = now + injuredFor;
+  s.colonists.push(c2);
+  return c2;
+}
+function officersAboard(s, k, injuredFor, now, limit = Infinity) {
+  const ids = [];
+  for (const o of k.officers) {
+    if (ids.length >= limit) break;
+    if (!o.alive || o.colonistId !== void 0) continue;
+    const c2 = colonistOf(
+      s,
+      o,
+      {
+        kindling: {
+          id: k.id,
+          role: o.role,
+          ...o.rating !== void 0 ? { rating: o.rating } : {}
+        }
+      },
+      injuredFor,
+      now
+    );
+    o.colonistId = c2.id;
+    ids.push(c2.id);
+  }
+  return ids;
+}
+function mournOfficers(s, k, now) {
+  for (const o of k.officers) {
+    recordFallen(
+      s,
+      { id: `${k.id}:${o.role}`, givenKey: o.givenKey, familyKey: o.familyKey, skills: o.skills },
+      "ambush",
+      now
+    );
+  }
+}
+function nameACluster(k, now, events) {
+  const c2 = k.pods.find((p) => !p.found && !p.home && p.hex !== null);
+  if (!c2) return;
+  c2.found = true;
+  events.push({ type: "pods_found", minute: now, clusterIds: [c2.id] });
+}
+function descentScan(s, k, now, events) {
+  const at = k.hex === null ? null : parseHexKey(k.hex);
+  if (!at) return;
+  const index = new Map(s.eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+  for (const c2 of range(at, SURVEY_SCAN_RADIUS)) {
+    const h = index.get(hexKey(c2.q, c2.r));
+    if (h) h.revealed = true;
+  }
+  locateRevealed(s.kindlings, (key5) => index.get(key5)?.revealed === true, now, events);
+}
+function bringHome(s, k, how, now, events) {
+  const waited = k.locatedAt !== null && now - k.locatedAt > WOUNDED_AFTER_MINUTES;
+  const medical = k.load === "medical" && loadShare(how.outcome) > 0;
+  const wounded = waited && !how.medic && !medical;
+  const ids = [];
+  k.box = true;
+  k.doneAt = now;
+  let survivors = 0;
+  let partial = false;
+  const freed = k.fate === "taken" && siteCleared(s, k);
+  if (k.fate === "survived" || freed) {
+    const onMap = mapSurvivors(k);
+    const out = how.out === void 0 || onMap === 0 ? onMap : Math.max(0, Math.min(how.out, onMap));
+    partial = out < onMap;
+    const share = onMap === 0 ? 1 : out / onMap;
+    const homeNow = partial ? Math.round(k.survivors * share) : k.survivors;
+    const waiting = k.officers.filter((o) => o.alive && o.colonistId === void 0).length;
+    const officerShare = partial ? Math.round(waiting * share) : waiting;
+    k.home += homeNow;
+    k.survivors -= partial ? homeNow : 0;
+    if (homeNow > 0 || !partial) k.wounded = freed || wounded;
+    survivors = homeNow;
+    s.kindlings.asleep += survivors;
+    const hurt2 = freed ? FREED_WOUNDED_MINUTES : wounded ? WOUNDED_MINUTES : 0;
+    ids.push(...officersAboard(s, k, hurt2, now, officerShare));
+    if (partial) {
+      k.doneAt = null;
+    } else k.status = "recovered";
+    if (ids.length > 0 || !partial) nameACluster(k, now, events);
+  } else if (k.fate === "lost") {
+    k.status = "lost";
+    mournOfficers(s, k, now);
+  } else {
+    k.status = "taken";
+  }
+  if (k.status !== "located") delete k.quiet;
+  if (k.story === "hale") {
+    const hale = joinHale(s, now, events);
+    if (hale !== null) ids.push(hale);
+  }
+  if (loadShare(how.outcome) > 0 && k.load === "survey") descentScan(s, k, now, events);
+  if (ids.length > 0) autoAssignColonists(s, new Set(ids));
+  events.push({
+    type: "kindling_recovered",
+    minute: now,
+    kindlingId: k.id,
+    fate: k.status === "lost" ? "lost" : k.status === "taken" ? "taken" : partial ? "partial" : "recovered",
+    survivors,
+    officers: ids,
+    wounded: survivors > 0 && k.wounded
+  });
+  return ids;
+}
+function applyRecovery(s, m, outcome, now, events, out) {
+  if (outcome === "failure" || m.kindlingId === void 0) return;
+  const k = kindlingById(s, m.kindlingId);
+  if (!k || k.status !== "located") return;
+  const medic = m.soldierIds.some(
+    (id) => s.colonists.find((c2) => c2.id === id)?.soldier?.classId === "medic"
+  );
+  bringHome(s, k, { outcome, medic, ...out !== void 0 ? { out } : {} }, now, events);
+}
+function recoverStoryKindling(s, now, events) {
+  const k = s.kindlings.wing.find((x) => x.no === HALE_KINDLING);
+  if (!k || k.status === "recovered" || k.status === "lost" || k.status === "taken") return;
+  bringHome(s, k, { outcome: "success", medic: true }, now, events);
+  stock(s, kindlingLoot(k, "success"));
+}
+function recoveryTarget(s, hex2) {
+  const k = kindlingAtHex(s, hex2);
+  if (!k || k.status !== "located") return void 0;
+  if (k.story === "hale" && !s.campaign.won.includes("pod")) return void 0;
+  return k;
+}
+function siteCleared(s, k) {
+  if (k.site === null) return false;
+  const at = parseHexKey(k.site);
+  if (!at) return false;
+  const h = s.eden.hexes.find((x) => x.q === at.q && x.r === at.r);
+  return h !== void 0 && h.feature === void 0;
+}
+function freeTakenAt(s, hex2, now, events, share = 1) {
+  const freed = [];
+  if (share <= 0) return freed;
+  for (const k of s.kindlings.wing) {
+    if (k.status !== "taken" || k.site === null || k.site !== hex2) continue;
+    const partial = share < 1 && Math.round(k.survivors * share) < k.survivors;
+    const homeNow = partial ? Math.round(k.survivors * share) : k.survivors;
+    const waiting = k.officers.filter((o) => o.alive && o.colonistId === void 0).length;
+    k.home += homeNow;
+    s.kindlings.asleep += homeNow;
+    const ids = officersAboard(
+      s,
+      k,
+      FREED_WOUNDED_MINUTES,
+      now,
+      partial ? Math.round(waiting * share) : waiting
+    );
+    if (ids.length > 0) autoAssignColonists(s, new Set(ids));
+    if (partial) k.survivors -= homeNow;
+    else {
+      k.status = "recovered";
+      delete k.quiet;
+      k.doneAt = now;
+    }
+    freed.push(k.id);
+    events.push({ type: "kindling_freed", minute: now, kindlingId: k.id, survivors: homeNow });
+  }
+  return freed;
+}
+function specialistAboard(s, c2) {
+  if (!c2.specialist) return null;
+  const soldier = {
+    classId: c2.specialist.kind,
+    rank: "private",
+    xp: 100,
+    kills: 0,
+    weaponMark: 1,
+    armorMark: 1,
+    active: false,
+    missionId: null,
+    woundedUntil: 0
+  };
+  return colonistOf(s, c2.specialist.person, { soldier }, 0, s.minute).id;
+}
+function bringPodsHome(s, clusters, share, now, events) {
+  const home = clusters.filter((c2) => !c2.home);
+  if (home.length === 0) return false;
+  const named = [];
+  let people = 0;
+  for (const c2 of home) {
+    c2.home = true;
+    c2.found = true;
+    const id = specialistAboard(s, c2);
+    if (id !== null) named.push(id);
+    people += c2.people;
+    s.kindlings.asleep += c2.people - (id !== null ? 1 : 0);
+    if (c2.load !== null && c2.load !== "survey" && share > 0) {
+      const goods = {};
+      for (const [id2, amount] of Object.entries(POD_LOAD_REWARD[c2.load])) {
+        goods[id2] = Math.floor(amount * share);
+      }
+      stock(s, goods);
+    }
+  }
+  if (named.length > 0) autoAssignColonists(s, new Set(named));
+  events.push({
+    type: "pods_home",
+    minute: now,
+    clusterIds: home.map((c2) => c2.id),
+    people,
+    named
+  });
+  return true;
+}
+var podsOf2 = (s) => [
+  ...s.kindlings.emberPods,
+  ...s.kindlings.wing.flatMap((k) => k.pods)
+];
+function podsAt(s, hex2) {
+  return podsOf2(s).filter((c2) => c2.found && !c2.home && c2.hex === hex2);
+}
+function pickUpNear(s, hex2, now, events, share = 1) {
+  const at = parseHexKey(hex2);
+  if (!at || s.kindlings.wing.length === 0) return false;
+  const near = podsOf2(s).filter((c2) => {
+    const there = c2.hex === null ? null : parseHexKey(c2.hex);
+    return c2.found && !c2.home && there !== null && hexDistance(at, there) <= PICKUP_REACH;
+  });
+  return bringPodsHome(s, near, share, now, events);
+}
+function applyPickup(s, m, outcome, now, events) {
+  if (outcome === "failure") return;
+  bringPodsHome(s, podsAt(s, m.hex), loadShare(outcome), now, events);
+}
+
+// src/shared/vault/boarding.ts
+function boardingsOpen(s) {
+  const first = s.campaign.act2?.boarding;
+  if (first === "pending" || first === "active") return false;
+  return actOf(s) >= 2 && s.campaign.chapter >= BOARDING_FROM_CHAPTER;
+}
+function boardingShare(s) {
+  if (!boardingsOpen(s)) return 0;
+  const tier = Math.min(BOARDING_SHARE_PERCENT.length, Math.max(1, alertTierOf(s)));
+  return BOARDING_SHARE_PERCENT[tier - 1];
+}
+function boardsInstead(s, attackId) {
+  const share = boardingShare(s);
+  if (share <= 0) return false;
+  return new Rng(seedFromString(`${s.seed}:boards:${attackId}`)).chance(share);
+}
+function clampTarget(s, rng) {
+  const ok9 = (r) => !r.construction && !isWrecked(r);
+  const ring2 = s.rooms.filter((r) => ok9(r) && isHullRing(r) && r.type !== "command_bunker");
+  if (ring2.length > 0) return rng.pick(ring2.sort((a2, b) => numeric2(a2.id) - numeric2(b.id)));
+  const any = s.rooms.filter((r) => ok9(r) && r.type !== "command_bunker");
+  if (any.length > 0) return rng.pick(any.sort((a2, b) => numeric2(a2.id) - numeric2(b.id)));
+  return s.rooms.find((r) => ok9(r));
+}
+function launchBoarding(s, attackId, tier, now, events) {
+  const rng = new Rng(seedFromString(`${s.seed}:boarding:${attackId}`));
+  const stopped = rng.next() * 100 < pointDefenseStop(s, now);
+  const target = clampTarget(s, rng);
+  if (stopped || !target) {
+    events.push({
+      type: "boarding_launched",
+      minute: now,
+      attackId,
+      tier,
+      roomId: null,
+      stopped: true
+    });
+    return null;
+  }
+  events.push({
+    type: "boarding_launched",
+    minute: now,
+    attackId,
+    tier,
+    roomId: target.id,
+    stopped: false
+  });
+  const incident = startIncident(s, "boarding", target, "boarding", now, events);
+  incident.fought = now;
+  return incident;
+}
+var boardersIn = (s, roomId) => incidentsIn(s, roomId).filter((i) => i.kind === "boarding" || i.kind === "lamprey");
+
+// src/shared/vault/answer.ts
+var isBoarders = (kind) => kind === "boarding" || kind === "lamprey";
+function bridgeBonus(s) {
+  const now = s.minute;
+  let sum2 = 0;
+  for (const room2 of s.rooms) {
+    if (room2.type !== "command_bunker" || room2.construction || room2.down) continue;
+    for (const c2 of crewIn(s, room2.id, now)) sum2 += c2.skills.command;
+  }
+  return Math.min(bridgeCap(s, BRIDGE_BONUS_CAP), sum2) / 100;
+}
+function answerOf(c2, room2, skill) {
+  const matching = c2.traits.some((id) => TRAITS.find((t) => t.id === id)?.doublesIn === room2.type);
+  return c2.skills[skill] / ANSWER_SKILL_NORM * (matching ? ANSWER_TRAIT_MULT : 1);
+}
+function answerers(s, room2, residents) {
+  const out = residents ? [...crewIn(s, room2.id, s.minute)] : [];
+  for (const c2 of respondersIn(s, room2.id)) if (!isInjured(c2, s.minute)) out.push(c2);
+  return out;
+}
+function answerPerMinute(s, incident) {
+  const room2 = s.rooms.find((r) => r.id === incident.roomId);
+  if (!room2) return 0;
+  const skill = INCIDENTS[incident.kind].skill;
+  const residents = incident.source !== "prologue" || incident.contained === true;
+  const armed = isBoarders(incident.kind) ? armedIds(s) : null;
+  let sum2 = 0;
+  for (const c2 of answerers(s, room2, residents)) {
+    sum2 += answerOf(c2, room2, skill) * (armed?.has(c2.id) ? ARMED_BOARDER_MULT : 1);
+  }
+  return sum2 * (1 + bridgeBonus(s));
 }
 
 // src/shared/vault/prologue.ts
@@ -4776,7 +5272,9 @@ function chooseProloguePlace(s, roomId, now, events) {
 var VAULT_ACTION_TYPES = [
   "sendCrew",
   "repairRoom",
-  "overclock"
+  "overclock",
+  "armCrew",
+  "upgradeShip"
 ];
 var isVaultAction = (a2) => VAULT_ACTION_TYPES.includes(a2.type);
 var fail = (error) => ({ error });
@@ -4819,7 +5317,8 @@ var repairCost = (room2, s) => {
 };
 var repairMinutes = (s) => Math.ceil(REPAIR_MINUTES * repairFactor(s));
 function canRepair(s, c2, now) {
-  return isAboard(s, c2) && !c2.soldier?.active && !c2.building && !isInjured(c2, now) && !isStriking(c2) && !s.vault.responders.some((r) => r.id === c2.id);
+  return isAboard(s, c2) && !c2.soldier?.active && !c2.building && !isInjured(c2, now) && !isStriking(c2) && s.eden.shuttle.pilot !== c2.id && // the pilot at the stick repairs nothing (M4j)
+  !s.vault.responders.some((r) => r.id === c2.id);
 }
 function repairRoom(s, a2, now) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
@@ -4830,7 +5329,7 @@ function repairRoom(s, a2, now) {
   if (a2.builderId === void 0) {
     const able = s.colonists.filter((c2) => canRepair(s, c2, now));
     builder = [...able].sort(
-      (x, y) => Number(x.roomId !== null) - Number(y.roomId !== null) || y.skills.engineering - x.skills.engineering || numeric(x.id) - numeric(y.id)
+      (x, y) => Number(x.roomId !== null) - Number(y.roomId !== null) || y.skills.engineering - x.skills.engineering || numeric2(x.id) - numeric2(y.id)
     )[0];
     if (!builder) return fail("colony.error.unknown_colonist");
   } else {
@@ -4854,10 +5353,10 @@ function overclock(s, a2, now) {
   if (now - (room2.overclockedAt ?? -Infinity) < OVERCLOCK_COOLDOWN_MINUTES) {
     return fail("colony.error.overclock_cooldown");
   }
-  const def = getRoomDef(room2.type);
+  const def2 = getRoomDef(room2.type);
   const rt = buildRuntime(s).find((r) => r.room.id === room2.id);
   const rate = rt ? fullRatePerHour(rt) : 0;
-  if (trayResource(def) === void 0 || rate <= 0) return fail("colony.error.overclock_nothing");
+  if (trayResource(def2) === void 0 || rate <= 0) return fail("colony.error.overclock_nothing");
   const cap = rate * TRAY_HOURS;
   if (room2.tray >= cap) return fail("colony.error.overclock_nothing");
   room2.tray = Math.min(cap, room2.tray + rate * OVERCLOCK_HOURS);
@@ -4867,7 +5366,7 @@ function overclock(s, a2, now) {
   if (!rng.chance(OVERCLOCK_RISK_PERCENT)) return ok(events);
   const kind = rng.pick(["fire", "surge", "injured"]);
   if (kind === "injured") {
-    const crew = s.colonists.filter((c2) => c2.roomId === room2.id && !c2.building && !isInjured(c2, now)).sort((x, y) => numeric(x.id) - numeric(y.id));
+    const crew = s.colonists.filter((c2) => c2.roomId === room2.id && !c2.building && !isInjured(c2, now)).sort((x, y) => numeric2(x.id) - numeric2(y.id));
     const hurt2 = crew.length > 0 ? rng.pick(crew) : void 0;
     if (hurt2) {
       hurt2.injuredUntil = now + INJURY_BASE_MINUTES;
@@ -4894,8 +5393,39 @@ function overclock(s, a2, now) {
   startIncident(s, "fire", room2, "overclock", now, events);
   return ok(events);
 }
+var MAX_ARMED_REQUESTS = 24;
+function armCrew(s, a2) {
+  if (!Array.isArray(a2.colonistIds) || a2.colonistIds.length > MAX_ARMED_REQUESTS) {
+    return fail("colony.error.unknown_colonist");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (const id of a2.colonistIds) {
+    if (seen.has(id) || !s.colonists.some((c2) => c2.id === id)) {
+      return fail("colony.error.unknown_colonist");
+    }
+    seen.add(id);
+  }
+  s.vault.armed = [...a2.colonistIds];
+  return ok();
+}
+function upgradeShip(s, a2) {
+  if (!Object.prototype.hasOwnProperty.call(SHIP_UPGRADES, a2.upgrade)) {
+    return fail("colony.error.ship_upgrade_unknown");
+  }
+  const def2 = SHIP_UPGRADES[a2.upgrade];
+  if (s.vault.pressureDoors) return fail("colony.error.ship_upgrade_owned");
+  if (!hasNode(s, def2.node)) return fail("colony.error.ship_upgrade_locked");
+  if (s.resources.alloys < def2.cost) return fail("colony.error.cannot_afford");
+  s.resources.alloys -= def2.cost;
+  s.vault.pressureDoors = true;
+  return ok();
+}
 function performVault(s, a2, now) {
   switch (a2.type) {
+    case "armCrew":
+      return armCrew(s, a2);
+    case "upgradeShip":
+      return upgradeShip(s, a2);
     case "sendCrew":
       return sendCrew(s, a2, now);
     case "repairRoom":
@@ -4905,37 +5435,8 @@ function performVault(s, a2, now) {
   }
 }
 
-// src/shared/vault/answer.ts
-function bridgeBonus(s) {
-  const now = s.minute;
-  let sum = 0;
-  for (const room2 of s.rooms) {
-    if (room2.type !== "command_bunker" || room2.construction || room2.down) continue;
-    for (const c2 of crewIn(s, room2.id, now)) sum += c2.skills.command;
-  }
-  return Math.min(bridgeCap(s, BRIDGE_BONUS_CAP), sum) / 100;
-}
-function answerOf(c2, room2, skill) {
-  const matching = c2.traits.some((id) => TRAITS.find((t) => t.id === id)?.doublesIn === room2.type);
-  return c2.skills[skill] / ANSWER_SKILL_NORM * (matching ? ANSWER_TRAIT_MULT : 1);
-}
-function answerers(s, room2, residents) {
-  const out = residents ? [...crewIn(s, room2.id, s.minute)] : [];
-  for (const c2 of respondersIn(s, room2.id)) if (!isInjured(c2, s.minute)) out.push(c2);
-  return out;
-}
-function answerPerMinute(s, incident) {
-  const room2 = s.rooms.find((r) => r.id === incident.roomId);
-  if (!room2) return 0;
-  const skill = INCIDENTS[incident.kind].skill;
-  const residents = incident.source !== "prologue" || incident.contained === true;
-  let sum = 0;
-  for (const c2 of answerers(s, room2, residents)) sum += answerOf(c2, room2, skill);
-  return sum * (1 + bridgeBonus(s));
-}
-
 // src/shared/vault/selectors.ts
-var incidentView = (s) => [...s.vault.incidents].sort((a2, b) => numeric(a2.id) - numeric(b.id)).map((i) => {
+var incidentView = (s) => [...s.vault.incidents].sort((a2, b) => numeric2(a2.id) - numeric2(b.id)).map((i) => {
   const per = answerPerMinute(s, i);
   return {
     id: i.id,
@@ -4982,7 +5483,7 @@ function medbayStatus(s) {
   }
   if (working) bonus += medbaySpeed(s);
   const injured = s.colonists.filter((c2) => c2.settlementId === null && isInjured(c2, s.minute)).sort(
-    (a2, b) => a2.injuredUntil - b.injuredUntil || numeric(a2.id) - numeric(b.id)
+    (a2, b) => a2.injuredUntil - b.injuredUntil || numeric2(a2.id) - numeric2(b.id)
   ).map((c2) => c2.id);
   return {
     capacity,
@@ -5001,7 +5502,12 @@ function activateVigil(s, id, minute) {
     }
     return;
   }
-  s.vault.vigils.push({ id, active: true, nextPass: firstPass(s.seed, id, minute) });
+  s.vault.vigils.push({
+    id,
+    region: vigilRegion(id),
+    active: true,
+    nextPass: firstPass(s.seed, id, minute)
+  });
 }
 function silenceVigil(s, id) {
   const have = s.vault.vigils.find((v) => v.id === id);
@@ -5011,9 +5517,4840 @@ function unlockRoom(s, gate) {
   if (!s.vault.unlocks.includes(gate)) s.vault.unlocks.push(gate);
 }
 
+// src/data/campaign/chapters.ts
+var c = (n, id, goals, unlocks) => ({
+  n,
+  id,
+  nameKey: `campaign.chapter.${n}.name`,
+  introKey: `campaign.chapter.${n}.intro`,
+  outroKey: `campaign.chapter.${n}.outro`,
+  goals,
+  unlocks
+});
+var CHAPTERS = [
+  c(
+    1,
+    "first_light",
+    [
+      { id: "restore", kind: "restored", rooms: ["reactor", "hydroponics", "quarters"] },
+      { id: "found", kind: "founded" },
+      { id: "hold_first", kind: "story", story: "first_light" }
+    ],
+    []
+  ),
+  c(
+    2,
+    "eyes_out",
+    [
+      { id: "staffed", kind: "staffed" },
+      { id: "crewed", kind: "crewed", need: 5 },
+      { id: "pod", kind: "story", story: "pod" }
+    ],
+    ["missions"]
+  ),
+  c(
+    3,
+    "scrap_and_steel",
+    [
+      { id: "salvage_lab", kind: "built", rooms: ["mine_shaft", "lab"] },
+      { id: "new_mine", kind: "new_mine" },
+      { id: "stores", kind: "stock", resource: "alloys", need: 300 },
+      { id: "lander", kind: "story", story: "lander" }
+    ],
+    ["research", "briefings", "shield_array"]
+  ),
+  c(
+    4,
+    "canyon_mouth",
+    [
+      { id: "wake", kind: "choice", choice: "wake" },
+      { id: "thaw", kind: "population", need: 40 },
+      { id: "sentinel", kind: "story", story: "sentinel_line" }
+    ],
+    ["walls", "turret_nests", "sensor_suite", "point_defense"]
+  )
+];
+var site2 = (id, chapter2, kind, ring2, pods, boss = false) => ({
+  id,
+  chapter: chapter2,
+  kind,
+  ring: ring2,
+  pods,
+  ...boss ? { boss } : {},
+  nameKey: `campaign.site.${id}.name`,
+  briefKey: `campaign.site.${id}.brief`,
+  winKey: `campaign.site.${id}.win`
+});
+var SITES = [
+  site2("pod", 2, "scout", 2, [["mote", "mote", "skitter"]]),
+  site2("lander", 3, "assault", 2, [
+    ["warden", "sentry"],
+    ["skitter", "skitter", "sentry"]
+  ]),
+  site2("sentinel_line", 4, "assault", 3, [
+    ["warden", "warden", "sentry"],
+    ["warden", "sentry", "sentry"]
+  ]),
+  site2(
+    "canyon_mouth",
+    5,
+    "assault",
+    4,
+    [
+      ["kel_vas", "warden", "warden"],
+      ["mote", "mote", "mote"],
+      ["skitter", "skitter", "sentry"]
+    ],
+    true
+  )
+];
+var SITE_IDS = SITES.map((x) => x.id);
+var getSite = (id) => SITES.find((x) => x.id === id) ?? ACT_TWO_SITES.find((x) => x.id === id);
+var getChapter = (n, act = 1) => (act >= 2 ? ACT_TWO_CHAPTERS : CHAPTERS).find((x) => x.n === n);
+
+// src/shared/campaign/chapterStart.ts
+var story = (events, minute, what, id, n) => {
+  events.push({
+    type: "story",
+    minute,
+    what,
+    ...id !== void 0 ? { id } : {},
+    ...n !== void 0 ? { n } : {}
+  });
+};
+var chapterId = (act, n) => act >= 2 ? actTwoChapterId(n) : String(n);
+function revealSites(s, chapter2) {
+  const index = edenIndex(s.eden);
+  for (const def2 of s.campaign.act >= 2 ? ACT_TWO_SITES : SITES) {
+    if (def2.chapter !== chapter2) continue;
+    const key5 = s.campaign.sites[def2.id];
+    const h = key5 === void 0 ? void 0 : index.get(key5);
+    if (h) h.revealed = true;
+  }
+}
+function startChapter(s, n, now, events) {
+  const c2 = s.campaign;
+  c2.chapter = n;
+  c2.phase = "chapter";
+  c2.done = [];
+  c2.chapterStartedAt = now;
+  for (const id of getChapter(n, c2.act)?.unlocks ?? []) {
+    if (!c2.unlocks.includes(id)) c2.unlocks.push(id);
+    if (id === "shield_array" || id === "sensor_suite" || id === "point_defense") unlockRoom(s, id);
+  }
+  revealSites(s, n);
+  if (n === 1) c2.events.nextAt = now + EVENT_FIRST_MINUTES;
+  if (c2.act2 && n === 7 && c2.act2.boarding === "none") c2.act2.boarding = "pending";
+  story(events, now, "chapter_started", chapterId(c2.act, n));
+}
+
+// src/shared/campaign/actTwo.ts
+var ACT_TWO_VIGIL_ID = "v2";
+function canStartActTwo(s) {
+  const c2 = s.campaign;
+  return c2.mode === "story" && c2.phase === "complete" && c2.act === 1 && hasFlag(c2, "act_1_complete");
+}
+function pickActTwoSites(s) {
+  const rng = new Rng(seedFromString(`${s.seed}:story:act2:sites`));
+  const landing = parseHexKey(s.eden.landing) ?? { q: 0, r: 0 };
+  const used = /* @__PURE__ */ new Set();
+  const out = {};
+  const key5 = (h) => hexKey(h.q, h.r);
+  const inRegion = (region) => s.eden.hexes.filter((h) => h.region === region);
+  const held = heldKeys(s.eden);
+  const plain2 = (region, far) => {
+    const free = inRegion(region).filter((h) => !used.has(key5(h)) && !held.has(key5(h)));
+    const open = free.filter((h) => h.feature === void 0 && h.terrain !== "ash" && !h.river);
+    const pool = open.length > 0 ? open : free.length > 0 ? free : inRegion(region).filter((h) => !used.has(key5(h)));
+    const sorted = [...pool].sort(
+      (a2, b) => (far ? -1 : 1) * (hexDistance(a2, landing) - hexDistance(b, landing)) || a2.q - b.q || a2.r - b.r
+    );
+    const top = sorted.slice(0, 5);
+    return top.length > 0 ? key5(rng.pick(top)) : void 0;
+  };
+  const feature = (region, f) => {
+    const h = inRegion(region).find((x) => x.feature === f && !used.has(key5(x)));
+    return h ? key5(h) : void 0;
+  };
+  const put = (id, hex2) => {
+    if (hex2 === void 0) return;
+    out[id] = hex2;
+    used.add(hex2);
+  };
+  put("dampener_node", feature("silverrun_basin", "dampener") ?? plain2("silverrun_basin", false));
+  put("probe_wreck", feature("glass_flats", "probe") ?? plain2("glass_flats", false));
+  put("uplink_v1", feature("ashfall_canyon", "uplink") ?? plain2("ashfall_canyon", true));
+  const k12 = s.kindlings.wing.find((k) => k.no === 12);
+  put(
+    "cinderfall",
+    (k12?.site ?? void 0) || feature("glass_flats", "foundry") || plain2("glass_flats", true)
+  );
+  put("survey_team", plain2("glass_flats", false));
+  put("plough", plain2("silverrun_basin", true));
+  return out;
+}
+function openActTwoStory(s, now, events) {
+  const c2 = s.campaign;
+  growBoard(s);
+  c2.act2 = { boarding: "none", boardingId: null, convoy: null };
+  c2.sites = { ...c2.sites, ...pickActTwoSites(s) };
+  addFlag(c2, "act_2_started");
+  c2.events.nextAt = now + EVENT_FIRST_MINUTES;
+  story(events, now, "act_two_started");
+  startChapter(s, ACT_TWO_FIRST_CHAPTER, now, events);
+}
+function startActTwo(s, now, events = []) {
+  if (!canStartActTwo(s)) return false;
+  const c2 = s.campaign;
+  c2.act = 2;
+  s.aegis.act = 2;
+  activateVigil(s, ACT_TWO_VIGIL_ID, now);
+  ensureSignal(s, now);
+  unlockRoom(s, "dampener_core");
+  for (const gate of GROUND_WAR_ROOMS) unlockRoom(s, gate);
+  for (const gate of EDEN_ACT_TWO_ROOMS) unlockRoom(s, gate);
+  openActTwoStory(s, now, events);
+  return true;
+}
+function moveSurveyOffHeld(s) {
+  const c2 = s.campaign;
+  const at = c2.sites.survey_team;
+  if (at === void 0 || !heldKeys(s.eden).has(at)) return;
+  const others = { ...c2.sites };
+  delete others.survey_team;
+  const next = pickActTwoSites(s).survey_team;
+  if (next !== void 0 && !Object.values(others).includes(next)) c2.sites.survey_team = next;
+}
+function stepWreck(s, now, events) {
+  const c2 = s.campaign;
+  if (c2.chapter !== 6 || hasFlag(c2, "wreck_reached")) return;
+  const hex2 = c2.sites.probe_wreck;
+  const seen = !hasFlag(c2, "wreck_skiff") && hex2 !== void 0 && s.intel[hex2] !== void 0;
+  if (c2.won.includes("probe_wreck") || seen) {
+    addFlag(c2, "wreck_reached");
+    story(events, now, "wreck_reached");
+  } else if (!hasFlag(c2, "wreck_skiff") && now - c2.chapterStartedAt >= WRECK_RACE_MINUTES) {
+    addFlag(c2, "wreck_skiff");
+    story(events, now, "wreck_skiff");
+  }
+}
+var wreckChoiceOpen = (s) => {
+  const c2 = s.campaign;
+  return c2.mode === "story" && c2.act === 2 && c2.phase === "chapter" && c2.chapter === 6 && hasFlag(c2, "wreck_reached") && c2.choices.wreck === void 0;
+};
+function chooseWreck(s, choice2, now, events) {
+  const c2 = s.campaign;
+  c2.choices.wreck = choice2;
+  addFlag(c2, "wreck_chosen");
+  const strip = choice2 === "strip";
+  addFlag(c2, strip ? "probe_stripped" : "probe_buried");
+  if (strip) {
+    s.resources.salvage = Math.max(
+      s.resources.salvage,
+      Math.min(SALVAGE_CAP, s.resources.salvage + WRECK_SALVAGE)
+    );
+    addSpike(s, "probe_wreck", WRECK_DETECTION, now, events, "glass_flats", { flat: true });
+  } else {
+    if (s.signal) s.signal.detection = Math.max(0, s.signal.detection - WRECK_DETECTION);
+    const at = s.eden.hexes.find((h) => hexKey(h.q, h.r) === c2.sites.probe_wreck);
+    if (at?.feature === "probe") delete at.feature;
+  }
+  moveTrust(s, "moreau", strip ? TRUST_STORY_CHOICE : -TRUST_STORY_CHOICE, "story", now, events);
+  moveTrust(s, "takeda", strip ? -TRUST_STORY_CHOICE : TRUST_STORY_CHOICE, "story", now, events);
+  story(events, now, "wreck_chosen", choice2);
+}
+function freeStoryCrew(s, no, hex2, now, events) {
+  const k = s.kindlings.wing.find((x) => x.no === no);
+  if (!k || k.status === "recovered" || k.status === "lost") return;
+  k.status = "taken";
+  k.box = true;
+  k.site ??= hex2;
+  freeTakenAt(s, k.site, now, events);
+  story(events, now, "crew_freed", k.id);
+}
+function firstDrop(s, m, now, events) {
+  freeStoryCrew(s, 12, m.hex, now, events);
+  addFlag(s.campaign, "first_drop");
+  const hale = m.soldierIds.find((id) => s.colonists.find((c2) => c2.id === id)?.named === "hale");
+  const first = hale ?? m.soldierIds[0];
+  if (hale) addFlag(s.campaign, "hale_first_cinder");
+  story(events, now, "first_cinder", first);
+}
+function stepBoarding(s, now, events) {
+  const c2 = s.campaign;
+  const a2 = c2.act2;
+  if (!a2) return;
+  if (a2.boarding === "active") {
+    if (!s.vault.incidents.some((i) => i.id === a2.boardingId)) {
+      a2.boarding = "repelled";
+      a2.boardingId = null;
+      addFlag(c2, "boarding_repelled");
+      story(events, now, "boarding_repelled");
+    }
+    return;
+  }
+  if (a2.boarding !== "pending" || !c2.done.includes("cinderfall")) return;
+  if (!isOnline(s.aegis, now) || sweeping(s, now)) return;
+  if (s.vault.incidents.some((i) => i.kind === "boarding")) return;
+  const rng = new Rng(seedFromString(`${s.seed}:boarding:story`));
+  const target = clampTarget(s, rng);
+  if (!target) return;
+  const incident = startIncident(s, "boarding", target, "boarding", now, events);
+  incident.fought = now;
+  a2.boarding = "active";
+  a2.boardingId = incident.id;
+  story(events, now, "boarding_story");
+}
+function completeActTwo(s, now, events) {
+  const c2 = s.campaign;
+  c2.phase = "complete";
+  c2.completedAt = now;
+  addFlag(c2, "plough_down");
+  addFlag(c2, "act_2_complete");
+  const g = s.signal;
+  if (g && !g.sweep) {
+    g.sweep = { start: now, end: now + SWEEP_MINUTES };
+    events.push({ type: "sweep_started", minute: now, endsAt: g.sweep.end });
+  }
+  story(events, now, "act_two_complete");
+}
+var courierFound = (s) => s.kindlings.wing.some((k) => k.no === COURIER_KINDLING && k.box);
+
+// src/shared/colony/migrate.ts
+var MIGRATIONS = {
+  /** v1 -> v2 (M3b1): add Eden (generated from the seed, its shuttle scheduled from the save's minute) and `settlementId`. */
+  1: (save) => {
+    const seed = typeof save.seed === "number" ? save.seed : 0;
+    const minute = typeof save.minute === "number" ? save.minute : 0;
+    const colonists = Array.isArray(save.colonists) ? save.colonists : [];
+    return {
+      ...save,
+      colonists: colonists.map((c2) => ({ ...c2, settlementId: null })),
+      eden: generateEden(seed, minute)
+    };
+  },
+  /**
+   * v2 -> v3 (M3b3): borders and worked hexes become held land. Every hex a settlement's old border covered (its
+   * own, by the old rule: the nearest border, ties to the older) is held, and so is every hex it worked, except
+   * Aegis sites, which are held only once captured; no colonist or stockpile is lost. The crew priority starts at the default.
+   */
+  2: (save) => {
+    const eden = save.eden ?? {};
+    const settlements = Array.isArray(eden.settlements) ? eden.settlements : [];
+    const radiusOf = (s) => typeof s.radius === "number" && s.radius >= 1 ? s.radius : 1;
+    const num = (v) => typeof v === "number" ? v : 0;
+    const owner = (q, r) => {
+      let best = -1;
+      let bestDistance = Infinity;
+      settlements.forEach((s, i) => {
+        const d = hexDistance({ q: num(s.q), r: num(s.r) }, { q, r });
+        if (d <= radiusOf(s) && d < bestDistance) {
+          best = i;
+          bestDistance = d;
+        }
+      });
+      return best;
+    };
+    const mapHexes = Array.isArray(eden.hexes) ? eden.hexes : [];
+    const known = new Set(mapHexes.map((h) => hexKey(h.q, h.r)));
+    const sites = new Set(
+      mapHexes.filter((h) => h.feature !== void 0 && h.feature !== "ruin").map((h) => hexKey(h.q, h.r))
+    );
+    const taken = /* @__PURE__ */ new Set();
+    const migrated = settlements.map((s, i) => {
+      const centre = { q: num(s.q), r: num(s.r) };
+      const held = [];
+      const own = hexKey(centre.q, centre.r);
+      const take = (key5) => {
+        if (taken.has(key5) || key5 !== own && sites.has(key5) || known.size > 0 && !known.has(key5))
+          return;
+        taken.add(key5);
+        held.push(key5);
+      };
+      take(hexKey(centre.q, centre.r));
+      for (const c2 of range(centre, radiusOf(s))) {
+        if (owner(c2.q, c2.r) === i) take(hexKey(c2.q, c2.r));
+      }
+      for (const key5 of Array.isArray(s.worked) ? s.worked : []) take(key5);
+      const rest = { ...s };
+      delete rest.radius;
+      delete rest.worked;
+      return { ...rest, held, crewOrder: [...CREWED_IMPROVEMENTS] };
+    });
+    return { ...save, eden: { ...eden, settlements: migrated } };
+  },
+  /** v3 -> v4 (M3c): no squads in the field and no scouting yet; colonists are not soldiers until they enlist. */
+  3: (save) => ({ ...save, missions: [], intel: {} }),
+  /**
+   * v4 -> v5 (M4a): Precursor salvage joins the stores (none yet), nothing is researched, and officer trust becomes a
+   * 0 to 100 meter: 50 plus 5 for each point of the old counter, kept between 0 and 100 (an officer who never had a
+   * counter starts at 50). Stock, rooms and everything else are kept as they are; a room's tier is unchanged.
+   */
+  4: (save) => {
+    const resources = save.resources && typeof save.resources === "object" ? save.resources : {};
+    const out = {
+      ...save,
+      resources: {
+        ...resources,
+        salvage: typeof resources.salvage === "number" ? resources.salvage : 0
+      },
+      research: newResearch()
+    };
+    if (save.campaign && typeof save.campaign === "object") {
+      const campaign = save.campaign;
+      const old = campaign.trust && typeof campaign.trust === "object" ? campaign.trust : {};
+      const trust3 = newTrust();
+      for (const [who, n] of Object.entries(old)) {
+        if (typeof n === "number" && Number.isFinite(n)) {
+          trust3[who] = clampTrust(TRUST_START + TRUST_PER_OLD_POINT * n);
+        }
+      }
+      out.campaign = { ...campaign, trust: trust3 };
+    }
+    return out;
+  },
+  /** v5 -> v6 (M4b): an empty armory, no crafting, no presets, and the Shuttle Bay and Cryo Bay at tier 1. */
+  5: (save) => ({ ...save, military: newMilitary() }),
+  /**
+   * v6 -> v7 (M4c): every Eden hex and every Vigil names a region (Ashfall Canyon for the hexes, `v1` over Ashfall and
+   * `v2` over Silverrun), the vault gets the Memorial Wall, Covering fire, arming and Pressure doors (all empty), and a
+   * colony already past chapter 4 has Point Defense unlocked. Nothing is lost.
+   */
+  6: (save) => {
+    const eden = save.eden ?? {};
+    const hexes = Array.isArray(eden.hexes) ? eden.hexes : [];
+    const vault = save.vault && typeof save.vault === "object" ? save.vault : {};
+    const vigils = Array.isArray(vault.vigils) ? vault.vigils : [];
+    const fresh = newVault();
+    const out = {
+      ...save,
+      eden: {
+        ...eden,
+        hexes: hexes.map((h) => ({ region: START_REGION, ...h }))
+      }
+    };
+    if (save.vault && typeof save.vault === "object") {
+      out.vault = {
+        ...fresh,
+        ...vault,
+        vigils: vigils.map((v) => ({
+          ...v,
+          region: typeof v.region === "string" ? v.region : vigilRegion(String(v.id))
+        }))
+      };
+    }
+    return out;
+  },
+  /**
+   * v7 -> v8 (M4j): the lost wing and the shuttle's pilot slot. A story colony gets its Kindlings from its seed, as if
+   * the ambush had just happened: Ashfall's on fogged hexes away from held land (Located if their hex is already
+   * revealed), K-03 Recovered if Hale has joined; the regions that are not on the board yet leave their wrecks with no
+   * hex. A sandbox colony (and a colony that has not begun) gets none. Nothing is lost.
+   */
+  7: (save) => {
+    const eden = save.eden ?? {};
+    const shuttle = eden.shuttle ?? {};
+    const campaign = save.campaign;
+    const out = {
+      ...save,
+      eden: { ...eden, shuttle: { pilot: null, ...shuttle } },
+      kindlings: emptyKindlings()
+    };
+    if (!campaign || campaign.mode !== "story") return out;
+    const seed = typeof save.seed === "number" ? save.seed : 0;
+    const minute = typeof save.minute === "number" ? save.minute : 0;
+    const wing = generateKindlings(seed, eden, minute);
+    const flags2 = Array.isArray(campaign.flags) ? campaign.flags : [];
+    const hale = wing.wing.find((k) => k.story === "hale");
+    if (hale && flags2.includes("hale_joined")) {
+      const colonists = Array.isArray(save.colonists) ? [...save.colonists] : [];
+      markHome(wing, hale, minute);
+      officersAboard({ colonists }, hale, 0, minute);
+      out.colonists = colonists;
+    }
+    hearDueKindlings(
+      { kindlings: wing, campaign },
+      minute
+    );
+    out.kindlings = wing;
+    return out;
+  },
+  8: (save) => {
+    const campaign = save.campaign ?? {};
+    const aegis = save.aegis ?? {};
+    const act = typeof aegis.act === "number" ? aegis.act : 1;
+    if (act < SIGNAL_FROM_ACT) return { ...save };
+    const minute = typeof save.minute === "number" ? save.minute : 0;
+    const began = campaign.chapterStartedAt;
+    const known = campaign.act === SIGNAL_FROM_ACT && campaign.chapter === ACT_TWO_FIRST_CHAPTER && typeof began === "number" && began <= minute;
+    const since = known ? began : minute - GRACE_MINUTES;
+    const vault = save.vault ?? {};
+    const have = Array.isArray(vault.unlocks) ? vault.unlocks : [];
+    return {
+      ...save,
+      signal: newSignal(since),
+      vault: {
+        ...vault,
+        unlocks: have.includes("dampener_core") ? have : [...have, "dampener_core"]
+      }
+    };
+  },
+  9: (save) => {
+    const aegis = save.aegis ?? {};
+    const act = typeof aegis.act === "number" ? aegis.act : 1;
+    const out = { ...save, ground: newGround() };
+    if (act >= SIGNAL_FROM_ACT) {
+      const vault = save.vault ?? {};
+      const have = Array.isArray(vault.unlocks) ? vault.unlocks : [];
+      out.vault = {
+        ...vault,
+        unlocks: [...have, ...GROUND_WAR_ROOMS.filter((g) => !have.includes(g))]
+      };
+    }
+    return out;
+  },
+  10: (save) => {
+    const aegis = save.aegis ?? {};
+    const act = typeof aegis.act === "number" ? aegis.act : 1;
+    if (act < SIGNAL_FROM_ACT) return { ...save };
+    const vault = save.vault ?? {};
+    const have = Array.isArray(vault.unlocks) ? vault.unlocks : [];
+    const eden = structuredClone(save.eden);
+    const kindlings = structuredClone(save.kindlings ?? emptyKindlings());
+    const seed = typeof save.seed === "number" ? save.seed : 0;
+    const minute = typeof save.minute === "number" ? save.minute : 0;
+    growBoard({ seed, eden, kindlings });
+    const campaign = save.campaign;
+    if (campaign) hearDueKindlings({ kindlings, campaign }, minute);
+    return {
+      ...save,
+      eden,
+      kindlings,
+      vault: {
+        ...vault,
+        unlocks: [...have, ...EDEN_ACT_TWO_ROOMS.filter((g) => !have.includes(g))]
+      }
+    };
+  },
+  11: (save) => {
+    const campaign = save.campaign;
+    const aegis = save.aegis ?? {};
+    const act = typeof aegis.act === "number" ? aegis.act : 1;
+    if (!campaign || campaign.mode !== "story" || act < SIGNAL_FROM_ACT || campaign.act2) {
+      return { ...save };
+    }
+    const s = structuredClone(save);
+    s.campaign.act = 2;
+    openActTwoStory(s, s.minute, []);
+    return { ...s, eden: structuredClone(save.eden) };
+  },
+  // v12 -> v13 (M4k): Calls from Eden. Nothing to add: the calls' state is made the first minute a story colony can
+  // be called (at whatever chapter or act), and a sandbox colony never has it.
+  12: (save) => ({ ...save })
+};
+function markHome(state, k, minute) {
+  k.status = "recovered";
+  k.box = true;
+  k.doneAt = minute;
+  k.home = k.survivors;
+  state.asleep += k.survivors;
+}
+var POINT_DEFENSE_CHAPTER = 4;
+function withPointDefense(save) {
+  const campaign = save.campaign;
+  const vault = save.vault;
+  if (!campaign || !vault) return save;
+  const chapter2 = typeof campaign.chapter === "number" ? campaign.chapter : 0;
+  const act = typeof campaign.act === "number" ? campaign.act : 1;
+  if (chapter2 < POINT_DEFENSE_CHAPTER && act < 2) return save;
+  const add = (list) => {
+    const have = Array.isArray(list) ? list : [];
+    return have.includes("point_defense") ? have : [...have, "point_defense"];
+  };
+  return {
+    ...save,
+    vault: { ...vault, unlocks: add(vault.unlocks) },
+    campaign: { ...campaign, unlocks: add(campaign.unlocks) }
+  };
+}
+function withAegisDefaults(save) {
+  const seed = typeof save.seed === "number" ? save.seed : 0;
+  const minute = typeof save.minute === "number" ? save.minute : 0;
+  const fresh = newAegis(seed, minute);
+  const have = save.aegis && typeof save.aegis === "object" ? save.aegis : {};
+  const eden = save.eden ?? {};
+  const shuttle = eden.shuttle ?? {};
+  const fill = (have2, defaults) => {
+    const out2 = { ...have2 };
+    for (const [k, v] of Object.entries(defaults)) if (!(k in out2)) out2[k] = v;
+    return out2;
+  };
+  const vault = fill(
+    save.vault && typeof save.vault === "object" ? save.vault : {},
+    newVault()
+  );
+  const sandbox = !(save.campaign && typeof save.campaign === "object");
+  if (sandbox) {
+    const have2 = Array.isArray(vault.unlocks) ? vault.unlocks : [];
+    vault.unlocks = [.../* @__PURE__ */ new Set([...have2, "shield_array", "sensor_suite", "point_defense"])];
+  }
+  const resources = save.resources && typeof save.resources === "object" ? save.resources : {};
+  const out = {
+    ...save,
+    resources: "salvage" in resources ? resources : { ...resources, salvage: 0 },
+    research: save.research && typeof save.research === "object" ? save.research : newResearch(),
+    aegis: fill(have, fresh),
+    vault,
+    campaign: sandbox ? newCampaign("sandbox") : save.campaign,
+    eden: {
+      ...eden,
+      shuttle: fill(shuttle, {
+        order: "standard",
+        chaffNext: false,
+        flyAt: null,
+        readyAt: 0,
+        destroyed: false,
+        upgrades: [],
+        pilot: null
+      }),
+      ...Array.isArray(eden.hexes) ? { hexes: checkedHexes(eden.hexes) } : {}
+    },
+    kindlings: save.kindlings && typeof save.kindlings === "object" ? save.kindlings : emptyKindlings()
+  };
+  const ground = out.ground;
+  return withPointDefense(ground ? { ...out, ground: cleanRuns(ground) } : out);
+}
+function checkedHexes(hexes) {
+  const bad = (h) => {
+    if (!h || typeof h !== "object" || !("restored" in h)) return false;
+    const x = h;
+    return x.restored !== true || x.terrain !== "flats";
+  };
+  if (!hexes.some(bad)) return hexes;
+  return hexes.map((h) => {
+    if (!bad(h)) return h;
+    const rest = { ...h };
+    delete rest.restored;
+    return rest;
+  });
+}
+function migrateColony(raw, migrations = MIGRATIONS, target = COLONY_VERSION) {
+  let save = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (!save || typeof save !== "object" || Array.isArray(save)) {
+    throw new Error("colony save is not an object");
+  }
+  let version = save.version;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+    throw new Error("colony save has no version");
+  }
+  if (version > target) throw new Error(`colony save is from a newer game (v${version})`);
+  while (version < target) {
+    const step = migrations[version];
+    if (!step) throw new Error(`no migration from colony save v${version}`);
+    save = { ...step(save), version: version + 1 };
+    version += 1;
+  }
+  if (target !== COLONY_VERSION) return save;
+  return withAegisDefaults(save);
+}
+
+// src/shared/colony/state.ts
+var MINUTES_PER_DAY = 1440;
+function dayOf(minute) {
+  return Math.floor(minute / MINUTES_PER_DAY);
+}
+function createColony(seed, minute) {
+  const rng = new Rng(seed);
+  const colonists = generateColonists(rng, START_COLONISTS, 1);
+  let nextId = 1;
+  const rooms = START_ROOMS.map(([type, layer, x, cells]) => ({
+    id: `r${nextId++}`,
+    type,
+    layer,
+    x,
+    cells,
+    tier: 1,
+    tray: 0,
+    powered: true
+  }));
+  const state = {
+    version: COLONY_VERSION,
+    seed,
+    rngState: rng.getState(),
+    minute,
+    lastCryoDay: dayOf(minute),
+    resources: { ...START_RESOURCES },
+    colonists,
+    rooms,
+    layersOpen: START_LAYERS_OPEN,
+    hungry: false,
+    nextId,
+    eden: generateEden(seed, minute),
+    // its own generator: `rng` above is never used for the map
+    missions: [],
+    intel: {},
+    aegis: newAegis(seed, minute),
+    vault: newVault(),
+    campaign: newCampaign("unstarted"),
+    research: newResearch(),
+    military: newMilitary(),
+    kindlings: emptyKindlings(),
+    ground: newGround()
+  };
+  autoAssignColonists(state);
+  return state;
+}
+function cloneColonist(c2) {
+  return c2.soldier ? { ...c2, soldier: { ...c2.soldier } } : { ...c2 };
+}
+function cloneMission(m) {
+  const out = { ...m, soldierIds: [...m.soldierIds] };
+  if (m.modifiers) out.modifiers = [...m.modifiers];
+  if (m.event) out.event = { ...m.event, ...m.event.done ? { done: { ...m.event.done } } : {} };
+  if (m.support)
+    out.support = {
+      ...m.support,
+      ...m.support.reinforce ? { reinforce: [...m.support.reinforce] } : {}
+    };
+  if (m.result) {
+    out.result = {
+      ...m.result,
+      loot: { ...m.result.loot },
+      xp: { ...m.result.xp },
+      kills: { ...m.result.kills },
+      injured: [...m.result.injured],
+      dead: [...m.result.dead]
+    };
+  }
+  return out;
+}
+function cloneAegis(a2) {
+  return {
+    ...a2,
+    attacks: a2.attacks.map((x) => {
+      const out = { ...x, soldierIds: [...x.soldierIds] };
+      if (x.dropIds) out.dropIds = [...x.dropIds];
+      if (x.pendingResult) {
+        out.pendingResult = {
+          ...x.pendingResult,
+          soldiers: x.pendingResult.soldiers.map((e2) => ({ ...e2 }))
+        };
+      }
+      return out;
+    })
+  };
+}
+function cloneRoom(r) {
+  return r.construction ? { ...r, construction: { ...r.construction } } : { ...r };
+}
+function cloneEden(e2) {
+  return {
+    hexes: e2.hexes.map((h) => h.contested ? { ...h, contested: { ...h.contested } } : { ...h }),
+    landing: e2.landing,
+    settlements: e2.settlements.map((st) => {
+      const copy = {
+        ...st,
+        held: [...st.held],
+        crewOrder: [...st.crewOrder],
+        stockpile: { ...st.stockpile }
+      };
+      if (st.job) copy.job = { ...st.job };
+      else delete copy.job;
+      return copy;
+    }),
+    shuttle: {
+      ...e2.shuttle,
+      down: [...e2.shuttle.down],
+      bound: { ...e2.shuttle.bound },
+      up: [...e2.shuttle.up],
+      upgrades: [...e2.shuttle.upgrades],
+      ...e2.shuttle.second ? { second: { ...e2.shuttle.second } } : {}
+    }
+  };
+}
+function cloneState(s) {
+  const out = {
+    ...s,
+    resources: { ...s.resources },
+    colonists: s.colonists.map(cloneColonist),
+    rooms: s.rooms.map(cloneRoom),
+    eden: cloneEden(s.eden),
+    missions: s.missions.map(cloneMission),
+    intel: { ...s.intel },
+    aegis: cloneAegis(s.aegis),
+    vault: cloneVault(s.vault),
+    campaign: cloneCampaign(s.campaign),
+    research: cloneResearch(s.research),
+    military: cloneMilitary(s.military),
+    kindlings: cloneKindlings(s.kindlings),
+    ground: cloneGround(s.ground)
+  };
+  if (s.signal) out.signal = cloneSignal(s.signal);
+  if (s.met) out.met = [...s.met];
+  if (s.calls) out.calls = cloneCalls(s.calls);
+  if (s.priorities) out.priorities = [...s.priorities];
+  if (s.dig) out.dig = { ...s.dig };
+  else delete out.dig;
+  return out;
+}
+function serializeColony(state) {
+  return JSON.stringify(state);
+}
+function deserializeColony(json) {
+  return migrateColony(json);
+}
+
+// src/shared/colony/power.ts
+function powerOfRuntime(rts) {
+  let supply = 0;
+  let demand = 0;
+  const candidates = [];
+  for (const rt of rts) {
+    if (rt.def.produces?.resource === "power") supply += fullRatePerHour(rt);
+    const draw2 = powerDraw(rt.room, rt.def);
+    demand += draw2;
+    if (draw2 > 0 && rt.def.shutdownOrder !== void 0) {
+      candidates.push({ rt, draw: draw2, order: rt.def.shutdownOrder });
+    }
+  }
+  const shutdown = [];
+  if (demand > supply) {
+    candidates.sort(
+      (a2, b) => a2.order !== b.order ? a2.order - b.order : a2.rt.room.id < b.rt.room.id ? -1 : 1
+    );
+    let left = demand;
+    for (const c2 of candidates) {
+      if (left <= supply) break;
+      shutdown.push(c2.rt.room.id);
+      left -= c2.draw;
+    }
+  }
+  return { supply, demand, shutdown };
+}
+function powerStatus(state) {
+  return powerOfRuntime(buildRuntime(state));
+}
+
+// src/data/missions/garrison.ts
+var ENEMY_VALUE = {
+  mote: 8,
+  skitter: 10,
+  sentry: 18,
+  warden: 20,
+  stalker: 22,
+  skiff: 35,
+  colossus: 22.5,
+  // one of a Bulwark pair (the pair is 45)
+  walker: 50,
+  hierarch: 60,
+  kel_vas: 100,
+  plough_core: 200,
+  // the bible gives the machine no value: set so Auto judges a squad as the map does
+  plough_leg: 60
+};
+var GATHER_POD = ["skitter", "sentry", "warden"];
+var GATHER_BASE_PODS = 1;
+var SCOUT_PATROL = [
+  ["mote", "mote", "skitter"],
+  ["mote", "skitter", "skitter"]
+];
+var FEATURE_GARRISON = {
+  ruin: [
+    ["skitter", "skitter", "warden"],
+    ["skitter", "skitter", "sentry", "sentry"],
+    ["warden", "sentry"]
+  ],
+  relay: [
+    ["warden", "sentry", "sentry"],
+    ["warden", "sentry", "stalker"],
+    ["warden", "stalker", "skiff"]
+  ],
+  dampener: [
+    ["warden", "sentry", "sentry"],
+    ["warden", "sentry", "stalker"],
+    ["warden", "stalker", "skiff"]
+  ],
+  vault: [
+    ["warden", "sentry", "stalker"],
+    ["warden", "sentry", "stalker", "skiff"],
+    ["warden", "stalker", "skiff", "colossus"]
+  ],
+  uplink: [
+    ["warden", "stalker", "skiff"],
+    ["warden", "stalker", "colossus"],
+    ["stalker", "skiff", "colossus"]
+  ],
+  foundry: [
+    ["sentry", "sentry", "stalker", "skiff"],
+    ["sentry", "sentry", "stalker", "colossus"],
+    ["stalker", "skiff", "colossus", "walker"]
+  ],
+  // An Aegis pylon (M4e) is guarded by a small pod.
+  pylon: [
+    ["skitter", "warden", "sentry"],
+    ["warden", "sentry", "sentry"]
+  ],
+  // The Pale probe (M4f): a few Aegis watchers circle the wreck (chapter 6 gives it its mission).
+  probe: [
+    ["warden", "sentry"],
+    ["skitter", "warden", "sentry"]
+  ],
+  stronghold: [
+    ["warden", "warden", "sentry", "sentry", "stalker"],
+    ["warden", "warden", "sentry", "sentry", "stalker", "skiff"],
+    ["stalker", "stalker", "skiff", "colossus", "walker"],
+    ["colossus", "walker", "hierarch"],
+    ["stalker", "stalker", "colossus"]
+  ]
+};
+var GARRISON_TIER_FROM = {
+  mote: 1,
+  skitter: 1,
+  warden: 1,
+  sentry: 2,
+  // a Lancer in every pod after the first
+  colossus: 3,
+  // the Bulwark pair
+  stalker: 3,
+  // one guards every stronghold
+  walker: 4,
+  // Breakers join counterattacks (Act III's tier)
+  hierarch: 4
+  // a Castellan commands every stronghold (never before Act III: tier 4 needs it)
+};
+function garrisonAtTier(pods, tier, feature) {
+  const out = pods.map((pod, i) => {
+    const units = [];
+    let lancers = 0;
+    for (const id of pod) {
+      if (id === "sentry") {
+        if (tier >= GARRISON_TIER_FROM.sentry && i > 0 && lancers === 0) {
+          units.push("sentry");
+          lancers++;
+        } else units.push("warden");
+      } else if (id === "colossus") {
+        if (tier >= GARRISON_TIER_FROM.colossus) units.push("colossus", "colossus");
+        else units.push("warden", "warden");
+      } else if (id === "skiff") units.push("warden");
+      else if (id === "stalker") {
+        units.push(tier >= GARRISON_TIER_FROM.stalker && feature === "stronghold" ? id : "warden");
+      } else if (id === "walker") {
+        if (tier >= GARRISON_TIER_FROM.walker) units.push(id);
+        else units.push("warden", "warden");
+      } else if (id === "hierarch") {
+        units.push(
+          tier >= GARRISON_TIER_FROM.hierarch && feature === "stronghold" ? id : "warden"
+        );
+      } else units.push(id);
+    }
+    return units;
+  });
+  if (feature === "stronghold" && out.length > 0) {
+    const all = out.flat();
+    if (tier >= GARRISON_TIER_FROM.stalker && !all.includes("stalker")) out[0].push("stalker");
+    if (tier >= GARRISON_TIER_FROM.hierarch && !all.includes("hierarch")) out[0].push("hierarch");
+    for (const id of ["stalker", "hierarch"]) {
+      let seen = false;
+      for (const pod of out)
+        for (let k = 0; k < pod.length; k++)
+          if (pod[k] === id) {
+            if (seen) pod[k] = "warden";
+            seen = true;
+          }
+    }
+  }
+  return out;
+}
+function garrisonPods(kind, feature, distance2, tier = 1) {
+  if (kind === "scout") return SCOUT_PATROL.map((p) => [...p]);
+  if (kind === "gather" || feature === void 0) {
+    const n = GATHER_BASE_PODS + Math.max(1, distance2);
+    return garrisonAtTier(
+      Array.from({ length: n }, () => [...GATHER_POD]),
+      tier
+    );
+  }
+  return garrisonAtTier(FEATURE_GARRISON[feature], tier, feature);
+}
+function scavengerPods(kind, tier, inZone) {
+  if (kind === "pickup") return [tier >= 2 ? ["mote", "mote", "skitter"] : ["mote", "mote"]];
+  const pod = ["mote", "mote", "skitter"];
+  if (tier >= 2) pod.push("warden");
+  if (tier >= 3) pod.push("sentry");
+  return inZone ? [pod, [...pod]] : [pod];
+}
+function garrisonValue(pods) {
+  let total = 0;
+  for (const pod of pods) for (const id of pod) total += ENEMY_VALUE[id] ?? 0;
+  return total;
+}
+var BIOME_BY_TERRAIN = {
+  flats: "farmland",
+  coast: "farmland",
+  canyon: "canyon",
+  mountains: "canyon",
+  glass: "canyon",
+  forest: "outskirts",
+  ash: "outskirts"
+};
+var AEGIS_SITE_BIOME = "vael_site";
+var REGION_BIOME = {
+  silverrun_basin: { flats: "farmland", forest: "farmland" },
+  glass_flats: { glass: "vael_site" }
+};
+var AEGIS_SITE_FEATURES = [
+  "relay",
+  "dampener",
+  "vault",
+  "uplink",
+  "foundry",
+  "pylon",
+  "stronghold"
+];
+var BATTLE_MISSION = {
+  scout: "eliminate",
+  gather: "eliminate",
+  capture: "capture_node",
+  assault: "eliminate",
+  // Sabotage (M4e): the pylon or Foundry core is charged and blown, then the squad evacuates.
+  sabotage: "sabotage",
+  // Kindling recovery: the crash-site map (wreck, black box, survivors, reinforcements). A pod pickup is still fought
+  // on the plain clear-the-garrison map.
+  recovery: "kindling_recovery",
+  pickup: "eliminate"
+};
+function biomeOf(h) {
+  if (!h) return BIOME_BY_TERRAIN.canyon;
+  if (h.feature !== void 0 && AEGIS_SITE_FEATURES.includes(h.feature)) return AEGIS_SITE_BIOME;
+  return REGION_BIOME[h.region]?.[h.terrain] ?? BIOME_BY_TERRAIN[h.terrain];
+}
+
+// src/shared/codex/met.ts
+function meetUnits(s, ids) {
+  const fresh = ids.filter((id) => !s.met?.includes(id));
+  if (fresh.length === 0) return;
+  s.met = [.../* @__PURE__ */ new Set([...s.met ?? [], ...fresh])].sort();
+}
+
+// src/shared/campaign/hold.ts
+function failHold(s, now, events) {
+  const h = s.campaign.hold;
+  if (!h) return;
+  const index = edenIndex(s.eden);
+  for (const [id, v] of Object.entries(s.campaign.attacks)) {
+    if (!v.startsWith("hold")) continue;
+    delete s.campaign.attacks[id];
+    const hex2 = v.split("|")[1];
+    const at = hex2 === void 0 ? void 0 : index.get(hex2);
+    if (at) delete at.contested;
+  }
+  if (h.hex) {
+    const at = index.get(h.hex);
+    if (at) delete at.contested;
+  }
+  for (const a2 of s.aegis.attacks) {
+    if (!a2.story?.startsWith("hold")) continue;
+    for (const id of a2.soldierIds) {
+      const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+      if (rec && rec.missionId === a2.id) rec.missionId = null;
+    }
+  }
+  s.aegis.attacks = s.aegis.attacks.filter((a2) => !a2.story?.startsWith("hold"));
+  s.campaign.hold = {
+    status: "ready",
+    hex: "",
+    elapsed: 0,
+    waves: 0,
+    sacrifice: null,
+    bonus: 0,
+    attempts: h.attempts + 1
+  };
+  events.push({ type: "story", minute: now, what: "hold_failed", n: h.attempts + 1 });
+}
+var killableImprovement = (id) => id === "turret_nest" || getImprovementDef(id).yields !== void 0;
+function canHoldRearguard(s, c2, now) {
+  const base = s.eden.settlements[0];
+  const rec = c2?.soldier;
+  return rec?.active === true && base !== void 0 && rec.stationedAt === base.id && (rec.arrivesAt ?? 0) <= now && rec.missionId === null && (rec.woundedUntil ?? 0) <= now && (c2?.injuredUntil ?? 0) <= now;
+}
+
+// src/data/research/nodes.ts
+var TREE_IDS = ["doctrine", "life", "precursor", "signals"];
+var node = (id, tree, tier, slice, more = {}) => ({
+  id,
+  tree,
+  tier,
+  nameKey: `research.node.${id}.name`,
+  descKey: `research.node.${id}.desc`,
+  live: slice === "M4a" || more.live === true,
+  slice,
+  ...more
+});
+var RESEARCH_NODES = [
+  // Doctrine (Tactical, Okafor-Reyes)
+  node("fireteam_doctrine", "doctrine", 1, "M4b"),
+  node("ballistics_i", "doctrine", 1, "M4b", { live: true, unlocksUpgrade: "tail_turret" }),
+  node("body_armor_i", "doctrine", 1, "M4b"),
+  node("combat_medicine", "doctrine", 1, "M4b"),
+  node("ballistics_ii", "doctrine", 2, "M4b"),
+  node("body_armor_ii", "doctrine", 2, "M4b"),
+  node("officer_school", "doctrine", 2, "M4b"),
+  // The Drop Bay and the Cinders come after chapter 7 (Cinderfall).
+  node("oast_program", "doctrine", 2, "M4e", { needs: { chapter: 7 } }),
+  node("shock_doctrine", "doctrine", 2, "M4b", { excludes: "attrition_doctrine" }),
+  node("attrition_doctrine", "doctrine", 2, "M4b", { excludes: "shock_doctrine" }),
+  node("combined_arms", "doctrine", 3, "M4e"),
+  node("powered_armor", "doctrine", 3, "M5"),
+  node("hot_drop", "doctrine", 3, "M5"),
+  // Life Sciences (Takeda)
+  node("hydroponics_ii", "life", 1, "M4a"),
+  node("field_hospital", "life", 1, "M4a"),
+  node("deck_restoration", "life", 1, "M4a"),
+  node("morale_programs", "life", 1, "M4a"),
+  node("settler_charter", "life", 2, "M4f", { live: true, unlocksUpgrade: "second_shuttle" }),
+  node("family_units", "life", 2, "M4f"),
+  node("fortress_settlements", "life", 2, "M4a", { excludes: "open_frontier" }),
+  node("open_frontier", "life", 2, "M4a", { excludes: "fortress_settlements" }),
+  node("ash_restoration", "life", 2, "M4f", { live: true }),
+  node("eden_biome_study", "life", 3, "M5"),
+  node("gene_bank", "life", 3, "M5"),
+  node("mass_landing", "life", 3, "M5"),
+  // Precursor Engineering (Moreau): every node is a breakthrough. Its tier 2 needs the Precursor Vault aboard.
+  node("shield_theory", "precursor", 1, "M4b"),
+  node("arc_caster", "precursor", 1, "M4b"),
+  node("pulse_sensors", "precursor", 1, "M4b"),
+  node("node_hacking", "precursor", 1, "M4a"),
+  node("precursor_alloys", "precursor", 2, "M4b", { needs: { unlock: "precursor_vault" } }),
+  node("beam_lance", "precursor", 2, "M4b", { needs: { unlock: "precursor_vault" } }),
+  node("grav_tools", "precursor", 2, "M4b", { needs: { unlock: "precursor_vault" } }),
+  node("drone_hijack", "precursor", 2, "M4e", {
+    excludes: "drone_purge",
+    live: true,
+    unlocksUpgrade: "escort_drone",
+    needs: { unlock: "precursor_vault" }
+  }),
+  node("drone_purge", "precursor", 2, "M4e", {
+    excludes: "drone_hijack",
+    needs: { unlock: "precursor_vault" }
+  }),
+  node("uplink_override", "precursor", 2, "M4g", { needs: { unlock: "precursor_vault" } }),
+  node("shield_harness", "precursor", 3, "M5"),
+  node("spark_program", "precursor", 3, "M5"),
+  node("precursor_studies", "precursor", 3, "M5"),
+  // Signals and Starcraft (Wren)
+  node("emission_discipline", "signals", 1, "M4d", {
+    live: true,
+    unlocksUpgrade: "baffled_hull",
+    opensRoomTier3: "dampener_core"
+  }),
+  node("damage_control", "signals", 1, "M4a"),
+  node("shield_capacitors", "signals", 1, "M4a", { opensRoomTier3: "shield_array" }),
+  node("sensor_suite", "signals", 1, "M4a", { opensRoomTier3: "sensor_suite" }),
+  node("stealth_plating", "signals", 1, "M4d"),
+  node("point_defense_ii", "signals", 2, "M4c"),
+  node("rail_capacitors", "signals", 2, "M4e"),
+  node("strike_doctrine", "signals", 2, "M5"),
+  node("gunship_refit", "signals", 2, "M4e", { excludes: "ghost_refit" }),
+  node("ghost_refit", "signals", 2, "M5", { excludes: "gunship_refit" }),
+  node("dampener_pylons_ii", "signals", 2, "M4d", { live: true }),
+  node("long_orbit", "signals", 3, "M5"),
+  node("reactor_overhaul", "signals", 3, "M5")
+];
+var NODE_IDS = RESEARCH_NODES.map((n) => n.id);
+function getNode(id) {
+  return RESEARCH_NODES.find((n) => n.id === id);
+}
+var nodesOfTree = (tree) => RESEARCH_NODES.filter((n) => n.tree === tree);
+var TREE_ORDER = {
+  doctrine: nodesOfTree("doctrine").map((n) => n.id),
+  life: nodesOfTree("life").map((n) => n.id),
+  precursor: nodesOfTree("precursor").map((n) => n.id),
+  signals: nodesOfTree("signals").map((n) => n.id)
+};
+
+// src/shared/research/upgrades.ts
+var upgradeNode = (id) => RESEARCH_NODES.find((n) => n.unlocksUpgrade === id)?.id;
+function upgradeUnlocked(s, id) {
+  const node2 = upgradeNode(id);
+  return node2 === void 0 || hasNode(s, node2);
+}
+
+// src/data/eden/shuttle.ts
+var INTERCEPT_BASE = [5, 10, 15, 20, 25];
+var INTERCEPT_VIGIL = 15;
+var INTERCEPT_PASSENGERS = 5;
+var INTERCEPT_DARK = -10;
+var INTERCEPT_CHAFF_AFTER = 5;
+var INTERCEPT_MIN = 2;
+var INTERCEPT_MAX = 60;
+var RUN_ORDERS = {
+  standard: { chance: 0, cost: 0 },
+  burn: { chance: -5, cost: 30 },
+  chaff: { chance: -10, cost: 20 },
+  // Covering fire (M4c): free, but needs a staffed Point Defense room, which then stops nothing for 30 minutes.
+  covering: { chance: -8, cost: 0 }
+};
+var OUTCOME_EVADED = 0.4;
+var OUTCOME_DAMAGED = 0.45;
+var DAMAGE_CARGO_MIN = 0.25;
+var DAMAGE_CARGO_MAX = 0.5;
+var REPAIR_MINUTES2 = 60;
+var REBUILD_ALLOYS = 300;
+var REBUILD_MINUTES = 6 * 60;
+var SALVAGE_REBUILD_ALLOYS = 100;
+var SALVAGE_REBUILD_MINUTES = 12 * 60;
+var SHOT_DOWN_DEATH_PERCENT = 10;
+var INJURY_MINUTES = 120;
+var SHUTTLE_UPGRADES = [
+  {
+    id: "armor_plating",
+    nameKey: "eden.upgrade.armor_plating",
+    descKey: "eden.upgrade.armor_plating.desc",
+    cost: 200,
+    armor: true,
+    unlock: "start"
+  },
+  {
+    id: "countermeasure_pods",
+    nameKey: "eden.upgrade.countermeasure_pods",
+    descKey: "eden.upgrade.countermeasure_pods.desc",
+    cost: 250,
+    chance: -5,
+    steps: 1,
+    unlock: "act1"
+  },
+  {
+    id: "tail_turret",
+    nameKey: "eden.upgrade.tail_turret",
+    descKey: "eden.upgrade.tail_turret.desc",
+    cost: 400,
+    steps: 1,
+    unlock: "research"
+  },
+  {
+    id: "escort_drone",
+    nameKey: "eden.upgrade.escort_drone",
+    descKey: "eden.upgrade.escort_drone.desc",
+    cost: 300,
+    salvage: 20,
+    chance: -5,
+    keepsCargo: true,
+    unlock: "research"
+  },
+  {
+    id: "baffled_hull",
+    nameKey: "eden.upgrade.baffled_hull",
+    descKey: "eden.upgrade.baffled_hull.desc",
+    cost: 500,
+    salvage: 30,
+    chance: -10,
+    unlock: "research"
+  },
+  // M4f: a second hull on the same schedule, 90 minutes apart; it rolls, breaks and is rebuilt on its own.
+  {
+    id: "second_shuttle",
+    nameKey: "eden.upgrade.second_shuttle",
+    descKey: "eden.upgrade.second_shuttle.desc",
+    cost: 600,
+    unlock: "research"
+  }
+];
+var SHUTTLE_UPGRADE_IDS = SHUTTLE_UPGRADES.map((u) => u.id);
+function getUpgradeDef(id) {
+  const def2 = SHUTTLE_UPGRADES.find((u) => u.id === id);
+  if (!def2) throw new Error(`unknown shuttle upgrade ${id}`);
+  return def2;
+}
+
+// src/shared/eden/income.ts
+function nothingMining(s) {
+  if (s.rooms.some((r) => r.type === "mine_shaft")) return false;
+  const index = edenIndex(s.eden);
+  return !s.eden.settlements.some(
+    (st) => st.job?.improvement === "mine" || [...crewOf(s, st)].some((key5) => index.get(key5)?.improvement === "mine")
+  );
+}
+var belowAMine = (alloys) => alloys < getImprovementDef("mine").cost;
+var rebuildWouldStrand = (s) => s.campaign.mode === "story" && nothingMining(s) && belowAMine(s.resources.alloys - REBUILD_ALLOYS);
+
+// src/shared/eden/shuttle.ts
+function landingRegion(state) {
+  return state.eden.hexes.find((h) => hexKey(h.q, h.r) === state.eden.landing)?.region ?? START_REGION;
+}
+function runRegions(state) {
+  const out = /* @__PURE__ */ new Set([landingRegion(state)]);
+  for (const s of state.eden.settlements) {
+    const at = settlementKey(s);
+    const region = state.eden.hexes.find((h) => hexKey(h.q, h.r) === at)?.region;
+    if (region !== void 0) out.add(region);
+  }
+  return out;
+}
+function vigilActive(state) {
+  const regions = runRegions(state);
+  if (!state.vault.vigils.some((v) => v.active && regions.has(v.region))) return false;
+  if (actOf(state) >= 2) return true;
+  if (VIGIL_INTERCEPT_ACT1 === "from_start") return true;
+  if (VIGIL_INTERCEPT_ACT1 === "never") return false;
+  return isUnlocked(state, "shield_array");
+}
+function runsDark(state) {
+  void state;
+  return false;
+}
+function effectiveOrder(state, minute) {
+  const order = state.eden.shuttle.order;
+  if (order === "standard") return order;
+  if (!isOnline(state.aegis, minute)) return "standard";
+  if (order === "covering") return coveringReady(state, minute) ? order : "standard";
+  return state.resources.alloys >= RUN_ORDERS[order].cost ? order : "standard";
+}
+function interceptionOdds(state, minute, carries, order = effectiveOrder(state, minute), which = 1) {
+  const shuttle = state.eden.shuttle;
+  const held = heldKeys(state.eden);
+  let pad = 0;
+  for (const h of state.eden.hexes) {
+    if (h.improvement === void 0 || !held.has(hexKey(h.q, h.r))) continue;
+    pad = Math.min(pad, getImprovementDef(h.improvement).interception ?? 0);
+  }
+  let upgrades = 0;
+  for (const id of shuttle.upgrades) upgrades += getUpgradeDef(id).chance ?? 0;
+  const hull = which === 1 ? shuttle : shuttle.second;
+  const frozen = hull && hull.flyAt !== null ? hull.rollThreat : void 0;
+  const parts = {
+    base: frozen?.base ?? INTERCEPT_BASE[Math.min(INTERCEPT_BASE.length, alertTierOf(state)) - 1],
+    vigil: frozen?.vigil ?? (vigilActive(state) ? INTERCEPT_VIGIL : 0),
+    pad,
+    passengers: carries ? INTERCEPT_PASSENGERS : 0,
+    dark: frozen?.dark ?? (runsDark(state) ? INTERCEPT_DARK : 0),
+    order: RUN_ORDERS[order].chance,
+    chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
+    upgrades,
+    swarm: -swarmPoints(state.kindlings),
+    pilot: which === 1 ? pilotIntercept(state, minute) : 0
+    // the one pilot flies the first shuttle
+  };
+  const sum2 = Object.values(parts).reduce((a2, b) => a2 + b, 0);
+  return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum2)), parts, order };
+}
+function defenceOf(state) {
+  let steps = 0;
+  let armor2 = false;
+  let keepsCargo = false;
+  for (const id of state.eden.shuttle.upgrades) {
+    const def2 = getUpgradeDef(id);
+    steps += def2.steps ?? 0;
+    armor2 ||= def2.armor === true;
+    keepsCargo ||= def2.keepsCargo === true;
+  }
+  return { steps, armor: armor2, keepsCargo };
+}
+var runSeed = (seed, minute, which) => `${seed}:run:${minute}${which === 2 ? ":second" : ""}`;
+function rollRunDetail(state, minute, carries, which = 1, diceMinute = minute) {
+  const odds = interceptionOdds(state, minute, carries, effectiveOrder(state, minute), which);
+  const rng = new Rng(seedFromString(runSeed(state.seed, diceMinute, which)));
+  const hit = rng.int(1, 100) <= odds.chance;
+  const pick = rng.next();
+  const lost = DAMAGE_CARGO_MIN + rng.next() * (DAMAGE_CARGO_MAX - DAMAGE_CARGO_MIN);
+  if (!hit) return { outcome: "clear", odds, cargoLost: 0 };
+  const def2 = defenceOf(state);
+  let grade = pick < OUTCOME_EVADED ? 0 : pick < OUTCOME_EVADED + OUTCOME_DAMAGED ? 1 : 2;
+  grade = Math.max(0, grade - def2.steps);
+  if (grade === 2 && def2.armor) grade = 1;
+  const outcome = grade === 0 ? "evaded" : grade === 1 ? "damaged" : "shot_down";
+  return { outcome, odds, cargoLost: outcome === "damaged" && !def2.keepsCargo ? lost : 0 };
+}
+function rollRun(state, minute) {
+  const plan = planShuttleRun(state);
+  return rollRunDetail(state, minute, plan.up.length + plan.down.length > 0).outcome;
+}
+var SHIPPED = RESOURCE_IDS.filter((r) => r !== "cryo");
+function carryCap(state) {
+  if (actOf(state) < 2) return Infinity;
+  return SHUTTLE_CARRY_CAP[state.military.hull.shuttle_bay.tier - 1];
+}
+function planShuttleRun(state) {
+  const eden = state.eden;
+  const shuttle = eden.shuttle;
+  const home = new Map(state.colonists.map((c2) => [c2.id, c2.settlementId]));
+  const up = [];
+  for (const id of shuttle.up) {
+    if (home.get(id) != null) {
+      home.set(id, null);
+      up.push(id);
+    }
+  }
+  const popsOf = () => {
+    const pops2 = /* @__PURE__ */ new Map();
+    for (const sid of home.values()) if (sid !== null) pops2.set(sid, (pops2.get(sid) ?? 0) + 1);
+    return pops2;
+  };
+  const pops = popsOf();
+  const down = [];
+  const stay = [];
+  const dead = [];
+  for (const id of shuttle.down) {
+    const target = eden.settlements.find((x) => x.id === shuttle.bound[id]);
+    if (!home.has(id) || home.get(id) !== null || !target) {
+      dead.push(id);
+      continue;
+    }
+    if ((pops.get(target.id) ?? 0) >= housingOf(state, target)) {
+      stay.push(id);
+      continue;
+    }
+    home.set(id, target.id);
+    pops.set(target.id, (pops.get(target.id) ?? 0) + 1);
+    down.push(id);
+  }
+  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
+  const takes = [];
+  const carry = carryCap(state);
+  for (const group of linkedGroups(eden)) {
+    const from = group.map((x) => x.id);
+    const people = from.reduce((n, id) => n + (pops.get(id) ?? 0), 0);
+    for (const resource of SHIPPED) {
+      const reserve = resource === "rations" ? people * SHUTTLE_RESERVE_HOURS * EDEN_RATIONS_PER_COLONIST_HOUR : 0;
+      const stock2 = group.reduce((n, x) => n + x.stockpile[resource], 0);
+      const whole = Math.floor(Math.max(0, stock2 - reserve) + 1e-9);
+      const space = Math.max(
+        0,
+        storageCap(state.rooms, resource) - state.resources[resource] - delivered[resource]
+      );
+      const amount = Math.min(whole, space, carry - delivered[resource]);
+      if (amount < 1) continue;
+      takes.push({ settlementId: from[0], resource, amount, from });
+      delivered[resource] += amount;
+    }
+  }
+  return { up, down, stay, dead, takes, delivered };
+}
+
+// src/shared/research/salvage.ts
+var HOUR = 60;
+function addSalvage(s, amount, events, info) {
+  const room2 = Math.max(0, SALVAGE_CAP - s.resources.salvage);
+  const added = Math.min(Math.max(0, Math.floor(amount)), room2);
+  s.resources.salvage += added;
+  if (added > 0 && events && info) {
+    events.push({
+      type: "salvage_found",
+      minute: info.minute,
+      source: info.source,
+      amount: added,
+      ...info.hex !== void 0 ? { hex: info.hex } : {}
+    });
+  }
+  return added;
+}
+function digSiteFinds(seed, hex2, minute) {
+  return new Rng(seedFromString(`${seed}:salvage:${hex2}:${Math.floor(minute / HOUR)}`)).chance(
+    DIG_SITE_SALVAGE_CHANCE
+  );
+}
+function stepSalvage(s, now, events, crewed) {
+  if (now % HOUR !== 0) return;
+  const held = /* @__PURE__ */ new Set();
+  for (const st of s.eden.settlements) for (const k of st.held) held.add(k);
+  for (const h of s.eden.hexes) {
+    const key5 = hexKey(h.q, h.r);
+    if (h.improvement === "dig_site" && crewed.has(key5) && h.contested === void 0) {
+      if (digSiteFinds(s.seed, key5, now)) {
+        addSalvage(s, DIG_SITE_SALVAGE, events, { source: "dig_site", minute: now, hex: key5 });
+      }
+    } else if (h.feature === "vault" && held.has(key5) && h.contested === void 0) {
+      addSalvage(s, VAULT_SALVAGE_PER_HOUR, events, { source: "vault", minute: now, hex: key5 });
+    }
+  }
+}
+
+// src/shared/eden/sim.ts
+var HOUR2 = 60;
+function progressJob(s, index, settlement, now, events) {
+  const job = settlement.job;
+  if (!job) return false;
+  const fast = s.colonists.some(
+    (c2) => c2.settlementId === settlement.id && c2.skills.engineering >= IMPROVE_FAST_SKILL
+  );
+  job.remaining -= (fast ? IMPROVE_FAST_SPEED : 1) * STEP_MINUTES;
+  if (job.remaining > 0) return false;
+  const hex2 = index.get(job.hex);
+  if (hex2) {
+    if (job.improvement === "road" && hex2.improvement !== void 0) hex2.road = true;
+    else hex2.improvement = job.improvement;
+    if (!heldKeys(s.eden).has(job.hex)) {
+      const home = nearestSettlement(s.eden, hex2.q, hex2.r) ?? settlement;
+      home.held.push(job.hex);
+    }
+  }
+  delete settlement.job;
+  events.push({
+    type: "improve_done",
+    minute: now,
+    settlementId: settlement.id,
+    hex: job.hex,
+    improvement: job.improvement
+  });
+  return true;
+}
+function injure(c2, now) {
+  c2.injuredUntil = now + INJURY_MINUTES;
+  c2.roomId = null;
+}
+var hullOf = (s, which) => which === 1 ? s.eden.shuttle : s.eden.shuttle.second;
+function flyShuttle(s, now, events, which) {
+  const eden = s.eden;
+  const shuttle = eden.shuttle;
+  const hull = hullOf(s, which);
+  if (!hull || hull.destroyed || now < hull.readyAt) return false;
+  const second = which === 2 ? { shuttle: 2 } : {};
+  if (signalOn(s)) {
+    const g = ensureSignal(s, now);
+    if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
+  }
+  const plan = planShuttleRun(s);
+  const dice = hull.rollAt ?? now;
+  delete hull.rollAt;
+  const roll = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
+  delete hull.rollThreat;
+  const order = roll.odds.order;
+  s.resources.alloys -= RUN_ORDERS[order].cost;
+  if (order === "covering") {
+    s.vault.coveringUntil = now + COVERING_FIRE_MINUTES;
+    events.push({ type: "covering_fire", minute: now, until: s.vault.coveringUntil });
+  }
+  shuttle.order = "standard";
+  shuttle.chaffNext = order === "chaff";
+  const outcome = roll.outcome;
+  const shotDown = outcome === "shot_down";
+  const lostShare = shotDown ? 1 : roll.cargoLost;
+  const byId2 = new Map(s.colonists.map((c2) => [c2.id, c2]));
+  const injured = [];
+  const dead = /* @__PURE__ */ new Set();
+  if (shotDown) {
+    const rng = new Rng(seedFromString(`${runSeed(s.seed, dice, which)}:crew`));
+    const online = isHereNow(s.aegis, now);
+    const pilot = which === 1 ? shuttlePilot(s, now)?.id : void 0;
+    const aboard = [...plan.up, ...plan.down];
+    if (pilot !== void 0 && !aboard.includes(pilot)) aboard.push(pilot);
+    for (const id of aboard) {
+      const death = rng.next() * 100 < SHOT_DOWN_DEATH_PERCENT;
+      if (online && death) dead.add(id);
+      else injured.push(id);
+    }
+  }
+  for (const id of plan.up) {
+    const c2 = byId2.get(id);
+    c2.settlementId = null;
+    c2.roomId = null;
+  }
+  shuttle.up = [];
+  for (const id of plan.dead) delete shuttle.bound[id];
+  if (shotDown) {
+    for (const id of plan.down) delete shuttle.bound[id];
+    shuttle.down = plan.stay;
+  } else {
+    for (const id of plan.down) {
+      const c2 = byId2.get(id);
+      c2.settlementId = shuttle.bound[id];
+      c2.roomId = null;
+      delete shuttle.bound[id];
+    }
+    shuttle.down = plan.stay;
+  }
+  for (const id of injured) injure(byId2.get(id), now);
+  if (dead.size > 0) {
+    for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
+    for (const c2 of s.colonists) if (dead.has(c2.id)) recordFallen(s, c2, "shuttle", now);
+    s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
+    if (shuttle.pilot != null && dead.has(shuttle.pilot)) shuttle.pilot = null;
+  }
+  const seated = plan.up.filter((id) => !dead.has(id));
+  if (seated.length > 0) autoAssignColonists(s, new Set(seated));
+  const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
+  for (const take of plan.takes) {
+    const kept = Math.floor(take.amount * (1 - lostShare));
+    s.resources[take.resource] += kept;
+    delivered[take.resource] += kept;
+    const stocks = take.from.map((id) => eden.settlements.find((x) => x.id === id).stockpile);
+    const total = stocks.reduce((n, x) => n + x[take.resource], 0);
+    for (const stock2 of stocks)
+      stock2[take.resource] = Math.max(0, total - take.amount) / stocks.length;
+  }
+  const up = plan.up.filter((id) => !dead.has(id));
+  const down = shotDown ? [] : plan.down;
+  events.push({
+    type: "shuttle_run",
+    minute: now,
+    ...second,
+    delivered,
+    down,
+    up,
+    ...outcome !== "clear" ? { outcome } : {}
+  });
+  if (outcome !== "clear") {
+    events.push({
+      type: "shuttle_intercepted",
+      minute: now,
+      ...second,
+      outcome,
+      chance: roll.odds.chance,
+      cargoLost: lostShare,
+      injured: injured.filter((id) => !dead.has(id)),
+      dead: [...dead]
+    });
+  }
+  if (outcome !== "clear" && shuttle.upgrades.includes("tail_turret")) {
+    addSalvage(s, TURRET_SALVAGE, events, { source: "turret", minute: now });
+  }
+  if (outcome === "damaged") {
+    const late = which === 1 ? nextRunOf({ flyAt: null, readyAt: hull.readyAt }, now, shuttlePeriod(s)) : nextRunOfSecond({ flyAt: null, readyAt: hull.readyAt }, now);
+    hull.flyAt = late + REPAIR_MINUTES2;
+  } else if (shotDown) {
+    hull.destroyed = true;
+    events.push({ type: "shuttle_grounded", minute: now, ...second });
+  }
+  return up.length > 0 || down.length > 0 || dead.size > 0;
+}
+function feed(group, now, events) {
+  const cap = STOCKPILE_CAP * group.length;
+  const pool = (r) => {
+    let held = 0;
+    for (const m of group) held += m.settlement.stockpile[r];
+    let made = 0;
+    for (const m of group) made += m.y[r];
+    return Math.min(cap, held + made * STEP_MINUTES / HOUR2);
+  };
+  let rations = pool("rations");
+  const alloys = pool("alloys");
+  const data = pool("data");
+  let people = 0;
+  for (const m of group) people += m.pop;
+  const need2 = people * EDEN_RATIONS_PER_COLONIST_HOUR * STEP_MINUTES / HOUR2;
+  const short = rations < need2;
+  rations = short ? 0 : rations - need2;
+  for (const { settlement, pop } of group) {
+    const stock2 = settlement.stockpile;
+    stock2.rations = rations / group.length;
+    stock2.alloys = alloys / group.length;
+    stock2.data = data / group.length;
+    const hungry = short && pop > 0;
+    if (hungry !== settlement.hungry) {
+      settlement.hungry = hungry;
+      events.push({
+        type: hungry ? "eden_hungry" : "eden_fed",
+        minute: now,
+        settlementId: settlement.id
+      });
+    }
+  }
+}
+function stepRestoration(eden, now, events) {
+  for (const h of eden.hexes) {
+    if (h.restoring === void 0) continue;
+    h.restoring -= STEP_MINUTES;
+    if (h.restoring > 0) continue;
+    delete h.restoring;
+    h.terrain = "flats";
+    h.restored = true;
+    events.push({ type: "hex_restored", minute: now, hex: hexKey(h.q, h.r) });
+  }
+}
+function reseatHealed(s, now) {
+  const back = new Set(
+    s.colonists.filter(
+      (c2) => c2.injuredUntil !== void 0 && c2.injuredUntil <= now && c2.injuredUntil > now - STEP_MINUTES && c2.roomId === null
+    ).map((c2) => c2.id)
+  );
+  if (back.size === 0) return false;
+  autoAssignColonists(s, back);
+  return true;
+}
+function rebuildShuttle(s, now, events, salvage = false) {
+  const which = s.eden.shuttle.destroyed ? 1 : 2;
+  const hull = hullOf(s, which);
+  if (!hull?.destroyed) return "not_grounded";
+  const cost = salvage ? SALVAGE_REBUILD_ALLOYS : REBUILD_ALLOYS;
+  if (salvage && s.resources.alloys >= REBUILD_ALLOYS && !rebuildWouldStrand(s)) {
+    return "not_salvage";
+  }
+  if (s.resources.alloys < cost) return "poor";
+  s.resources.alloys -= cost;
+  hull.destroyed = false;
+  hull.readyAt = now + (salvage ? SALVAGE_REBUILD_MINUTES : REBUILD_MINUTES);
+  events.push({
+    type: "shuttle_rebuilt",
+    minute: now,
+    readyAt: hull.readyAt,
+    ...which === 2 ? { shuttle: 2 } : {}
+  });
+  return "ok";
+}
+function due(hull, scheduled, now) {
+  if (hull.flyAt === null) return scheduled;
+  if (now < hull.flyAt) return false;
+  hull.flyAt = null;
+  return true;
+}
+function stepEden(s, now, events, index) {
+  const eden = s.eden;
+  const healed = reseatHealed(s, now);
+  if (eden.settlements.length === 0) return healed;
+  stepRestoration(eden, now, events);
+  const pops = settlementPops(s.colonists);
+  let reveal2 = false;
+  const hourly = now % HOUR2 === 0;
+  const allCrewed = /* @__PURE__ */ new Set();
+  const rations = rationsMult(s);
+  for (const group of linkedGroups(eden, index)) {
+    const made = group.map((settlement) => {
+      const pop = pops.get(settlement.id) ?? 0;
+      const crewed = crewedHexes(index, settlement, pop, farmsFirst(s, settlement));
+      if (hourly) for (const k of crewed) allCrewed.add(k);
+      return { settlement, pop, y: settlementYield(index, settlement, pop, crewed, rations) };
+    });
+    feed(made, now, events);
+    for (const { settlement } of made) {
+      if (progressJob(s, index, settlement, now, events)) reveal2 = true;
+    }
+  }
+  if (reveal2) revealAll(eden, index);
+  if (hourly) stepSalvage(s, now, events, allCrewed);
+  const shuttle = eden.shuttle;
+  let moved = false;
+  if (due(shuttle, now % shuttlePeriod(s) === 0, now)) moved = flyShuttle(s, now, events, 1);
+  const second = shuttle.second;
+  if (second && due(second, (now - SECOND_SHUTTLE_OFFSET) % SHUTTLE_PERIOD_MINUTES === 0, now)) {
+    moved = flyShuttle(s, now, events, 2) || moved;
+  }
+  return moved || healed;
+}
+
+// src/shared/eden/restore.ts
+function restoreRefusal(s, key5) {
+  if (!hasNode(s, "ash_restoration")) return "colony.error.restore_locked";
+  const h = hexAt(edenIndex(s.eden), key5);
+  if (!h) return "colony.error.eden_bad_hex";
+  if (!h.revealed) return "colony.error.eden_not_revealed";
+  if (h.restoring !== void 0) return "colony.error.restore_busy";
+  if (h.terrain !== "ash" || h.feature !== void 0) return "colony.error.restore_not_ash";
+  const at = hexKey(h.q, h.r);
+  if (s.eden.settlements.some((x) => x.job?.hex === at)) return "colony.error.eden_hex_blocked";
+  const held = heldKeys(s.eden);
+  if (!held.has(at) && !neighbours(h).some((n) => held.has(hexKey(n.q, n.r)))) {
+    return "colony.error.eden_outside_border";
+  }
+  if (aegisZoneKeys(s.eden.hexes).has(at)) return "colony.error.eden_aegis_zone";
+  if (s.resources.alloys < RESTORE_COST_ALLOYS) return "colony.error.cannot_afford";
+  return null;
+}
+
+// src/shared/eden/actions.ts
+var EDEN_ACTION_TYPES = [
+  "found",
+  "crewOrder",
+  "improve",
+  "sendDown",
+  "recall",
+  "cancelShuttle",
+  "runOrder",
+  "upgradeShuttle",
+  "rebuildShuttle",
+  "restore"
+];
+var fail2 = (error) => ({ error });
+var ok2 = { ok: true };
+var settlementOf = (s, id) => s.eden.settlements.find((x) => x.id === id);
+function found(s, a2) {
+  const eden = s.eden;
+  if (!Number.isInteger(a2.q) || !Number.isInteger(a2.r)) return fail2("colony.error.eden_bad_hex");
+  const index = edenIndex(eden);
+  const key5 = hexKey(a2.q, a2.r);
+  const h = index.get(key5);
+  if (!h) return fail2("colony.error.eden_bad_hex");
+  if (eden.settlements.length >= settlementCap(s)) {
+    return fail2("colony.error.eden_max_settlements");
+  }
+  const first = eden.settlements.length === 0;
+  if (first) {
+    if (key5 !== eden.landing) return fail2("colony.error.eden_first_landing");
+  } else {
+    if (!h.revealed) return fail2("colony.error.eden_not_revealed");
+    const busy = eden.settlements.some((x) => x.job?.hex === key5);
+    if (h.feature !== void 0 || h.terrain === "ash" || h.improvement !== void 0 || busy) {
+      return fail2("colony.error.eden_hex_blocked");
+    }
+    if (aegisZoneKeys(eden.hexes).has(key5)) return fail2("colony.error.eden_aegis_zone");
+    if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
+      return fail2("colony.error.eden_too_close");
+    }
+    if (heldKeys(eden).has(key5)) return fail2("colony.error.eden_hex_held");
+    const cost = foundCost(s);
+    if (s.resources.alloys < cost) return fail2("colony.error.cannot_afford");
+    s.resources.alloys -= cost;
+  }
+  return settle(s, index, h);
+}
+function settleable(s, h) {
+  const eden = s.eden;
+  const key5 = hexKey(h.q, h.r);
+  return eden.settlements.length < settlementCap(s) && h.feature === void 0 && h.terrain !== "ash" && h.improvement === void 0 && !eden.settlements.some((x) => x.job?.hex === key5) && !aegisZoneKeys(eden.hexes).has(key5) && !eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE) && !heldKeys(eden).has(key5);
+}
+function settle(s, index, a2) {
+  const eden = s.eden;
+  const taken = heldKeys(eden);
+  const working = new Set(eden.settlements.flatMap((x) => x.job ? [x.job.hex] : []));
+  eden.settlements.push({
+    id: `s${s.nextId++}`,
+    q: a2.q,
+    r: a2.r,
+    foundedAt: s.minute,
+    held: foundingLand(index, a2, working).filter((k) => !taken.has(k)),
+    crewOrder: [...CREWED_IMPROVEMENTS],
+    stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
+    hungry: false
+  });
+  revealAll(eden, index);
+  const events = [];
+  addSpike(s, "founding", SPIKES.founding, s.minute, events, a2.region);
+  return { ok: true, events };
+}
+function crewOrder(s, a2) {
+  const settlement = settlementOf(s, a2.settlementId);
+  if (!settlement) return fail2("colony.error.eden_unknown_settlement");
+  const order = a2.order;
+  const required = CREWED_IMPROVEMENTS.filter((id) => id !== "turret_nest");
+  if (!Array.isArray(order) || order.length > CREWED_IMPROVEMENTS.length || !order.every((id) => CREWED_IMPROVEMENTS.includes(id)) || !required.every((id) => order.includes(id)) || new Set(order).size !== order.length) {
+    return fail2("colony.error.eden_bad_order");
+  }
+  settlement.crewOrder = fullCrewOrder({ crewOrder: [...order] });
+  return ok2;
+}
+function improve(s, a2) {
+  const settlement = settlementOf(s, a2.settlementId);
+  if (!settlement) return fail2("colony.error.eden_unknown_settlement");
+  if (!IMPROVEMENT_IDS.includes(a2.improvement)) return fail2("colony.error.eden_terrain");
+  const def2 = getImprovementDef(a2.improvement);
+  const gate = a2.improvement === "wall" ? "walls" : a2.improvement === "turret_nest" ? "turret_nests" : null;
+  if (gate && !isUnlocked(s, gate)) return fail2("colony.error.story_locked");
+  if (def2.fromAct !== void 0 && actOfState(s) < def2.fromAct) {
+    return fail2("colony.error.signal_locked");
+  }
+  const index = edenIndex(s.eden);
+  const h = hexAt(index, a2.hex);
+  if (!h) return fail2("colony.error.eden_bad_hex");
+  const key5 = hexKey(h.q, h.r);
+  if (!h.revealed) return fail2("colony.error.eden_not_revealed");
+  if (isCentre(s.eden, key5)) return fail2("colony.error.eden_hex_blocked");
+  const beside = def2.id === "road" && h.improvement !== void 0 && h.improvement !== "road" && !h.road;
+  if (h.improvement !== void 0 && !beside) return fail2("colony.error.eden_improved");
+  if (h.restoring !== void 0) return fail2("colony.error.eden_hex_blocked");
+  if (s.eden.settlements.some((x) => x.job?.hex === key5))
+    return fail2("colony.error.eden_hex_blocked");
+  const owner = ownerOf(s.eden, h.q, h.r);
+  if (owner) {
+    if (owner.id !== settlement.id) return fail2("colony.error.eden_outside_border");
+  } else {
+    if (!isEdgeOf(s.eden, settlement, h.q, h.r)) return fail2("colony.error.eden_outside_border");
+    if (h.terrain === "ash") return fail2("colony.error.eden_hex_blocked");
+  }
+  if (aegisZoneKeys(s.eden.hexes).has(key5)) return fail2("colony.error.eden_aegis_zone");
+  if (def2.feature === "ruin" && h.feature === "ruin" && owner?.id !== settlement.id) {
+    return fail2("colony.error.eden_ruin_not_held");
+  }
+  if (def2.feature !== void 0 ? h.feature !== def2.feature : h.feature !== void 0 && !beside) {
+    return fail2("colony.error.eden_terrain");
+  }
+  if (def2.terrains && !def2.terrains.includes(h.terrain)) return fail2("colony.error.eden_terrain");
+  if (def2.nextToCentre && (h.terrain === "ash" || hexDistance(settlement, h) !== 1)) {
+    return fail2("colony.error.eden_terrain");
+  }
+  if (def2.border) {
+    const held = heldKeys(s.eden);
+    const onBorder = neighbours(h).some((n) => {
+      const k = hexKey(n.q, n.r);
+      return index.has(k) && !held.has(k) && k !== key5;
+    });
+    if (!onBorder) return fail2("colony.error.eden_not_border");
+  }
+  if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
+    return fail2("colony.error.eden_no_pop");
+  if (settlement.job) return fail2("colony.error.eden_job_busy");
+  const { cost, minutes } = improveTerms(s, key5, def2);
+  if (s.resources.alloys < cost) return fail2("colony.error.cannot_afford");
+  if (def2.salvage !== void 0 && s.resources.salvage < def2.salvage) {
+    return fail2("colony.error.cannot_afford");
+  }
+  s.resources.alloys -= cost;
+  if (def2.salvage !== void 0) s.resources.salvage -= def2.salvage;
+  settlement.job = { hex: key5, improvement: def2.id, remaining: minutes };
+  if (s.store?.on) settlement.job.total = minutes;
+  return ok2;
+}
+function colonistsNamed(s, ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return "colony.error.unknown_colonist";
+  const out = [];
+  for (const id of ids) {
+    const c2 = s.colonists.find((x) => x.id === id);
+    if (!c2) return "colony.error.unknown_colonist";
+    if (out.includes(c2)) return "colony.error.eden_queued";
+    out.push(c2);
+  }
+  return out;
+}
+function sendDown(s, a2) {
+  const settlement = settlementOf(s, a2.settlementId);
+  if (!settlement) return fail2("colony.error.eden_unknown_settlement");
+  const named = colonistsNamed(s, a2.colonistIds);
+  if (typeof named === "string") return fail2(named);
+  const shuttle = s.eden.shuttle;
+  for (const c2 of named) {
+    if (c2.settlementId !== null) return fail2("colony.error.eden_away");
+    if (onTheRoad(c2)) return fail2("colony.error.on_the_road");
+    if (c2.soldier?.active) return fail2("colony.error.soldier_enlisted");
+    if (c2.building) return fail2("colony.error.builder_busy");
+    if (shuttle.down.includes(c2.id)) return fail2("colony.error.eden_queued");
+    if (shuttle.pilot === c2.id) return fail2("colony.error.kindling_at_stick");
+  }
+  for (const c2 of named) {
+    c2.roomId = null;
+    c2.locked = false;
+    shuttle.down.push(c2.id);
+    shuttle.bound[c2.id] = settlement.id;
+  }
+  return ok2;
+}
+function recall(s, a2) {
+  const named = colonistsNamed(s, a2.colonistIds);
+  if (typeof named === "string") return fail2(named);
+  const shuttle = s.eden.shuttle;
+  for (const c2 of named) {
+    if (c2.settlementId === null) return fail2("colony.error.eden_not_on_eden");
+    if (shuttle.up.includes(c2.id)) return fail2("colony.error.eden_queued");
+  }
+  for (const c2 of named) shuttle.up.push(c2.id);
+  return ok2;
+}
+function cancelShuttle(s, a2) {
+  if (!s.colonists.some((c2) => c2.id === a2.colonistId)) return fail2("colony.error.unknown_colonist");
+  const shuttle = s.eden.shuttle;
+  if (shuttle.down.includes(a2.colonistId)) {
+    shuttle.down = shuttle.down.filter((id) => id !== a2.colonistId);
+    delete shuttle.bound[a2.colonistId];
+    return ok2;
+  }
+  if (shuttle.up.includes(a2.colonistId)) {
+    shuttle.up = shuttle.up.filter((id) => id !== a2.colonistId);
+    return ok2;
+  }
+  return fail2("colony.error.eden_not_queued");
+}
+function runOrder(s, a2) {
+  if (!Object.prototype.hasOwnProperty.call(RUN_ORDERS, a2.order)) {
+    return fail2("colony.error.shuttle_bad_order");
+  }
+  if (s.resources.alloys < RUN_ORDERS[a2.order].cost) return fail2("colony.error.cannot_afford");
+  if (a2.order === "covering" && !coveringReady(s)) return fail2("colony.error.no_point_defense");
+  s.eden.shuttle.order = a2.order;
+  return ok2;
+}
+function upgradeShuttle(s, a2) {
+  if (!SHUTTLE_UPGRADE_IDS.includes(a2.upgrade)) {
+    return fail2("colony.error.shuttle_unknown_upgrade");
+  }
+  const def2 = getUpgradeDef(a2.upgrade);
+  if (s.eden.shuttle.upgrades.includes(def2.id)) return fail2("colony.error.shuttle_upgrade_owned");
+  if (def2.unlock === "research" && !upgradeUnlocked(s, def2.id)) {
+    return fail2("colony.error.shuttle_upgrade_locked");
+  }
+  const salvage = def2.salvage ?? 0;
+  if (s.resources.alloys < def2.cost || s.resources.salvage < salvage) {
+    return fail2("colony.error.cannot_afford");
+  }
+  s.resources.alloys -= def2.cost;
+  s.resources.salvage -= salvage;
+  s.eden.shuttle.upgrades.push(def2.id);
+  if (def2.id === "second_shuttle") {
+    s.eden.shuttle.second = { flyAt: null, readyAt: 0, destroyed: false };
+  }
+  return ok2;
+}
+function rebuild(s, salvage) {
+  const events = [];
+  const done2 = rebuildShuttle(s, s.minute, events, salvage);
+  if (done2 === "not_grounded") return fail2("colony.error.shuttle_not_grounded");
+  if (done2 === "not_salvage") return fail2("colony.error.shuttle_salvage_rich");
+  if (done2 === "poor") return fail2("colony.error.cannot_afford");
+  return { ok: true, events };
+}
+function restore(s, a2) {
+  const error = restoreRefusal(s, a2.hex);
+  if (error !== null) return fail2(error);
+  s.resources.alloys -= RESTORE_COST_ALLOYS;
+  hexAt(edenIndex(s.eden), a2.hex).restoring = RESTORE_MINUTES;
+  return ok2;
+}
+function isEdenAction(a2) {
+  return EDEN_ACTION_TYPES.includes(a2.type);
+}
+function performEden(s, a2) {
+  switch (a2.type) {
+    case "found":
+      return found(s, a2);
+    case "crewOrder":
+      return crewOrder(s, a2);
+    case "improve":
+      return improve(s, a2);
+    case "sendDown":
+      return sendDown(s, a2);
+    case "recall":
+      return recall(s, a2);
+    case "cancelShuttle":
+      return cancelShuttle(s, a2);
+    case "runOrder":
+      return runOrder(s, a2);
+    case "upgradeShuttle":
+      return upgradeShuttle(s, a2);
+    case "rebuildShuttle":
+      return rebuild(s, a2.salvage === true);
+    case "restore":
+      return restore(s, a2);
+  }
+}
+
+// src/shared/missions/squad.ts
+var isWounded = (r, minute) => r.woundedUntil > minute;
+function soldierStrength(r, minute) {
+  const full = CLASS_BASE[r.classId] + STRENGTH_PER_RANK_LEVEL * RANK_LEVEL[r.rank] + STRENGTH_PER_WEAPON_MARK * r.weaponMark + STRENGTH_PER_ARMOR_MARK * r.armorMark;
+  return isWounded(r, minute) ? full * WOUNDED_STRENGTH_FACTOR : full;
+}
+function squadStrength(soldiers, supportId, minute) {
+  let total = supportId !== null ? SUPPORT_STRENGTH[supportId] ?? 0 : 0;
+  for (const r of soldiers) total += soldierStrength(r, minute);
+  return total;
+}
+function rankForXp(xp) {
+  let rank = "recruit";
+  for (const [id, need2] of RANK_XP) if (xp >= need2) rank = id;
+  return rank;
+}
+function promotedRank(current, xp) {
+  const earned = rankForXp(xp);
+  return RANK_LEVEL[earned] > RANK_LEVEL[current] ? earned : current;
+}
+
+// src/shared/aegis/garrison.ts
+function stationedAt(s, settlementId) {
+  return s.colonists.filter((c2) => c2.soldier?.active && c2.soldier.stationedAt === settlementId);
+}
+var hasArrived = (c2, minute) => minute >= (c2.soldier?.arrivesAt ?? 0);
+function defendersAt(s, settlementId, minute, taken = /* @__PURE__ */ new Set()) {
+  const rec = (c2) => c2.soldier;
+  return stationedAt(s, settlementId).filter((c2) => hasArrived(c2, minute) && !taken.has(c2.id)).sort(
+    (a2, b) => Number(isWounded(rec(a2), minute)) - Number(isWounded(rec(b), minute)) || soldierStrength(rec(b), minute) - soldierStrength(rec(a2), minute) || a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0)
+  ).slice(0, MAX_SQUAD);
+}
+function stationShare(settlement, key5) {
+  const at = parseHexKey(key5);
+  if (!at) return 0;
+  const d = hexDistance(settlement, at);
+  if (d <= STATION_FULL_RADIUS) return 1;
+  return d <= STATION_HALF_RADIUS ? STATION_FAR_FACTOR : 0;
+}
+function strikeAt(s, settlementId) {
+  return s.aegis.attacks.some((x) => {
+    if (x.status === "waiting" || x.hex === null) return false;
+    const at = parseHexKey(x.hex);
+    return !!at && ownerOf(s.eden, at.q, at.r)?.id === settlementId;
+  });
+}
+function hexGarrison(s, key5, minute = s.minute, crewed, defenders) {
+  const at = parseHexKey(key5);
+  const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
+  if (!owner) return { militia: 0, soldiers: 0, wall: 0, turret: 0, story: 0, total: 0 };
+  const pop = settlementPops(s.colonists).get(owner.id) ?? 0;
+  const militia = MILITIA_BASE + MILITIA_PER_COLONIST * pop;
+  const share = stationShare(owner, key5);
+  let soldiers = 0;
+  for (const c2 of defenders ?? defendersAt(s, owner.id, minute)) {
+    soldiers += soldierStrength(c2.soldier, minute) * share;
+  }
+  let wall = 0;
+  let turret = 0;
+  const h = edenIndex(s.eden).get(key5);
+  if (h?.improvement !== void 0) {
+    const def2 = getImprovementDef(h.improvement);
+    if (def2.garrison !== void 0) {
+      const g = Math.round(def2.garrison * fortressFactor(s));
+      if (def2.crew === void 0) wall = g;
+      else if ((crewed ?? crewOf(s, owner)).has(key5)) turret = g;
+    }
+  }
+  const hold = s.campaign.hold;
+  const story2 = hold?.status === "running" && hold.hex === key5 ? hold.bonus : 0;
+  return {
+    militia,
+    soldiers: Math.round(soldiers),
+    wall,
+    turret,
+    story: story2,
+    total: Math.round(militia + soldiers + wall + turret + story2)
+  };
+}
+function localPressure(s, key5) {
+  const at = parseHexKey(key5);
+  if (!at) return 1;
+  let pressure = 1;
+  for (const h of s.eden.hexes) {
+    if (h.feature !== "foundry") continue;
+    const d = hexDistance(h, at);
+    if (d <= FOUNDRY_REACH) pressure += (FOUNDRY_REACH + 1 - d) * FOUNDRY_PRESSURE_STEP;
+  }
+  return pressure;
+}
+function weakestHexes(s, skip = /* @__PURE__ */ new Set()) {
+  const out = [];
+  const index = edenIndex(s.eden);
+  const centres = new Set(s.eden.settlements.map(settlementKey));
+  for (const st of s.eden.settlements) {
+    const crewed = crewOf(s, st);
+    const defenders = defendersAt(s, st.id, s.minute);
+    for (const key5 of st.held) {
+      if (skip.has(key5) || index.get(key5)?.contested !== void 0) continue;
+      const garrison = hexGarrison(s, key5, s.minute, crewed, defenders).total;
+      const pressure = localPressure(s, key5);
+      out.push({
+        hex: key5,
+        garrison,
+        pressure,
+        score: garrison / pressure,
+        centre: centres.has(key5)
+      });
+    }
+  }
+  return out.sort(
+    (a2, b) => a2.score - b.score || Number(a2.centre) - Number(b.centre) || (a2.hex < b.hex ? -1 : a2.hex > b.hex ? 1 : 0)
+  );
+}
+
+// src/shared/ground/cinders.ts
+var fail3 = (error) => ({ error });
+function trainCinder(s, a2) {
+  const c2 = typeof a2.colonistId === "string" ? s.colonists.find((x) => x.id === a2.colonistId) : void 0;
+  if (!c2?.soldier?.active) return fail3("colony.error.soldier_not_enlisted");
+  if (!groundWarOn(s) || dropBayTier(s) === 0) return fail3("colony.error.cinder_no_bay");
+  if (isCinder(c2)) return fail3("colony.error.cinder_already");
+  if ((c2.soldier.cinderUntil ?? 0) > s.minute) return fail3("colony.error.cinder_course");
+  if (!isAboard(s, c2)) return fail3("colony.error.mission_busy");
+  c2.soldier.cinderUntil = s.minute + CINDER_COURSE_MINUTES;
+  return { ok: true, events: [] };
+}
+function stepCinderCourses(s, now, events) {
+  for (const c2 of s.colonists) {
+    const rec = c2.soldier;
+    if (!rec || rec.cinderUntil === void 0 || rec.cinderUntil > now) continue;
+    delete rec.cinderUntil;
+    rec.cinder = true;
+    events.push({ type: "cinder_trained", minute: now, colonistId: c2.id });
+  }
+}
+var teamStrength = (s, ids, now) => ids.reduce((n, id) => {
+  const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+  return rec ? n + soldierStrength(rec, now) : n;
+}, 0);
+function dropToDefend(s, a2) {
+  const atk = s.aegis.attacks.find((x) => x.id === a2.attackId);
+  if (!atk || atk.status !== "warning" || atk.hex === null)
+    return fail3("colony.error.cinder_not_drop");
+  if (!groundWarOn(s)) return fail3("colony.error.cinder_no_bay");
+  const ids = a2.soldierIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > DEFENSE_DROP_MAX || (atk.dropIds?.length ?? 0) > 0) {
+    return fail3("colony.error.cinder_not_drop");
+  }
+  const crew = [];
+  for (const id of ids) {
+    const c2 = typeof id === "string" ? s.colonists.find((x) => x.id === id) : void 0;
+    if (!c2?.soldier?.active || crew.includes(c2)) return fail3("colony.error.unknown_colonist");
+    if (!isCinder(c2)) return fail3("colony.error.cinder_not_cinder");
+    if (!isAboard(s, c2)) return fail3("colony.error.mission_busy");
+    const why = notReady(c2.soldier, s.minute);
+    if (why) return fail3(why);
+    crew.push(c2);
+  }
+  const refused = dropRefusal(s, atk.hex, s.minute, atk.story === "convoy");
+  if (refused) return fail3(refused);
+  const strength = teamStrength(s, ids, s.minute);
+  const standing4 = atk.garrison !== void 0 && atk.garrison > 0 ? atk.garrison : hexGarrison(
+    s,
+    atk.hex,
+    s.minute,
+    void 0,
+    s.colonists.filter((c2) => atk.soldierIds.includes(c2.id))
+  ).total;
+  atk.garrison = standing4 + strength;
+  atk.dropIds = [...ids];
+  for (const c2 of crew) c2.soldier.missionId = atk.id;
+  atk.soldierIds = [...atk.soldierIds, ...ids.filter((id) => !atk.soldierIds.includes(id))];
+  s.ground.drops.push(s.minute);
+  const events = [
+    { type: "cinder_defense", minute: s.minute, attackId: atk.id, hex: atk.hex, strength }
+  ];
+  addSpike(s, "cinder_drop", SPIKES.cinder_drop, s.minute, events, regionOfHex(s, atk.hex));
+  return { ok: true, events };
+}
+
+// src/shared/missions/travel.ts
+function hexTravelMinutes(h) {
+  const base = TERRAIN_TRAVEL_MINUTES[h.terrain];
+  return hasRoad(h) ? Math.ceil(base / ROAD_SPEEDUP) : base;
+}
+function groundRoute(index, from, to) {
+  const path = [{ q: from.q, r: from.r }];
+  const costs = [];
+  let cur = from;
+  let gap = false;
+  while (hexDistance(cur, to) > 0) {
+    const d = hexDistance(cur, to);
+    let best;
+    let fallback;
+    for (const n of neighbours(cur)) {
+      if (hexDistance(n, to) !== d - 1) continue;
+      fallback ??= n;
+      const h = index.get(hexKey(n.q, n.r));
+      if (!h) continue;
+      const cost = hexTravelMinutes(h);
+      if (!best || cost < best.cost) best = { at: n, cost };
+    }
+    if (best) {
+      costs.push(best.cost);
+      cur = best.at;
+    } else {
+      gap = true;
+      costs.push(TERRAIN_TRAVEL_MINUTES.flats);
+      cur = fallback;
+    }
+    path.push({ q: cur.q, r: cur.r });
+  }
+  const round = gap ? wayRound(index, from, to) : null;
+  if (round) return round;
+  return { path, costs, minutes: costs.reduce((n, c2) => n + c2, 0) };
+}
+function wayRound(index, from, to) {
+  const start = { at: from, minutes: 0, cost: 0, prev: null, done: false };
+  const nodes = /* @__PURE__ */ new Map([[hexKey(from.q, from.r), start]]);
+  const goal = hexKey(to.q, to.r);
+  for (; ; ) {
+    let next;
+    for (const n of nodes.values()) if (!n.done && (!next || n.minutes < next.minutes)) next = n;
+    if (!next) return null;
+    if (hexKey(next.at.q, next.at.r) === goal) break;
+    next.done = true;
+    for (const at of neighbours(next.at)) {
+      const key5 = hexKey(at.q, at.r);
+      const h = index.get(key5);
+      if (!h) continue;
+      const cost = hexTravelMinutes(h);
+      const minutes = next.minutes + cost;
+      const seen = nodes.get(key5);
+      if (!seen) nodes.set(key5, { at, minutes, cost, prev: next, done: false });
+      else if (!seen.done && minutes < seen.minutes)
+        Object.assign(seen, { minutes, cost, prev: next });
+    }
+  }
+  const path = [];
+  const costs = [];
+  for (let n = nodes.get(goal); n; n = n.prev) {
+    path.unshift({ q: n.at.q, r: n.at.r });
+    if (n.prev) costs.unshift(n.cost);
+  }
+  return { path, costs, minutes: nodes.get(goal).minutes };
+}
+function groundMinutes(index, from, to) {
+  return groundRoute(index, from, to).minutes;
+}
+function departureFor(s, target, minute) {
+  const eden = s.eden;
+  const index = new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+  const descent = DESCENT_MINUTES;
+  const padDescent = Math.ceil(DESCENT_MINUTES * DESCENT_PAD_FACTOR);
+  const candidates = [];
+  for (const st of eden.settlements) candidates.push({ at: st, originId: st.id, descent });
+  for (const h of eden.hexes) {
+    if (h.improvement !== "landing_pad") continue;
+    const owner = ownerOf(eden, h.q, h.r) ?? nearestSettlement(eden, h.q, h.r);
+    if (owner) candidates.push({ at: h, originId: owner.id, descent: padDescent });
+  }
+  if (candidates.length === 0) {
+    const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
+    const period = shuttlePeriod(s);
+    const next = Math.ceil(minute / period) * period;
+    return {
+      originId: null,
+      origin: landing,
+      departAt: next,
+      descent,
+      ground: groundMinutes(index, landing, target)
+    };
+  }
+  let best;
+  for (const c2 of candidates) {
+    const ground = groundMinutes(index, c2.at, target);
+    if (!best || c2.descent + ground < best.descent + best.ground) {
+      best = {
+        originId: c2.originId,
+        origin: { q: c2.at.q, r: c2.at.r },
+        departAt: minute,
+        descent: c2.descent,
+        ground
+      };
+    }
+  }
+  return best;
+}
+function dropReturnAt(s, hex2, now) {
+  const eden = s.eden;
+  const index = new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
+  const at = parseHexKey(hex2) ?? { q: 0, r: 0 };
+  const home = nearestSettlement(eden, at.q, at.r) ?? parseHexKey(eden.landing) ?? { q: 0, r: 0 };
+  const ready = now + groundMinutes(index, at, home);
+  return nextPickup(s, ready) + DESCENT_MINUTES;
+}
+function nextPickup(s, minute) {
+  const shuttle = s.eden.shuttle;
+  const period = shuttlePeriod(s);
+  const late = (flyAt) => flyAt !== null && flyAt >= minute ? flyAt : null;
+  const flights = [];
+  if (!shuttle.destroyed) {
+    flights.push(nextRunOf({ ...shuttle, flyAt: late(shuttle.flyAt) }, minute - 1, period));
+  }
+  const second = shuttle.second;
+  if (second && !second.destroyed) {
+    flights.push(nextRunOfSecond({ ...second, flyAt: late(second.flyAt) }, minute - 1));
+  }
+  return flights.length > 0 ? Math.min(...flights) : Math.ceil(minute / period) * period;
+}
+function dropOrigin(s, hex2) {
+  const at = parseHexKey(hex2) ?? { q: 0, r: 0 };
+  const owner = nearestSettlement(s.eden, at.q, at.r);
+  return { id: owner?.id ?? null, at: parseHexKey(s.eden.landing) ?? { q: 0, r: 0 } };
+}
+
+// src/shared/campaign/convoy.ts
+var newConvoy = () => ({
+  status: "ready",
+  route: null,
+  path: [],
+  costs: [],
+  total: 0,
+  progress: 0,
+  ambushAt: [],
+  passed: 0,
+  attackId: null,
+  soldierIds: [],
+  settlerIds: []
+});
+var originOf = (s) => s.eden.settlements[0] ?? parseHexKey(s.eden.landing) ?? { q: 0, r: 0 };
+var REGION_ORDER = ["silverrun_basin", "glass_flats", "ashfall_canyon"];
+function convoyDestination(s) {
+  const from = originOf(s);
+  const off = (h) => Math.abs(hexDistance(h, from) - CONVOY_DISTANCE);
+  for (const region of REGION_ORDER) {
+    const best = s.eden.hexes.filter((h) => h.region === region && settleable(s, h)).sort((a2, b) => off(a2) - off(b) || a2.q - b.q || a2.r - b.r)[0];
+    if (best) return { q: best.q, r: best.r, found: true };
+  }
+  const far = [...s.eden.settlements].sort(
+    (a2, b) => hexDistance(b, from) - hexDistance(a2, from)
+  )[0];
+  return far ? { q: far.q, r: far.r, found: false } : { ...from, found: false };
+}
+function cheapestWay(index, from, to, cost) {
+  const less = (a2, b) => {
+    const i = a2.findIndex((n, j) => n !== b[j]);
+    return i >= 0 && a2[i] < b[i];
+  };
+  const goal = hexKey(to.q, to.r);
+  const nodes = /* @__PURE__ */ new Map([
+    [hexKey(from.q, from.r), { at: from, total: null, prev: null, done: false }]
+  ]);
+  for (; ; ) {
+    let next;
+    for (const n of nodes.values()) {
+      if (!n.done && (!next || less(n.total ?? [], next.total ?? []))) next = n;
+    }
+    if (!next) return null;
+    if (hexKey(next.at.q, next.at.r) === goal) break;
+    next.done = true;
+    for (const at of neighbours(next.at)) {
+      const key5 = hexKey(at.q, at.r);
+      const h = index.get(key5);
+      if (!h) continue;
+      const step = cost(h, key5);
+      const total = step.map((n, i) => n + (next.total?.[i] ?? 0));
+      const seen = nodes.get(key5);
+      if (!seen) nodes.set(key5, { at, total, prev: next, done: false });
+      else if (!seen.done && seen.total && less(total, seen.total))
+        Object.assign(seen, { total, prev: next });
+    }
+  }
+  const path = [];
+  for (let n = nodes.get(goal); n; n = n.prev) path.unshift(n.at);
+  return path;
+}
+function planConvoy(s, route) {
+  const def2 = CONVOY_ROUTES[route];
+  const from = originOf(s);
+  const to = convoyDestination(s);
+  const index = edenIndex(s.eden);
+  const zone = aegisZoneKeys(s.eden.hexes);
+  const goal = hexKey(to.q, to.r);
+  const unsafe = (h, key5) => key5 !== goal && (!h.revealed || zone.has(key5)) ? 1 : 0;
+  const highway = cheapestWay(index, from, to, (h, key5) => [unsafe(h, key5), hexTravelMinutes(h), 1]) ?? groundRoute(index, from, to).path;
+  let way = highway;
+  if (route === "river") {
+    const taken = new Set(highway.map((h) => hexKey(h.q, h.r)));
+    way = cheapestWay(index, from, to, (h, key5) => [
+      unsafe(h, key5),
+      key5 !== goal && taken.has(key5) ? 1 : 0,
+      hexTravelMinutes(h) * (h.river ? 1 : 2),
+      1
+    ]) ?? highway;
+  }
+  const walk2 = (path) => path.slice(1).map((at) => {
+    const h = index.get(hexKey(at.q, at.r));
+    return h ? hexTravelMinutes(h) : TERRAIN_TRAVEL_MINUTES.flats;
+  });
+  const sum2 = (ns) => ns.reduce((n, c2) => n + c2, 0);
+  const total = Math.max(
+    def2.ambushes + 1,
+    Math.ceil(sum2(walk2(highway)) * CONVOY_TIME_FACTOR * def2.time)
+  );
+  const raw = walk2(way);
+  const whole = sum2(raw) || 1;
+  let done2 = 0;
+  let spent = 0;
+  const costs = raw.map((c2) => {
+    done2 += c2;
+    const upTo = Math.round(total * done2 / whole);
+    const share = upTo - spent;
+    spent = upTo;
+    return share;
+  });
+  const ambushAt = Array.from(
+    { length: def2.ambushes },
+    (_, i) => Math.floor(total * (i + 1) / (def2.ambushes + 1))
+  );
+  return { path: way.map((h) => hexKey(h.q, h.r)), costs, total, ambushAt };
+}
+function convoyHex(v) {
+  let left = v.progress;
+  let i = 0;
+  while (i < v.costs.length && left >= v.costs[i]) left -= v.costs[i++];
+  return v.path[i] ?? v.path[v.path.length - 1] ?? "0,0";
+}
+function settlerPool(s) {
+  return s.colonists.filter(
+    (c2) => isAboard(s, c2) && !c2.soldier?.active && !c2.building && !c2.locked && (c2.injuredUntil ?? 0) <= s.minute && s.eden.shuttle.pilot !== c2.id && !s.vault.responders.some((r) => r.id === c2.id)
+  ).sort(
+    (a2, b) => Number(a2.roomId !== null) - Number(b.roomId !== null) || a2.id.length - b.id.length || (a2.id < b.id ? -1 : 1)
+  );
+}
+function escortRefusal(s, ids) {
+  if (!Array.isArray(ids) || ids.length < MIN_SQUAD || ids.length > MAX_SQUAD) {
+    return "colony.error.mission_bad_squad";
+  }
+  if (new Set(ids).size !== ids.length) return "colony.error.mission_bad_squad";
+  const squad2 = [];
+  for (const id of ids) {
+    const c2 = typeof id === "string" ? s.colonists.find((x) => x.id === id) : void 0;
+    if (!c2) return "colony.error.unknown_colonist";
+    if (!c2.soldier?.active) return "colony.error.soldier_not_enlisted";
+    if (!isAboard(s, c2)) return "colony.error.mission_busy";
+    const why = notReady(c2.soldier, s.minute);
+    if (why) return why;
+    squad2.push(c2);
+  }
+  const leads = (c2) => RANK_LEVEL[c2.soldier.rank] >= LEADER_RANK_LEVEL;
+  if (!squad2.some(leads) && s.colonists.some((c2) => c2.soldier?.active === true && leads(c2))) {
+    return "colony.error.mission_no_leader";
+  }
+  return null;
+}
+function startConvoy(s, route, soldierIds, events) {
+  const c2 = s.campaign;
+  const v = c2.act2?.convoy;
+  if (c2.phase !== "convoy" || !v || v.status !== "ready") return "colony.error.convoy_not_ready";
+  if (route !== "river" && route !== "highway") return "colony.error.convoy_bad_route";
+  const why = escortRefusal(s, soldierIds);
+  if (why) return why;
+  const settlers = settlerPool(s).slice(0, CONVOY_SETTLERS);
+  if (settlers.length < CONVOY_SETTLERS) return "colony.error.convoy_away";
+  const plan = planConvoy(s, route);
+  Object.assign(v, {
+    ...newConvoy(),
+    ...plan,
+    status: "moving",
+    route,
+    soldierIds: [...soldierIds],
+    settlerIds: settlers.map((x) => x.id)
+  });
+  for (const x of settlers) {
+    x.convoy = true;
+    x.roomId = null;
+    x.locked = false;
+  }
+  for (const id of soldierIds) {
+    const x = s.colonists.find((y) => y.id === id);
+    x.roomId = null;
+    x.soldier.missionId = "convoy";
+    delete x.soldier.training;
+  }
+  const def2 = CONVOY_ROUTES[route];
+  if (def2.spike > 0) {
+    addSpike(s, "convoy", def2.spike, s.minute, events, "silverrun_basin", { flat: true });
+  }
+  if (!hasFlag(c2, "convoy_route_chosen")) {
+    addFlag(c2, "convoy_route_chosen");
+    moveTrust(s, def2.trust.who, def2.trust.points * 5, "story", s.minute, events);
+  }
+  c2.choices.route = route;
+  story(events, s.minute, "convoy_started", route);
+  return null;
+}
+function release(s, v, settlementId) {
+  const back = /* @__PURE__ */ new Set();
+  for (const c2 of s.colonists) {
+    if (v.settlerIds.includes(c2.id) && c2.convoy) {
+      delete c2.convoy;
+      c2.roomId = null;
+      c2.locked = false;
+      back.add(c2.id);
+      if (settlementId !== null) c2.settlementId = settlementId;
+    }
+    if (v.soldierIds.includes(c2.id) && c2.soldier?.missionId === "convoy") {
+      c2.soldier.missionId = null;
+      back.add(c2.id);
+    }
+  }
+  autoAssignColonists(s, back);
+}
+function abortConvoy(s, events) {
+  const v = s.campaign.act2?.convoy;
+  if (s.campaign.phase !== "convoy" || !v || v.status !== "moving") {
+    return "colony.error.convoy_not_moving";
+  }
+  if (v.attackId !== null) return "colony.error.convoy_under_attack";
+  release(s, v, null);
+  Object.assign(v, newConvoy());
+  story(events, s.minute, "convoy_turned_back");
+  return null;
+}
+var escort = (s, v) => v.soldierIds.flatMap((id) => {
+  const c2 = s.colonists.find((x) => x.id === id);
+  return c2?.soldier?.active && c2.soldier.missionId === "convoy" ? [c2] : [];
+});
+function ambush(s, v, now, events) {
+  const guards = escort(s, v);
+  const hex2 = convoyHex(v);
+  const tier = Math.min(CONVOY_AMBUSH_TIER, tierCap(s));
+  const id = `a${s.nextId++}`;
+  const ids = guards.map((c2) => c2.id);
+  const attack = {
+    id,
+    status: "warning",
+    tier,
+    hex: hex2,
+    dueAt: now,
+    landAt: now + warningMinutes(s),
+    choice: "none",
+    soldierIds: ids,
+    garrison: teamStrength(s, ids, now) + CONVOY_SETTLER_GARRISON * v.settlerIds.length,
+    garrisonSize: attackUnits(attackPods(tier)),
+    battleSeed: seedFromString(`${s.seed}:${id}`),
+    contactAt: null,
+    openedAt: null,
+    story: "convoy"
+  };
+  s.aegis.attacks.push(attack);
+  v.attackId = id;
+  events.push({
+    type: "counterattack_warning",
+    minute: now,
+    attackId: id,
+    hex: hex2,
+    tier,
+    landAt: attack.landAt
+  });
+  story(events, now, "convoy_ambush", void 0, v.passed + 1);
+}
+function ambushResolved(s, held, now, events) {
+  const v = s.campaign.act2?.convoy;
+  if (!v || v.status !== "moving") return;
+  v.attackId = null;
+  if (held) {
+    v.passed++;
+    story(events, now, "convoy_ambush_won", void 0, v.passed);
+    return;
+  }
+  v.progress = v.passed > 0 ? v.ambushAt[v.passed - 1] : 0;
+  for (const c2 of s.colonists) {
+    if (v.settlerIds.includes(c2.id)) {
+      c2.injuredUntil = Math.max(c2.injuredUntil ?? 0, now + CONVOY_INJURY_MINUTES);
+    }
+  }
+  story(events, now, "convoy_lost_ground");
+}
+function arrive(s, v, now, events) {
+  const c2 = s.campaign;
+  const index = edenIndex(s.eden);
+  const end = parseHexKey(v.path[v.path.length - 1] ?? "");
+  const hex2 = end ? index.get(hexKey(end.q, end.r)) : void 0;
+  let home;
+  const spot = hex2 && settleable(s, hex2) ? hex2 : void 0;
+  const chosen = spot ?? (() => {
+    const to = convoyDestination(s);
+    return to.found ? index.get(hexKey(to.q, to.r)) : void 0;
+  })();
+  if (chosen) {
+    chosen.revealed = true;
+    events.push(...settle(s, index, chosen).events);
+    const founded = s.eden.settlements[s.eden.settlements.length - 1];
+    founded.stockpile.rations = CONVOY_SUPPLIES;
+    home = founded.id;
+  } else {
+    const near = (end && ownerOf(s.eden, end.q, end.r)) ?? s.eden.settlements[s.eden.settlements.length - 1];
+    home = near?.id ?? null;
+  }
+  release(s, v, home);
+  revealAll(s.eden, index);
+  v.status = "arrived";
+  v.attackId = null;
+  story(events, now, "convoy_arrived");
+  c2.phase = "plough";
+  c2.done = [];
+  c2.chapterStartedAt = now;
+  const lair = c2.sites.plough;
+  const at = lair === void 0 ? void 0 : index.get(lair);
+  if (at) at.revealed = true;
+  story(events, now, "plough_open");
+}
+function stepConvoy(s, now, events) {
+  const v = s.campaign.act2?.convoy;
+  if (!v || v.status !== "moving") return false;
+  if (v.attackId !== null) {
+    if (!s.aegis.attacks.some((a2) => a2.id === v.attackId)) v.attackId = null;
+    return false;
+  }
+  if (escort(s, v).length === 0) {
+    release(s, v, null);
+    Object.assign(v, newConvoy());
+    story(events, now, "convoy_turned_back");
+    return true;
+  }
+  if (!isOnline(s.aegis, now)) return false;
+  const next = v.ambushAt[v.passed];
+  if (next !== void 0 && v.progress >= next) {
+    if (isHereNow(s.aegis, now) && !sweeping(s, now)) ambush(s, v, now, events);
+    return false;
+  }
+  v.progress = Math.min(next ?? v.total, v.progress + 1);
+  if (v.progress >= v.total) {
+    arrive(s, v, now, events);
+    return true;
+  }
+  return false;
+}
+
+// src/shared/missions/autoresolve.ts
+var WALKOVER_MARGIN = 10;
+function missionOdds(i) {
+  const margin = i.garrison > 0 ? i.strength / i.garrison : WALKOVER_MARGIN;
+  const base = CHANCE_BASE + CHANCE_PER_MARGIN * (margin - 1);
+  const intel = INTEL_BONUS[i.intel];
+  const doctrine = DOCTRINES[i.doctrine].chance;
+  const alert = 0 - ALERT_PENALTY_PER_TIER * Math.max(0, i.alertTier - 1);
+  const officer = i.bonus ?? 0;
+  const raw = Math.round(base + intel + doctrine + alert + officer);
+  const max = Math.min(CHANCE_MAX, i.maxChance ?? CHANCE_MAX);
+  return {
+    margin,
+    max,
+    chance: Math.min(max, Math.max(CHANCE_MIN, raw)),
+    parts: { base: Math.round(base), intel, doctrine, alert, ...officer ? { officer } : {} }
+  };
+}
+function classifyRoll(roll, chance) {
+  if (roll <= chance) {
+    const under = chance - roll;
+    if (under >= CLEAN_MARGIN) return "clean";
+    if (under >= SUCCESS_MARGIN) return "success";
+    return "hard";
+  }
+  return roll - chance <= PARTIAL_OVER ? "partial" : "failure";
+}
+var isSuccess = (o) => o === "clean" || o === "success" || o === "hard";
+function casualtyRisk(outcome, squadHasMedic, armorMark) {
+  const base = CASUALTIES[outcome];
+  if (base.death <= 0) return { injury: base.injury, death: 0 };
+  const halved = base.death * (squadHasMedic ? MEDIC_DEATH_FACTOR : 1);
+  return { injury: base.injury, death: Math.max(0, halved - armorMark * ARMOR_DEATH_POINTS) };
+}
+function rollMission(odds, squad2, squadHasMedic, rng, deaths) {
+  const roll = rng.int(1, 100);
+  const outcome = classifyRoll(roll, odds.chance);
+  const injured = [];
+  const dead = [];
+  for (const f of squad2) {
+    const risk = casualtyRisk(outcome, squadHasMedic, f.armorMark);
+    const u = rng.next() * 100;
+    if (u < risk.death) (deaths ? dead : injured).push(f.id);
+    else if (u < risk.death + risk.injury) injured.push(f.id);
+  }
+  return { roll, outcome, injured, dead };
+}
+
+// src/data/calls/archetypes.ts
+var DAY2 = 24 * 60;
+var call = (d) => ({
+  ...d,
+  nameKey: `call.${d.id}.name`,
+  openKeys: [`call.${d.id}.open.0`, `call.${d.id}.open.1`, `call.${d.id}.open.2`],
+  payKey: `call.${d.id}.pay`,
+  costKey: `call.${d.id}.cost`
+});
+var ARCHETYPES = [
+  call({
+    id: "pod_beacon",
+    act: 1,
+    chapter: 3,
+    kind: "recovery",
+    survivors: 4,
+    hex: {},
+    pods: [
+      ["mote", "mote", "skitter"],
+      ["mote", "skitter", "skitter"]
+    ],
+    weight: 0.95,
+    pay: { colonists: [4, 10] },
+    cost: { id: "gone" },
+    twists: ["scattered", "guest", "false_call", "no_dropship", "borrowed_ground", "hard_light"],
+    objectiveKey: "call.pod_beacon.objective"
+  }),
+  call({
+    id: "supply_column",
+    act: 1,
+    chapter: 3,
+    kind: "assault",
+    hex: { terrain: ["flats", "canyon", "glass", "ash"] },
+    pods: [
+      ["mote", "skitter", "warden"],
+      ["mote", "mote", "warden"]
+    ],
+    weight: 1,
+    pay: { alloys: [200, 260], salvage: [25, 30] },
+    cost: { id: "strike_boost", amount: 0.1 },
+    twists: ["second_wave", "double_prize", "scattered", "borrowed_ground", "hard_light", "guest"]
+  }),
+  call({
+    id: "downed_drone",
+    act: 1,
+    chapter: 3,
+    kind: "gather",
+    hex: {},
+    pods: [
+      ["skitter", "mote", "warden"],
+      ["mote", "mote", "skitter"]
+    ],
+    weight: 1,
+    pay: { data: [80, 100], intelHexes: 2 },
+    cost: { id: "noise", detection: 3, footprint: 2, minutes: 2 * DAY2 },
+    twists: [
+      "already_looted",
+      "borrowed_ground",
+      "no_dropship",
+      "scattered",
+      "false_call",
+      "guest"
+    ]
+  }),
+  call({
+    id: "precursor_cache",
+    act: 1,
+    chapter: 4,
+    kind: "capture",
+    hex: {},
+    pods: [
+      ["skitter", "skitter", "mote"],
+      ["warden", "mote"]
+    ],
+    weight: 1.05,
+    pay: { salvage: [30, 40] },
+    cost: { id: "seals" },
+    twists: ["double_prize", "hard_light", "second_wave", "already_looted", "borrowed_ground"],
+    objectiveKey: "call.precursor_cache.objective"
+  }),
+  call({
+    id: "listening_post",
+    act: 2,
+    chapter: 5,
+    kind: "sabotage",
+    hex: {},
+    pods: [
+      ["skitter", "warden"],
+      ["mote", "warden", "skitter", "skitter"]
+    ],
+    weight: 0.95,
+    pay: { signature: 3 },
+    cost: { id: "signature", amount: 2, minutes: 2 * DAY2 },
+    twists: ["second_wave", "hard_light", "scattered", "no_dropship", "borrowed_ground"],
+    objectiveKey: "call.listening_post.objective"
+  }),
+  call({
+    id: "cut_off_crew",
+    act: 2,
+    chapter: 5,
+    kind: "recovery",
+    battle: "rescue",
+    survivors: 3,
+    hex: {},
+    pods: [
+      ["warden", "skitter", "skitter"],
+      ["mote", "mote", "skitter"]
+    ],
+    weight: 0.95,
+    pay: { colonists: [3, 5], rareTrait: true },
+    cost: { id: "gone" },
+    twists: ["second_wave", "scattered", "guest", "false_call", "no_dropship", "borrowed_ground"]
+  }),
+  call({
+    id: "garrison_relief",
+    act: 2,
+    chapter: 5,
+    kind: "assault",
+    hex: { nearHeld: true },
+    pods: [
+      ["warden", "skitter", "skitter"],
+      ["mote", "mote", "warden"]
+    ],
+    weight: 1,
+    pay: { stopsStrike: true },
+    cost: { id: "strike" },
+    twists: ["second_wave", "hard_light", "borrowed_ground", "guest", "scattered"]
+  }),
+  call({
+    id: "courier_hunt",
+    act: 2,
+    chapter: 5,
+    kind: "assault",
+    hex: {},
+    pods: [["skitter"], ["mote", "skitter"]],
+    courier: "stalker",
+    weight: 1,
+    pay: { intelRegion: true },
+    cost: { id: "region_garrisons", amount: 0.1, minutes: 2 * DAY2 },
+    twists: ["scattered", "borrowed_ground", "guest", "hard_light"],
+    clock: { turns: 60, chance: -5 },
+    objectiveKey: "call.courier_hunt.objective"
+  }),
+  call({
+    id: "storm_salvage",
+    act: 2,
+    chapter: 5,
+    kind: "gather",
+    hex: { region: "glass_flats", terrain: ["glass", "ash", "canyon"] },
+    pods: [
+      ["skitter", "skitter", "warden"],
+      ["mote", "mote", "skitter"]
+    ],
+    weight: 1,
+    pay: { alloys: [100, 140], salvage: [20, 30], gearPercent: 33 },
+    cost: { id: "buried" },
+    twists: ["already_looted", "double_prize", "no_dropship", "false_call", "borrowed_ground"]
+  }),
+  call({
+    id: "quiet_ground",
+    act: 2,
+    chapter: 5,
+    kind: "scout",
+    battle: "hack_relay",
+    silent: true,
+    hex: {},
+    pods: [
+      ["mote", "mote", "skitter", "warden"],
+      ["mote", "skitter", "warden"]
+    ],
+    weight: 1,
+    pay: { detection: 5 },
+    cost: { id: "nothing" },
+    twists: ["borrowed_ground", "guest", "no_dropship", "scattered"],
+    objectiveKey: "call.quiet_ground.objective"
+  })
+];
+var getArchetype = (id) => ARCHETYPES.find((a2) => a2.id === id);
+
+// src/data/calls/balance.ts
+var HOUR3 = 60;
+var DAY3 = 24 * HOUR3;
+var CALLS_FROM_CHAPTER = 3;
+var CALL_GAP = [18 * HOUR3, 30 * HOUR3];
+var CALL_FIRST_DELAY = [0, 6 * HOUR3];
+var CALL_OPEN = [20 * HOUR3, 36 * HOUR3];
+var CALL_CHAPTER_QUIET = 12 * HOUR3;
+var CALL_UNTOUCHED = 2 * DAY3;
+var CALL_MAX_OPEN = 2;
+var CALL_PAIR_PERCENT = 100 / 3;
+var CALL_PAIR_DISTANCE = 5;
+var CALL_HEX_RANGE = [2, 7];
+var CALL_LEAD_PERCENT = 20;
+var CALL_LEAD_DELAY = [4 * HOUR3, 40 * HOUR3];
+var CALL_CHAIN_MAX = 3;
+var CALL_LEAD_PAY = 1.25;
+var CALL_MODIFIER_PERCENT = 50;
+var CALL_GUARD_WEIGHT = { 1: 217, 2: 359 };
+var CALL_CHANCE_MAX = 90;
+var CALL_PARTIAL_PAY = 0.5;
+var CALL_AWAY_STRENGTH = 0.5;
+var CALL_WALK_FACTOR = 3;
+var CALL_WALK_MINUTES = 60;
+var CALL_WALK_FATIGUE = 2;
+var CALL_GUEST_INJURY = 8 * HOUR3;
+var CALL_GUEST_MARK = 1;
+var CALL_GEAR = ["ammo_pouch", "plating"];
+var CALL_RARE_TRAITS = [
+  "steady_hands",
+  "born_farmer",
+  "tunnel_rat",
+  "sharp_mind",
+  "camp_cook"
+];
+
+// src/data/calls/twists.ts
+var twist = (id, d = {}) => ({
+  id,
+  nameKey: `call.twist.${id}.name`,
+  descKey: `call.twist.${id}.desc`,
+  chance: 0,
+  garrison: 0,
+  pay: 1,
+  conflicts: [],
+  ...d
+});
+var TWISTS = [
+  twist("second_wave"),
+  twist("double_prize", { garrison: 0.05, pay: 2, conflicts: ["contested"] }),
+  twist("scattered", { garrison: -0.05, chance: -5 }),
+  twist("borrowed_ground"),
+  twist("guest", { garrison: -0.05 }),
+  // Bait is a fight already: no second claim on the ground on top of it.
+  twist("false_call", { garrison: 0.05, conflicts: ["contested"] }),
+  twist("already_looted", { garrison: -0.05, pay: 0.6, conflicts: ["relic", "contested"] }),
+  twist("hard_light", { garrison: 0.05 }),
+  twist("no_dropship", { garrison: -0.05 })
+];
+var CALL_PAIRING_WEIGHT = {
+  "supply_column:borrowed_ground": 0.1,
+  "downed_drone:borrowed_ground": 0.1,
+  "precursor_cache:already_looted": 0.1,
+  "listening_post:no_dropship": 0.05,
+  "garrison_relief:second_wave": 0.1,
+  "storm_salvage:false_call": 0.15,
+  "cut_off_crew:borrowed_ground": 0.1,
+  "cut_off_crew:second_wave": 0.08,
+  "precursor_cache:second_wave": -0.1
+};
+var TRAP_WEIGHT = 0.2;
+var getTwist = (id) => TWISTS.find((t) => t.id === id);
+var WAVE_TURNS = [4, 5, 6];
+var WAVE_UNITS = [
+  ["mote", "mote", "skitter"],
+  ["skitter", "skitter", "mote"],
+  ["skitter", "warden", "mote"]
+];
+var ELITE_PODS = [
+  ["skitter", "skitter"],
+  ["skitter", "skitter"],
+  ["stalker", "warden"]
+];
+var TRAP_ODDS = [20, 30, 40];
+var TRAP_PODS = [
+  ["mote", "mote", "skitter"],
+  ["skitter", "skitter", "mote"],
+  ["warden", "sentry", "skitter"]
+];
+var TRAP_PAY = 1.5;
+var HARD_LIGHT_SHIELD = 2;
+var HARD_LIGHT_ENGINEER = 0.07;
+
+// src/shared/calls/garrison.ts
+var byTier = (list, tier) => list[Math.min(list.length, Math.max(1, tier)) - 1];
+function callPods(c2, trap) {
+  const def2 = getArchetype(c2.archetype);
+  let pods = garrisonAtTier(def2.pods, c2.tier);
+  if (def2.courier) pods = pods.map((p, i) => i === 0 ? [def2.courier, ...p] : p);
+  if (c2.twist === "already_looted")
+    pods = pods.map((p) => p.length > 1 ? p.slice(0, -1) : [...p]);
+  if (c2.twist === "double_prize") pods = [...pods, [...byTier(ELITE_PODS, c2.tier)]];
+  if (trap && c2.twist === "false_call" && c2.trap === true) {
+    pods = [...pods, [...byTier(TRAP_PODS, c2.tier)]];
+  }
+  return pods;
+}
+function callWave(c2) {
+  if (c2.twist !== "second_wave" || c2.wave === void 0) return null;
+  return WAVE_UNITS[c2.wave] ?? null;
+}
+function callStrength(c2, act, trap) {
+  const sprung = trap && c2.twist === "false_call" && c2.trap === true;
+  return CALL_GUARD_WEIGHT[act >= 2 ? 2 : 1] * getArchetype(c2.archetype).weight * (1 + getTwist(c2.twist).garrison) * (1 + (CALL_PAIRING_WEIGHT[`${c2.archetype}:${c2.twist}`] ?? 0)) * (sprung ? 1 + TRAP_WEIGHT : 1);
+}
+function scaledPods(pods, share) {
+  const out = pods.map((p) => [...p]);
+  if (share === 1 || out.length === 0) return out;
+  const want = garrisonValue(out) * share;
+  const mote = ENEMY_VALUE.mote;
+  if (share > 1) {
+    const n = Math.max(1, Math.round((want - garrisonValue(out)) / mote));
+    for (let i = 0; i < n; i++) out[out.length - 1].push("mote");
+    return out;
+  }
+  while (garrisonValue(out) > want && out.reduce((n, p) => n + p.length, 0) > 1) {
+    const last = out[out.length - 1];
+    last.pop();
+    if (last.length === 0) out.pop();
+  }
+  return out;
+}
+
+// src/shared/aegis/counterattack.ts
+var DAY4 = 1440;
+var hexPair = (key5) => {
+  const at = parseHexKey(key5);
+  return at ? [at.q, at.r] : [0, 0];
+};
+function attackPods(tier, share = 1) {
+  const force = ATTACK_FORCE[Math.min(ATTACK_FORCE.length, Math.max(1, tier)) - 1] ?? [];
+  return scaledPods(force, share);
+}
+var attackUnits = (pods) => pods.reduce((n, pod) => n + pod.length, 0);
+var defenseMinMinutes = (units) => Math.min(DEFENSE_MIN_MAX, DEFENSE_MIN_BASE + DEFENSE_MIN_PER_UNIT * Math.max(0, units));
+var committed = (s, except) => new Set(s.aegis.attacks.flatMap((x) => x === except ? [] : x.soldierIds));
+function warningMinutes(s) {
+  const held = heldKeys(s.eden);
+  const mast = s.eden.hexes.some(
+    (h) => h.improvement !== void 0 && (getImprovementDef(h.improvement).warning ?? 0) > 0 && held.has(hexKey(h.q, h.r))
+  );
+  return WARNING_MINUTES + (mast ? SENSOR_MAST_WARNING_MINUTES : 0);
+}
+function attackStrength(s, a2) {
+  const base = Math.round(garrisonValue(attackPods(a2.tier)) * ATTACK_FORCE_SCALE * (a2.force ?? 1));
+  return a2.hex === null ? base : Math.round(base * localPressure(s, a2.hex));
+}
+function beginWarning(s, a2, hex2, now, events) {
+  if (s.calls && s.calls.strikeBoost > 0 && a2.story === void 0) {
+    a2.force = (a2.force ?? 1) * (1 + s.calls.strikeBoost);
+    a2.garrisonSize = attackUnits(attackPods(a2.tier, a2.force));
+    s.calls.strikeBoost = 0;
+  }
+  a2.hex = hex2;
+  a2.status = "warning";
+  a2.landAt = now + warningMinutes(s);
+  const owner = ownerOf(s.eden, ...hexPair(hex2));
+  const defenders = owner ? defendersAt(s, owner.id, now, committed(s, a2)) : [];
+  a2.soldierIds = defenders.map((c2) => c2.id);
+  a2.garrison = hexGarrison(s, hex2, now, void 0, defenders).total;
+  events.push({
+    type: "counterattack_warning",
+    minute: now,
+    attackId: a2.id,
+    hex: hex2,
+    tier: a2.tier,
+    landAt: a2.landAt
+  });
+}
+function startWarning(s, a2, now, events) {
+  const skip = new Set(s.aegis.attacks.flatMap((x) => x.hex !== null && x !== a2 ? [x.hex] : []));
+  const weakest = weakestHexes(s, skip);
+  const target = weakest.find((w2) => w2.hex === a2.target) ?? weakest[0];
+  if (!target) return false;
+  const riled = riledTier(s, a2.tier, regionOfHex(s, target.hex), now, tierCap(s));
+  if (riled !== a2.tier) {
+    a2.tier = riled;
+    a2.garrisonSize = attackUnits(attackPods(riled, a2.force));
+  }
+  beginWarning(s, a2, target.hex, now, events);
+  return true;
+}
+function newAttack(s, tier, now) {
+  const id = `a${s.nextId++}`;
+  return {
+    id,
+    status: "waiting",
+    tier,
+    hex: null,
+    dueAt: now,
+    landAt: now,
+    choice: "none",
+    soldierIds: [],
+    garrison: 0,
+    garrisonSize: attackUnits(attackPods(tier)),
+    battleSeed: seedFromString(`${s.seed}:${id}`),
+    contactAt: null,
+    openedAt: null
+  };
+}
+function fire(s, now, events) {
+  const a2 = s.aegis;
+  if (heldKeys(s.eden).size === 0) return;
+  if (holdRunning(s)) return;
+  const attack = newAttack(s, tierCapped(s), now);
+  if (isOnline(a2, now)) {
+    if (boardsInstead(s, attack.id)) {
+      launchBoarding(s, attack.id, attack.tier, now, events);
+      return;
+    }
+    if (startWarning(s, attack, now, events)) a2.attacks.push(attack);
+  } else if (!a2.attacks.some((x) => x.status === "waiting" && x.target === void 0)) {
+    a2.attacks.push(attack);
+  }
+}
+var holdRunning = (s) => s.campaign.hold?.status === "running";
+var tierCapped = (s) => Math.min(tierCap(s), s.aegis.tier);
+function contest(s, hex2, force) {
+  const h = edenIndex(s.eden).get(hex2);
+  if (h) h.contested = { left: CONTESTED_MINUTES, force };
+}
+var finalHeld = (s, a2) => a2.story !== "hold_final" || (s.campaign.hold?.sacrifice ?? null) !== null;
+function finish(s, a2) {
+  if (a2.hex !== null) {
+    for (const id of a2.dropIds ?? []) {
+      const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+      if (rec) rec.homeAt = dropReturnAt(s, a2.hex, s.minute);
+    }
+  }
+  const escort2 = a2.story === "convoy" ? s.campaign.act2?.convoy?.soldierIds ?? [] : [];
+  for (const id of a2.soldierIds) {
+    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+    if (rec && (rec.missionId === a2.id || escort2.includes(id) && rec.missionId === null)) {
+      rec.missionId = escort2.includes(id) ? "convoy" : null;
+    }
+  }
+  s.aegis.attacks = s.aegis.attacks.filter((x) => x.id !== a2.id);
+}
+function applyToSoldiers(s, ids, injured, xp, now) {
+  for (const id of ids) {
+    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+    if (!rec) continue;
+    rec.xp += xp(id);
+    rec.rank = promotedRank(rec.rank, rec.xp);
+    if (injured.includes(id))
+      rec.woundedUntil = Math.max(rec.woundedUntil, now + healMinutes(s, WOUND_RECOVERY_MINUTES));
+  }
+}
+function fighters(s, a2) {
+  const out = [];
+  for (const id of a2.soldierIds) {
+    const c2 = s.colonists.find((x) => x.id === id);
+    const rec = c2?.soldier;
+    if (!c2 || !rec?.active) continue;
+    const escorting = a2.story === "convoy" && rec.missionId === "convoy";
+    if (rec.missionId !== null && rec.missionId !== a2.id && !escorting) continue;
+    out.push(c2);
+  }
+  return out;
+}
+var garrisonFor = (s, a2, now) => a2.garrison !== void 0 && a2.garrison > 0 ? a2.garrison : hexGarrison(s, a2.hex, now).total;
+function autoResolve(s, a2, now, events, doctrine) {
+  const hex2 = a2.hex;
+  const strength = garrisonFor(s, a2, now);
+  const force = attackStrength(s, a2);
+  const odds = missionOdds({
+    strength,
+    garrison: force,
+    intel: DEFENSE_INTEL,
+    doctrine,
+    alertTier: a2.tier,
+    bonus: autoPoints(s)
+    // Okafor-Reyes's trust (High)
+  });
+  const squad2 = fighters(s, a2).map((c2) => ({
+    id: c2.id,
+    armorMark: c2.soldier.armorMark,
+    classId: c2.soldier.classId
+  }));
+  const roll = rollMission(
+    odds,
+    squad2,
+    squad2.some((f) => f.classId === "medic"),
+    new Rng(a2.battleSeed),
+    AUTO_RESOLVE_DEATHS
+  );
+  const held = roll.outcome !== "failure" && finalHeld(s, a2);
+  const ratio = strength > 0 ? Math.min(1, force / strength) : 1;
+  const xp = odds.chance >= CHANCE_MAX ? 0 : Math.floor(DEFENSE_XP * AUTO_XP_FACTOR * ratio);
+  applyToSoldiers(
+    s,
+    squad2.map((f) => f.id),
+    roll.injured,
+    () => xp,
+    now
+  );
+  if (!held && a2.story !== "convoy") contest(s, hex2, force);
+  events.push({
+    type: "counterattack_resolved",
+    minute: now,
+    attackId: a2.id,
+    hex: hex2,
+    tier: a2.tier,
+    result: held ? "held" : "contested",
+    how: "auto",
+    injured: roll.injured,
+    dead: roll.dead
+  });
+  finish(s, a2);
+  if (a2.story === "convoy") ambushResolved(s, held, now, events);
+}
+function leaveHex(s, a2, now, events) {
+  const hex2 = a2.hex;
+  const force = attackStrength(s, a2);
+  if (garrisonFor(s, a2, now) >= force) {
+    autoResolve(s, a2, now, events, "standard");
+    return;
+  }
+  if (a2.story !== "convoy") contest(s, hex2, force);
+  events.push({
+    type: "counterattack_resolved",
+    minute: now,
+    attackId: a2.id,
+    hex: hex2,
+    tier: a2.tier,
+    result: "contested",
+    how: "left",
+    injured: [],
+    dead: []
+  });
+  finish(s, a2);
+  if (a2.story === "convoy") ambushResolved(s, false, now, events);
+}
+function autoDefend(s, a2, now, events) {
+  autoResolve(s, a2, now, events, "standard");
+}
+function applyDefenseResult(s, a2, result, now, events) {
+  const dead = [];
+  const injured = [];
+  const kills = {};
+  let room2 = a2.garrisonSize;
+  for (const e2 of result.soldiers) {
+    if (!a2.soldierIds.includes(e2.id)) continue;
+    if (e2.dead) dead.push(e2.id);
+    else if (e2.wounded) injured.push(e2.id);
+    const k = Math.min(e2.kills, room2);
+    kills[e2.id] = k;
+    room2 -= k;
+  }
+  const hex2 = a2.hex;
+  if (a2.story === "convoy") injured.push(...dead.splice(0));
+  for (const id of [...dead]) {
+    if (spareHale(s, id, now, events)) {
+      dead.splice(dead.indexOf(id), 1);
+      injured.push(id);
+    }
+  }
+  const survivors = fighters(s, a2).map((c2) => c2.id).filter((id) => !dead.includes(id));
+  const fallen = new Set(dead);
+  if (result.outcome !== "failure") {
+    for (const c2 of s.colonists) if (fallen.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
+  }
+  for (const c2 of s.colonists) if (fallen.has(c2.id)) recordFallen(s, c2, "defense", now);
+  s.colonists = s.colonists.filter((c2) => !fallen.has(c2.id));
+  applyToSoldiers(s, survivors, injured, (id) => DEFENSE_XP + 10 * (kills[id] ?? 0), now);
+  const held = result.outcome !== "failure" && finalHeld(s, a2);
+  if (!held && a2.story !== "convoy") contest(s, hex2, attackStrength(s, a2));
+  events.push({
+    type: "counterattack_resolved",
+    minute: now,
+    attackId: a2.id,
+    hex: hex2,
+    tier: a2.tier,
+    result: held ? "held" : "contested",
+    how: "hand",
+    injured,
+    dead
+  });
+  finish(s, a2);
+  if (a2.story === "convoy") ambushResolved(s, held, now, events);
+  return dead.length > 0;
+}
+function loseSettlement(s, id, now, events) {
+  const st = s.eden.settlements.find((x) => x.id === id);
+  if (!st) return 0;
+  const index = edenIndex(s.eden);
+  const ordinal = s.eden.settlements.indexOf(st) + 1;
+  const home = s.colonists.filter((c2) => c2.settlementId === id);
+  for (const c2 of home) {
+    c2.settlementId = null;
+    c2.roomId = null;
+    c2.locked = false;
+  }
+  for (const c2 of s.colonists) {
+    if (c2.soldier?.stationedAt === id) c2.soldier.stationedAt = null;
+  }
+  const shuttle = s.eden.shuttle;
+  shuttle.down = shuttle.down.filter((cid) => shuttle.bound[cid] !== id);
+  for (const cid of Object.keys(shuttle.bound)) {
+    if (shuttle.bound[cid] === id) delete shuttle.bound[cid];
+  }
+  const homeIds = new Set(home.map((c2) => c2.id));
+  shuttle.up = shuttle.up.filter((cid) => !homeIds.has(cid));
+  for (const m of s.missions) if (m.originId === id) m.originId = null;
+  for (const key5 of st.held) {
+    const h = index.get(key5);
+    if (!h) continue;
+    delete h.improvement;
+    delete h.road;
+    delete h.contested;
+  }
+  s.eden.settlements = s.eden.settlements.filter((x) => x.id !== id);
+  if (home.length > 0) autoAssignColonists(s, homeIds);
+  events.push({
+    type: "settlement_lost",
+    minute: now,
+    settlementId: id,
+    ordinal,
+    hex: settlementKey(st),
+    colonists: home.length
+  });
+  return home.length;
+}
+function stepContested(s, now, events) {
+  let moved = false;
+  for (const h of s.eden.hexes) {
+    const c2 = h.contested;
+    if (!c2) continue;
+    c2.left--;
+    if (c2.left > 0) continue;
+    const key5 = hexKey(h.q, h.r);
+    const owner = ownerOf(s.eden, h.q, h.r);
+    if (!owner) {
+      delete h.contested;
+      continue;
+    }
+    const strength = hexGarrison(s, key5, now).total;
+    if (strength >= c2.force * CONTESTED_HOLD_FACTOR) {
+      delete h.contested;
+      events.push({
+        type: "hex_contest_ended",
+        minute: now,
+        hex: key5,
+        settlementId: owner.id,
+        held: true
+      });
+      continue;
+    }
+    const improvement = h.improvement;
+    if (settlementKey(owner) === key5 && s.campaign.hold?.status === "running") {
+      delete h.contested;
+      failHold(s, now, events);
+      continue;
+    }
+    if (settlementKey(owner) === key5) {
+      delete h.contested;
+      events.push({
+        type: "hex_contest_ended",
+        minute: now,
+        hex: key5,
+        settlementId: owner.id,
+        held: false
+      });
+      if (loseSettlement(s, owner.id, now, events) > 0) moved = true;
+      continue;
+    }
+    delete h.improvement;
+    delete h.road;
+    delete h.contested;
+    owner.held = owner.held.filter((k) => k !== key5);
+    if (owner.job?.hex === key5) delete owner.job;
+    events.push({
+      type: "hex_contest_ended",
+      minute: now,
+      hex: key5,
+      settlementId: owner.id,
+      held: false,
+      ...improvement !== void 0 ? { improvement } : {}
+    });
+  }
+  return moved;
+}
+var footprintMemo = /* @__PURE__ */ new WeakMap();
+function cachedFootprint(s, events) {
+  let held = 0;
+  for (const st of s.eden.settlements) held += st.held.length + 1;
+  let soldiers = 0;
+  for (const c2 of s.colonists) if (c2.soldier) soldiers++;
+  const memo2 = footprintMemo.get(events);
+  if (memo2 && memo2.events === events.length && memo2.held === held && memo2.soldiers === soldiers && memo2.foundries === s.aegis.foundriesDestroyed && memo2.calls === callFootprint(s)) {
+    return memo2.value;
+  }
+  const value = footprintOf(s);
+  footprintMemo.set(events, {
+    events: events.length,
+    held,
+    soldiers,
+    foundries: s.aegis.foundriesDestroyed,
+    calls: callFootprint(s),
+    value
+  });
+  return value;
+}
+var dueBase = (due2, now) => now - due2 <= SWEEP_MINUTES ? due2 : now;
+function stepAegis(s, now, events) {
+  const a2 = s.aegis;
+  const footprint = cachedFootprint(s, events);
+  const tier = nextTier(s, footprint, now);
+  if (tier !== a2.tier) {
+    events.push({ type: "alert_changed", minute: now, from: a2.tier, to: tier, footprint });
+    a2.tier = tier;
+    a2.tierChangedAt = now;
+    a2.nextAt = scheduleAfter(s.seed, "main", cadenceOf(tier), now);
+  }
+  const extra = extraAttacksFor(pressureFor(footprint, tierCap(s)));
+  if (extra !== a2.extraRate) {
+    a2.extraRate = extra;
+    a2.nextExtraAt = extra > 0 ? scheduleAfter(s.seed, "extra", Math.floor(DAY4 / extra), now) : 0;
+  }
+  const still = sweeping(s, now);
+  if (!still && now >= a2.nextAt) {
+    fire(s, now, events);
+    a2.nextAt = scheduleAfter(s.seed, "main", cadenceOf(a2.tier), dueBase(a2.nextAt, now));
+  }
+  if (!still && a2.extraRate > 0 && now >= a2.nextExtraAt) {
+    fire(s, now, events);
+    a2.nextExtraAt = scheduleAfter(
+      s.seed,
+      "extra",
+      Math.floor(DAY4 / a2.extraRate),
+      dueBase(a2.nextExtraAt, now)
+    );
+  }
+  const online = isOnline(a2, now);
+  let moved = false;
+  for (const atk of [...a2.attacks]) {
+    if (still && (atk.status === "waiting" || atk.status === "warning")) continue;
+    if (atk.status === "waiting") {
+      if (holdRunning(s)) continue;
+      if (online && atk.target === void 0 && boardsInstead(s, atk.id)) {
+        launchBoarding(s, atk.id, atk.tier, now, events);
+        finish(s, atk);
+        continue;
+      }
+      if (online && !startWarning(s, atk, now, events)) finish(s, atk);
+    } else if (atk.status === "warning") {
+      if (now < atk.landAt) continue;
+      const owner = atk.hex === null ? void 0 : ownerOf(s.eden, ...hexPair(atk.hex));
+      const column = atk.story === "convoy";
+      if (!owner && !column) {
+        finish(s, atk);
+        continue;
+      }
+      meetUnits(s, attackPods(atk.tier, atk.force).flat());
+      const defenders = fighters(s, atk).filter(
+        (c2) => column || c2.soldier.stationedAt === owner?.id || atk.dropIds?.includes(c2.id) === true
+      );
+      if (atk.choice === "defend" && defenders.length > 0) {
+        atk.status = "awaiting_battle";
+        atk.contactAt = now;
+        atk.soldierIds = defenders.map((c2) => c2.id);
+        atk.garrisonSize = attackUnits(attackPods(atk.tier, atk.force));
+        for (const c2 of defenders)
+          c2.soldier.missionId = atk.id;
+        events.push({ type: "mission_contact", minute: now, missionId: atk.id });
+      } else {
+        autoResolve(s, atk, now, events, "standard");
+      }
+    } else if (atk.status === "awaiting_battle") {
+      if (atk.contactAt !== null && now >= atk.contactAt + DEFENSE_WAIT_MINUTES) {
+        autoResolve(s, atk, now, events, "standard");
+      }
+    } else if (atk.status === "in_battle") {
+      if (atk.openedAt === null) continue;
+      if (atk.pendingResult && now >= atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
+        const result = atk.pendingResult;
+        delete atk.pendingResult;
+        if (applyDefenseResult(s, atk, result, now, events)) moved = true;
+      } else if (now >= atk.openedAt + DEFENSE_OPEN_MAX_MINUTES) {
+        autoResolve(s, atk, now, events, "cautious");
+      }
+    }
+  }
+  if (online && stepContested(s, now, events)) moved = true;
+  return moved;
+}
+
+// src/data/eden/cryo.ts
+var WAKE_COST_CRYO = 25;
+var WAKE_COUNT = [5, 6, 7];
+var THAW_MINUTES = 60;
+
+// src/shared/eden/cryo.ts
+var wakeSize = (s) => WAKE_COUNT[s.military.hull.cryo_bay.tier - 1];
+function wakeRefusal(s) {
+  if (s.military.hull.cryo_bay.thawing) return "colony.error.cryo_busy";
+  if (freeBeds(s) < wakeSize(s)) return "colony.error.cryo_no_beds";
+  if (s.resources.cryo < WAKE_COST_CRYO) return "colony.error.cannot_afford";
+  return null;
+}
+function orderWake(s, now) {
+  s.resources.cryo -= WAKE_COST_CRYO;
+  s.military.hull.cryo_bay.thawing = {
+    count: wakeSize(s),
+    remaining: THAW_MINUTES,
+    startedAt: now
+  };
+}
+function stepCryo(s, now, events) {
+  const bay = s.military.hull.cryo_bay;
+  const thaw = bay.thawing;
+  if (!thaw) return false;
+  thaw.remaining -= 1;
+  if (thaw.remaining > 0) return false;
+  delete bay.thawing;
+  const rng = new Rng(seedFromString(`${s.seed}:cryo:${thaw.startedAt}`));
+  const fresh = generateColonists(rng, thaw.count, nextColonistNo(s));
+  s.colonists.push(...fresh);
+  autoAssignColonists(s, new Set(fresh.map((c2) => c2.id)));
+  events.push({ type: "wake_done", minute: now, n: fresh.length });
+  return true;
+}
+
+// src/shared/campaign/sites.ts
+function pickSites(seed, eden) {
+  const rng = new Rng(seedFromString(`${seed}:story:sites`));
+  const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
+  const used = /* @__PURE__ */ new Set();
+  const out = {};
+  for (const def2 of SITES) {
+    const pool = (ring2) => eden.hexes.filter((h2) => {
+      const key6 = hexKey(h2.q, h2.r);
+      return !used.has(key6) && h2.feature === void 0 && !(h2.river && h2.terrain === "flats") && h2.terrain !== "ash" && hexDistance(h2, landing) === ring2;
+    });
+    let candidates = pool(def2.ring);
+    for (let step = 1; candidates.length === 0 && step <= 3; step++) {
+      candidates = [...pool(def2.ring - step), ...pool(def2.ring + step)];
+    }
+    if (candidates.length === 0) continue;
+    const h = candidates[rng.int(0, candidates.length - 1)];
+    const key5 = hexKey(h.q, h.r);
+    used.add(key5);
+    out[def2.id] = key5;
+  }
+  return out;
+}
+function siteAtHex(c2, key5) {
+  for (const [id, hexAtSite] of Object.entries(c2.sites)) if (hexAtSite === key5) return getSite(id);
+  return void 0;
+}
+var siteKind = (c2, def2) => def2.lateKind !== void 0 && c2.flags.includes("wreck_skiff") ? def2.lateKind : def2.kind;
+var sitePods = (c2, def2) => (def2.latePods !== void 0 && c2.flags.includes("wreck_skiff") ? def2.latePods : def2.pods).map(
+  (p) => [...p]
+);
+function siteOpen(c2, def2) {
+  if (c2.mode !== "story" || c2.won.includes(def2.id) || (def2.act ?? 1) !== c2.act) return false;
+  if (def2.act === 2) {
+    if (def2.id === "plough") return c2.phase === "plough";
+    if (c2.phase !== "chapter" || c2.chapter !== def2.chapter) return false;
+    if (def2.id === "dampener_node") return !c2.done.includes("dampener");
+    if (def2.id === "probe_wreck") return !c2.flags.includes("wreck_reached");
+    if (def2.id === "uplink_v1") return !c2.done.includes("uplink");
+    if (def2.id === "cinderfall") return !c2.done.includes("cinderfall");
+    return true;
+  }
+  if (def2.chapter <= 4) return c2.phase === "chapter" && c2.chapter >= def2.chapter;
+  return c2.phase === "boss";
+}
+function launchSite(s, kind, key5) {
+  const def2 = siteAtHex(s.campaign, key5);
+  return def2 && siteKind(s.campaign, def2) === kind && siteOpen(s.campaign, def2) ? def2 : void 0;
+}
+function storyGarrison(c2, kind, key5) {
+  if (c2.mode !== "story") return void 0;
+  const def2 = siteAtHex(c2, key5);
+  if (!def2 || siteKind(c2, def2) !== kind || c2.won.includes(def2.id)) return void 0;
+  if (def2.act === 2 && !siteOpen(c2, def2)) return void 0;
+  return sitePods(c2, def2);
+}
+
+// src/shared/missions/alert.ts
+function alertTier(state) {
+  return alertTierOf(state);
+}
+
+// src/shared/calls/draw.ts
+var callRng = (seed, n, what) => new Rng(seedFromString(`${seed}:call:${n}:${what}`));
+var actOf2 = (s) => s.campaign.act;
+function callsPossible(s) {
+  const c2 = s.campaign;
+  if (c2.mode !== "story" || c2.opening || c2.phase === "prologue") return false;
+  return c2.act >= 2 || c2.chapter >= CALLS_FROM_CHAPTER;
+}
+var archetypeOpen = (s, a2) => actOf2(s) > a2.act || actOf2(s) === a2.act && s.campaign.chapter >= a2.chapter;
+var untouched = (s, now) => now - s.aegis.lastSeen >= CALL_UNTOUCHED;
+function callsBlocked(s, now) {
+  const c2 = s.campaign;
+  if (c2.phase === "hold" || c2.phase === "boss" || c2.phase === "convoy" || c2.phase === "plough") {
+    return true;
+  }
+  if (c2.phase === "chapter" && now - c2.chapterStartedAt < CALL_CHAPTER_QUIET) return true;
+  if (s.missions.some((m) => m.story !== void 0)) return true;
+  if (Object.keys(c2.attacks).length > 0) return true;
+  return c2.act2?.boarding === "active";
+}
+function freeHex(s) {
+  const held = heldKeys(s.eden);
+  const taken = /* @__PURE__ */ new Set([
+    ...Object.values(s.campaign.sites),
+    ...s.calls?.open.map((c2) => c2.hex) ?? [],
+    ...s.aegis.attacks.flatMap((a2) => a2.hex === null ? [] : [a2.hex]),
+    ...s.kindlings.wing.flatMap(
+      (k) => [k.hex, k.site, ...k.pods.map((p) => p.hex)].flatMap((h) => h === null ? [] : [h])
+    ),
+    ...s.kindlings.emberPods.flatMap((p) => p.hex === null ? [] : [p.hex]),
+    s.eden.landing
+  ]);
+  return (h) => {
+    const key5 = hexKey(h.q, h.r);
+    return h.feature === void 0 && h.improvement === void 0 && h.road === void 0 && h.contested === void 0 && h.restoring === void 0 && !held.has(key5) && !isCentre(s.eden, key5) && !taken.has(key5);
+  };
+}
+function bases(s) {
+  if (s.eden.settlements.length > 0) return s.eden.settlements;
+  return [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
+}
+function pickHex(s, a2, n, apart) {
+  const free = freeHex(s);
+  const from = bases(s);
+  const held = [...heldKeys(s.eden)].map((k) => parseHexKey(k));
+  const other = apart === null ? null : parseHexKey(apart);
+  const fits = (h) => {
+    if (!free(h)) return false;
+    if (a2.hex.terrain && !a2.hex.terrain.includes(h.terrain)) return false;
+    if (a2.hex.region && h.region !== a2.hex.region) return false;
+    if (other && hexDistance(h, other) < CALL_PAIR_DISTANCE) return false;
+    if (a2.hex.nearHeld) return held.some((x) => hexDistance(x, h) <= 2);
+    const d = Math.min(...from.map((b) => hexDistance(b, h)));
+    if (a2.hex.region) return d >= CALL_HEX_RANGE[0];
+    return d >= CALL_HEX_RANGE[0] && d <= CALL_HEX_RANGE[1];
+  };
+  const order = callRng(s.seed, n, `hex:${a2.id}`).shuffle(s.eden.hexes);
+  const found2 = order.find(fits);
+  return found2 ? hexKey(found2.q, found2.r) : null;
+}
+function guestFor(s, n, now) {
+  const free = s.colonists.filter(
+    (c2) => c2.settlementId === null && !c2.soldier?.active && !c2.building && !onConvoy(c2) && !c2.onCall && (c2.injuredUntil ?? 0) <= now && !s.eden.shuttle.down.includes(c2.id)
+  );
+  const named = free.filter((c2) => c2.named !== void 0 || c2.kindling !== void 0);
+  const pool = named.length > 0 ? named : free;
+  if (pool.length === 0) return void 0;
+  return callRng(s.seed, n, "guest").pick(pool).id;
+}
+function archetypeOrder(s, n) {
+  const rng = callRng(s.seed, n, "kind");
+  const seen = s.calls?.seen ?? {};
+  const promised = new Set((s.calls?.open ?? []).map((c2) => c2.lead));
+  return ARCHETYPES.map((a2) => ({
+    a: a2,
+    seen: seen[a2.id] ?? 0,
+    held: promised.has(a2.id) ? 1 : 0,
+    roll: rng.next()
+  })).sort((x, y) => x.seen - y.seen || x.held - y.held || x.roll - y.roll).map((x) => x.a).filter((a2) => archetypeOpen(s, a2));
+}
+function payOf(s, a2, twist2, n, hex2, chain) {
+  const rng = callRng(s.seed, n, "pay");
+  const lead = chain > 1 ? CALL_LEAD_PAY : 1;
+  const goods = lead * getTwist(twist2).pay;
+  const out = {};
+  const roll = (range2) => rng.int(range2[0], range2[1]);
+  if (a2.pay.alloys) out.alloys = Math.round(roll(a2.pay.alloys) * goods);
+  if (a2.pay.data) out.data = Math.round(roll(a2.pay.data) * goods);
+  if (a2.pay.salvage) out.salvage = Math.round(roll(a2.pay.salvage) * goods);
+  if (a2.pay.colonists) out.colonists = Math.round(roll(a2.pay.colonists) * lead);
+  if (a2.pay.rareTrait) out.trait = rng.pick(CALL_RARE_TRAITS);
+  if (a2.pay.detection) out.detection = Math.round(a2.pay.detection * lead);
+  if (a2.pay.signature) out.signature = Math.round(a2.pay.signature * lead);
+  if (a2.pay.stopsStrike) out.stopsStrike = true;
+  if (a2.pay.gearPercent && rng.chance(a2.pay.gearPercent)) out.gear = rng.pick(CALL_GEAR);
+  const at = parseHexKey(hex2);
+  const region = s.eden.hexes.find((h) => h.q === at.q && h.r === at.r)?.region;
+  if (a2.pay.intelRegion && region) out.intelRegion = region;
+  if (a2.pay.intelHexes) {
+    const order = rng.shuffle(s.eden.hexes).filter((h) => hexKey(h.q, h.r) !== hex2);
+    order.sort((x, y) => Number(y.feature !== void 0) - Number(x.feature !== void 0));
+    out.intel = order.slice(0, a2.pay.intelHexes).map((h) => hexKey(h.q, h.r));
+  }
+  return out;
+}
+function modifierOf(s, a2, twist2, n) {
+  const rng = callRng(s.seed, n, "mod");
+  if (actOf2(s) < 2 || !rng.chance(CALL_MODIFIER_PERCENT)) return void 0;
+  const never = ["elite", "hostages", ...getTwist(twist2).conflicts];
+  if (a2.clock) never.push("timed");
+  if (a2.silent) never.push("timed", "contested", "relic", "ambush_site");
+  const pool = MODIFIERS_FOR[a2.kind].filter((m) => !never.includes(m));
+  return pool.length > 0 ? rng.pick(pool) : void 0;
+}
+var BIOMES = [
+  .../* @__PURE__ */ new Set([...Object.values(BIOME_BY_TERRAIN), AEGIS_SITE_BIOME])
+];
+var launchable = (s, a2) => a2.kind !== "capture" || s.eden.settlements.length > 0;
+function choose(s, n, now, o) {
+  const order = archetypeOrder(s, n);
+  if (o.archetype) {
+    const named = getArchetype(o.archetype);
+    if (archetypeOpen(s, named)) order.unshift(named);
+  }
+  const last = s.calls?.last;
+  for (const a2 of order) {
+    if (!launchable(s, a2)) continue;
+    const hex2 = pickHex(s, a2, n, o.apart ?? null);
+    if (hex2 === null) continue;
+    for (const twist2 of callRng(s.seed, n, `twist:${a2.id}`).shuffle(a2.twists)) {
+      if (last && last.archetype === a2.id && last.twist === twist2) continue;
+      if (twist2 !== "guest") return { a: a2, twist: twist2, hex: hex2 };
+      const guestId = guestFor(s, n, now);
+      if (guestId !== void 0) return { a: a2, twist: twist2, hex: hex2, guestId };
+    }
+  }
+  return null;
+}
+function openCall(s, now, o = {}) {
+  const calls = s.calls;
+  const n = calls.count + 1;
+  const picked = choose(s, n, now, o);
+  if (!picked) return null;
+  const { a: a2, twist: twist2, hex: hex2, guestId } = picked;
+  const chain = o.chain ?? 1;
+  const rng = callRng(s.seed, n, "terms");
+  const call2 = {
+    id: `call${n}`,
+    n,
+    archetype: a2.id,
+    twist: twist2,
+    line: rng.int(0, a2.openKeys.length - 1),
+    hex: hex2,
+    openedAt: now,
+    closesAt: now + rng.int(CALL_OPEN[0], CALL_OPEN[1]),
+    tier: alertTier(s),
+    pay: payOf(s, a2, twist2, n, hex2, chain),
+    chain
+  };
+  const modifier = modifierOf(s, a2, twist2, n);
+  if (modifier) call2.modifier = modifier;
+  if (guestId !== void 0) call2.guestId = guestId;
+  const extra = callRng(s.seed, n, "twist-terms");
+  if (twist2 === "false_call") {
+    call2.trapOdds = extra.pick(TRAP_ODDS);
+    call2.trap = extra.chance(call2.trapOdds);
+  }
+  if (twist2 === "second_wave") {
+    call2.waveTurn = extra.pick(WAVE_TURNS);
+    call2.wave = extra.int(0, WAVE_UNITS.length - 1);
+  }
+  if (twist2 === "borrowed_ground") {
+    const at = parseHexKey(hex2);
+    const usual = biomeOf(s.eden.hexes.find((h) => h.q === at.q && h.r === at.r));
+    call2.biome = extra.pick(BIOMES.filter((b) => b !== usual));
+  }
+  if (a2.hex.nearHeld) {
+    const at = parseHexKey(hex2);
+    const near = weakestHexes(s).find((w2) => hexDistance(parseHexKey(w2.hex), at) <= 2);
+    if (near) call2.target = near.hex;
+  }
+  const lead = callRng(s.seed, n, "lead");
+  if (chain < CALL_CHAIN_MAX && (a2.silent || lead.chance(CALL_LEAD_PERCENT))) {
+    const promised = new Set(calls.open.map((x) => x.lead));
+    const open = ARCHETYPES.filter((x) => x.id !== a2.id && archetypeOpen(s, x));
+    const unspoken = open.filter((x) => !promised.has(x.id));
+    const others = unspoken.length > 0 ? unspoken : open;
+    const least = Math.min(...others.map((x) => calls.seen[x.id] ?? 0));
+    const kinds = others.filter((x) => (calls.seen[x.id] ?? 0) === least);
+    if (kinds.length > 0) call2.lead = lead.pick(kinds).id;
+  }
+  if (a2.survivors !== void 0 && calls.gone > 0) {
+    call2.theirs = true;
+    call2.pay.colonists = (call2.pay.colonists ?? 0) + 1;
+    calls.gone--;
+  }
+  calls.count = n;
+  calls.last = { archetype: a2.id, twist: twist2 };
+  calls.seen[a2.id] = (calls.seen[a2.id] ?? 0) + 1;
+  calls.open.push(call2);
+  return call2;
+}
+
+// src/shared/calls/step.ts
+var DAY5 = 1440;
+function announce(c2, lead, events) {
+  events.push({
+    type: "call_opened",
+    minute: c2.openedAt,
+    callId: c2.id,
+    archetype: c2.archetype,
+    twist: c2.twist,
+    hex: c2.hex,
+    closesAt: c2.closesAt,
+    lead,
+    paired: c2.pair !== void 0
+  });
+}
+function draw(s, now, events) {
+  const n = s.calls.count + 1;
+  const paired = callRng(s.seed, n, "pair").chance(CALL_PAIR_PERCENT);
+  const first = openCall(s, now);
+  if (!first) return false;
+  const second = paired && s.calls.open.length < CALL_MAX_OPEN ? openCall(s, now, { apart: first.hex }) : null;
+  if (second) {
+    first.pair = second.id;
+    second.pair = first.id;
+  }
+  announce(first, false, events);
+  if (second) announce(second, false, events);
+  return true;
+}
+function stepCalls(s, now, events) {
+  if (s.campaign.mode !== "story" || s.campaign.opening) return;
+  const have = s.calls;
+  if (have) {
+    if (have.effects.some((e2) => e2.until <= now)) {
+      have.effects = have.effects.filter((e2) => e2.until > now);
+    }
+    for (const c2 of [...have.open]) {
+      if (c2.missionId === void 0 && now >= c2.closesAt) {
+        closeCall(s, c2, "let_go", !isOnline(s.aegis, now), now, events);
+      }
+    }
+  }
+  if (!callsPossible(s)) return;
+  const calls = s.calls ??= newCalls();
+  if (s.colonists.filter((c2) => c2.soldier?.active).length < MIN_SQUAD) return;
+  if (calls.lead) {
+    const lead = calls.lead;
+    if (now < Math.max(lead.at, calls.nextAt ?? 0) || calls.open.length >= CALL_MAX_OPEN) return;
+    if (callsBlocked(s, now) || untouched(s, now)) return;
+    const c2 = openCall(s, now, { archetype: lead.archetype, chain: lead.chain });
+    if (!c2) {
+      lead.at = now + 60;
+      return;
+    }
+    calls.lead = calls.queued?.shift() ?? null;
+    if (calls.queued?.length === 0) delete calls.queued;
+    calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
+    announce(c2, true, events);
+    return;
+  }
+  if (calls.nextAt === null) {
+    if (calls.count === 0) calls.nextAt = now + gapFrom(s, calls, CALL_FIRST_DELAY);
+    else calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
+    return;
+  }
+  if (now < calls.nextAt || calls.open.length >= CALL_MAX_OPEN) return;
+  if (callsBlocked(s, now) || untouched(s, now)) return;
+  if (!draw(s, now, events)) {
+    calls.nextAt = now + 60;
+    return;
+  }
+  calls.nextAt = now + gapFrom(s, calls, CALL_GAP);
+}
+var gapFrom = (s, calls, [lo, hi]) => callRng(s.seed, calls.count, "gap").int(lo, hi);
+function relief(s, c2, force, now) {
+  const held = heldKeys(s.eden);
+  const target = c2.target !== void 0 && held.has(c2.target) ? c2.target : weakestHexes(s)[0]?.hex;
+  if (target === void 0) return;
+  const tier = Math.min(tierCap(s), s.aegis.tier);
+  const id = `acall${c2.n}`;
+  const attack = {
+    id,
+    status: "waiting",
+    tier,
+    hex: null,
+    target,
+    ...force !== 1 ? { force } : {},
+    dueAt: now,
+    landAt: now,
+    choice: "none",
+    soldierIds: [],
+    garrison: 0,
+    garrisonSize: attackUnits(attackPods(tier, force)),
+    battleSeed: seedFromString(`${s.seed}:${id}`),
+    contactAt: null,
+    openedAt: null
+  };
+  s.aegis.attacks.push(attack);
+}
+var regionAt = (s, hex2) => {
+  const at = parseHexKey(hex2);
+  return s.eden.hexes.find((h) => h.q === at?.q && h.r === at?.r)?.region;
+};
+function consequence(s, c2, k, now, events) {
+  const cost = getArchetype(c2.archetype).cost;
+  const calls = s.calls;
+  switch (cost.id) {
+    case "gone":
+      calls.gone++;
+      break;
+    case "strike_boost":
+      calls.strikeBoost = Math.max(calls.strikeBoost, cost.amount * k);
+      break;
+    case "noise":
+      if (signalOn(s))
+        addSpike(s, "call", cost.detection * k, now, events, void 0, { flat: true });
+      else {
+        calls.effects.push({
+          kind: "footprint",
+          amount: cost.footprint * k,
+          until: now + cost.minutes
+        });
+      }
+      break;
+    case "signature":
+      calls.effects.push({ kind: "signature", amount: cost.amount * k, until: now + cost.minutes });
+      break;
+    case "strike":
+      relief(s, c2, k, now);
+      break;
+    case "region_garrisons": {
+      const region = regionAt(s, c2.hex);
+      if (region) {
+        calls.effects.push({
+          kind: "garrison",
+          region,
+          amount: cost.amount * k,
+          until: now + cost.minutes
+        });
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+function welcome(s, c2, count) {
+  const fresh = generateColonists(callRng(s.seed, c2.n, "people"), count, nextColonistNo(s));
+  const trait2 = c2.pay.trait;
+  const first = fresh[0];
+  if (trait2 && first && CALL_RARE_TRAITS.includes(trait2) && !first.traits.includes(trait2)) {
+    fresh[0] = { ...first, traits: [trait2, ...first.traits.slice(0, 2)] };
+  }
+  s.colonists.push(...fresh);
+  autoAssignColonists(s, new Set(fresh.map((x) => x.id)));
+}
+function reward(s, c2, share, saved, now) {
+  const pay2 = c2.pay;
+  const calls = s.calls;
+  let people = 0;
+  if (pay2.colonists !== void 0) {
+    const of = getArchetype(c2.archetype).survivors ?? 0;
+    const part = saved !== void 0 && of > 0 ? saved / of * share : share;
+    people = Math.round(pay2.colonists * part);
+    if (people > 0) welcome(s, c2, people);
+  }
+  for (const hex2 of (pay2.intel ?? []).slice(0, Math.ceil((pay2.intel?.length ?? 0) * share))) {
+    s.intel[hex2] = now;
+  }
+  if (pay2.intelRegion) {
+    const sites = s.eden.hexes.filter(
+      (h) => h.region === pay2.intelRegion && h.feature !== void 0
+    );
+    for (const h of sites.slice(0, Math.ceil(sites.length * share)))
+      s.intel[hexKey(h.q, h.r)] = now;
+  }
+  if (pay2.detection !== void 0 && signalOn(s)) {
+    const g = ensureSignal(s, now);
+    if (g) g.detection = Math.max(0, g.detection - pay2.detection * share);
+  }
+  if (pay2.signature !== void 0) {
+    calls.effects.push({ kind: "signature", amount: -pay2.signature * share, until: now + 2 * DAY5 });
+  }
+  if (pay2.gear !== void 0 && share === 1) {
+    const key5 = gearKey(pay2.gear, 1);
+    s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
+  }
+  if (pay2.stopsStrike && share < 1) relief(s, c2, CALL_PARTIAL_PAY, now);
+  return people;
+}
+function closeCall(s, c2, result, away, now, events, saved) {
+  const calls = s.calls;
+  calls.open = calls.open.filter((x) => x.id !== c2.id);
+  let people = 0;
+  let lead = false;
+  const unseen = result === "let_go" && s.aegis.lastSeen < c2.openedAt;
+  if (result === "won" || result === "partial") {
+    people = reward(s, c2, result === "won" ? 1 : CALL_PARTIAL_PAY, saved, now);
+    if (result === "won" && c2.lead !== void 0) {
+      const wait = callRng(s.seed, c2.n, "lead-at").int(CALL_LEAD_DELAY[0], CALL_LEAD_DELAY[1]);
+      const next = { archetype: c2.lead, at: now + wait, chain: c2.chain + 1 };
+      if (calls.lead) (calls.queued ??= []).push(next);
+      else calls.lead = next;
+      lead = true;
+    }
+  } else if (!unseen) {
+    consequence(s, c2, away ? CALL_AWAY_STRENGTH : 1, now, events);
+  }
+  events.push({
+    type: "call_closed",
+    minute: now,
+    callId: c2.id,
+    archetype: c2.archetype,
+    hex: c2.hex,
+    result,
+    away,
+    colonists: people,
+    lead,
+    ...unseen ? { unseen: true } : {}
+  });
+}
+
+// src/shared/calls/mission.ts
+var callById = (s, id) => typeof id === "string" ? s.calls?.open.find((c2) => c2.id === id) : void 0;
+var callOf = (s, m) => m.callId === void 0 ? void 0 : callById(s, m.callId);
+function guestState(s, c2) {
+  const g = c2.guestId === void 0 ? void 0 : s.colonists.find((x) => x.id === c2.guestId);
+  if (!g) return "none";
+  const free = isAboard(s, g) && !g.building && !g.onCall && (g.injuredUntil ?? 0) <= s.minute;
+  return free ? "ready" : "away";
+}
+function callLaunchError(s, c2, a2) {
+  if (!c2) return "colony.error.call_gone";
+  if (c2.missionId !== void 0) return "colony.error.call_taken";
+  if (c2.closesAt <= s.minute) return "colony.error.call_gone";
+  const def2 = getArchetype(c2.archetype);
+  if (a2.kind !== def2.kind || a2.hex !== c2.hex) return "colony.error.call_mismatch";
+  if (def2.silent && a2.doctrine !== "silent") return "colony.error.call_silent_only";
+  if (a2.drop === true && (c2.twist === "scattered" || c2.twist === "no_dropship")) {
+    return "colony.error.call_no_drop";
+  }
+  if (a2.soldierIds.some((id) => c2.spent?.includes(id))) {
+    return "colony.error.call_pair_spent";
+  }
+  if (!a2.soldierIds.includes(c2.guestId) && guestState(s, c2) === "away") {
+    return "colony.error.call_guest_away";
+  }
+  return null;
+}
+function takeCall(s, c2, m) {
+  c2.missionId = m.id;
+  const partner = c2.pair === void 0 ? void 0 : callById(s, c2.pair);
+  if (partner) partner.spent = [.../* @__PURE__ */ new Set([...partner.spent ?? [], ...m.soldierIds])];
+  if (c2.guestId !== void 0 && !m.soldierIds.includes(c2.guestId) && guestState(s, c2) === "ready") {
+    const g = s.colonists.find((x) => x.id === c2.guestId);
+    g.onCall = true;
+    g.roomId = null;
+    m.guestId = g.id;
+  }
+}
+var walkHomeMinutes = (groundOut) => groundOut * CALL_WALK_FACTOR + CALL_WALK_MINUTES;
+var callFatigue = (s, m) => callOf(s, m)?.twist === "no_dropship" ? CALL_WALK_FATIGUE : 1;
+var nobodyOut = (c2, r) => getArchetype(c2.archetype).survivors !== void 0 && !r.auto && (r.survivors ?? 0) === 0;
+function callOutcome(m, outcome, r) {
+  if (!isSuccess(outcome)) return outcome;
+  const guestLost = m.guestId !== void 0 && r.dead.includes(m.guestId);
+  const woken = m.silentCall === true && (r.auto ? m.noticed === true : Object.values(r.kills ?? {}).some((k) => k > 0));
+  return guestLost || woken ? "partial" : outcome;
+}
+function callLoot(c2, outcome, auto, doctrine, extra) {
+  const grade = isSuccess(outcome) ? 1 : outcome === "partial" ? PARTIAL_LOOT_FACTOR : 0;
+  const factor = grade * (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1) * extra.loot;
+  const out = {};
+  if (factor <= 0) return out;
+  const bait = c2.twist === "false_call" && c2.trap === true ? TRAP_PAY : 1;
+  for (const id of ["alloys", "data", "salvage"]) {
+    const n = Math.floor((c2.pay[id] ?? 0) * factor * bait);
+    if (n > 0) out[id] = n;
+  }
+  if (isSuccess(outcome) && extra.salvage > 0) out.salvage = (out.salvage ?? 0) + extra.salvage;
+  if (isSuccess(outcome) && extra.cryo > 0) out.cryo = extra.cryo;
+  return out;
+}
+function finishCall(s, m, now, events) {
+  const g = m.guestId === void 0 ? void 0 : s.colonists.find((x) => x.id === m.guestId);
+  if (g) {
+    delete g.onCall;
+    if (m.result?.injured.includes(g.id)) {
+      g.injuredUntil = Math.max(g.injuredUntil ?? 0, now + CALL_GUEST_INJURY);
+    }
+  }
+  const c2 = callOf(s, m);
+  if (!c2 || c2.missionId !== m.id) return;
+  const away = !isOnline(s.aegis, now);
+  if (m.support?.extracted === true && now < c2.closesAt) {
+    delete c2.missionId;
+    return;
+  }
+  const outcome = m.result?.outcome ?? "failure";
+  const empty = m.result !== null && m.result !== void 0 && nobodyOut(c2, m.result);
+  const result = m.support?.extracted || empty ? "failed" : isSuccess(outcome) ? "won" : outcome === "partial" ? "partial" : "failed";
+  closeCall(s, c2, result, away, now, events, m.result?.survivors);
+}
+function callOddsChance(c2) {
+  const clock = getArchetype(c2.archetype).clock;
+  return getTwist(c2.twist).chance + (clock?.chance ?? 0);
+}
+
+// src/shared/missions/intel.ts
+function intelOf(s, key5, minute) {
+  const at = s.intel[key5];
+  if (at !== void 0) return minute - at < INTEL_FULL_MINUTES ? "full" : "partial";
+  const a2 = parseHexKey(key5);
+  if (!a2) return "none";
+  for (const h of s.eden.hexes) {
+    if (h.improvement === void 0 || !getImprovementDef(h.improvement).reveals) continue;
+    if (hexDistance(h, a2) <= SENSOR_MAST_SIGHT) return "partial";
+  }
+  return "none";
+}
+
+// src/shared/missions/timeout.ts
+function timeoutResolveAt(m) {
+  if (m.contactAt === null) return null;
+  return Math.max(
+    m.contactAt + MANUAL_WAIT_MINUTES + 1,
+    m.contactAt + Math.ceil(MISSION_MINUTES[m.kind] * TIMEOUT_DURATION_FACTOR)
+  );
+}
+
+// src/shared/missions/handField.ts
+var KEPT = /* @__PURE__ */ new Set(["kel_vas", "plough_core", "plough_leg"]);
+function handField(pods, share) {
+  const out = pods.map((p) => [...p]);
+  const value = (p) => p.reduce((n, id) => n + (ENEMY_VALUE[id] ?? 0), 0);
+  let total = out.reduce((n, p) => n + value(p.filter((id) => !KEPT.has(id))), 0);
+  const target = total * share;
+  let units = out.reduce((n, p) => n + p.length, 0);
+  while (total > target && units > 1) {
+    let pod;
+    for (const p of out) {
+      if (!p.some((id) => !KEPT.has(id))) continue;
+      if (!pod || value(p) > value(pod) || value(p) === value(pod) && p.length > pod.length)
+        pod = p;
+    }
+    if (!pod) break;
+    let at = -1;
+    pod.forEach((id, i) => {
+      if (!KEPT.has(id) && (at < 0 || (ENEMY_VALUE[id] ?? 0) > (ENEMY_VALUE[pod[at]] ?? 0)))
+        at = i;
+    });
+    total -= ENEMY_VALUE[pod[at]] ?? 0;
+    pod.splice(at, 1);
+    units--;
+  }
+  return out.filter((p) => p.length > 0);
+}
+var fieldShare = (kind, actOne) => (actOne ? HAND_FIELD_ACT_ONE[kind] : void 0) ?? HAND_FIELD[kind];
+
+// src/shared/missions/plan.ts
+function garrisonOf(s, kind, hexKey2) {
+  const story2 = storyGarrison(s.campaign, kind, hexKey2);
+  if (story2) return story2;
+  const h = hexAt(edenIndex(s.eden), hexKey2);
+  const target = parseHexKey(hexKey2);
+  if (kind === "recovery" || kind === "pickup") {
+    return scavengerPods(kind, alertTier(s), target !== null && inAegisZone(s.eden.hexes, target));
+  }
+  let distance2 = 1;
+  if (target) {
+    const bases2 = s.eden.settlements.length > 0 ? s.eden.settlements : [];
+    const from = bases2.length > 0 ? bases2 : [parseHexKey(s.eden.landing) ?? { q: 0, r: 0 }];
+    distance2 = Math.min(...from.map((b) => hexDistance(b, target)));
+  }
+  const pods = garrisonPods(kind, h?.feature, distance2, alertTier(s));
+  const share = h ? callGarrisonShare(s, h.region) : 0;
+  return share > 0 ? scaledPods(pods, 1 + share) : pods;
+}
+var ELITE_UNIT = "hierarch";
+function battleUnits(s, m) {
+  const call2 = callOf(s, m);
+  const wave = call2 ? callWave(call2)?.length ?? 0 : 0;
+  return battlePods(s, m).reduce((n, pod) => n + pod.length, wave);
+}
+function battlePods(s, m, share = 1) {
+  const call2 = callOf(s, m);
+  if (call2) return callPods(call2, true);
+  const garrison = garrisonOf(s, m.kind, m.hex);
+  const elite = m.modifiers?.includes("elite") === true;
+  const total = garrisonValue(garrison);
+  const taken = elite && total > 0 ? HAND_FIELD_ELITE.counted * garrisonValue([[ELITE_UNIT]]) : 0;
+  const pods = share < 1 ? handField(garrison, Math.max(share * HAND_FIELD_ELITE.floor, share - taken / total)) : garrison;
+  if (!elite || pods.length === 0) return pods;
+  const value = (p) => garrisonValue([p]);
+  const host = pods.reduce((best, p, i) => value(p) > value(pods[best]) ? i : best, 0);
+  return pods.map((p, i) => i === host ? [...p, ELITE_UNIT] : [...p]);
+}
+var forwardRecon = (r) => hasAbility(r, "forward_recon");
+function oddsFor(s, m, intel, minute, reveal2 = false) {
+  const records = m.soldierIds.flatMap((id) => {
+    const r = s.colonists.find((c2) => c2.id === id)?.soldier;
+    return r ? [r] : [];
+  });
+  const strength = squadStrength(records, m.supportId, minute);
+  const f = factorsOf(m);
+  const call2 = callOf(s, m);
+  const eased = call2?.twist === "hard_light" && records.some((r) => r.classId === "engineer") ? HARD_LIGHT_ENGINEER : 0;
+  const garrison = (call2 ? callStrength(call2, s.campaign.act, reveal2) : garrisonValue(garrisonOf(s, m.kind, m.hex))) * (1 + f.garrison - eased);
+  const site4 = !call2 && storyGarrison(s.campaign, m.kind, m.hex) ? siteAtHex(s.campaign, m.hex) : void 0;
+  const odds = missionOdds({
+    ...site4 ? { maxChance: site4.boss ? STORY_BOSS_CHANCE_MAX : STORY_CHANCE_MAX } : {},
+    ...call2 ? { maxChance: CALL_CHANCE_MAX } : {},
+    strength,
+    garrison,
+    intel,
+    doctrine: m.doctrine,
+    alertTier: alertTier(s),
+    // Okafor-Reyes's trust (High): +2 points on Auto; a Pathfinder's Forward Recon adds its own
+    bonus: autoPoints(s) + (records.some(forwardRecon) ? FORWARD_RECON_AUTO_POINTS : 0) + f.chance + (call2 ? callOddsChance(call2) : 0)
+  });
+  return { ...odds, strength, garrison };
+}
+function briefingOdds(s, m, minute, at = {}) {
+  return oddsFor(s, m, intelOf(s, m.hex, at.intelAt ?? minute), at.rollAt ?? minute);
+}
+function fieldOdds(s, m, minute) {
+  if (m.result) return null;
+  const intel = m.status === "outbound" ? intelOf(s, m.hex, m.arriveAt) : m.intel;
+  const manual = m.mode === "manual" && m.status !== "working";
+  let rollAt = minute;
+  if (m.status === "working" && m.completeAt !== null) rollAt = m.completeAt;
+  else if (m.status === "in_battle" && m.openedAt !== null)
+    rollAt = m.openedAt + BATTLE_MAX_MINUTES;
+  else if (m.status === "awaiting_battle") rollAt = timeoutResolveAt(m) ?? minute;
+  else if (m.status === "outbound" && m.completeAt !== null) rollAt = m.completeAt;
+  else if (m.status === "outbound")
+    rollAt = timeoutResolveAt({ kind: m.kind, contactAt: m.arriveAt }) ?? minute;
+  const doctrine = manual ? "cautious" : m.doctrine;
+  return {
+    odds: oddsFor(s, { ...m, doctrine }, intel, Math.max(minute, rollAt)),
+    ifLeftAlone: manual
+  };
+}
+
+// src/shared/ground/midMission.ts
+function rollEvent(s, m, duration, key5 = m.id) {
+  if (!groundWarOn(s) || m.story !== void 0 || m.mode !== "auto" || duration < 2)
+    return void 0;
+  const rng = new Rng(seedFromString(`${s.seed}:event:${key5}`));
+  const forced = m.modifiers?.includes("ambush_site") === true;
+  const drawn = rng.chance(100 / EVENT_ONE_IN);
+  const kind = forced ? "ambush" : rng.pick(MID_EVENTS).id;
+  if (!forced && !drawn) return void 0;
+  return { kind, at: m.arriveAt + Math.ceil(duration / 2) };
+}
+var commsLead = (s) => usableTier(s, "comms_array") > 0 ? COMMS_EVENT_LEAD_MINUTES : 0;
+var eventWindow = (s) => s.ground.relaxed === "doubled" ? EVENT_WINDOW_RELAXED_MINUTES : EVENT_WINDOW_MINUTES;
+var eventShowAt = (s, m) => m.event ? Math.max(m.arriveAt, m.event.at - commsLead(s)) : Infinity;
+var eventOpen = (m) => m.status !== "returning" && m.event !== void 0 && m.event.shownAt !== void 0 && m.event.done === void 0;
+function settleEvent(s, m, choice2, how, now, events) {
+  const ev = m.event;
+  ev.done = { choice: choice2, how, at: now };
+  events.push({ type: "mid_event_done", minute: now, missionId: m.id, kind: ev.kind, choice: choice2, how });
+  if (choice2 === "command") {
+    m.mode = "manual";
+    m.status = "awaiting_battle";
+    m.contactAt = now;
+    m.completeAt = null;
+    m.garrisonSize = battleUnits(s, m);
+    events.push({ type: "mission_contact", minute: now, missionId: m.id });
+    return;
+  }
+  const picked = getMidEvent(ev.kind)?.choices[choice2];
+  if (picked && m.completeAt !== null) m.completeAt += picked.minutes;
+}
+var safeChoice = (ev) => getMidEvent(ev.kind)?.safe ?? 0;
+function stepEvent(s, m, now, events) {
+  const ev = m.event;
+  if (!ev || ev.done || m.status !== "working") return;
+  const online = isOnline(s.aegis, now);
+  if (ev.shownAt === void 0) {
+    if (now < eventShowAt(s, m)) return;
+    if (!online) return settleEvent(s, m, safeChoice(ev), "offline", now, events);
+    if (s.ground.relaxed === "off") {
+      return settleEvent(s, m, safeChoice(ev), "relaxed", now, events);
+    }
+    ev.shownAt = now;
+    events.push({
+      type: "mid_event",
+      minute: now,
+      missionId: m.id,
+      kind: ev.kind,
+      closesAt: now + eventWindow(s)
+    });
+    return;
+  }
+  if (!online) return settleEvent(s, m, safeChoice(ev), "offline", now, events);
+  if (s.ground.relaxed === "off") {
+    return settleEvent(s, m, safeChoice(ev), "relaxed", now, events);
+  }
+  const over = now >= ev.shownAt + eventWindow(s);
+  if (over || m.completeAt !== null && now >= m.completeAt) {
+    settleEvent(s, m, safeChoice(ev), "default", now, events);
+  }
+}
+function answerError(m, choice2) {
+  if (!m || !m.event || !eventOpen(m) || m.status !== "working") return "colony.error.event_none";
+  if (choice2 === "command") return m.completeAt === null ? "colony.error.event_no_command" : null;
+  const n = getMidEvent(m.event.kind)?.choices.length ?? 0;
+  if (typeof choice2 !== "number" || !Number.isInteger(choice2) || choice2 < 0 || choice2 >= n) {
+    return "colony.error.event_bad_choice";
+  }
+  return null;
+}
+
+// src/shared/missions/field.ts
+var fieldIds = (m) => [
+  .../* @__PURE__ */ new Set([
+    ...m.soldierIds,
+    ...m.support?.reinforce ?? [],
+    ...m.guestId === void 0 ? [] : [m.guestId]
+  ])
+];
+
+// src/shared/research/bonuses.ts
+function battleBonuses(s, soldierIds) {
+  const haleAlong = s.colonists.some((c2) => c2.named === "hale" && soldierIds.includes(c2.id));
+  return { aim: aimBonus(s), will: haleAlong ? haleWill(s) : 0, hackTurns: hackTurns(s) };
+}
+
+// src/shared/missions/battle.ts
+function battleSquad(state, ids) {
+  return ids.flatMap((id) => {
+    const rec = state.colonists.find((c2) => c2.id === id)?.soldier;
+    return rec ? [
+      {
+        id,
+        classId: rec.classId,
+        rank: rec.rank,
+        weaponMark: rec.weaponMark,
+        armorMark: rec.armorMark,
+        wounded: rec.woundedUntil > state.minute,
+        ...rec.picks ? { picks: { ...rec.picks } } : {},
+        ...rec.weaponId ? { weaponId: rec.weaponId } : {},
+        ...rec.attachments && rec.attachments.length > 0 ? { attachments: [...rec.attachments] } : {},
+        ...rec.utility ? { utility: rec.utility } : {}
+      }
+    ] : [];
+  });
+}
+var captivesAt = (s, m) => groundWarOn(s) && (m.kind === "sabotage" || m.kind === "assault") ? takenSurvivorsAt(s.kindlings.wing, m.hex) : 0;
+function callBattle(state, m) {
+  const c2 = callOf(state, m);
+  if (!c2) return void 0;
+  const a2 = getArchetype(c2.archetype);
+  const wave = callWave(c2);
+  return {
+    archetype: c2.archetype,
+    twist: c2.twist,
+    ...a2.objectiveKey ? { objectiveKey: a2.objectiveKey } : {},
+    ...a2.clock ? { turnLimit: a2.clock.turns } : {},
+    ...a2.courier ? { courier: a2.courier } : {},
+    ...wave && c2.waveTurn !== void 0 ? { wave: { turn: c2.waveTurn, units: wave } } : {},
+    ...c2.twist === "hard_light" ? { hardLight: HARD_LIGHT_SHIELD } : {},
+    ...m.guestId !== void 0 ? { guest: m.guestId } : {},
+    ...c2.twist === "false_call" && c2.trap === true ? { ambush: callPods(c2, true).at(-1) } : {}
+  };
+}
+function guestSoldier(state, id) {
+  const c2 = state.colonists.find((x) => x.id === id);
+  return {
+    id,
+    classId: "rifleman",
+    rank: "recruit",
+    weaponMark: CALL_GUEST_MARK,
+    armorMark: CALL_GUEST_MARK,
+    wounded: (c2?.injuredUntil ?? 0) > state.minute
+  };
+}
+function missionBattleSpec(state, missionId) {
+  const m = state.missions.find((x) => x.id === missionId);
+  if (!m || m.status !== "awaiting_battle") return null;
+  const h = hexAt(edenIndex(state.eden), m.hex);
+  const call2 = callOf(state, m);
+  const archetype = call2 ? getArchetype(call2.archetype) : void 0;
+  const biome = call2?.biome ?? biomeOf(h);
+  const captives2 = captivesAt(state, m);
+  const rescue = m.story ? getSite(m.story)?.rescue ?? 0 : 0;
+  const field = fieldIds(m);
+  const cinders = m.support?.reinforce ?? [];
+  const site4 = m.story ? getSite(m.story) : void 0;
+  const share = fieldShare(site4 ? site4.boss === true ? "boss" : "story" : m.kind, !groundWarOn(state)) * HAND_FIELD_INTEL[m.intel];
+  return {
+    missionId: m.id,
+    kind: m.kind,
+    battleSeed: m.battleSeed,
+    biome,
+    missionType: archetype?.battle ?? (m.kind === "assault" && captives2 > 0 || rescue > 0 ? "rescue" : BATTLE_MISSION[m.kind]),
+    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
+    pods: call2 ? callPods(call2, false) : m.story === "plough" ? battlePods(state, m) : battlePods(state, m, share),
+    alertTier: alertTier(state),
+    intel: m.intel,
+    marks: {
+      objective: m.intel !== "none",
+      podCount: m.intel !== "none",
+      podDetail: m.intel === "full"
+    },
+    squad: [
+      ...battleSquad(
+        state,
+        field.filter((id) => id !== m.guestId)
+      ),
+      ...m.guestId === void 0 ? [] : [guestSoldier(state, m.guestId)]
+    ],
+    supportId: m.supportId,
+    bonuses: battleBonuses(state, field),
+    ...cinders.length > 0 ? { cinders: [...cinders] } : {},
+    ...m.support?.orbital ? { strike: true } : {},
+    ...m.modifiers?.includes("timed") ? { bonusTurns: TIMED_BONUS_TURNS } : {},
+    ...m.kind === "recovery" && !call2 ? { survivors: mapSurvivors(m.kindlingId ? kindlingById(state, m.kindlingId) : void 0) } : {},
+    ...captives2 > 0 ? { survivors: captives2 } : {},
+    ...rescue > 0 ? { survivors: rescue } : {},
+    ...archetype?.survivors !== void 0 ? { survivors: archetype.survivors } : {},
+    ...call2 ? { call: callBattle(state, m) } : {},
+    ...m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {},
+    ...site4?.boss === true && m.story !== "plough" ? { boss: { ...KEL_VAS_HAND } } : {},
+    ...!call2 && m.modifiers?.includes("elite") ? { elite: { damage: HAND_FIELD_ELITE.damage } } : {},
+    ...m.modifiers && m.modifiers.length > 0 ? { modifiers: [...m.modifiers] } : {},
+    ...m.drop ? { drop: true } : {}
+  };
+}
+
+// src/shared/missions/resolve.ts
+var outcomeFactor = (o, partial, failure) => isSuccess(o) ? 1 : o === "partial" ? partial : failure;
+function lootFor(kind, outcome, auto, doctrine, feature, boss = false, extra) {
+  const factor = outcomeFactor(outcome, PARTIAL_LOOT_FACTOR, 0) * (auto ? AUTO_LOOT_FACTOR * DOCTRINES[doctrine].loot : 1);
+  const out = {};
+  if (factor <= 0) return out;
+  const table = { ...LOOT[kind] };
+  if (boss) table.salvage = BOSS_SALVAGE;
+  if (kind === "capture" && feature === "ruin" && isSuccess(outcome)) {
+    table.data = (table.data ?? 0) + RUIN_CAPTURE_DATA;
+  }
+  const more = extra?.loot ?? 1;
+  for (const [id, base] of Object.entries(table)) {
+    const n = Math.floor(base * factor * more);
+    if (n > 0) out[id] = n;
+  }
+  if (extra && isSuccess(outcome)) {
+    if (extra.salvage > 0) out.salvage = (out.salvage ?? 0) + extra.salvage;
+    if (extra.cryo > 0) out.cryo = (out.cryo ?? 0) + extra.cryo;
+  }
+  return out;
+}
+function manualXp(kind, outcome, kills) {
+  return Math.floor(MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR)) + KILL_XP * kills;
+}
+function autoXp(kind, outcome) {
+  return Math.floor(
+    MISSION_XP[kind] * outcomeFactor(outcome, PARTIAL_XP_FACTOR, FAILURE_XP_FACTOR) * AUTO_XP_FACTOR
+  );
+}
+function applyBattleResult(s, m, result, now, events) {
+  const dead = [];
+  const injured = [];
+  const kills = {};
+  let room2 = m.garrisonSize;
+  for (const e2 of result.soldiers) {
+    if (e2.dead) dead.push(e2.id);
+    else if (e2.wounded) injured.push(e2.id);
+    const k = Math.min(e2.kills, room2);
+    kills[e2.id] = k;
+    room2 -= k;
+  }
+  delete m.pendingResult;
+  resolveMission(
+    s,
+    m,
+    {
+      outcome: result.outcome,
+      roll: null,
+      chance: null,
+      auto: false,
+      ...result.unproven ? { unproven: true } : {},
+      injured,
+      dead,
+      kills,
+      ...result.survivors !== void 0 ? { survivors: result.survivors } : {},
+      ...result.beatClock !== void 0 ? { beatClock: result.beatClock } : {}
+    },
+    now,
+    events
+  );
+}
+function applyWorld(s, m, outcome, now, events) {
+  if (outcome === "failure") return;
+  const index = edenIndex(s.eden);
+  const h = hexAt(index, m.hex);
+  if (!h) return;
+  s.intel[m.hex] = now;
+  if (m.kind === "scout") {
+    const radius = isSuccess(outcome) ? SCOUT_REVEAL_RADIUS : SCOUT_PARTIAL_REVEAL_RADIUS;
+    for (const c2 of range(h, radius)) {
+      const t = index.get(hexKey(c2.q, c2.r));
+      if (t) t.revealed = true;
+    }
+    return;
+  }
+  if (!isSuccess(outcome)) return;
+  if (m.kind === "capture") {
+    if (h.feature === void 0 || heldKeys(s.eden).has(m.hex)) return;
+    const owner = nearestSettlement(s.eden, h.q, h.r);
+    if (!owner) return;
+    owner.held.push(m.hex);
+    revealAll(s.eden, index);
+    if (h.feature === "uplink") silenceVigils(s, h.region, now, events);
+  } else if (m.kind === "assault") {
+    delete h.feature;
+  } else if (m.kind === "sabotage") {
+    if (h.feature === "foundry") s.aegis.foundriesDestroyed++;
+    if (h.feature === "foundry" || h.feature === "pylon") delete h.feature;
+  }
+}
+function silenceVigils(s, region, now, events) {
+  for (const v of s.vault.vigils) {
+    if (!v.active || v.region !== region) continue;
+    v.active = false;
+    s.vault.pending = s.vault.pending.filter((x) => x.vigilId !== v.id);
+    events.push({ type: "vigil_silenced", minute: now, vigilId: v.id, region });
+  }
+}
+function resolveMission(s, m, r, now, events) {
+  const extracted = m.support?.extracted === true;
+  const captives2 = r.auto ? 0 : captivesAt(s, m);
+  const out = captives2 > 0 ? Math.min(captives2, Math.max(0, r.survivors ?? 0)) : 0;
+  const leftBehind = captives2 > 0 && out < captives2;
+  let outcome = leftBehind && isSuccess(r.outcome) ? "partial" : r.outcome;
+  const spared = r.dead.filter((id) => spareHale(s, id, now, events));
+  const dead = new Set(r.dead.filter((id) => !spared.includes(id)));
+  const call2 = callOf(s, m);
+  if (call2) outcome = callOutcome(m, outcome, { ...r, dead: [...dead] });
+  if (r.outcome !== "failure") {
+    for (const c2 of s.colonists) if (dead.has(c2.id) && c2.soldier) returnGear(s, c2.soldier);
+  }
+  for (const c2 of s.colonists) if (dead.has(c2.id)) recordFallen(s, c2, "mission", now);
+  s.colonists = s.colonists.filter((c2) => !dead.has(c2.id));
+  m.soldierIds = m.soldierIds.filter((id) => !dead.has(id));
+  if (m.support?.reinforce) {
+    m.support = { ...m.support, reinforce: m.support.reinforce.filter((id) => !dead.has(id)) };
+  }
+  const feature = hexAt(edenIndex(s.eden), m.hex)?.feature;
+  const xp = {};
+  const factors = factorsOf(m, r.auto ? void 0 : { beatClock: r.beatClock === true });
+  for (const id of fieldIds(m)) {
+    const base = r.auto ? autoXp(m.kind, outcome) : manualXp(m.kind, outcome, r.kills?.[id] ?? 0);
+    xp[id] = extracted ? 0 : Math.floor(base * factors.xp);
+  }
+  const held = !call2 && m.kind !== "scout" && m.kind !== "recovery" && m.kind !== "pickup" && heldKeys(s.eden).has(m.hex);
+  const kindling = m.kindlingId === void 0 ? void 0 : kindlingById(s, m.kindlingId);
+  m.result = {
+    outcome,
+    roll: r.roll,
+    chance: r.chance,
+    auto: r.auto,
+    loot: extracted || call2 && nobodyOut(call2, r) ? {} : call2 ? callLoot(call2, outcome, r.auto, m.doctrine, factors) : kindling ? kindling.status === "located" && !kindling.box ? kindlingLoot(kindling, outcome) : {} : held ? {} : lootFor(
+      m.kind,
+      outcome,
+      r.auto,
+      m.doctrine,
+      feature,
+      m.story !== void 0 && getSite(m.story)?.boss === true,
+      { loot: factors.loot, salvage: factors.salvage, cryo: factors.cryo }
+    ),
+    held,
+    xp,
+    kills: { ...r.kills ?? {} },
+    injured: [
+      ...r.injured.filter((id) => !dead.has(id)),
+      ...spared.filter((id) => !r.injured.includes(id))
+    ],
+    dead: [...dead],
+    ...r.survivors !== void 0 && (m.kind === "recovery" || call2) ? { survivors: r.survivors } : {},
+    ...captives2 > 0 ? { captives: { out, of: captives2 } } : {},
+    ...extracted ? { extracted: true } : {}
+  };
+  if (r.unproven) {
+    const loot = { ...m.result.loot };
+    delete loot.cryo;
+    m.result.loot = loot;
+  }
+  delete m.battle;
+  if (!call2 || getArchetype(call2.archetype).kind === "scout" && outcome !== "failure") {
+    applyWorld(s, m, outcome, now, events);
+  }
+  if (!extracted && !call2 && groundWarOn(s)) {
+    const at = runKey(m.kind, m.hex);
+    s.ground.runs = { ...s.ground.runs ?? {}, [at]: (s.ground.runs?.[at] ?? 0) + 1 };
+  }
+  m.status = "returning";
+  m.returnAt = m.drop === true ? dropReturnAt(s, m.hex, now) : now + m.travelBack;
+  if (m.drop === true && s.store?.on) m.homeMinutes = m.returnAt - now;
+  events.push({
+    type: "mission_resolved",
+    minute: now,
+    missionId: m.id,
+    kind: m.kind,
+    ...m.callKind ? { callKind: m.callKind } : {},
+    hex: m.hex,
+    outcome,
+    auto: r.auto,
+    injured: [...m.result.injured],
+    dead: [...m.result.dead],
+    ...extracted ? { extracted: true } : {}
+  });
+}
+function deliver(s, m, loot) {
+  const home = m.originId === null ? void 0 : s.eden.settlements.find((x) => x.id === m.originId);
+  for (const [id, amount] of Object.entries(loot)) {
+    if (home && id !== "salvage" && id !== "cryo") {
+      const group = groupOf(s.eden, home.id);
+      let left = amount;
+      for (const x of [home, ...group.filter((g) => g !== home)]) {
+        const add = Math.max(0, Math.min(STOCKPILE_CAP - x.stockpile[id], left));
+        x.stockpile[id] += add;
+        left -= add;
+      }
+    } else {
+      const cap = storageCap(s.rooms, id);
+      s.resources[id] = Math.max(s.resources[id], Math.min(cap, s.resources[id] + amount));
+    }
+  }
+}
+function finishMission(s, m, now, events) {
+  const result = m.result;
+  const promoted = [];
+  let xpTotal = 0;
+  for (const id of fieldIds(m)) {
+    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+    if (!rec) continue;
+    rec.missionId = null;
+    tire(s, rec, now, Math.ceil(MISSION_MINUTES[m.kind] * DOCTRINES[m.doctrine].duration));
+    const walked = callFatigue(s, m);
+    if (walked > 1) rec.fatigueUntil = now + (rec.fatigueUntil - now) * walked;
+    if (!result) continue;
+    const gain = result.xp[id] ?? 0;
+    xpTotal += gain;
+    rec.xp += gain;
+    rec.kills += result.kills[id] ?? 0;
+    const rank = promotedRank(rec.rank, rec.xp);
+    if (rank !== rec.rank) {
+      rec.rank = rank;
+      promoted.push(id);
+    }
+    if (result.injured.includes(id)) {
+      const heal = healMinutes(s, WOUND_RECOVERY_MINUTES);
+      rec.woundedUntil = Math.max(
+        rec.woundedUntil,
+        now + (m.support?.medevac ? Math.ceil(heal * MEDEVAC_HEAL_FACTOR) : heal)
+      );
+    }
+  }
+  const extracted = m.support?.extracted === true;
+  returnSupportUnit(s, m, result?.outcome === "failure" && !extracted, now);
+  const wreck = m.kind === "recovery" && m.kindlingId !== void 0 ? kindlingById(s, m.kindlingId) : void 0;
+  const loot = wreck && (wreck.status !== "located" || wreck.box) ? {} : result?.loot ?? {};
+  deliver(s, m, loot);
+  if (result && result.outcome !== "failure" && m.callId === void 0) {
+    if (m.kind === "recovery") applyRecovery(s, m, result.outcome, now, events, result.survivors);
+    else if (m.kind === "pickup") applyPickup(s, m, result.outcome, now, events);
+    else if (m.kind === "assault" || m.kind === "sabotage") {
+      const held = result.captives;
+      if (held) freeTakenAt(s, m.hex, now, events, held.out / held.of);
+      else if (isSuccess(result.outcome)) freeTakenAt(s, m.hex, now, events);
+    }
+  }
+  if (result && !extracted && !(m.kind === "pickup" && result.outcome === "failure")) {
+    pickUpNear(s, m.hex, now, events, m.kind === "pickup" ? loadShare(result.outcome) : 1);
+  }
+  s.missions = s.missions.filter((x) => x.id !== m.id);
+  if (m.callId !== void 0) finishCall(s, m, now, events);
+  events.push({
+    type: "mission_returned",
+    minute: now,
+    missionId: m.id,
+    kind: m.kind,
+    ...m.callKind ? { callKind: m.callKind } : {},
+    hex: m.hex,
+    outcome: result?.outcome ?? null,
+    auto: result?.auto ?? false,
+    ...extracted ? { extracted: true } : {},
+    held: result?.held ?? false,
+    injured: result?.injured.length ?? 0,
+    dead: result?.dead.length ?? 0,
+    loot,
+    xp: xpTotal,
+    promoted
+  });
+}
+
+// src/shared/missions/sim.ts
+function autoResolve2(s, m, now, events, cautious) {
+  if (cautious) m.doctrine = "cautious";
+  const odds = oddsFor(s, m, m.intel, now, true);
+  const squad2 = fieldIds(m).flatMap((id) => {
+    if (id === m.guestId) {
+      return [{ id, armorMark: CALL_GUEST_MARK, classId: "rifleman" }];
+    }
+    const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
+    return rec ? [{ id, armorMark: rec.armorMark, classId: rec.classId }] : [];
+  });
+  const roll = rollMission(
+    odds,
+    squad2,
+    squad2.some((f) => f.classId === "medic"),
+    new Rng(m.battleSeed),
+    AUTO_RESOLVE_DEATHS && m.support?.medevac !== true
+    // a Medevac: a failure loses no one to death
+  );
+  resolveMission(
+    s,
+    m,
+    {
+      outcome: roll.outcome,
+      roll: roll.roll,
+      chance: odds.chance,
+      auto: true,
+      injured: roll.injured,
+      dead: roll.dead
+    },
+    now,
+    events
+  );
+}
+function stepMissions(s, now, events) {
+  if (s.missions.length === 0) return false;
+  const before = s.colonists.length;
+  for (const m of [...s.missions]) {
+    if (m.status === "outbound") {
+      if (now < m.arriveAt) continue;
+      m.intel = intelOf(s, m.hex, now);
+      if (m.intel === "none" && m.soldierIds.some((id) => {
+        const r = s.colonists.find((c2) => c2.id === id)?.soldier;
+        return r !== void 0 && hasAbility(r, "forward_recon");
+      })) {
+        m.intel = "partial";
+      }
+      missionLanded(s, m, now, events);
+      meetUnits(s, battlePods(s, m).flat());
+      if (m.mode === "manual") {
+        m.status = "awaiting_battle";
+        m.contactAt = now;
+        m.garrisonSize = battleUnits(s, m);
+        events.push({ type: "mission_contact", minute: now, missionId: m.id });
+      } else {
+        m.status = "working";
+      }
+    } else if (m.status === "working") {
+      stepEvent(s, m, now, events);
+      if (m.status === "working" && m.completeAt !== null && now >= m.completeAt)
+        autoResolve2(s, m, now, events, false);
+    } else if (m.status === "awaiting_battle") {
+      if (m.contactAt !== null && now >= m.contactAt + MANUAL_WAIT_MINUTES) {
+        m.status = "working";
+        missionUnattended(s, m, now, events);
+        m.doctrine = "cautious";
+        m.completeAt = timeoutResolveAt(m);
+      }
+    } else if (m.status === "in_battle") {
+      if (m.openedAt === null) continue;
+      if (m.pendingResult && now >= m.openedAt + MIN_BATTLE_MINUTES) {
+        applyBattleResult(s, m, m.pendingResult, now, events);
+      } else if (now >= m.openedAt + BATTLE_MAX_MINUTES) {
+        missionUnattended(s, m, now, events);
+        autoResolve2(s, m, now, events, true);
+      }
+    } else if (m.returnAt !== null && now >= m.returnAt) {
+      finishMission(s, m, now, events);
+    }
+  }
+  return s.colonists.length !== before;
+}
+
+// src/data/campaign/events.ts
+var e = (id, minChapter, safe, choices, requires) => ({
+  id,
+  minChapter,
+  titleKey: `campaign.event.${id}.title`,
+  textKey: `campaign.event.${id}.text`,
+  choices: choices.map((effects) => ({ effects })),
+  safe,
+  ...requires ? { requires } : {}
+});
+var res2 = (resource, amount) => ({
+  kind: "resource",
+  resource,
+  amount
+});
+var trust2 = (who, amount) => ({ kind: "trust", who, amount });
+var EVENTS = [
+  // A pulse in the canyon: share it, keep it quiet, or have it traced.
+  e("wren_static", 1, 1, [
+    [res2("data", 20), trust2("wren", 1)],
+    [trust2("wren", 1)],
+    [res2("alloys", -20), { kind: "reveal", count: 2 }]
+  ]),
+  // Moreau's still: a drink for the crew, or the parts for the reactor.
+  e("moreau_still", 1, 1, [
+    [{ kind: "morale", amount: 8 }, trust2("moreau", 1)],
+    [trust2("okafor", 1)]
+  ]),
+  // Takeda asks for a day to sample the ash.
+  e("takeda_ash", 1, 1, [
+    [res2("data", -20), { kind: "reveal", count: 1 }, trust2("takeda", 1)],
+    [trust2("okafor", 1)]
+  ]),
+  // A muster drill, or a rest.
+  e("okafor_drill", 1, 1, [
+    [{ kind: "xp", amount: 15 }, { kind: "morale", amount: -4 }, trust2("okafor", 1)],
+    [{ kind: "morale", amount: 3 }]
+  ]),
+  // Mould in the hydroponics trays.
+  {
+    ...e("hydro_blight", 1, 2, [
+      [res2("rations", -40), { kind: "morale", amount: 2 }],
+      [res2("alloys", -30), trust2("takeda", 1)],
+      [{ kind: "flag", id: "blight_waited" }]
+    ]),
+    needsRoom: "hydroponics"
+  },
+  // A sealed ration crate in the lower deck.
+  e("ration_crate", 1, 1, [
+    [res2("rations", 60)],
+    [{ kind: "morale", amount: 6 }, trust2("wren", 1)]
+  ]),
+  // The night watch tells the story of the jump.
+  e("night_watch", 1, 1, [[{ kind: "morale", amount: 6 }], [trust2("wren", 1)]]),
+  // A downed mote in the canyon, still warm.
+  e("mote_wreck", 2, 1, [
+    [res2("alloys", 40), res2("data", 10)],
+    [res2("data", 25), trust2("moreau", 1)],
+    [{ kind: "flag", id: "mote_left" }]
+  ]),
+  // A cradle alarm in the cryo bay.
+  e("cradle_fault", 2, 1, [[res2("cryo", -3), trust2("takeda", 1)], [trust2("wren", 1)]]),
+  // A faint beacon: somebody else came down in the dark.
+  e("faint_beacon", 2, 1, [
+    [res2("alloys", -30), { kind: "colonists", count: 1 }],
+    [{ kind: "reveal", count: 1 }]
+  ]),
+  // Ash rain over the canyon.
+  e("ash_rain", 3, 0, [[{ kind: "morale", amount: 4 }], [res2("alloys", -20), { kind: "heal" }]]),
+  // Hale's dog tags (she has to be aboard first).
+  e(
+    "hale_tags",
+    2,
+    1,
+    [[{ kind: "flag", id: "hale_asked" }, trust2("hale", 2)], [trust2("hale", 1)]],
+    "hale_joined"
+  )
+];
+var EVENT_IDS = EVENTS.map((x) => x.id);
+var getEvent = (id) => EVENTS.find((x) => x.id === id) ?? ACT_TWO_EVENTS.find((x) => x.id === id) ?? (id === COURIER_EVENT.id ? COURIER_EVENT : void 0);
+
 // src/shared/campaign/effects.ts
-function canAfford(s, choice) {
-  return choice.effects.every(
+function canAfford(s, choice2) {
+  return choice2.effects.every(
     (e2) => e2.kind !== "resource" || e2.amount >= 0 || s.resources[e2.resource] >= -e2.amount
   );
 }
@@ -5075,19 +10412,20 @@ function applyOne(s, e2, id, now, events) {
     }
   }
 }
-function applyEffects(s, choice, eventId, now, events = []) {
-  for (const e2 of choice.effects) applyOne(s, e2, eventId, now, events);
+function applyEffects(s, choice2, eventId, now, events = []) {
+  for (const e2 of choice2.effects) applyOne(s, e2, eventId, now, events);
 }
 
 // src/shared/campaign/goals.ts
-var standing = (r) => !r.construction && !isWrecked(r);
+var once = (met) => ({ have: met ? 1 : 0, need: 1, done: met });
+var standing2 = (r) => !r.construction && !isWrecked(r);
 function crewPlaces(s) {
   let slots = 0;
   let filled = 0;
   for (const r of s.rooms) {
-    const def = getRoomDef(r.type);
-    if (!standing(r) || !takesCrew(def)) continue;
-    const n = slotsOf(def, r.cells);
+    const def2 = getRoomDef(r.type);
+    if (!standing2(r) || !takesCrew(def2)) continue;
+    const n = slotsOf(def2, r.cells);
     slots += n;
     filled += Math.min(n, s.colonists.filter((c2) => c2.roomId === r.id && !c2.building).length);
   }
@@ -5098,8 +10436,8 @@ function crewedCount(s) {
   let n = 0;
   for (const st of s.eden.settlements) {
     const crewed = crewOf(s, st);
-    for (const key of crewed) {
-      const imp = index.get(key)?.improvement;
+    for (const key5 of crewed) {
+      const imp = index.get(key5)?.improvement;
       if (imp === "farm" || imp === "mine" || imp === "dig_site") n++;
     }
   }
@@ -5108,19 +10446,66 @@ function crewedCount(s) {
 function hasNewMine(s) {
   const index = edenIndex(s.eden);
   return s.eden.settlements.some(
-    (st) => st.held.some((key) => {
-      const at = parseHexKey(key);
-      return at !== null && index.get(key)?.improvement === "mine" && hexDistance(st, at) > HELD_RING_RADIUS;
+    (st) => st.held.some((key5) => {
+      const at = parseHexKey(key5);
+      return at !== null && index.get(key5)?.improvement === "mine" && hexDistance(st, at) > HELD_RING_RADIUS;
     })
   );
 }
+function boardKey(eden) {
+  const out = [eden.landing, eden.hexes.length];
+  for (const h of eden.hexes) {
+    out.push(h.terrain, h.feature, h.improvement, h.road, h.revealed);
+  }
+  for (const st of eden.settlements) out.push(st.id, st.q, st.r, st.held.length, ...st.held);
+  return out;
+}
+function byBoard(ask) {
+  const memo2 = /* @__PURE__ */ new WeakMap();
+  return (eden) => {
+    const key5 = boardKey(eden);
+    const have = memo2.get(eden);
+    if (have && have.key.length === key5.length && key5.every((v, i) => v === have.key[i])) {
+      return have.value;
+    }
+    const value = ask(eden);
+    memo2.set(eden, { key: key5, value });
+    return value;
+  };
+}
+var joined = byBoard(
+  (eden) => Math.max(0, ...linkedGroups(eden, void 0, true).map((g) => g.length))
+);
+var ashInReach = (s) => ashReach(s.eden);
+var ashReach = byBoard((eden) => {
+  const index = edenIndex(eden);
+  const zone = aegisZoneKeys(eden.hexes);
+  const held = heldKeys(eden);
+  const seen = /* @__PURE__ */ new Set([...held, eden.landing]);
+  const queue = [...seen];
+  for (let i = 0; i < queue.length; i++) {
+    const at = parseHexKey(queue[i]);
+    if (!at) continue;
+    for (const n of neighbours(at)) {
+      const key5 = hexKey(n.q, n.r);
+      const h = index.get(key5);
+      if (!h || h.feature !== void 0 || zone.has(key5)) continue;
+      if (h.terrain === "ash") return true;
+      if (!seen.has(key5)) {
+        seen.add(key5);
+        queue.push(key5);
+      }
+    }
+  }
+  return false;
+});
 function goalProgress(s, goal) {
   const c2 = s.campaign;
   switch (goal.kind) {
     case "restored":
     case "built": {
       const have = goal.rooms.filter(
-        (t) => s.rooms.some((r) => r.type === t && standing(r))
+        (t) => s.rooms.some((r) => r.type === t && standing2(r))
       ).length;
       return { have, need: goal.rooms.length, done: have >= goal.rooms.length };
     }
@@ -5129,18 +10514,18 @@ function goalProgress(s, goal) {
       return { have, need: 1, done: have >= 1 };
     }
     case "story": {
-      const have = c2.won.includes(goal.story) ? 1 : 0;
-      return { have, need: 1, done: have === 1 };
+      const home = goal.orKindling !== void 0 && s.kindlings.wing.some((k) => k.no === goal.orKindling && k.status === "recovered");
+      return once(c2.won.includes(goal.story) || home);
     }
     case "staffed": {
       const { slots, filled } = crewPlaces(s);
-      const need = Math.ceil(slots * STAFFED_SHARE);
-      return { have: filled, need, done: slots > 0 && filled >= need };
+      const need2 = Math.ceil(slots * STAFFED_SHARE);
+      return { have: filled, need: need2, done: slots > 0 && filled >= need2 };
     }
     case "crewed": {
       const have = crewedCount(s);
-      const need = goal.need ?? CREWED_NEEDED;
-      return { have: Math.min(have, need), need, done: have >= need };
+      const need2 = goal.need ?? CREWED_NEEDED;
+      return { have: Math.min(have, need2), need: need2, done: have >= need2 };
     }
     case "new_mine": {
       const have = hasNewMine(s) ? 1 : 0;
@@ -5158,42 +10543,28 @@ function goalProgress(s, goal) {
       const have = c2.choices[goal.choice] !== void 0 ? 1 : 0;
       return { have, need: 1, done: have === 1 };
     }
+    case "held_feature": {
+      const nodes = s.eden.hexes.filter((h) => h.feature === goal.feature);
+      const held = heldKeys(s.eden);
+      const met = nodes.length === 0 || nodes.some((h) => held.has(hexKey(h.q, h.r)));
+      return once(met);
+    }
+    case "linked": {
+      const together = s.eden.settlements.length < 2 ? s.eden.settlements.length : joined(s.eden);
+      return { have: Math.min(2, together), need: 2, done: together >= 2 };
+    }
+    case "flag":
+      return once(hasFlag(c2, goal.flag));
+    case "vigil_silent":
+      return once(!s.vault.vigils.some((v) => v.id === goal.vigil && v.active));
+    case "research":
+      return once(s.research.done.includes(goal.node));
+    case "restored_ash":
+      return once(s.eden.hexes.some((h) => h.restored === true) || !ashInReach(s));
   }
 }
 
 // src/shared/campaign/step.ts
-var story = (events, minute, what, id, n) => {
-  events.push({
-    type: "story",
-    minute,
-    what,
-    ...id !== void 0 ? { id } : {},
-    ...n !== void 0 ? { n } : {}
-  });
-};
-function revealSites(s, chapter) {
-  const index = edenIndex(s.eden);
-  for (const def of SITES) {
-    if (def.chapter !== chapter) continue;
-    const key = s.campaign.sites[def.id];
-    const h = key === void 0 ? void 0 : index.get(key);
-    if (h) h.revealed = true;
-  }
-}
-function startChapter(s, n, now, events) {
-  const c2 = s.campaign;
-  c2.chapter = n;
-  c2.phase = "chapter";
-  c2.done = [];
-  c2.chapterStartedAt = now;
-  for (const id of getChapter(n)?.unlocks ?? []) {
-    if (!c2.unlocks.includes(id)) c2.unlocks.push(id);
-    if (id === "shield_array" || id === "sensor_suite") unlockRoom(s, id);
-  }
-  revealSites(s, n);
-  if (n === 1) c2.events.nextAt = now + EVENT_FIRST_MINUTES;
-  story(events, now, "chapter_started", String(n));
-}
 function endPrologue(s, now, events) {
   const c2 = s.campaign;
   const p = s.vault.prologue;
@@ -5270,8 +10641,8 @@ function winHold(s, now, events) {
   c2.done = [];
   addFlag(c2, "hold_won");
   revealSites(s, 5);
-  const key = c2.sites.canyon_mouth;
-  const h = key === void 0 ? void 0 : edenIndex(s.eden).get(key);
+  const key5 = c2.sites.canyon_mouth;
+  const h = key5 === void 0 ? void 0 : edenIndex(s.eden).get(key5);
   if (h) h.revealed = true;
   story(events, now, "hold_won");
   story(events, now, "boss_open");
@@ -5283,8 +10654,8 @@ function stepStoryAttacks(s, now, events) {
     if (s.aegis.attacks.some((a2) => a2.id === id)) continue;
     const [tag, hex2] = v.split("|");
     const at = parseHexKey(hex2);
-    const standing2 = at !== null && ownerOf(s.eden, at.q, at.r) !== void 0 && isCentre(s.eden, hex2);
-    if (!standing2) {
+    const standing4 = at !== null && ownerOf(s.eden, at.q, at.r) !== void 0 && isCentre(s.eden, hex2);
+    if (!standing4) {
       delete c2.attacks[id];
       if (tag === "first_light") c2.flags = c2.flags.filter((f) => f !== "first_light_launched");
       else failHold(s, now, events);
@@ -5305,7 +10676,7 @@ function stepStoryAttacks(s, now, events) {
 }
 function manageFirstAttack(s, now, events) {
   const c2 = s.campaign;
-  if (c2.chapter !== 1 || hasFlag(c2, "first_light_launched") || c2.won.includes("first_light"))
+  if (c2.act !== 1 || c2.chapter !== 1 || hasFlag(c2, "first_light_launched") || c2.won.includes("first_light"))
     return;
   const base = s.eden.settlements[0];
   if (!base || !isOnline(s.aegis, now)) return;
@@ -5337,6 +10708,7 @@ function stepStoryMissions(s, now, events) {
     story(events, now, "story_won", m.story);
     if (m.story === "pod") {
       rescuePod(s, now, events);
+      recoverStoryKindling(s, now, events);
       moved = true;
     } else if (m.story === "canyon_mouth" && c2.phase === "boss") {
       c2.phase = "complete";
@@ -5344,6 +10716,11 @@ function stepStoryMissions(s, now, events) {
       addFlag(c2, "kel_vas_down");
       addFlag(c2, "act_1_complete");
       story(events, now, "act_complete");
+    } else if (m.story === "cinderfall") {
+      firstDrop(s, m, now, events);
+      moved = true;
+    } else if (m.story === "plough" && c2.phase === "plough") {
+      completeActTwo(s, now, events);
     }
   }
   return moved;
@@ -5362,29 +10739,63 @@ function stepWake(s, now, events) {
   w2.nextAt = now + WAKE_BATCH_MINUTES;
   return true;
 }
-function resolveEvent(s, choice, now, events) {
+function resolveEvent(s, choice2, now, events) {
   const ev = s.campaign.events;
   const pending = ev.pending;
-  const def = pending ? getEvent(pending.id) : void 0;
-  if (!pending || !def) return;
-  applyEffects(s, def.choices[choice] ?? def.choices[def.safe], def.id, now, events);
-  ev.seen.push(def.id);
+  const def2 = pending ? getEvent(pending.id) : void 0;
+  if (!pending || !def2) return;
+  applyEffects(s, def2.choices[choice2] ?? def2.choices[def2.safe], def2.id, now, events);
+  ev.seen.push(def2.id);
   ev.pending = null;
-  story(events, now, "event_answered", def.id, choice);
+  story(events, now, "event_answered", def2.id, choice2);
+}
+function startCourier(s, now, events) {
+  const c2 = s.campaign;
+  const ev = c2.events;
+  if (c2.act < 2 || ev.pending || ev.seen.includes(COURIER_EVENT.id) || !courierFound(s)) {
+    return false;
+  }
+  ev.pending = { id: COURIER_EVENT.id, since: now };
+  story(events, now, "event_started", COURIER_EVENT.id);
+  return true;
+}
+function stepLateEvents(s, now, events) {
+  if (s.campaign.events.pending) stepEvents(s, now, events);
+  else startCourier(s, now, events);
+}
+function eventNeedMet(s, need2) {
+  switch (need2) {
+    case "dampener": {
+      const held = heldKeys(s.eden);
+      return s.eden.hexes.some((h) => h.feature === "dampener" && held.has(hexKey(h.q, h.r)));
+    }
+    case "cinder":
+      return s.colonists.some((x) => x.soldier?.active === true && isCinder(x));
+    case "hale":
+      return s.colonists.some(
+        (x) => x.named === "hale" && x.soldier?.active === true && isAboard(s, x)
+      );
+    case "basin_farm":
+      return s.eden.hexes.some((h) => h.region === "silverrun_basin" && h.improvement === "farm");
+    case "settlers":
+      return s.colonists.some((x) => x.settlementId !== null);
+  }
 }
 function stepEvents(s, now, events) {
   const c2 = s.campaign;
   const ev = c2.events;
   if (ev.pending) {
-    if (now - ev.pending.since >= EVENT_AUTO_MINUTES) {
-      const def = getEvent(ev.pending.id);
-      resolveEvent(s, def?.safe ?? 0, now, events);
+    const def2 = getEvent(ev.pending.id);
+    if (now - ev.pending.since >= EVENT_AUTO_MINUTES && def2?.waits !== true) {
+      resolveEvent(s, def2?.safe ?? 0, now, events);
     }
     return;
   }
   if (now < ev.nextAt) return;
-  const eligible = EVENTS.filter(
-    (e2) => !ev.seen.includes(e2.id) && e2.minChapter <= Math.max(1, c2.chapter) && (e2.requires === void 0 || hasFlag(c2, e2.requires)) && (e2.needsRoom === void 0 || s.rooms.some((r) => r.type === e2.needsRoom && !r.construction && !isWrecked(r)))
+  const pool = c2.act >= 2 ? ACT_TWO_EVENTS : EVENTS;
+  if (startCourier(s, now, events)) return;
+  const eligible = pool.filter(
+    (e2) => !ev.seen.includes(e2.id) && e2.minChapter <= Math.max(1, c2.chapter) && (e2.requires === void 0 || hasFlag(c2, e2.requires)) && (e2.needsRoom === void 0 || s.rooms.some((r) => r.type === e2.needsRoom && !r.construction && !isWrecked(r))) && (e2.needs ?? []).every((need2) => eventNeedMet(s, need2))
   );
   const gap = new Rng(seedFromString(`${s.seed}:eventgap:${ev.seen.length}:${now}`));
   ev.nextAt = now + gap.int(EVENT_GAP_MINUTES[0], EVENT_GAP_MINUTES[1]);
@@ -5395,16 +10806,32 @@ function stepEvents(s, now, events) {
 }
 function stepChapter(s, now, events) {
   const c2 = s.campaign;
-  const def = getChapter(c2.chapter);
-  if (!def) return;
+  const def2 = getChapter(c2.chapter, c2.act);
+  if (!def2) return;
   manageFirstAttack(s, now, events);
-  for (const goal of def.goals) {
+  for (const goal of def2.goals) {
     if (c2.done.includes(goal.id) || !goalProgress(s, goal).done) continue;
     c2.done.push(goal.id);
     story(events, now, "objective_done", goal.id);
   }
-  if (!def.goals.every((g) => c2.done.includes(g.id))) return;
-  story(events, now, "chapter_done", String(c2.chapter));
+  if (!def2.goals.every((g) => c2.done.includes(g.id))) return;
+  story(events, now, "chapter_done", chapterId(c2.act, c2.chapter));
+  if (c2.act >= 2) {
+    if (c2.chapter < ACT_TWO_LAST_CHAPTER) {
+      if (c2.chapter + 1 === ACT_TWO_LAST_CHAPTER) moveSurveyOffHeld(s);
+      startChapter(s, c2.chapter + 1, now, events);
+      return;
+    }
+    addFlag(c2, "archive_1");
+    c2.chapter = ACT_TWO_FINALE;
+    c2.phase = "convoy";
+    c2.done = [];
+    c2.chapterStartedAt = now;
+    if (c2.act2) c2.act2.convoy = newConvoy();
+    story(events, now, "chapter_started", chapterId(c2.act, ACT_TWO_FINALE));
+    story(events, now, "convoy_ready");
+    return;
+  }
   if (c2.chapter < 4) {
     startChapter(s, c2.chapter + 1, now, events);
     return;
@@ -5433,146 +10860,70 @@ function stepCampaign(s, now, events) {
     stepPrologue(s, now, events);
     return false;
   }
-  if (c2.phase === "complete") return stepWake(s, now, events);
+  if (c2.phase === "complete") {
+    if (c2.act >= 2) stepLateEvents(s, now, events);
+    return stepWake(s, now, events);
+  }
   if (Object.keys(c2.attacks).length > 0) stepStoryAttacks(s, now, events);
   if (s.missions.length > 0 && stepStoryMissions(s, now, events)) moved = true;
-  if (c2.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
+  if (c2.act === 1 && c2.chapter === 1 && s.vault.incidents.length === 0) damageControl(s, now);
+  if (c2.act >= 2 && c2.phase === "chapter") {
+    const shown = `act2_sites_${c2.chapter}`;
+    if (!hasFlag(c2, shown)) {
+      revealSites(s, c2.chapter);
+      addFlag(c2, shown);
+    }
+    stepWreck(s, now, events);
+    stepBoarding(s, now, events);
+  }
   if (c2.phase === "chapter") stepChapter(s, now, events);
   else if (c2.phase === "hold") stepHold(s, now, events);
+  else if (c2.phase === "convoy" && stepConvoy(s, now, events)) moved = true;
   if (stepWake(s, now, events)) moved = true;
   if (c2.phase !== "complete") stepEvents(s, now, events);
   return moved;
 }
 
-// src/data/research/nodes.ts
-var TREE_IDS = ["doctrine", "life", "precursor", "signals"];
-var node = (id, tree, tier, slice, more = {}) => ({
-  id,
-  tree,
-  tier,
-  nameKey: `research.node.${id}.name`,
-  descKey: `research.node.${id}.desc`,
-  live: slice === "M4a" || more.live === true,
-  slice,
-  ...more
-});
-var RESEARCH_NODES = [
-  // Doctrine (Tactical, Okafor-Reyes)
-  node("fireteam_doctrine", "doctrine", 1, "M4b"),
-  node("ballistics_i", "doctrine", 1, "M4b", { live: true, unlocksUpgrade: "tail_turret" }),
-  node("body_armor_i", "doctrine", 1, "M4b"),
-  node("combat_medicine", "doctrine", 1, "M4b"),
-  node("ballistics_ii", "doctrine", 2, "M4b"),
-  node("body_armor_ii", "doctrine", 2, "M4b"),
-  node("officer_school", "doctrine", 2, "M4b"),
-  // The Drop Bay and the Cinders come after chapter 7 (Cinderfall).
-  node("oast_program", "doctrine", 2, "M4e", { needs: { chapter: 7 } }),
-  node("shock_doctrine", "doctrine", 2, "M4b", { excludes: "attrition_doctrine" }),
-  node("attrition_doctrine", "doctrine", 2, "M4b", { excludes: "shock_doctrine" }),
-  node("combined_arms", "doctrine", 3, "M4e"),
-  node("powered_armor", "doctrine", 3, "M5"),
-  node("hot_drop", "doctrine", 3, "M5"),
-  // Life Sciences (Takeda)
-  node("hydroponics_ii", "life", 1, "M4a"),
-  node("field_hospital", "life", 1, "M4a"),
-  node("deck_restoration", "life", 1, "M4a"),
-  node("morale_programs", "life", 1, "M4a"),
-  node("settler_charter", "life", 2, "M4f"),
-  node("family_units", "life", 2, "M4f"),
-  node("fortress_settlements", "life", 2, "M4a", { excludes: "open_frontier" }),
-  node("open_frontier", "life", 2, "M4a", { excludes: "fortress_settlements" }),
-  node("ash_restoration", "life", 2, "M4f"),
-  node("eden_biome_study", "life", 3, "M5"),
-  node("gene_bank", "life", 3, "M5"),
-  node("mass_landing", "life", 3, "M5"),
-  // Precursor Engineering (Moreau): every node is a breakthrough. Its tier 2 needs the Precursor Vault aboard.
-  node("shield_theory", "precursor", 1, "M4b"),
-  node("arc_caster", "precursor", 1, "M4b"),
-  node("pulse_sensors", "precursor", 1, "M4b"),
-  node("node_hacking", "precursor", 1, "M4a"),
-  node("precursor_alloys", "precursor", 2, "M4b", { needs: { unlock: "precursor_vault" } }),
-  node("beam_lance", "precursor", 2, "M4b", { needs: { unlock: "precursor_vault" } }),
-  node("grav_tools", "precursor", 2, "M4b", { needs: { unlock: "precursor_vault" } }),
-  node("drone_hijack", "precursor", 2, "M4e", {
-    excludes: "drone_purge",
-    live: true,
-    unlocksUpgrade: "escort_drone",
-    needs: { unlock: "precursor_vault" }
-  }),
-  node("drone_purge", "precursor", 2, "M4e", {
-    excludes: "drone_hijack",
-    needs: { unlock: "precursor_vault" }
-  }),
-  node("uplink_override", "precursor", 2, "M4g", { needs: { unlock: "precursor_vault" } }),
-  node("shield_harness", "precursor", 3, "M5"),
-  node("spark_program", "precursor", 3, "M5"),
-  node("precursor_studies", "precursor", 3, "M5"),
-  // Signals and Starcraft (Wren)
-  node("emission_discipline", "signals", 1, "M4d", { live: true, unlocksUpgrade: "baffled_hull" }),
-  node("damage_control", "signals", 1, "M4a"),
-  node("shield_capacitors", "signals", 1, "M4a", { opensRoomTier3: "shield_array" }),
-  node("sensor_suite", "signals", 1, "M4a", { opensRoomTier3: "sensor_suite" }),
-  node("stealth_plating", "signals", 1, "M4d"),
-  node("point_defense_ii", "signals", 2, "M4c"),
-  node("rail_capacitors", "signals", 2, "M4e"),
-  node("strike_doctrine", "signals", 2, "M5"),
-  node("gunship_refit", "signals", 2, "M4e", { excludes: "ghost_refit" }),
-  node("ghost_refit", "signals", 2, "M5", { excludes: "gunship_refit" }),
-  node("dampener_pylons_ii", "signals", 2, "M4d"),
-  node("long_orbit", "signals", 3, "M5"),
-  node("reactor_overhaul", "signals", 3, "M5")
-];
-var NODE_IDS = RESEARCH_NODES.map((n) => n.id);
-function getNode(id) {
-  return RESEARCH_NODES.find((n) => n.id === id);
-}
-var nodesOfTree = (tree) => RESEARCH_NODES.filter((n) => n.tree === tree);
-var TREE_ORDER = {
-  doctrine: nodesOfTree("doctrine").map((n) => n.id),
-  life: nodesOfTree("life").map((n) => n.id),
-  precursor: nodesOfTree("precursor").map((n) => n.id),
-  signals: nodesOfTree("signals").map((n) => n.id)
-};
-
 // src/shared/research/rules.ts
-function nodeCost(def) {
-  const t = TIER_COST[def.tier];
+function nodeCost(def2) {
+  const t = TIER_COST[def2.tier];
   return {
     data: t.data,
-    salvage: t.salvage + (def.tree === "precursor" ? t.precursorSalvage : 0),
+    salvage: t.salvage + (def2.tree === "precursor" ? t.precursorSalvage : 0),
     minutes: t.minutes
   };
 }
-var nodeMinutes = (s, def) => researchMinutes(s, def.tree, nodeCost(def).minutes);
+var nodeMinutes = (s, def2) => researchMinutes(s, def2.tree, nodeCost(def2).minutes);
 var isClaimed = (s, id) => s.research.done.includes(id) || s.research.active.some((a2) => a2.id === id) || s.research.queue.some((q) => q.id === id);
-function nodeLock(s, def) {
-  if (def.excludes !== void 0 && isClaimed(s, def.excludes) && !isClaimed(s, def.id)) {
+function nodeLock(s, def2) {
+  if (def2.excludes !== void 0 && isClaimed(s, def2.excludes) && !isClaimed(s, def2.id)) {
     return {
       reason: "exclusive",
       key: "research.lock.exclusive",
-      other: getNode(def.excludes)?.nameKey ?? def.excludes
+      other: getNode(def2.excludes)?.nameKey ?? def2.excludes
     };
   }
   if (!isUnlocked(s, "research")) return { reason: "closed", key: "research.lock.closed" };
-  const act = TIER_ACT[def.tier];
+  const act = TIER_ACT[def2.tier];
   if (s.campaign.act < act) return { reason: "act", key: "research.lock.act", n: act };
-  const chapter = def.needs?.chapter;
-  if (chapter !== void 0 && (s.campaign.act < 2 || s.campaign.chapter < chapter)) {
-    return { reason: "chapter", key: "research.lock.chapter", n: chapter };
+  const chapter2 = def2.needs?.chapter;
+  if (chapter2 !== void 0 && (s.campaign.act < 2 || s.campaign.chapter < chapter2)) {
+    return { reason: "chapter", key: "research.lock.chapter", n: chapter2 };
   }
-  const need = def.needs?.unlock;
-  if (need !== void 0 && !isUnlocked(s, need) && !s.vault.unlocks.includes(need)) {
-    return { reason: "unlock", key: `research.lock.unlock.${need}` };
+  const need2 = def2.needs?.unlock;
+  const aboard = need2 === "precursor_vault" && s.rooms.some((r) => r.type === need2 && !r.construction);
+  if (need2 !== void 0 && !aboard && !isUnlocked(s, need2) && !s.vault.unlocks.includes(need2)) {
+    return { reason: "unlock", key: `research.lock.unlock.${need2}` };
   }
   return null;
 }
 function nodeStatus(s, id) {
-  const def = getNode(id);
-  if (!def) return void 0;
+  const def2 = getNode(id);
+  if (!def2) return void 0;
   if (s.research.done.includes(id)) return "done";
   if (s.research.active.some((a2) => a2.id === id)) return "active";
   if (s.research.queue.some((q) => q.id === id)) return "queued";
-  return nodeLock(s, def) === null ? "available" : "locked";
+  return nodeLock(s, def2) === null ? "available" : "locked";
 }
 function researchSlots(s) {
   const lab = s.rooms.some(
@@ -5581,18 +10932,18 @@ function researchSlots(s) {
   return lab ? LAB_RESEARCH_SLOTS : BASE_RESEARCH_SLOTS;
 }
 function queueRefusal(s, id) {
-  const def = getNode(id);
-  if (!def) return "colony.error.research_unknown";
+  const def2 = getNode(id);
+  if (!def2) return "colony.error.research_unknown";
   if (s.research.done.includes(id)) return "colony.error.research_done";
   if (isClaimed(s, id)) return "colony.error.research_queued";
-  const lock2 = nodeLock(s, def);
+  const lock2 = nodeLock(s, def2);
   if (lock2?.reason === "exclusive") return "colony.error.research_exclusive";
   if (lock2) return "colony.error.research_locked";
   if (s.research.queue.length >= QUEUE_LENGTH) return "colony.error.research_queue_full";
   return null;
 }
-function canPayNode(s, def) {
-  const c2 = nodeCost(def);
+function canPayNode(s, def2) {
+  const c2 = nodeCost(def2);
   return s.resources.data >= c2.data && s.resources.salvage >= c2.salvage;
 }
 var tier3NodeOf = (room2) => RESEARCH_NODES.find((n) => n.opensRoomTier3 === room2)?.id;
@@ -5609,8 +10960,8 @@ function recommendedNode(s, who) {
   const tree = OFFICER_TREE[who];
   if (tree === null || !isUnlocked(s, "briefings") || !briefs(s, who)) return null;
   for (const id of TREE_ORDER[tree]) {
-    const def = getNode(id);
-    if (def.excludes !== void 0 || isClaimed(s, id) || nodeLock(s, def) !== null) continue;
+    const def2 = getNode(id);
+    if (def2.excludes !== void 0 || isClaimed(s, id) || nodeLock(s, def2) !== null) continue;
     return id;
   }
   return null;
@@ -5637,26 +10988,26 @@ function briefings(s) {
 }
 function researchView(s) {
   const slots = researchSlots(s);
-  const nodeView = (def) => {
-    const lock2 = s.research.done.includes(def.id) ? null : nodeLock(s, def);
-    const officer = officerOfTree(def.tree);
+  const nodeView = (def2) => {
+    const lock2 = s.research.done.includes(def2.id) ? null : nodeLock(s, def2);
+    const officer = officerOfTree(def2.tree);
     return {
-      id: def.id,
-      tree: def.tree,
-      tier: def.tier,
-      nameKey: def.nameKey,
-      descKey: def.descKey,
-      status: nodeStatus(s, def.id),
+      id: def2.id,
+      tree: def2.tree,
+      tier: def2.tier,
+      nameKey: def2.nameKey,
+      descKey: def2.descKey,
+      status: nodeStatus(s, def2.id),
       lock: lock2,
-      cost: nodeCost(def),
-      minutes: nodeMinutes(s, def),
-      affordable: canPayNode(s, def),
-      recommended: recommendedNode(s, officer) === def.id,
-      excludes: def.excludes === void 0 ? null : { id: def.excludes, nameKey: getNode(def.excludes)?.nameKey ?? def.excludes },
-      breakthrough: def.tree === "precursor",
-      slow: researchSlow(s, def.tree),
-      live: def.live,
-      refusal: queueRefusal(s, def.id)
+      cost: nodeCost(def2),
+      minutes: nodeMinutes(s, def2),
+      affordable: canPayNode(s, def2),
+      recommended: recommendedNode(s, officer) === def2.id,
+      excludes: def2.excludes === void 0 ? null : { id: def2.excludes, nameKey: getNode(def2.excludes)?.nameKey ?? def2.excludes },
+      breakthrough: def2.tree === "precursor",
+      slow: researchSlow(s, def2.tree),
+      live: def2.live,
+      refusal: queueRefusal(s, def2.id)
     };
   };
   return {
@@ -5682,10 +11033,10 @@ function researchView(s) {
       doneAt: s.minute + a2.remaining
     })),
     queue: s.research.queue.map((q, i) => {
-      const def = getNode(q.id);
+      const def2 = getNode(q.id);
       return {
         id: q.id,
-        nameKey: def.nameKey,
+        nameKey: def2.nameKey,
         recommended: q.rec === true,
         waitingFor: i >= slots - s.research.active.length ? "free_slot" : "cost"
       };
@@ -5703,21 +11054,21 @@ function startQueued(s, now, events) {
   const slots = researchSlots(s);
   while (r.queue.length > 0 && r.active.length < slots) {
     const entry = r.queue[0];
-    const def = getNode(entry.id);
-    if (!def) {
+    const def2 = getNode(entry.id);
+    if (!def2) {
       r.queue.shift();
       continue;
     }
-    if (!canPayNode(s, def)) break;
-    const cost = nodeCost(def);
+    if (!canPayNode(s, def2)) break;
+    const cost = nodeCost(def2);
     s.resources.data -= cost.data;
     s.resources.salvage -= cost.salvage;
-    const minutes = nodeMinutes(s, def);
+    const minutes = nodeMinutes(s, def2);
     r.queue.shift();
-    r.active.push({ id: def.id, startedAt: now, remaining: minutes, total: minutes });
-    events.push({ type: "research_started", minute: now, nodeId: def.id, minutes });
+    r.active.push({ id: def2.id, startedAt: now, remaining: minutes, total: minutes });
+    events.push({ type: "research_started", minute: now, nodeId: def2.id, minutes });
     if (entry.rec) {
-      const who = officerOfTree(def.tree);
+      const who = officerOfTree(def2.tree);
       moveTrust(s, who, TRUST_ADVICE_FOLLOWED, "advice", now, events);
     }
     started = true;
@@ -5725,16 +11076,17 @@ function startQueued(s, now, events) {
   return started;
 }
 function finish2(s, id, now, events) {
-  const def = getNode(id);
+  const def2 = getNode(id);
   const r = s.research;
   r.done.push(id);
-  if (!def) return;
-  const breakthrough = def.tree === "precursor";
+  if (!def2) return;
+  const breakthrough = def2.tree === "precursor";
   const act = s.campaign.act;
   if (breakthrough) r.breakthroughs.push({ id, minute: now, act });
   const detection = breakthrough && act >= BREAKTHROUGH_FROM_ACT ? BREAKTHROUGH_DETECTION : 0;
   events.push({ type: "research_done", minute: now, nodeId: id, breakthrough, detection });
-  moveTrust(s, officerOfTree(def.tree), TRUST_NODE_DONE, "research", now, events);
+  if (detection > 0) addSpike(s, "breakthrough", detection, now, events);
+  moveTrust(s, officerOfTree(def2.tree), TRUST_NODE_DONE, "research", now, events);
 }
 function stepResearch(s, now, events) {
   const r = s.research;
@@ -5756,6 +11108,269 @@ function stepResearch(s, now, events) {
   return finished;
 }
 
+// src/shared/signal/signature.ts
+var EMPTY = {
+  ship: 0,
+  shipSources: 0,
+  core: 0,
+  eden: 0,
+  hexes: [],
+  covered: [],
+  lines: [],
+  calls: 0,
+  total: 0
+};
+var standing3 = (r) => !r.construction && !r.down;
+var isEngineer = (c2) => c2.soldier?.classId === "engineer" || c2.skills.engineering >= ENGINEER_SKILL;
+function coreDampening(s, room2) {
+  if (room2.type !== "dampener_core" || !standing3(room2) || !room2.powered) return 0;
+  const slots = Math.max(1, room2.cells);
+  let staffed = 0;
+  for (const c2 of crewIn(s, room2.id, s.minute).slice(0, slots)) {
+    staffed += isEngineer(c2) ? 1 : CORE_OTHERS_FACTOR;
+  }
+  return CORE_DAMPENING[room2.tier - 1] * Math.min(1, staffed / slots);
+}
+var pylonRadius = (s) => hasNode(s, "dampener_pylons_ii") ? PYLON_RADIUS_II : PYLON_RADIUS;
+function signatureBreakdown(s) {
+  if (!signalOn(s)) return EMPTY;
+  const lines = [];
+  const add = (id, amount, count) => {
+    if (count > 0 || amount !== 0) lines.push({ id, amount, count });
+  };
+  const ember = EMBER_SIGNATURE * (hasNode(s, "emission_discipline") ? EMISSION_DISCIPLINE_FACTOR : 1);
+  let reactorCells = 0;
+  let comms = 0;
+  let commsCount = 0;
+  let core = 0;
+  let coreCount = 0;
+  for (const r of s.rooms) {
+    if (!standing3(r)) continue;
+    if (r.type === "reactor") reactorCells += r.cells;
+    else if (r.type === "comms_array" && r.powered && r.tightBeam !== true) {
+      comms += COMMS_ARRAY_SIGNATURE;
+      commsCount++;
+    } else if (r.type === "dampener_core") {
+      const d = coreDampening(s, r);
+      if (d > 0) {
+        core += d;
+        coreCount++;
+      }
+    }
+  }
+  const shuttle = s.signal && s.signal.runUntil > s.minute ? SHUTTLE_RUN_SIGNATURE : 0;
+  const column = convoyOnTheMove(s) ? CONVOY_SIGNATURE : 0;
+  const shipSources = ember + reactorCells * REACTOR_CELL_SIGNATURE + comms + shuttle;
+  add("ember", ember, 1);
+  add("reactor", reactorCells * REACTOR_CELL_SIGNATURE, reactorCells);
+  add("comms", comms, commsCount);
+  add("shuttle", shuttle, shuttle > 0 ? 1 : 0);
+  add("core", -core, coreCount);
+  const ship = Math.max(0, shipSources - core);
+  const held = heldKeys(s.eden);
+  const radius = pylonRadius(s);
+  const src = /* @__PURE__ */ new Map();
+  const damp = /* @__PURE__ */ new Map();
+  const bump = (m, key5, n) => {
+    m.set(key5, (m.get(key5) ?? 0) + n);
+  };
+  const tally = /* @__PURE__ */ new Map();
+  const note = (id, n) => {
+    const t = tally.get(id) ?? { amount: 0, count: 0 };
+    t.amount += n;
+    t.count++;
+    tally.set(id, t);
+  };
+  if (s.eden.settlements.length > 0) {
+    const pops = settlementPops(s.colonists);
+    for (const st of s.eden.settlements) {
+      const n = SETTLEMENT_SIGNATURE + Math.floor((pops.get(st.id) ?? 0) / SETTLEMENT_PEOPLE_PER_POINT);
+      bump(src, hexKey(st.q, st.r), n);
+      note("settlement", n);
+    }
+  }
+  for (const h of s.eden.hexes) {
+    const key5 = hexKey(h.q, h.r);
+    const imp = h.improvement;
+    if (imp !== void 0) {
+      const n = IMPROVEMENT_SIGNATURE[imp];
+      if (n !== void 0) {
+        bump(src, key5, n);
+        note(imp, n);
+      } else if (imp === "dampener_pylon") {
+        for (const at of range(h, radius)) bump(damp, hexKey(at.q, at.r), PYLON_DAMPENING);
+        note("pylon", -PYLON_DAMPENING);
+      }
+    }
+    if (h.feature !== void 0 && held.has(key5)) {
+      const n = NODE_SIGNATURE[h.feature];
+      if (n !== void 0) {
+        bump(src, key5, n);
+        note(`node_${h.feature}`, n);
+      } else if (h.feature === "dampener") {
+        for (const at of range(h, NODE_RADIUS)) {
+          bump(damp, hexKey(at.q, at.r), DAMPENER_NODE_DAMPENING);
+        }
+        note("dampener_node", -DAMPENER_NODE_DAMPENING);
+      }
+    }
+  }
+  for (const k of s.kindlings.wing) {
+    if (k.status !== "located" || k.hex === null || k.quiet === true) continue;
+    bump(src, k.hex, WRECK_SIGNATURE);
+    note("wreck", WRECK_SIGNATURE);
+  }
+  for (const [id, t] of [...tally].sort((a2, b) => a2[0] < b[0] ? -1 : 1)) {
+    add(id, t.amount, t.count);
+  }
+  const keys2 = [.../* @__PURE__ */ new Set([...src.keys(), ...damp.keys()])].sort();
+  const hexes = [];
+  const covered = [];
+  let eden = 0;
+  for (const key5 of keys2) {
+    const at = parseHexKey(key5);
+    if (!at) continue;
+    if (damp.has(key5)) covered.push({ key: key5, q: at.q, r: at.r, amount: damp.get(key5) });
+    const sources = src.get(key5) ?? 0;
+    const dampening = damp.get(key5) ?? 0;
+    const net = Math.max(0, sources - dampening);
+    eden += net;
+    if (sources > 0) hexes.push({ key: key5, q: at.q, r: at.r, sources, dampening, net });
+  }
+  add("convoy", column, column > 0 ? 1 : 0);
+  const calls = callSignature(s);
+  if (calls !== 0) lines.push({ id: "calls", amount: calls, count: 1 });
+  return {
+    ship,
+    shipSources,
+    core,
+    eden,
+    hexes,
+    covered,
+    lines,
+    calls,
+    total: Math.max(0, ship + eden + column + calls)
+  };
+}
+function convoyOnTheMove(s) {
+  const v = s.campaign?.act2?.convoy;
+  if (v?.status !== "moving" || v.attackId !== null || !isOnline(s.aegis, s.minute)) return false;
+  const halt = v.ambushAt[v.passed];
+  return halt === void 0 || v.progress < halt;
+}
+var signatureOf = (s) => signatureBreakdown(s).total;
+function inputsOf(s, out) {
+  out.length = 0;
+  out.push(
+    s.aegis.act ?? 1,
+    convoyOnTheMove(s),
+    hasNode(s, "emission_discipline"),
+    hasNode(s, "dampener_pylons_ii"),
+    s.signal !== void 0 && s.signal.runUntil > s.minute,
+    callSignature(s)
+  );
+  for (const r of s.rooms) {
+    if (r.type === "reactor") out.push(r.cells, standing3(r));
+    else if (r.type === "comms_array")
+      out.push(r.cells, standing3(r), r.powered === true, r.tightBeam === true);
+    else if (r.type === "dampener_core") out.push(r.id, coreDampening(s, r));
+  }
+  out.push(s.eden.settlements.length);
+  for (const st of s.eden.settlements) {
+    let pop = 0;
+    for (const c2 of s.colonists) if (c2.settlementId === st.id) pop++;
+    out.push(st.id, st.q, st.r, pop, st.held.length, ...st.held);
+  }
+  out.push(s.eden.hexes.length);
+  for (const h of s.eden.hexes) out.push(h.improvement ?? null, h.feature ?? null);
+  for (const k of s.kindlings.wing) out.push(k.status, k.hex, k.quiet === true);
+}
+var memo = /* @__PURE__ */ new WeakMap();
+function signatureMemo(s) {
+  const have = memo.get(s);
+  const key5 = have ? have.key : [];
+  const next = [];
+  inputsOf(s, next);
+  if (have && next.length === key5.length && next.every((v, i) => v === key5[i])) return have.total;
+  const total = signatureOf(s);
+  memo.set(s, { key: next, total });
+  return total;
+}
+
+// src/shared/signal/step.ts
+var HOUR4 = 60;
+var DAY6 = 1440;
+var noiseFloorOf = (s) => NOISE_FLOOR + (hasNode(s, "ghost_refit") ? GHOST_REFIT_FLOOR : 0);
+var inGrace = (g, now) => now < g.since + GRACE_MINUTES;
+function detectionRatePerHour(signature, floor, grace) {
+  if (signature > floor) {
+    return (signature - floor) * DETECTION_RISE_PER_POINT_HOUR * (grace ? GRACE_FACTOR : 1);
+  }
+  return -DETECTION_FALL_PER_HOUR;
+}
+function stepSignal(s, now, events) {
+  if (!signalOn(s)) return;
+  const g = ensureSignal(s, now);
+  if (!g) return;
+  if (g.sweep && now >= g.sweep.end) {
+    g.sweep = null;
+    events.push({ type: "sweep_ended", minute: now });
+  }
+  const day = Math.floor(now / DAY6);
+  if (g.sweepDay < day) {
+    const slot = sweepSlot(s.seed, day);
+    if (now >= slot) {
+      g.sweepDay = day;
+      if (sweepsAt(g.detection) && now < slot + SWEEP_MINUTES) {
+        g.sweep = { start: slot, end: slot + SWEEP_MINUTES };
+        events.push({ type: "sweep_started", minute: now, endsAt: g.sweep.end });
+      }
+    }
+  }
+  for (const [region, until] of Object.entries(g.boosts)) {
+    if (until !== void 0 && now >= until) delete g.boosts[region];
+  }
+  const rate = detectionRatePerHour(signatureMemo(s), noiseFloorOf(s), inGrace(g, now));
+  g.detection = Math.max(0, Math.min(detectionCap(s), g.detection + rate / HOUR4));
+}
+
+// src/shared/ground/step.ts
+function stepGround(s, now, events) {
+  const g = s.ground;
+  const built = builtChargeCap(s);
+  if (g.charge > built) g.charge = built;
+  const cap = chargeCap(s);
+  if (cap > 0 && g.charge < cap && weaponsDeckStaffed(s, now)) {
+    g.chargeProgress += 1;
+    if (g.chargeProgress >= CHARGE_REFILL_MINUTES) {
+      g.chargeProgress = 0;
+      g.charge += 1;
+      events.push({ type: "charge_gained", minute: now, charge: g.charge });
+    }
+  } else if (g.charge >= built) {
+    g.chargeProgress = 0;
+  }
+  if (g.drops.length > 0) g.drops = g.drops.filter((t) => t > now - DAY_MINUTES);
+  if (g.repair.length > 0) {
+    const rest = [];
+    for (const r of g.repair) {
+      if (r.readyAt <= now) {
+        const key5 = gearKey(r.item, 1);
+        s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
+        events.push({ type: "support_repaired", minute: now, item: r.item });
+      } else rest.push(r);
+    }
+    g.repair = rest;
+  }
+  for (const c2 of s.colonists) {
+    const rec = c2.soldier;
+    if (!rec || rec.homeAt === void 0 || rec.homeAt > now) continue;
+    delete rec.homeAt;
+    tire(s, rec, now, MISSION_MINUTES.assault);
+  }
+  stepCinderCourses(s, now, events);
+}
+
 // src/shared/soldiers/actions.ts
 var SOLDIER_ACTION_TYPES = [
   "pickAbility",
@@ -5770,8 +11385,8 @@ var SOLDIER_ACTION_TYPES = [
   "upgradeHull"
 ];
 var isSoldierAction = (a2) => SOLDIER_ACTION_TYPES.includes(a2.type);
-var fail2 = (error) => ({ error });
-var ok2 = (events = []) => ({ ok: true, events });
+var fail4 = (error) => ({ error });
+var ok3 = (events = []) => ({ ok: true, events });
 var SLOTS = ["weapon", "armor", "gadget", "utility", "attachment"];
 function soldierOf(s, id) {
   const c2 = typeof id === "string" ? s.colonists.find((x) => x.id === id) : void 0;
@@ -5798,144 +11413,148 @@ function performSoldier(s, a2) {
   switch (a2.type) {
     case "pickAbility": {
       const who = soldierOf(s, a2.colonistId);
-      if (typeof who === "string") return fail2(who);
-      if (who.rec.missionId !== null) return fail2("colony.error.soldier_not_aboard");
+      if (typeof who === "string") return fail4(who);
+      if (who.rec.missionId !== null) return fail4("colony.error.soldier_not_aboard");
       const bad = pickRefusal(who.rec, a2.slot, a2.id);
-      if (bad) return fail2(bad);
+      if (bad) return fail4(bad);
       applyPick(who.rec, a2.slot, a2.id);
-      return ok2();
+      return ok3();
     }
     case "respec": {
       const who = soldierOf(s, a2.colonistId);
-      if (typeof who === "string") return fail2(who);
+      if (typeof who === "string") return fail4(who);
       const { c: c2, rec } = who;
-      if (rec.missionId !== null || !isAboard(s, c2)) return fail2("colony.error.soldier_not_aboard");
-      if ((rec.respecUntil ?? 0) > s.minute) return fail2("colony.error.soldier_resting");
-      if (!rec.picks) return fail2("colony.error.soldier_bad_pick");
+      if (rec.missionId !== null || !isAboard(s, c2)) return fail4("colony.error.soldier_not_aboard");
+      if ((rec.respecUntil ?? 0) > s.minute) return fail4("colony.error.soldier_resting");
+      if (!rec.picks) return fail4("colony.error.soldier_bad_pick");
       const cost = respecCost(rec);
-      if (s.resources.data < cost) return fail2("colony.error.cannot_afford");
+      if (s.resources.data < cost) return fail4("colony.error.cannot_afford");
       s.resources.data -= cost;
       delete rec.picks;
       delete rec.training;
       rec.respecUntil = s.minute + RESPEC_MINUTES;
-      return ok2();
+      return ok3();
     }
     case "trainSoldier": {
       const who = soldierOf(s, a2.colonistId);
-      if (typeof who === "string") return fail2(who);
+      if (typeof who === "string") return fail4(who);
       const { c: c2, rec } = who;
-      if (typeof a2.training !== "boolean") return fail2("colony.error.soldier_bad_pick");
+      if (typeof a2.training !== "boolean") return fail4("colony.error.soldier_bad_pick");
       if (!a2.training) {
         delete rec.training;
-        return ok2();
+        return ok3();
       }
-      if (rec.missionId !== null || !isAboard(s, c2)) return fail2("colony.error.soldier_not_aboard");
-      if (roomTier(s, "training_range") === 0) return fail2("colony.error.soldier_no_range");
-      if (rec.training) return ok2();
+      if (rec.missionId !== null || !isAboard(s, c2)) return fail4("colony.error.soldier_not_aboard");
+      if (roomTier(s, "training_range") === 0) return fail4("colony.error.soldier_no_range");
+      if (rec.xp >= TRAINING_CAP_XP) return fail4("colony.error.soldier_range_capped");
+      if (rec.training) return ok3();
       const training = s.colonists.filter(
-        (x) => x.soldier?.training && x.soldier.missionId === null && isAboard(s, x)
+        (x) => x.soldier?.training && x.soldier.xp < TRAINING_CAP_XP && x.soldier.missionId === null && isAboard(s, x)
       ).length;
-      if (training >= rangeCapacity(s)) return fail2("colony.error.soldier_range_full");
+      if (training >= rangeCapacity(s)) return fail4("colony.error.soldier_range_full");
       rec.training = true;
-      return ok2();
+      return ok3();
     }
     case "setPreset": {
       if (!Number.isInteger(a2.slot) || a2.slot < 0 || a2.slot >= PRESET_SLOTS) {
-        return fail2("colony.error.preset_bad");
+        return fail4("colony.error.preset_bad");
       }
       if (!Array.isArray(a2.soldierIds) || a2.soldierIds.length > MAX_SQUAD) {
-        return fail2("colony.error.preset_bad");
+        return fail4("colony.error.preset_bad");
       }
       if (a2.soldierIds.length === 0) {
         s.military.presets[a2.slot] = null;
-        return ok2();
+        return ok3();
       }
       const seen = /* @__PURE__ */ new Set();
       for (const id of a2.soldierIds) {
         const who = soldierOf(s, id);
-        if (typeof who === "string" || seen.has(id)) return fail2("colony.error.preset_bad");
+        if (typeof who === "string" || seen.has(id)) return fail4("colony.error.preset_bad");
         seen.add(id);
       }
       s.military.presets[a2.slot] = [...a2.soldierIds];
-      return ok2();
+      return ok3();
     }
     case "craft": {
       const bad = craftRefusal(s, a2.item, a2.mark);
-      if (bad) return fail2(bad);
+      if (bad) return fail4(bad);
       queueCraft(s, a2.item, a2.mark);
-      return ok2();
+      return ok3();
     }
     case "cancelCraft": {
       const bad = cancelCraft(s, a2.jobId);
-      return bad ? fail2(bad) : ok2();
+      return bad ? fail4(bad) : ok3();
     }
     case "equip": {
       const who = soldierOf(s, a2.colonistId);
-      if (typeof who === "string") return fail2(who);
-      if (!SLOTS.includes(a2.slot)) return fail2("colony.error.gear_unknown");
+      if (typeof who === "string") return fail4(who);
+      if (!SLOTS.includes(a2.slot)) return fail4("colony.error.gear_unknown");
       const mark = a2.mark ?? 1;
       const bad = equipRefusal(s, who.rec, a2.slot, a2.item, mark);
-      if (bad) return fail2(bad);
+      if (bad) return fail4(bad);
       equip(s, who.rec, a2.slot, a2.item, mark);
-      return ok2();
+      return ok3();
     }
     case "unequip": {
       const who = soldierOf(s, a2.colonistId);
-      if (typeof who === "string") return fail2(who);
-      if (!SLOTS.includes(a2.slot)) return fail2("colony.error.gear_unknown");
-      if (who.rec.missionId !== null) return fail2("colony.error.soldier_not_aboard");
-      return unequip(s, who.rec, a2.slot, a2.item) ? ok2() : fail2("colony.error.gear_none");
+      if (typeof who === "string") return fail4(who);
+      if (!SLOTS.includes(a2.slot)) return fail4("colony.error.gear_unknown");
+      if (who.rec.missionId !== null) return fail4("colony.error.soldier_not_aboard");
+      return unequip(s, who.rec, a2.slot, a2.item) ? ok3() : fail4("colony.error.gear_none");
     }
     case "convertSalvage": {
       const bad = convertSalvage(s, a2.amount);
-      return bad ? fail2(bad) : ok2();
+      return bad ? fail4(bad) : ok3();
     }
     case "upgradeHull": {
       if (!HULL_ROOMS.includes(a2.room))
-        return fail2("colony.error.unknown_room");
+        return fail4("colony.error.unknown_room");
       const hull = s.military.hull[a2.room];
-      if (hull.upgrading) return fail2("colony.error.hull_busy");
+      if (hull.upgrading) return fail4("colony.error.hull_busy");
       const next = fixedUpgrade(hull.tier);
-      if (!next) return fail2("colony.error.hull_max");
+      if (!next) return fail4("colony.error.hull_max");
       if (s.resources.alloys < next.alloys || s.resources.salvage < next.salvage) {
-        return fail2("colony.error.cannot_afford");
+        return fail4("colony.error.cannot_afford");
       }
       s.resources.alloys -= next.alloys;
       s.resources.salvage -= next.salvage;
       hull.upgrading = { remaining: next.minutes };
-      return ok2();
+      return ok3();
     }
   }
 }
 
 // src/shared/soldiers/step.ts
-var HOUR3 = 60;
-var TRAINING_CAP_XP = RANK_XP.find(([id]) => id === TRAINING_MAX_RANK)?.[1] ?? 500;
+var HOUR5 = 60;
 function stepSoldiers(s, now, events) {
   stepCrafting(s, now, events);
-  for (const key of ["shuttle_bay", "cryo_bay"]) {
-    const h = s.military.hull[key];
+  for (const key5 of ["shuttle_bay", "cryo_bay"]) {
+    const h = s.military.hull[key5];
     if (!h.upgrading) continue;
     h.upgrading.remaining -= 1;
     if (h.upgrading.remaining <= 0) {
       delete h.upgrading;
       h.tier = h.tier + 1;
-      events.push({ type: "hull_upgraded", minute: now, room: key, tier: h.tier });
+      events.push({ type: "hull_upgraded", minute: now, room: key5, tier: h.tier });
     }
   }
-  if (now % HOUR3 === 0) {
+  if (now % HOUR5 === 0) {
     const tier = roomTier(s, "training_range");
     if (tier > 0) {
       let seats = rangeCapacity(s);
       const gain = TRAINING_XP_PER_HOUR[tier - 1];
       for (const c2 of s.colonists) {
         const rec = c2.soldier;
-        if (!rec?.training || !rec.active || seats <= 0) continue;
+        if (!rec?.training) continue;
+        if (rec.xp >= TRAINING_CAP_XP) {
+          delete rec.training;
+          continue;
+        }
+        if (!rec.active || seats <= 0) continue;
         if (rec.missionId !== null || !isAboard(s, c2)) continue;
         seats--;
-        const add = Math.min(gain, Math.max(0, TRAINING_CAP_XP - rec.xp));
-        if (add <= 0) continue;
-        rec.xp += add;
+        rec.xp += Math.min(gain, TRAINING_CAP_XP - rec.xp);
+        if (rec.xp >= TRAINING_CAP_XP) delete rec.training;
         const rank = promotedRank(rec.rank, rec.xp);
         if (rank !== rec.rank) {
           rec.rank = rank;
@@ -5948,7 +11567,8 @@ function stepSoldiers(s, now, events) {
 }
 
 // src/shared/vault/step.ts
-var HOUR4 = 60;
+var HOUR6 = 60;
+var DAY_MINUTES2 = 24 * 60;
 var operational = (r) => !r.construction && !r.down;
 function sensorLead(s) {
   let best = 0;
@@ -6000,6 +11620,7 @@ function autoAnswer(s, room2, now, events) {
   return true;
 }
 function stepVigils(s, now, events) {
+  if (sweeping(s, now)) return;
   const lead = sensorLead(s);
   for (const vigil of s.vault.vigils) {
     if (!vigil.active) continue;
@@ -6007,13 +11628,14 @@ function stepVigils(s, now, events) {
       const t = passMinute(s.seed, vigil.id, vigil.nextPass);
       if (t > now + lead) break;
       const rng = new Rng(seedFromString(`${s.seed}:lance:${vigil.id}:${vigil.nextPass}`));
-      const hit = rng.chance(lanceChance(alertTierOf(s)));
+      const tier = riledTier(s, alertTierOf(s), vigil.region, now, tierCap(s));
+      const hit = rng.chance(lanceChance(tier));
       const candidates = s.rooms.filter((r) => !r.construction && !isWrecked(r));
       const pick = rng.int(0, Math.max(0, candidates.length - 1));
       vigil.nextPass++;
       const target = candidates[pick];
       if (!hit || !target) continue;
-      const strikeAt2 = Math.max(t, now);
+      const strikeAt2 = t >= now ? t : now + lead;
       s.vault.pending.push({
         id: `s${s.vault.nextId++}`,
         vigilId: vigil.id,
@@ -6027,11 +11649,23 @@ function stepVigils(s, now, events) {
     }
   }
 }
+function stepReactivation(s, now, events) {
+  const day = Math.floor(now / DAY_MINUTES2);
+  for (const room2 of s.rooms) {
+    if (room2.type !== "precursor_vault" || room2.construction || isWrecked(room2)) continue;
+    const rng = new Rng(seedFromString(`${s.seed}:reactivation:${room2.id}:${day}`));
+    const at = rng.int(0, DAY_MINUTES2 - 1);
+    if (now % DAY_MINUTES2 !== at || !rng.chance(REACTIVATION_PERCENT)) continue;
+    if (s.vault.incidents.some((i) => i.roomId === room2.id)) continue;
+    startIncident(s, "surge", room2, "reactivation", now, events);
+  }
+}
 function stepStrikes(s, now, events) {
-  const due = s.vault.pending.filter((p) => p.strikeAt <= now);
-  if (due.length === 0) return;
+  if (sweeping(s, now)) return;
+  const due2 = s.vault.pending.filter((p) => p.strikeAt <= now);
+  if (due2.length === 0) return;
   s.vault.pending = s.vault.pending.filter((p) => p.strikeAt > now);
-  for (const p of due) {
+  for (const p of due2) {
     const room2 = s.rooms.find((r) => r.id === p.roomId);
     if (!room2 || isWrecked(room2)) continue;
     if (s.vault.shield.charges > 0) {
@@ -6056,39 +11690,47 @@ function stepStrikes(s, now, events) {
   }
 }
 function ageIncident(s, inc, room2, now, events) {
-  const after = INCIDENTS[inc.kind].spreadAfter;
+  if (inc.kind === "boarding") {
+    if (inc.contained || now - (inc.fought ?? inc.startedAt) < unfoughtMinutes(s)) return false;
+    if (!advanceBoarders(s, inc, now, events)) return false;
+    if (incidentsIn(s, room2.id).length === 0) releaseResponders(s, room2.id);
+    return true;
+  }
+  const doors = inc.kind === "fire" && s.vault.pressureDoors ? 2 : 1;
+  const after = INCIDENTS[inc.kind].spreadAfter * doors;
   if (after <= 0 || now - inc.startedAt < after || inc.contained || inc.source === "prologue")
-    return;
+    return false;
   if (inc.kind === "surge") {
     resolveIncident(s, inc, now, events);
     startIncident(s, "fire", room2, "surge", now, events);
     events.push({ type: "surge_to_fire", minute: now, roomId: room2.id });
-    return;
+    return false;
   }
-  if (inc.kind !== "fire" || inc.spread) return;
+  if (inc.kind !== "fire" || inc.spread) return false;
   inc.spread = true;
   const options = neighboursOnDeck(s, room2).filter(
     (r) => !r.construction && !isWrecked(r) && !incidentsIn(s, r.id).some((i) => i.kind === "fire")
   );
-  if (options.length === 0) return;
+  if (options.length === 0) return false;
   const rng = new Rng(seedFromString(`${s.seed}:spread:${inc.id}`));
   const next = rng.pick(options);
   startIncident(s, "fire", next, "spread", now, events);
   events.push({ type: "incident_spread", minute: now, fromRoomId: room2.id, roomId: next.id });
+  return false;
 }
 function stepIncidents(s, now, events) {
   let moved = false;
   const online = isOnline(s.aegis, now);
   const rooms = new Set(s.vault.incidents.map((i) => i.roomId));
   if (!online) {
-    for (const id of [...rooms].sort((a2, b) => numeric(a2) - numeric(b))) {
+    for (const id of [...rooms].sort((a2, b) => numeric2(a2) - numeric2(b))) {
       const room2 = s.rooms.find((r) => r.id === id);
       const prologue = incidentsIn(s, id).every((i) => i.source === "prologue");
       if (room2 && !prologue && autoAnswer(s, room2, now, events)) moved = true;
     }
   }
   const pools = /* @__PURE__ */ new Map();
-  const ordered = [...s.vault.incidents].sort((a2, b) => numeric(a2.id) - numeric(b.id));
+  const ordered = [...s.vault.incidents].sort((a2, b) => numeric2(a2.id) - numeric2(b.id));
   for (const inc of ordered) {
     if (!s.vault.incidents.includes(inc) || inc.startedAt >= now) continue;
     const room2 = s.rooms.find((r) => r.id === inc.roomId);
@@ -6101,35 +11743,47 @@ function stepIncidents(s, now, events) {
       delete inc.redline;
     }
     const residents = inc.source !== "prologue" || inc.contained === true;
-    const key = `${inc.roomId}:${INCIDENTS[inc.kind].skill}:${residents}`;
-    const pool = pools.get(key) ?? answerPerMinute(s, inc);
+    const key5 = `${inc.roomId}:${INCIDENTS[inc.kind].skill}:${residents}`;
+    const pool = pools.get(key5) ?? answerPerMinute(s, inc);
     const take = Math.min(inc.strength, pool);
-    pools.set(key, pool - take);
+    pools.set(key5, pool - take);
     inc.strength -= take;
+    const boarders = isBoarders(inc.kind);
+    if (boarders && take > 0) inc.fought = now;
     if (inc.strength <= 1e-9) {
+      if (inc.kind === "boarding") {
+        addSalvage(s, BOARDING_SALVAGE, events, { source: "boarding", minute: now });
+      }
       resolveIncident(s, inc, now, events);
       moved = true;
       continue;
     }
-    const def = INCIDENTS[inc.kind];
-    if (def.injuryPercent > 0) {
+    const def2 = INCIDENTS[inc.kind];
+    if (def2.injuryPercent > 0 && inc.source !== "drill") {
+      const armed = boarders ? armedIds(s, now) : null;
+      const mayDie = boarders && actOf(s) >= 2 && isHereNow(s.aegis, now);
       const present = /* @__PURE__ */ new Map();
       for (const c2 of answerers(s, room2, true)) present.set(c2.id, c2);
-      for (const c2 of [...present.values()].sort((a2, b) => numeric(a2.id) - numeric(b.id))) {
+      for (const c2 of [...present.values()].sort((a2, b) => numeric2(a2.id) - numeric2(b.id))) {
         const roll = new Rng(seedFromString(`${s.seed}:hurt:${inc.id}:${now}:${c2.id}`));
-        if (roll.chance(def.injuryPercent)) {
+        const percent = armed?.has(c2.id) ? def2.injuryPercent * ARMED_INJURY_PERCENT / INCIDENTS.boarding.injuryPercent : def2.injuryPercent;
+        if (!roll.chance(percent)) continue;
+        moved = true;
+        const fate = new Rng(seedFromString(`${s.seed}:death:${inc.id}:${now}:${c2.id}`));
+        if (mayDie && !isSpared(s, c2) && fate.chance(BOARDER_DEATH_PERCENT)) {
+          killColonist(s, c2, "boarding", room2.id, now, events);
+        } else {
           hurt(s, c2, room2, now, events);
-          moved = true;
         }
       }
     }
-    if (!inc.contained && def.integrityPerMinute > 0) {
-      if (damageRoom(s, room2, def.integrityPerMinute, now, events)) {
+    if (!inc.contained && def2.integrityPerMinute > 0) {
+      if (damageRoom(s, room2, def2.integrityPerMinute, now, events)) {
         moved = true;
         continue;
       }
     }
-    ageIncident(s, inc, room2, now, events);
+    if (ageIncident(s, inc, room2, now, events)) moved = true;
   }
   return moved;
 }
@@ -6139,14 +11793,14 @@ function stepPatching(s, now) {
     if (integrity === void 0 || integrity <= 0 || room2.construction) continue;
     if (incidentsIn(s, room2.id).length > 0) continue;
     if (!isCrewed(s, room2, now)) continue;
-    const next = integrity + PATCH_PER_HOUR / HOUR4;
+    const next = integrity + PATCH_PER_HOUR / HOUR6;
     if (next >= MAX_INTEGRITY) delete room2.integrity;
     else room2.integrity = next;
   }
 }
 function stepHealing(s, now, events) {
   const injured = s.colonists.filter((c2) => c2.injuredUntil !== void 0 && c2.injuredUntil > now - 1).sort(
-    (a2, b) => a2.injuredUntil - b.injuredUntil || numeric(a2.id) - numeric(b.id)
+    (a2, b) => a2.injuredUntil - b.injuredUntil || numeric2(a2.id) - numeric2(b.id)
   );
   if (injured.length === 0) return false;
   let capacity = 0;
@@ -6215,6 +11869,7 @@ function stepVault(s, now, events) {
     v.responders = v.responders.filter((r) => s.colonists.some((c2) => c2.id === r.id));
     if (v.responders.length !== before) moved = true;
   }
+  stepReactivation(s, now, events);
   if (v.vigils.length > 0) stepVigils(s, now, events);
   if (v.pending.length > 0) stepStrikes(s, now, events);
   if (v.prologue && stepPrologue2(s, now, events)) moved = true;
@@ -6230,8 +11885,8 @@ function stepVault(s, now, events) {
 function canJoin(a2, b) {
   if (a2.type !== b.type || a2.tier !== b.tier || a2.layer !== b.layer) return false;
   if (a2.construction || b.construction) return false;
-  const def = getRoomDef(a2.type);
-  return !def.fixed && a2.cells + b.cells <= def.maxCells;
+  const def2 = getRoomDef(a2.type);
+  return !def2.fixed && a2.cells + b.cells <= def2.maxCells;
 }
 function absorb(state, keep, gone) {
   keep.x = Math.min(keep.x, gone.x);
@@ -6254,21 +11909,22 @@ function mergeFinished(state, id) {
 }
 
 // src/shared/colony/sim.ts
-var HOUR5 = 60;
+var HOUR7 = 60;
 function simulate(state, toMinute) {
   const s = cloneState(state);
   const events = [];
+  if (s.campaign.opening) return { state: s, events };
   const span = toMinute - s.minute;
   if (span <= 0) {
-    s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
+    s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s));
     return { state: s, events };
   }
   const steps = Math.floor(Math.min(span, MAX_OFFLINE_MINUTES) / STEP_MINUTES);
-  const stepHours = STEP_MINUTES / HOUR5;
+  const stepHours = STEP_MINUTES / HOUR7;
   const drift = MORALE_DRIFT_PER_HOUR * stepHours;
   const shipPopulation = () => s.colonists.filter((c2) => c2.settlementId === null).length;
   let shipPop = shipPopulation();
-  const eatenBy = (minute) => Math.floor(minute * shipPop * RATIONS_PER_COLONIST_HOUR / HOUR5);
+  const eatenBy = (minute) => Math.floor(minute * shipPop * RATIONS_PER_COLONIST_HOUR / HOUR7);
   const index = edenIndex(s.eden);
   let rts = buildRuntime(s);
   let moraleMult = moraleBonusMult(s);
@@ -6334,14 +11990,14 @@ function simulate(state, toMinute) {
     } else {
       const shut = new Set(power.shutdown);
       for (const rt of rts) rt.room.powered = !shut.has(rt.room.id);
-      const key = [...power.shutdown].sort().join(",");
-      if (key !== shutKey) {
+      const key5 = [...power.shutdown].sort().join(",");
+      if (key5 !== shutKey) {
         if (power.shutdown.length > 0) {
           events.push({ type: "power_shortage", minute: now, roomIds: [...power.shutdown] });
         } else {
           events.push({ type: "power_restored", minute: now });
         }
-        shutKey = key;
+        shutKey = key5;
       }
     }
     for (const rt of rts) {
@@ -6364,18 +12020,21 @@ function simulate(state, toMinute) {
       events.push({ type: hungry ? "hungry" : "fed", minute: now });
     }
     let messBonus = 0;
+    let recBonus = 0;
     for (const rt of rts) {
       const bonus = rt.def.moraleBonus;
       if (!bonus || rt.room.construction || !rt.room.powered || rt.room.down) continue;
       let active = 0;
       for (const w2 of rt.workers) if (w2.morale >= MORALE_STRIKE) active++;
       if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-        messBonus = Math.max(messBonus, bonus[rt.room.tier - 1] * moraleMult);
+        const gain = bonus[rt.room.tier - 1] * moraleMult;
+        if (rt.def.id === "rec_deck") recBonus = Math.max(recBonus, gain);
+        else messBonus = Math.max(messBonus, gain);
       }
     }
-    const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus;
+    const base = MORALE_TARGET_BASE + (s.hungry ? MORALE_HUNGRY : MORALE_FED) + messBonus + recBonus;
     const homes = /* @__PURE__ */ new Map();
-    const edenBeds = edenBedHolders(s.eden, s.colonists);
+    const edenBeds = edenBedHolders(s);
     for (const home of s.eden.settlements) {
       homes.set(home.id, MORALE_TARGET_BASE + (home.hungry ? MORALE_HUNGRY : MORALE_FED));
     }
@@ -6418,6 +12077,7 @@ function simulate(state, toMinute) {
       eaten = eatenBy(now);
       striking.length = 0;
       for (const c2 of s.colonists) striking.push(c2.morale < MORALE_STRIKE);
+      refresh();
     }
     if (stepAegis(s, now, events)) {
       shipPop = shipPopulation();
@@ -6426,7 +12086,15 @@ function simulate(state, toMinute) {
       for (const c2 of s.colonists) striking.push(c2.morale < MORALE_STRIKE);
       refresh();
     }
+    const aboard = s.colonists.length;
     if (stepVault(s, now, events)) refresh();
+    if (s.colonists.length !== aboard) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c2 of s.colonists) striking.push(c2.morale < MORALE_STRIKE);
+      refresh();
+    }
     if (stepCampaign(s, now, events)) {
       shipPop = shipPopulation();
       eaten = eatenBy(now);
@@ -6434,326 +12102,89 @@ function simulate(state, toMinute) {
       for (const c2 of s.colonists) striking.push(c2.morale < MORALE_STRIKE);
       refresh();
     }
+    stepCalls(s, now, events);
     if (stepResearch(s, now, events)) refresh();
     stepSoldiers(s, now, events);
+    if (stepCryo(s, now, events)) {
+      shipPop = shipPopulation();
+      eaten = eatenBy(now);
+      striking.length = 0;
+      for (const c2 of s.colonists) striking.push(c2.morale < MORALE_STRIKE);
+      refresh();
+    }
+    stepKindlings(s, now, events, index);
+    stepSignal(s, now, events);
+    stepGround(s, now, events);
   }
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
-  s.eden.shuttle.nextRun = nextRunOf(s.eden.shuttle, s.minute);
+  s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s));
   return { state: s, events };
 }
 
-// src/shared/research/upgrades.ts
-var upgradeNode = (id) => RESEARCH_NODES.find((n) => n.unlocksUpgrade === id)?.id;
-function upgradeUnlocked(s, id) {
-  const node2 = upgradeNode(id);
-  return node2 === void 0 || hasNode(s, node2);
+// src/shared/aegis/battle.ts
+function defenseBattleSpec(state, attackId) {
+  const a2 = state.aegis.attacks.find((x) => x.id === attackId);
+  if (!a2 || a2.status !== "awaiting_battle" || a2.hex === null) return null;
+  const index = edenIndex(state.eden);
+  const h = index.get(a2.hex);
+  const at = parseHexKey(a2.hex);
+  const owner = at ? ownerOf(state.eden, at.q, at.r) : void 0;
+  const crewed = owner ? crewOf(state, owner) : /* @__PURE__ */ new Set();
+  const biome = biomeOf(h);
+  return {
+    missionId: a2.id,
+    kind: "defense",
+    battleSeed: a2.battleSeed,
+    biome,
+    missionType: "eliminate",
+    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
+    // The Long Convoy's ambushes are set pieces; a strike's squad meets the part of it that comes against them.
+    pods: a2.story ? attackPods(a2.tier, a2.force) : handField(attackPods(a2.tier, a2.force), fieldShare("defense", !groundWarOn(state))),
+    squad: battleSquad(state, a2.soldierIds),
+    alertTier: a2.tier,
+    bonuses: battleBonuses(state, a2.soldierIds),
+    turrets: h?.improvement === "turret_nest" && crewed.has(a2.hex) ? 1 : 0,
+    walls: h?.improvement === "wall" ? 1 : 0,
+    ...a2.dropIds && a2.dropIds.length > 0 ? { cinders: [...a2.dropIds] } : {}
+  };
 }
-
-// src/shared/eden/actions.ts
-var EDEN_ACTION_TYPES = [
-  "found",
-  "crewOrder",
-  "improve",
-  "sendDown",
-  "recall",
-  "cancelShuttle",
-  "runOrder",
-  "upgradeShuttle",
-  "rebuildShuttle"
-];
-var fail3 = (error) => ({ error });
-var ok3 = { ok: true };
-var settlementOf = (s, id) => s.eden.settlements.find((x) => x.id === id);
-function found(s, a2) {
-  const eden = s.eden;
-  if (!Number.isInteger(a2.q) || !Number.isInteger(a2.r)) return fail3("colony.error.eden_bad_hex");
-  const index = edenIndex(eden);
-  const key = hexKey(a2.q, a2.r);
-  const h = index.get(key);
-  if (!h) return fail3("colony.error.eden_bad_hex");
-  if (eden.settlements.length >= MAX_SETTLEMENTS) return fail3("colony.error.eden_max_settlements");
-  const first = eden.settlements.length === 0;
-  if (first) {
-    if (key !== eden.landing) return fail3("colony.error.eden_first_landing");
-  } else {
-    if (!h.revealed) return fail3("colony.error.eden_not_revealed");
-    const busy = eden.settlements.some((x) => x.job?.hex === key);
-    if (h.feature !== void 0 || h.terrain === "ash" || h.improvement !== void 0 || busy) {
-      return fail3("colony.error.eden_hex_blocked");
-    }
-    if (aegisZoneKeys(eden.hexes).has(key)) return fail3("colony.error.eden_aegis_zone");
-    if (eden.settlements.some((x) => hexDistance(x, h) < SETTLEMENT_MIN_DISTANCE)) {
-      return fail3("colony.error.eden_too_close");
-    }
-    if (heldKeys(eden).has(key)) return fail3("colony.error.eden_hex_held");
-    if (s.resources.alloys < FOUND_COST_ALLOYS) return fail3("colony.error.cannot_afford");
-    s.resources.alloys -= FOUND_COST_ALLOYS;
-  }
-  const taken = heldKeys(eden);
-  const working = new Set(eden.settlements.flatMap((x) => x.job ? [x.job.hex] : []));
-  eden.settlements.push({
-    id: `s${s.nextId++}`,
-    q: a2.q,
-    r: a2.r,
-    foundedAt: s.minute,
-    held: foundingLand(index, a2, working).filter((k) => !taken.has(k)),
-    crewOrder: [...CREWED_IMPROVEMENTS],
-    stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
-    hungry: false
+function defenseOdds(state, a2) {
+  if (a2.hex === null) return null;
+  const strength = a2.garrison !== void 0 && a2.garrison > 0 ? a2.garrison : hexGarrison(state, a2.hex, state.minute).total;
+  const force = attackStrength(state, a2);
+  const odds = missionOdds({
+    strength,
+    garrison: force,
+    intel: DEFENSE_INTEL,
+    doctrine: "standard",
+    alertTier: a2.tier,
+    bonus: autoPoints(state)
   });
-  revealAll(eden, index);
-  return ok3;
-}
-function crewOrder(s, a2) {
-  const settlement = settlementOf(s, a2.settlementId);
-  if (!settlement) return fail3("colony.error.eden_unknown_settlement");
-  const order = a2.order;
-  const required = CREWED_IMPROVEMENTS.filter((id) => id !== "turret_nest");
-  if (!Array.isArray(order) || order.length > CREWED_IMPROVEMENTS.length || !order.every((id) => CREWED_IMPROVEMENTS.includes(id)) || !required.every((id) => order.includes(id)) || new Set(order).size !== order.length) {
-    return fail3("colony.error.eden_bad_order");
-  }
-  settlement.crewOrder = fullCrewOrder({ crewOrder: [...order] });
-  return ok3;
-}
-function improve(s, a2) {
-  const settlement = settlementOf(s, a2.settlementId);
-  if (!settlement) return fail3("colony.error.eden_unknown_settlement");
-  if (!IMPROVEMENT_IDS.includes(a2.improvement)) return fail3("colony.error.eden_terrain");
-  const def = getImprovementDef(a2.improvement);
-  const gate = a2.improvement === "wall" ? "walls" : a2.improvement === "turret_nest" ? "turret_nests" : null;
-  if (gate && !isUnlocked(s, gate)) return fail3("colony.error.story_locked");
-  const index = edenIndex(s.eden);
-  const h = hexAt(index, a2.hex);
-  if (!h) return fail3("colony.error.eden_bad_hex");
-  const key = hexKey(h.q, h.r);
-  if (!h.revealed) return fail3("colony.error.eden_not_revealed");
-  if (isCentre(s.eden, key)) return fail3("colony.error.eden_hex_blocked");
-  if (h.improvement !== void 0) return fail3("colony.error.eden_improved");
-  if (s.eden.settlements.some((x) => x.job?.hex === key))
-    return fail3("colony.error.eden_hex_blocked");
-  const owner = ownerOf(s.eden, h.q, h.r);
-  if (owner) {
-    if (owner.id !== settlement.id) return fail3("colony.error.eden_outside_border");
-  } else {
-    if (!isEdgeOf(s.eden, settlement, h.q, h.r)) return fail3("colony.error.eden_outside_border");
-    if (h.terrain === "ash") return fail3("colony.error.eden_hex_blocked");
-  }
-  if (aegisZoneKeys(s.eden.hexes).has(key)) return fail3("colony.error.eden_aegis_zone");
-  if (def.feature === "ruin" && h.feature === "ruin" && owner?.id !== settlement.id) {
-    return fail3("colony.error.eden_ruin_not_held");
-  }
-  if (def.feature !== void 0 ? h.feature !== def.feature : h.feature !== void 0) {
-    return fail3("colony.error.eden_terrain");
-  }
-  if (def.terrains && !def.terrains.includes(h.terrain)) return fail3("colony.error.eden_terrain");
-  if (def.nextToCentre && (h.terrain === "ash" || hexDistance(settlement, h) !== 1)) {
-    return fail3("colony.error.eden_terrain");
-  }
-  if (def.border) {
-    const held = heldKeys(s.eden);
-    const onBorder = neighbours(h).some((n) => {
-      const k = hexKey(n.q, n.r);
-      return index.has(k) && !held.has(k) && k !== key;
-    });
-    if (!onBorder) return fail3("colony.error.eden_not_border");
-  }
-  if ((settlementPops(s.colonists).get(settlement.id) ?? 0) < 1)
-    return fail3("colony.error.eden_no_pop");
-  if (settlement.job) return fail3("colony.error.eden_job_busy");
-  const { cost, minutes } = improveTerms(s, key, def);
-  if (s.resources.alloys < cost) return fail3("colony.error.cannot_afford");
-  s.resources.alloys -= cost;
-  settlement.job = { hex: key, improvement: def.id, remaining: minutes };
-  return ok3;
-}
-function colonistsNamed(s, ids) {
-  if (!Array.isArray(ids) || ids.length === 0) return "colony.error.unknown_colonist";
-  const out = [];
-  for (const id of ids) {
-    const c2 = s.colonists.find((x) => x.id === id);
-    if (!c2) return "colony.error.unknown_colonist";
-    if (out.includes(c2)) return "colony.error.eden_queued";
-    out.push(c2);
-  }
-  return out;
-}
-function sendDown(s, a2) {
-  const settlement = settlementOf(s, a2.settlementId);
-  if (!settlement) return fail3("colony.error.eden_unknown_settlement");
-  const named = colonistsNamed(s, a2.colonistIds);
-  if (typeof named === "string") return fail3(named);
-  const shuttle = s.eden.shuttle;
-  for (const c2 of named) {
-    if (c2.settlementId !== null) return fail3("colony.error.eden_away");
-    if (c2.soldier?.active) return fail3("colony.error.soldier_enlisted");
-    if (c2.building) return fail3("colony.error.builder_busy");
-    if (shuttle.down.includes(c2.id)) return fail3("colony.error.eden_queued");
-  }
-  for (const c2 of named) {
-    c2.roomId = null;
-    c2.locked = false;
-    shuttle.down.push(c2.id);
-    shuttle.bound[c2.id] = settlement.id;
-  }
-  return ok3;
-}
-function recall(s, a2) {
-  const named = colonistsNamed(s, a2.colonistIds);
-  if (typeof named === "string") return fail3(named);
-  const shuttle = s.eden.shuttle;
-  for (const c2 of named) {
-    if (c2.settlementId === null) return fail3("colony.error.eden_not_on_eden");
-    if (shuttle.up.includes(c2.id)) return fail3("colony.error.eden_queued");
-  }
-  for (const c2 of named) shuttle.up.push(c2.id);
-  return ok3;
-}
-function cancelShuttle(s, a2) {
-  if (!s.colonists.some((c2) => c2.id === a2.colonistId)) return fail3("colony.error.unknown_colonist");
-  const shuttle = s.eden.shuttle;
-  if (shuttle.down.includes(a2.colonistId)) {
-    shuttle.down = shuttle.down.filter((id) => id !== a2.colonistId);
-    delete shuttle.bound[a2.colonistId];
-    return ok3;
-  }
-  if (shuttle.up.includes(a2.colonistId)) {
-    shuttle.up = shuttle.up.filter((id) => id !== a2.colonistId);
-    return ok3;
-  }
-  return fail3("colony.error.eden_not_queued");
-}
-function runOrder(s, a2) {
-  if (!Object.prototype.hasOwnProperty.call(RUN_ORDERS, a2.order)) {
-    return fail3("colony.error.shuttle_bad_order");
-  }
-  if (s.resources.alloys < RUN_ORDERS[a2.order].cost) return fail3("colony.error.cannot_afford");
-  s.eden.shuttle.order = a2.order;
-  return ok3;
-}
-function upgradeShuttle(s, a2) {
-  if (!SHUTTLE_UPGRADE_IDS.includes(a2.upgrade)) {
-    return fail3("colony.error.shuttle_unknown_upgrade");
-  }
-  const def = getUpgradeDef(a2.upgrade);
-  if (s.eden.shuttle.upgrades.includes(def.id)) return fail3("colony.error.shuttle_upgrade_owned");
-  if (def.unlock === "research" && !upgradeUnlocked(s, def.id)) {
-    return fail3("colony.error.shuttle_upgrade_locked");
-  }
-  const salvage = def.salvage ?? 0;
-  if (s.resources.alloys < def.cost || s.resources.salvage < salvage) {
-    return fail3("colony.error.cannot_afford");
-  }
-  s.resources.alloys -= def.cost;
-  s.resources.salvage -= salvage;
-  s.eden.shuttle.upgrades.push(def.id);
-  return ok3;
-}
-function rebuild(s, salvage) {
-  const events = [];
-  const done2 = rebuildShuttle(s, s.minute, events, salvage);
-  if (done2 === "not_grounded") return fail3("colony.error.shuttle_not_grounded");
-  if (done2 === "not_salvage") return fail3("colony.error.shuttle_salvage_rich");
-  if (done2 === "poor") return fail3("colony.error.cannot_afford");
-  return { ok: true, events };
-}
-function isEdenAction(a2) {
-  return EDEN_ACTION_TYPES.includes(a2.type);
-}
-function performEden(s, a2) {
-  switch (a2.type) {
-    case "found":
-      return found(s, a2);
-    case "crewOrder":
-      return crewOrder(s, a2);
-    case "improve":
-      return improve(s, a2);
-    case "sendDown":
-      return sendDown(s, a2);
-    case "recall":
-      return recall(s, a2);
-    case "cancelShuttle":
-      return cancelShuttle(s, a2);
-    case "runOrder":
-      return runOrder(s, a2);
-    case "upgradeShuttle":
-      return upgradeShuttle(s, a2);
-    case "rebuildShuttle":
-      return rebuild(s, a2.salvage === true);
-  }
+  return { ...odds, strength, force };
 }
 
-// src/shared/missions/travel.ts
-function hexTravelMinutes(h) {
-  const base = TERRAIN_TRAVEL_MINUTES[h.terrain];
-  return h.improvement === "road" ? Math.ceil(base / ROAD_SPEEDUP) : base;
-}
-function groundRoute(index, from, to) {
-  const path = [{ q: from.q, r: from.r }];
-  const costs = [];
-  let cur = from;
-  while (hexDistance(cur, to) > 0) {
-    const d = hexDistance(cur, to);
-    let best;
-    let fallback;
-    for (const n of neighbours(cur)) {
-      if (hexDistance(n, to) !== d - 1) continue;
-      fallback ??= n;
-      const h = index.get(hexKey(n.q, n.r));
-      if (!h) continue;
-      const cost = hexTravelMinutes(h);
-      if (!best || cost < best.cost) best = { at: n, cost };
-    }
-    if (best) {
-      costs.push(best.cost);
-      cur = best.at;
-    } else {
-      costs.push(TERRAIN_TRAVEL_MINUTES.flats);
-      cur = fallback;
-    }
-    path.push({ q: cur.q, r: cur.r });
-  }
-  return { path, costs, minutes: costs.reduce((n, c2) => n + c2, 0) };
-}
-function groundMinutes(index, from, to) {
-  return groundRoute(index, from, to).minutes;
-}
-function departureFor(s, target, minute) {
-  const eden = s.eden;
-  const index = new Map(eden.hexes.map((h) => [hexKey(h.q, h.r), h]));
-  const descent = DESCENT_MINUTES;
-  const padDescent = Math.ceil(DESCENT_MINUTES * DESCENT_PAD_FACTOR);
-  const candidates = [];
-  for (const st of eden.settlements) candidates.push({ at: st, originId: st.id, descent });
-  for (const h of eden.hexes) {
-    if (h.improvement !== "landing_pad") continue;
-    const owner = ownerOf(eden, h.q, h.r) ?? nearestSettlement(eden, h.q, h.r);
-    if (owner) candidates.push({ at: h, originId: owner.id, descent: padDescent });
-  }
-  if (candidates.length === 0) {
-    const landing = parseHexKey(eden.landing) ?? { q: 0, r: 0 };
-    const next = Math.ceil(minute / SHUTTLE_PERIOD_MINUTES) * SHUTTLE_PERIOD_MINUTES;
-    return {
-      originId: null,
-      origin: landing,
-      departAt: next,
-      descent,
-      ground: groundMinutes(index, landing, target)
-    };
-  }
-  let best;
-  for (const c2 of candidates) {
-    const ground = groundMinutes(index, c2.at, target);
-    if (!best || c2.descent + ground < best.descent + best.ground) {
-      best = {
-        originId: c2.originId,
-        origin: { q: c2.at.q, r: c2.at.r },
-        departAt: minute,
-        descent: c2.descent,
-        ground
-      };
-    }
-  }
-  return best;
+// src/shared/missions/setup.ts
+function battleSetupOf(s, id) {
+  if (!s.aegis.attacks.some((a2) => a2.id === id)) return missionBattleSpec(s, id);
+  const d = defenseBattleSpec(s, id);
+  if (!d) return null;
+  return {
+    missionId: d.missionId,
+    kind: "defense",
+    battleSeed: d.battleSeed,
+    biome: d.biome,
+    missionType: d.missionType,
+    mapSize: d.mapSize,
+    pods: d.pods,
+    intel: "partial",
+    marks: { objective: false, podCount: true, podDetail: false },
+    squad: d.squad,
+    alertTier: d.alertTier,
+    supportId: null,
+    defense: { turrets: d.turrets, walls: d.walls },
+    bonuses: d.bonuses,
+    ...d.cinders ? { cinders: d.cinders } : {}
+  };
 }
 
 // src/shared/missions/actions.ts
@@ -6764,9 +12195,17 @@ var MISSION_ACTION_TYPES = [
   "openBattle",
   "reportBattle"
 ];
-var fail4 = (error) => ({ error });
+var fail5 = (error) => ({ error });
 var ok4 = (events = []) => ({ ok: true, events });
-var MISSION_KINDS = ["scout", "gather", "capture", "assault"];
+var MISSION_KINDS = [
+  "scout",
+  "gather",
+  "capture",
+  "assault",
+  "sabotage",
+  "recovery",
+  "pickup"
+];
 var CLASS_IDS = CLASSES.map((c2) => c2.id);
 var MAX_REPORT_KILLS = 99;
 var MAX_REPORT_HP = 999;
@@ -6774,14 +12213,15 @@ var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 var isInt = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 function enlist(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail4("colony.error.unknown_colonist");
-  if (!CLASS_IDS.includes(a2.classId)) return fail4("colony.error.soldier_bad_class");
-  if (c2.settlementId !== null) return fail4("colony.error.eden_away");
-  if (s.eden.shuttle.down.includes(c2.id)) return fail4("colony.error.eden_queued");
-  if (c2.soldier?.active) return fail4("colony.error.soldier_enlisted");
-  if (c2.building) return fail4("colony.error.builder_busy");
+  if (!c2) return fail5("colony.error.unknown_colonist");
+  if (!CLASS_IDS.includes(a2.classId)) return fail5("colony.error.soldier_bad_class");
+  if (c2.settlementId !== null) return fail5("colony.error.eden_away");
+  if (s.eden.shuttle.down.includes(c2.id)) return fail5("colony.error.eden_queued");
+  if (onTheRoad(c2)) return fail5("colony.error.on_the_road");
+  if (c2.soldier?.active) return fail5("colony.error.soldier_enlisted");
+  if (c2.building) return fail5("colony.error.builder_busy");
   if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
-    return fail4("colony.error.soldier_roster_full");
+    return fail5("colony.error.soldier_roster_full");
   }
   c2.roomId = null;
   c2.locked = false;
@@ -6804,15 +12244,18 @@ function enlist(s, a2) {
 }
 function standDown(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail4("colony.error.unknown_colonist");
-  if (!c2.soldier?.active) return fail4("colony.error.soldier_not_enlisted");
-  if (c2.soldier.missionId !== null) return fail4("colony.error.mission_busy");
-  if (c2.soldier.stationedAt && strikeAt(s, c2.soldier.stationedAt)) {
-    return fail4("colony.error.station_strike");
+  if (!c2) return fail5("colony.error.unknown_colonist");
+  if (!c2.soldier?.active) return fail5("colony.error.soldier_not_enlisted");
+  if (c2.soldier.missionId !== null || c2.soldier.homeAt !== void 0) {
+    return fail5("colony.error.mission_busy");
   }
-  if (isSpared(s, c2)) return fail4("colony.error.story_hale_stays");
+  if (c2.soldier.stationedAt && strikeAt(s, c2.soldier.stationedAt)) {
+    return fail5("colony.error.station_strike");
+  }
+  if (isSpared(s, c2)) return fail5("colony.error.story_hale_stays");
   returnGear(s, c2.soldier);
   delete c2.soldier.training;
+  delete c2.soldier.cinderUntil;
   c2.soldier.active = false;
   c2.soldier.stationedAt = null;
   delete c2.soldier.arrivesAt;
@@ -6822,6 +12265,10 @@ function targetError(s, kind, hexKeyValue) {
   const h = hexAt(edenIndex(s.eden), hexKeyValue);
   if (!h) return "colony.error.mission_bad_hex";
   if (kind === "scout") return null;
+  if (kind === "recovery")
+    return recoveryTarget(s, hexKeyValue) ? null : "colony.error.kindling_not_located";
+  if (kind === "pickup")
+    return podsAt(s, hexKeyValue).length > 0 ? null : "colony.error.kindling_no_pods";
   if (!h.revealed) return "colony.error.mission_not_revealed";
   const held = heldKeys(s.eden).has(hexKeyValue);
   switch (kind) {
@@ -6840,6 +12287,14 @@ function targetError(s, kind, hexKeyValue) {
         return "colony.error.mission_bad_target";
       }
       return null;
+    case "sabotage":
+      if (!groundWarOn(s)) return "colony.error.sabotage_locked";
+      if (h.feature === void 0 || !SABOTAGE_FEATURES.includes(h.feature)) {
+        return "colony.error.mission_bad_target";
+      }
+      return null;
+    default:
+      return "colony.error.mission_bad_target";
   }
 }
 function squadOf(s, ids) {
@@ -6857,76 +12312,143 @@ function squadOf(s, ids) {
   }
   return out;
 }
+var HALE_WAITS = {
+  "colony.error.soldier_fatigued": "colony.error.story_hale_fatigued",
+  "colony.error.soldier_resting": "colony.error.story_hale_resting",
+  "colony.error.cinder_course": "colony.error.story_hale_course"
+};
 function launch(s, a2) {
-  if (!MISSION_KINDS.includes(a2.kind)) return fail4("colony.error.mission_bad_target");
-  if (a2.mode !== "auto" && a2.mode !== "manual") return fail4("colony.error.mission_bad_target");
+  if (!MISSION_KINDS.includes(a2.kind)) return fail5("colony.error.mission_bad_target");
+  if (a2.mode !== "auto" && a2.mode !== "manual") return fail5("colony.error.mission_bad_target");
   const doctrine = a2.doctrine ?? "standard";
   if (!Object.prototype.hasOwnProperty.call(DOCTRINES, doctrine)) {
-    return fail4("colony.error.mission_bad_target");
+    return fail5("colony.error.mission_bad_target");
   }
+  const call2 = a2.callId === void 0 ? void 0 : callById(s, a2.callId);
+  if (a2.callId !== void 0) {
+    const why = callLaunchError(s, call2, {
+      kind: a2.kind,
+      hex: a2.hex,
+      doctrine,
+      drop: a2.drop === true,
+      soldierIds: Array.isArray(a2.soldierIds) ? a2.soldierIds : []
+    });
+    if (why) return fail5(why);
+  }
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
+    return fail5("colony.error.signal_locked");
+  const quiet = call2 !== void 0 && getArchetype(call2.archetype).silent === true;
+  if (SIGNAL_DOCTRINES.includes(doctrine) && !quiet && !signalDoctrineFits(a2.kind, a2.mode))
+    return fail5("colony.error.doctrine_no_use");
   const target = typeof a2.hex === "string" ? parseHexKey(a2.hex) : null;
-  if (!target) return fail4("colony.error.mission_bad_hex");
-  if (!isUnlocked(s, "missions")) return fail4("colony.error.story_locked");
-  const site2 = launchSite(s, a2.kind, a2.hex);
-  const bad = site2 ? null : targetError(s, a2.kind, a2.hex);
-  if (bad) return fail4(bad);
-  if (s.missions.some((m) => m.hex === a2.hex)) return fail4("colony.error.mission_hex_busy");
+  if (!target) return fail5("colony.error.mission_bad_hex");
+  if (!isUnlocked(s, "missions")) return fail5("colony.error.story_locked");
+  const site4 = call2 ? void 0 : launchSite(s, a2.kind, a2.hex);
+  const bad = site4 || call2 ? null : targetError(s, a2.kind, a2.hex);
+  if (bad) return fail5(bad);
+  if (s.missions.some((m) => m.hex === a2.hex && m.callId === void 0 === !call2)) {
+    return fail5("colony.error.mission_hex_busy");
+  }
   if (s.missions.length >= Math.max(MAX_ACTIVE_MISSIONS, squadSlots(s))) {
-    return fail4("colony.error.mission_squad_limit");
+    return fail5("colony.error.mission_squad_limit");
   }
-  if (a2.supportId !== void 0 && a2.supportId !== null)
-    return fail4("colony.error.mission_no_support");
-  const squad = squadOf(s, a2.soldierIds);
-  if (typeof squad === "string") return fail4(squad);
-  for (const c2 of squad) {
+  if (a2.supportId !== void 0 && a2.supportId !== null) {
+    const why = supportUnitError(s, a2.supportId);
+    if (why) return fail5(why);
+  }
+  if (site4?.drop === true && a2.drop !== true) return fail5("colony.error.story_needs_drop");
+  const squad2 = squadOf(s, a2.soldierIds);
+  if (typeof squad2 === "string") return fail5(squad2);
+  if (site4?.id === "cinderfall") {
+    const hale = s.colonists.find((c2) => c2.named === "hale");
+    if (hale?.soldier?.active && isAboard(s, hale) && (hale.injuredUntil ?? 0) <= s.minute && hale.soldier.woundedUntil <= s.minute) {
+      const why = notReady(hale.soldier, s.minute);
+      if (why) return fail5(HALE_WAITS[why]);
+      if (!squad2.includes(hale)) return fail5("colony.error.story_hale_leads");
+    }
+  }
+  for (const c2 of squad2) {
     const why = notReady(c2.soldier, s.minute);
-    if (why) return fail4(why);
+    if (why) return fail5(why);
   }
-  if (needsLeader(s) && !hasLeader(squad.map((c2) => c2.soldier))) {
-    return fail4("colony.error.mission_no_leader");
+  const nobodyCanLead = site4 !== void 0 && !hasLeader(s.colonists.flatMap((c2) => c2.soldier?.active ? [c2.soldier] : []));
+  if (needsLeader(s) && !nobodyCanLead && !hasLeader(squad2.map((c2) => c2.soldier))) {
+    return fail5("colony.error.mission_no_leader");
   }
   if (a2.kind === "capture") {
-    if (!squad.some((c2) => c2.soldier?.classId === "engineer")) {
-      return fail4("colony.error.mission_no_engineer");
+    if (!squad2.some((c2) => c2.soldier?.classId === "engineer")) {
+      return fail5("colony.error.mission_no_engineer");
     }
-    if (s.eden.settlements.length === 0) return fail4("colony.error.mission_no_base");
+    if (s.eden.settlements.length === 0) return fail5("colony.error.mission_no_base");
+  }
+  const drop = a2.drop === true;
+  if (drop) {
+    if (!groundWarOn(s) || !squad2.every(isCinder)) return fail5("colony.error.cinder_not_cinder");
+    const why = dropRefusal(s, a2.hex, s.minute);
+    if (why) return fail5(why);
   }
   const dep = departureFor(s, target, s.minute);
   const id = `m${s.nextId++}`;
-  const arriveAt = dep.departAt + dep.descent + dep.ground;
+  const key5 = call2 ? `call:${call2.n}` : groundWarOn(s) ? rollKey(s, a2.kind, a2.hex) : id;
+  const modifiers = call2 ? call2.modifier ? [call2.modifier] : [] : groundWarOn(s) && !site4 ? rollModifiers(s.seed, key5, a2.kind) : [];
+  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a2.supportId);
+  const ground = drop ? 0 : Math.ceil(dep.ground * pace);
+  const descent = drop ? DROP_MINUTES : dep.descent;
+  const departAt = drop ? s.minute : dep.departAt;
+  const arriveAt = departAt + descent + ground;
   const duration = Math.ceil(MISSION_MINUTES[a2.kind] * DOCTRINES[doctrine].duration);
+  const home = drop ? dropOrigin(s, a2.hex) : null;
   const mission = {
     id,
     kind: a2.kind,
     hex: a2.hex,
     mode: a2.mode,
     doctrine,
-    soldierIds: squad.map((c2) => c2.id),
+    ...signalOn(s) ? { signalLaunch: true } : {},
+    soldierIds: squad2.map((c2) => c2.id),
     supportId: a2.supportId ?? null,
-    originId: dep.originId,
-    origin: { q: dep.origin.q, r: dep.origin.r },
+    originId: home ? home.id : dep.originId,
+    origin: home ? { q: home.at.q, r: home.at.r } : { q: dep.origin.q, r: dep.origin.r },
     launchedAt: s.minute,
-    departAt: dep.departAt,
+    departAt,
     arriveAt,
     completeAt: a2.mode === "auto" ? arriveAt + duration : null,
-    travelBack: dep.ground + dep.descent,
+    // No dropship (M4k): the squad walks home.
+    travelBack: drop ? DESCENT_MINUTES : call2?.twist === "no_dropship" ? walkHomeMinutes(ground) : ground + descent,
     returnAt: null,
     status: "outbound",
     intel: "none",
-    // The roll depends on the colony seed and the mission only, so waiting for a better launch minute cannot reroll it.
-    battleSeed: seedFromString(`${s.seed}:${id}`),
+    // The roll does not depend on the launch minute, so waiting cannot reroll it.
+    battleSeed: seedFromString(`${s.seed}:${key5}`),
     contactAt: null,
     garrisonSize: 0,
     openedAt: null,
-    ...site2 ? { story: site2.id } : {}
+    ...site4 ? { story: site4.id } : {},
+    ...a2.kind === "recovery" && !call2 ? { kindlingId: recoveryTarget(s, a2.hex)?.id } : {},
+    ...call2 ? { callId: call2.id, callKind: call2.archetype } : {},
+    ...quiet ? { silentCall: true } : {},
+    ...modifiers.length > 0 ? { modifiers } : {},
+    ...drop ? { drop: true } : {}
   };
-  for (const c2 of squad) {
+  const event2 = rollEvent(s, mission, duration, key5);
+  if (event2) mission.event = event2;
+  if (a2.supportId !== void 0 && a2.supportId !== null) takeSupportUnit(s, a2.supportId);
+  if (drop) s.ground.drops.push(s.minute);
+  for (const c2 of squad2) {
     c2.soldier.missionId = id;
     c2.roomId = null;
   }
   s.missions.push(mission);
+  if (call2) takeCall(s, call2, mission);
   return ok4([
-    { type: "mission_launched", minute: s.minute, missionId: id, kind: a2.kind, hex: a2.hex }
+    {
+      type: "mission_launched",
+      minute: s.minute,
+      missionId: id,
+      kind: a2.kind,
+      hex: a2.hex,
+      ...call2 ? { callKind: call2.archetype } : {}
+    }
   ]);
 }
 function battleResultError(m, r) {
@@ -6934,11 +12456,13 @@ function battleResultError(m, r) {
   if (!isObject(r)) return bad;
   if (r.battleSeed !== m.battleSeed) return bad;
   if (r.outcome !== "success" && r.outcome !== "partial" && r.outcome !== "failure") return bad;
-  if (!Array.isArray(r.soldiers) || r.soldiers.length !== m.soldierIds.length) return bad;
+  const field = fieldIds(m);
+  if (!Array.isArray(r.soldiers) || r.soldiers.length !== field.length) return bad;
+  if (r.beatClock !== void 0 && typeof r.beatClock !== "boolean") return bad;
   const seen = /* @__PURE__ */ new Set();
   for (const e2 of r.soldiers) {
     if (!isObject(e2)) return bad;
-    if (typeof e2.id !== "string" || !m.soldierIds.includes(e2.id) || seen.has(e2.id)) return bad;
+    if (typeof e2.id !== "string" || !field.includes(e2.id) || seen.has(e2.id)) return bad;
     seen.add(e2.id);
     if (!isInt(e2.maxHp, 1, MAX_REPORT_HP) || !isInt(e2.hp, 0, e2.maxHp)) return bad;
     if (typeof e2.wounded !== "boolean" || typeof e2.dead !== "boolean") return bad;
@@ -6947,23 +12471,36 @@ function battleResultError(m, r) {
   }
   return null;
 }
+function survivorsError(s, m, r) {
+  const k = m.kindlingId === void 0 ? void 0 : kindlingById(s, m.kindlingId);
+  const captives2 = captivesAt(s, m);
+  if (m.kind !== "recovery" && captives2 === 0 && !m.callId) return null;
+  const call2 = callOf(s, m);
+  const onMap = call2 ? getArchetype(call2.archetype).survivors ?? 0 : m.kind === "recovery" ? mapSurvivors(k) : captives2;
+  const { survivors: n, outcome } = r;
+  if (onMap === 0 && n === void 0) return null;
+  if (m.kind !== "recovery" && outcome === "failure" && n === void 0) return null;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= onMap ? null : "colony.error.mission_bad_result";
+}
 function openBattle(s, a2) {
   const m = typeof a2.missionId === "string" ? s.missions.find((x) => x.id === a2.missionId) : void 0;
-  if (!m) return fail4("colony.error.mission_unknown");
-  if (m.status !== "awaiting_battle") return fail4("colony.error.mission_not_awaiting");
+  if (!m) return fail5("colony.error.mission_unknown");
+  if (m.status !== "awaiting_battle") return fail5("colony.error.mission_not_awaiting");
+  const setup = battleSetupOf(s, m.id);
+  if (setup) m.battle = setup;
   m.status = "in_battle";
   m.openedAt = s.minute;
   return ok4();
 }
 function reportBattle(s, a2) {
   const m = typeof a2.missionId === "string" ? s.missions.find((x) => x.id === a2.missionId) : void 0;
-  if (!m) return fail4("colony.error.mission_unknown");
+  if (!m) return fail5("colony.error.mission_unknown");
   if (m.status !== "in_battle" || m.openedAt === null) {
-    return fail4("colony.error.mission_not_in_battle");
+    return fail5("colony.error.mission_not_in_battle");
   }
   if (m.pendingResult) return ok4();
-  const bad = battleResultError(m, a2.result);
-  if (bad) return fail4(bad);
+  const bad = battleResultError(m, a2.result) ?? survivorsError(s, m, a2.result);
+  if (bad) return fail5(bad);
   const result = cleanResult(a2.result);
   if (s.minute < m.openedAt + MIN_BATTLE_MINUTES) {
     m.pendingResult = result;
@@ -6984,7 +12521,10 @@ function cleanResult(r) {
       wounded: e2.wounded,
       dead: e2.dead,
       kills: e2.kills
-    }))
+    })),
+    ...r.survivors !== void 0 ? { survivors: r.survivors } : {},
+    ...r.beatClock !== void 0 ? { beatClock: r.beatClock } : {},
+    ...r.unproven ? { unproven: true } : {}
   };
 }
 function isMissionAction(a2) {
@@ -7007,7 +12547,7 @@ function performMission(s, a2) {
 
 // src/shared/aegis/actions.ts
 var AEGIS_ACTION_TYPES = ["station", "relieve", "respond"];
-var fail5 = (error) => ({ error });
+var fail6 = (error) => ({ error });
 var ok5 = (events = []) => ({ ok: true, events });
 var soldiersNamed = (s, ids) => {
   if (!Array.isArray(ids) || ids.length === 0) return "colony.error.unknown_colonist";
@@ -7024,16 +12564,17 @@ var soldiersNamed = (s, ids) => {
 };
 function station(s, a2) {
   const home = s.eden.settlements.find((x) => x.id === a2.settlementId);
-  if (!home) return fail5("colony.error.eden_unknown_settlement");
+  if (!home) return fail6("colony.error.eden_unknown_settlement");
   const named = soldiersNamed(s, a2.soldierIds);
-  if (typeof named === "string") return fail5(named);
+  if (typeof named === "string") return fail6(named);
   for (const c2 of named) {
-    if (c2.settlementId !== null) return fail5("colony.error.eden_away");
+    if (c2.settlementId !== null) return fail6("colony.error.eden_away");
+    if (c2.soldier?.homeAt !== void 0) return fail6("colony.error.mission_busy");
   }
-  if (strikeAt(s, home.id)) return fail5("colony.error.station_strike");
+  if (strikeAt(s, home.id)) return fail6("colony.error.station_strike");
   for (const c2 of named) {
     const from = c2.soldier?.stationedAt;
-    if (from && strikeAt(s, from)) return fail5("colony.error.station_strike");
+    if (from && strikeAt(s, from)) return fail6("colony.error.station_strike");
   }
   for (const c2 of named) {
     const rec = c2.soldier;
@@ -7045,10 +12586,10 @@ function station(s, a2) {
 }
 function relieve(s, a2) {
   const named = soldiersNamed(s, a2.soldierIds);
-  if (typeof named === "string") return fail5(named);
+  if (typeof named === "string") return fail6(named);
   for (const c2 of named) {
     const from = c2.soldier?.stationedAt;
-    if (from && strikeAt(s, from)) return fail5("colony.error.station_strike");
+    if (from && strikeAt(s, from)) return fail6("colony.error.station_strike");
   }
   for (const c2 of named) {
     const rec = c2.soldier;
@@ -7060,18 +12601,18 @@ function relieve(s, a2) {
 var attackNamed = (s, id) => typeof id === "string" ? s.aegis.attacks.find((x) => x.id === id) : void 0;
 function respond(s, a2) {
   const atk = attackNamed(s, a2.attackId);
-  if (!atk) return fail5("colony.error.aegis_unknown_attack");
+  if (!atk) return fail6("colony.error.aegis_unknown_attack");
   const landed = atk.status === "awaiting_battle" && a2.response === "auto";
   if (atk.status !== "warning" && !landed || atk.hex === null) {
-    return fail5("colony.error.aegis_not_warning");
+    return fail6("colony.error.aegis_not_warning");
   }
   const events = [];
   switch (a2.response) {
     case "defend": {
       const at = parseHexKey(atk.hex);
       const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
-      if (!owner || atk.soldierIds.length === 0) {
-        return fail5("colony.error.aegis_no_garrison");
+      if (!owner && atk.story !== "convoy" || atk.soldierIds.length === 0) {
+        return fail6("colony.error.aegis_no_garrison");
       }
       atk.choice = "defend";
       return ok5();
@@ -7083,7 +12624,7 @@ function respond(s, a2) {
       leaveHex(s, atk, s.minute, events);
       return ok5(events);
     default:
-      return fail5("colony.error.aegis_not_warning");
+      return fail6("colony.error.aegis_not_warning");
   }
 }
 var isAegisAction = (a2) => AEGIS_ACTION_TYPES.includes(a2.type);
@@ -7099,24 +12640,26 @@ function performAegis(s, a2) {
 }
 function openDefense(s, id) {
   const atk = attackNamed(s, id);
-  if (!atk) return fail5("colony.error.mission_unknown");
-  if (atk.status !== "awaiting_battle") return fail5("colony.error.mission_not_awaiting");
+  if (!atk) return fail6("colony.error.mission_unknown");
+  if (atk.status !== "awaiting_battle") return fail6("colony.error.mission_not_awaiting");
+  const setup = battleSetupOf(s, atk.id);
   atk.status = "in_battle";
   atk.openedAt = s.minute;
+  if (setup) atk.battle = setup;
   return ok5();
 }
 function reportDefense(s, id, result) {
   const atk = attackNamed(s, id);
-  if (!atk) return fail5("colony.error.mission_unknown");
+  if (!atk) return fail6("colony.error.mission_unknown");
   if (atk.status !== "in_battle" || atk.openedAt === null) {
-    return fail5("colony.error.mission_not_in_battle");
+    return fail6("colony.error.mission_not_in_battle");
   }
   if (atk.pendingResult) return ok5();
   const bad = battleResultError(
     { battleSeed: atk.battleSeed, soldierIds: atk.soldierIds },
     result
   );
-  if (bad) return fail5(bad);
+  if (bad) return fail6(bad);
   const clean = {
     battleSeed: result.battleSeed,
     outcome: result.outcome,
@@ -7127,7 +12670,8 @@ function reportDefense(s, id, result) {
       wounded: e2.wounded,
       dead: e2.dead,
       kills: e2.kills
-    }))
+    })),
+    ...result.unproven ? { unproven: true } : {}
   };
   if (s.minute < atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
     atk.pendingResult = clean;
@@ -7140,50 +12684,25 @@ function reportDefense(s, id, result) {
 
 // src/shared/campaign/actions.ts
 var CAMPAIGN_ACTION_TYPES = [
-  "beginStory",
   "answerEvent",
   "chooseWake",
   "startHold",
-  "holdSacrifice"
+  "holdSacrifice",
+  "beginActTwo",
+  "chooseWreck",
+  "startConvoy",
+  "abortConvoy"
 ];
 var isCampaignAction = (a2) => CAMPAIGN_ACTION_TYPES.includes(a2.type);
-var fail6 = (error) => ({ error });
+var fail7 = (error) => ({ error });
 var ok6 = (events = []) => ({ ok: true, events });
-function beginStory(s, now) {
-  const c2 = s.campaign;
-  if (c2.mode !== "unstarted") return fail6("colony.error.story_started");
-  const events = [{ type: "story", minute: now, what: "begun" }];
-  c2.mode = "story";
-  c2.act = 1;
-  c2.startedAt = now;
-  c2.phase = "prologue";
-  c2.chapter = 0;
-  c2.sites = pickSites(s.seed, s.eden);
-  s.aegis.act = 1;
-  s.resources.rations = Math.min(
-    storageCap(s.rooms, "rations"),
-    s.resources.rations + STORY_START_RATIONS
-  );
-  activateVigil(s, VIGIL_ID, now + VIGIL_GRACE_MINUTES);
-  const rooms = PROLOGUE_ROOMS.flatMap((type) => {
-    const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
-    return r ? [r.id] : [];
-  });
-  if (rooms.length < 2) {
-    c2.flags.push("prologue_done");
-    startChapter(s, 1, now, events);
-  } else {
-    strikePrologue(s, rooms, now, events);
-  }
-  return ok6(events);
-}
 function answerEvent(s, a2, now) {
   const pending = s.campaign.events.pending;
-  const def = pending ? getEvent(pending.id) : void 0;
-  if (!pending || !def || pending.id !== a2.eventId) return fail6("colony.error.story_no_event");
-  const choice = def.choices[a2.choice];
-  if (!Number.isInteger(a2.choice) || !choice) return fail6("colony.error.story_bad_choice");
-  if (!canAfford(s, choice)) return fail6("colony.error.cannot_afford");
+  const def2 = pending ? getEvent(pending.id) : void 0;
+  if (!pending || !def2 || pending.id !== a2.eventId) return fail7("colony.error.story_no_event");
+  const choice2 = def2.choices[a2.choice];
+  if (!Number.isInteger(a2.choice) || !choice2) return fail7("colony.error.story_bad_choice");
+  if (!canAfford(s, choice2)) return fail7("colony.error.cannot_afford");
   const events = [];
   resolveEvent(s, a2.choice, now, events);
   return ok6(events);
@@ -7191,12 +12710,12 @@ function answerEvent(s, a2, now) {
 function chooseWake(s, a2, now) {
   const c2 = s.campaign;
   if (c2.mode !== "story" || c2.phase !== "chapter" || c2.chapter !== 4) {
-    return fail6("colony.error.story_wake_not_ready");
+    return fail7("colony.error.story_wake_not_ready");
   }
-  if (c2.choices.wake !== void 0) return fail6("colony.error.story_wake_chosen");
+  if (c2.choices.wake !== void 0) return fail7("colony.error.story_wake_chosen");
   if (a2.choice !== "needed" && a2.choice !== "volunteers")
-    return fail6("colony.error.story_bad_choice");
-  if (s.resources.cryo < WAKE_CRYO_COST) return fail6("colony.error.cannot_afford");
+    return fail7("colony.error.story_bad_choice");
+  if (s.resources.cryo < WAKE_CRYO_COST) return fail7("colony.error.cannot_afford");
   s.resources.cryo -= WAKE_CRYO_COST;
   c2.choices.wake = a2.choice;
   c2.wake = { choice: a2.choice, remaining: WAKE_TOTAL, nextAt: now, arrived: 0 };
@@ -7206,10 +12725,10 @@ function startHold(s, now) {
   const c2 = s.campaign;
   const h = c2.hold;
   if (c2.mode !== "story" || c2.phase !== "hold" || !h)
-    return fail6("colony.error.story_hold_not_ready");
-  if (h.status !== "ready") return fail6("colony.error.story_hold_running");
+    return fail7("colony.error.story_hold_not_ready");
+  if (h.status !== "ready") return fail7("colony.error.story_hold_running");
   const base = s.eden.settlements[0];
-  if (!base) return fail6("colony.error.story_hold_not_ready");
+  if (!base) return fail7("colony.error.story_hold_not_ready");
   h.status = "running";
   h.hex = settlementKey(base);
   h.elapsed = 0;
@@ -7220,36 +12739,37 @@ function startHold(s, now) {
 }
 function holdSacrifice(s, a2, now) {
   const h = s.campaign.hold;
-  if (!h || s.campaign.phase !== "hold") return fail6("colony.error.story_hold_not_ready");
-  if (h.status !== "running") return fail6("colony.error.story_hold_not_ready");
-  if (h.sacrifice) return fail6("colony.error.story_sacrifice_done");
-  if (!HOLD_SACRIFICES.includes(a2.kind)) return fail6("colony.error.story_bad_sacrifice");
-  if (h.waves < HOLD_SACRIFICE_FROM_WAVE) return fail6("colony.error.story_sacrifice_early");
+  if (!h || s.campaign.phase !== "hold") return fail7("colony.error.story_hold_not_ready");
+  if (h.status !== "running") return fail7("colony.error.story_hold_not_ready");
+  if (h.sacrifice) return fail7("colony.error.story_sacrifice_done");
+  if (!HOLD_SACRIFICES.includes(a2.kind)) return fail7("colony.error.story_bad_sacrifice");
+  if (h.waves < HOLD_SACRIFICE_FROM_WAVE) return fail7("colony.error.story_sacrifice_early");
   let target;
   if (a2.kind === "rearguard") {
     const c2 = s.colonists.find((x) => x.id === a2.target);
     if (!c2?.soldier || !canHoldRearguard(s, c2, now)) {
-      return fail6("colony.error.story_bad_sacrifice");
+      return fail7("colony.error.story_bad_sacrifice");
     }
     target = c2.id;
     c2.soldier.woundedUntil = now + REARGUARD_MINUTES;
     c2.injuredUntil = Math.max(c2.injuredUntil ?? 0, now + REARGUARD_MINUTES);
     c2.roomId = null;
   } else if (a2.kind === "kill_zone") {
-    const key = a2.target ?? "";
-    const hex2 = edenIndex(s.eden).get(key);
-    const owner = s.eden.settlements.find((st) => st.held.includes(key));
-    if (!hex2 || !owner || isCentre(s.eden, key) || hex2.improvement === void 0 || !killableImprovement(hex2.improvement)) {
-      return fail6("colony.error.story_bad_sacrifice");
+    const key5 = a2.target ?? "";
+    const hex2 = edenIndex(s.eden).get(key5);
+    const owner = s.eden.settlements.find((st) => st.held.includes(key5));
+    if (!hex2 || !owner || isCentre(s.eden, key5) || hex2.improvement === void 0 || !killableImprovement(hex2.improvement)) {
+      return fail7("colony.error.story_bad_sacrifice");
     }
     delete hex2.improvement;
-    if (owner.job?.hex === key) delete owner.job;
-    target = key;
+    delete hex2.road;
+    if (owner.job?.hex === key5) delete owner.job;
+    target = key5;
   } else {
     const reactor = s.rooms.find(
       (r) => r.type === "reactor" && !r.construction && !r.down && !isWrecked(r)
     );
-    if (!reactor) return fail6("colony.error.story_bad_sacrifice");
+    if (!reactor) return fail7("colony.error.story_bad_sacrifice");
     const events = [];
     const surge = startIncident(s, "surge", reactor, "overclock", now, events);
     surge.redline = true;
@@ -7283,8 +12803,6 @@ function commitSacrifice(s, h, kind, target, now) {
 }
 function performCampaign(s, a2, now) {
   switch (a2.type) {
-    case "beginStory":
-      return beginStory(s, now);
     case "answerEvent":
       return answerEvent(s, a2, now);
     case "chooseWake":
@@ -7293,6 +12811,1253 @@ function performCampaign(s, a2, now) {
       return startHold(s, now);
     case "holdSacrifice":
       return holdSacrifice(s, a2, now);
+    case "beginActTwo": {
+      const events = [];
+      return startActTwo(s, now, events) ? ok6(events) : fail7("colony.error.story_act_two_not_ready");
+    }
+    case "chooseWreck": {
+      if (s.campaign.choices.wreck !== void 0) return fail7("colony.error.story_wreck_chosen");
+      if (!wreckChoiceOpen(s)) return fail7("colony.error.story_wreck_not_ready");
+      if (a2.choice !== "strip" && a2.choice !== "bury") return fail7("colony.error.story_bad_choice");
+      const events = [];
+      chooseWreck(s, a2.choice, now, events);
+      return ok6(events);
+    }
+    case "startConvoy": {
+      const events = [];
+      const error = startConvoy(s, a2.route, a2.soldierIds, events);
+      return error ? fail7(error) : ok6(events);
+    }
+    case "abortConvoy": {
+      const events = [];
+      const error = abortConvoy(s, events);
+      return error ? fail7(error) : ok6(events);
+    }
+  }
+}
+
+// src/data/engagement/scripts.ts
+var DAWNBREAKER_STEP = 1;
+var DAWNBREAKER_STAFFED_STEP = 2;
+var DAWNBREAKER_FIRES_AT = 3;
+var DAWNBREAKER_DAMAGE = 2;
+var BRACE_SHARE = 0.5;
+var WING_SIZE2 = 16;
+var WING_LOSS_PER_EXCHANGE = 4;
+var JUMP_SPOOL = 4;
+var EXERCISE_FAST_EXCHANGES = 4;
+var EXERCISE = {
+  id: "exercise",
+  cards: ["dawnbreaker", "brace"],
+  contacts: [{ id: "sparring_frigate", hull: 6, hostile: true }],
+  volleys: [
+    [{ room: "hydroponics", kind: "fire" }],
+    [{ room: "quarters", kind: "fire" }],
+    [{ room: "reactor", kind: "fire" }]
+  ],
+  drill: true,
+  maxExchanges: 6
+};
+var FALL = {
+  id: "fall",
+  cards: ["brace"],
+  contacts: [
+    { id: "harvest_fleet", hull: 0, hostile: false },
+    { id: "defense_fleet", hull: 0, hostile: false }
+  ],
+  // Surges strike the strained Reactor every exchange.
+  volleys: [[{ room: "reactor", kind: "surge" }]],
+  drill: false,
+  maxExchanges: 4
+};
+var AMBUSH = {
+  id: "ambush",
+  cards: ["dawnbreaker", "brace", "kindlings"],
+  contacts: [
+    { id: "vigil", hull: 8, hostile: true },
+    { id: "swarm", hull: 4, hostile: true }
+  ],
+  volleys: [
+    [
+      { room: "command_bunker", kind: "breach" },
+      { room: "quarters", kind: "fire" }
+    ],
+    [
+      { room: "hydroponics", kind: "fire" },
+      { room: "reactor", kind: "surge" }
+    ]
+  ],
+  drill: false,
+  maxExchanges: 8
+};
+var AMBUSH_FORCE_AT = 3;
+var SCRIPTS = {
+  exercise: EXERCISE,
+  fall: FALL,
+  ambush: AMBUSH
+};
+
+// src/shared/engagement/engagement.ts
+var fail8 = (error) => ({ error });
+function newEngagement(id) {
+  return {
+    id,
+    exchange: 0,
+    charge: 0,
+    brace: false,
+    hull: SCRIPTS[id].contacts.map((c2) => c2.hull),
+    shots: 0,
+    launched: false,
+    wing: 0,
+    spool: 0,
+    online: 0,
+    last: false
+  };
+}
+var openingNow = (s, op) => s.minute + op.t;
+function answerMinute(s, op, events) {
+  const base = s.minute;
+  op.t++;
+  s.minute = base + op.t;
+  s.aegis.lastSeen = Math.max(s.aegis.lastSeen, s.minute);
+  stepVault(s, s.minute, events);
+  s.minute = base;
+}
+function reactorOnline(s) {
+  return s.rooms.some(
+    (r) => r.type === "reactor" && !r.construction && !r.down && !isWrecked(r) && r.powered
+  );
+}
+function reactorStaffed(s, now) {
+  const r = s.rooms.find((x) => x.type === "reactor" && !x.construction && !isWrecked(x));
+  return r !== void 0 && crewIn(s, r.id, now).length >= slotsOf(getRoomDef("reactor"), r.cells);
+}
+function chargeStep(s, now) {
+  if (!reactorOnline(s)) return 0;
+  return reactorStaffed(s, now) ? DAWNBREAKER_STAFFED_STEP : DAWNBREAKER_STEP;
+}
+function roomFor(s, strike) {
+  return s.rooms.find((r) => r.type === strike.room && !r.construction && !isWrecked(r));
+}
+function nextVolley(e2) {
+  const script = SCRIPTS[e2.id];
+  if (script.volleys.length === 0 || e2.last) return [];
+  return script.volleys[e2.exchange % script.volleys.length] ?? [];
+}
+function nextVolleyRooms(s, e2) {
+  const out = [];
+  for (const strike of nextVolley(e2)) {
+    const room2 = roomFor(s, strike);
+    if (room2) out.push(room2.id);
+  }
+  return out;
+}
+function volley(s, e2, script, now, events) {
+  const strikes = nextVolley(e2);
+  let screened = e2.launched && e2.wing > 0;
+  for (const strike of strikes) {
+    if (screened) {
+      screened = false;
+      continue;
+    }
+    const room2 = roomFor(s, strike);
+    if (!room2 || incidentsIn(s, room2.id).some((i) => i.kind === strike.kind)) continue;
+    const incident = startIncident(
+      s,
+      strike.kind,
+      room2,
+      script.drill ? "drill" : "engagement",
+      now,
+      events
+    );
+    if (e2.brace) {
+      incident.strength = Math.max(1, Math.ceil(INCIDENTS[strike.kind].strength * BRACE_SHARE));
+      incident.max = incident.strength;
+    }
+    incident.contained = true;
+  }
+  e2.brace = false;
+}
+function clearEngagementIncidents(s, now) {
+  const events = [];
+  const rooms = /* @__PURE__ */ new Set();
+  for (const i of [...s.vault.incidents]) {
+    if (i.source !== "engagement" && i.source !== "drill") continue;
+    rooms.add(i.roomId);
+    resolveIncident(s, i, now, events);
+  }
+  for (const id of rooms) releaseResponders(s, id);
+  for (const r of s.rooms) if (rooms.has(r.id) && incidentsIn(s, r.id).length === 0) delete r.down;
+}
+function launchWing(s, e2, now) {
+  e2.launched = true;
+  e2.wing = WING_SIZE2;
+  if (s.kindlings.wing.length === 0) s.kindlings = generateKindlings(s.seed, s.eden, now);
+}
+function fireGun(e2, target) {
+  e2.shots++;
+  const hull = e2.hull[target];
+  if (hull !== void 0) e2.hull[target] = Math.max(0, hull - DAWNBREAKER_DAMAGE);
+}
+function firstHittable(script, e2) {
+  return script.contacts.findIndex((c2, i) => c2.hostile && (e2.hull[i] ?? 0) > 0);
+}
+function playableCards(e2) {
+  if (e2.last) return [];
+  const script = SCRIPTS[e2.id];
+  return script.cards.filter((c2) => {
+    if (c2 === "dawnbreaker")
+      return e2.charge >= DAWNBREAKER_FIRES_AT && firstHittable(script, e2) >= 0;
+    if (c2 === "kindlings") return !e2.launched;
+    return !e2.brace;
+  });
+}
+function exerciseGrade(e2) {
+  if ((e2.hull[0] ?? 0) > 0) return 2;
+  return e2.exchange <= EXERCISE_FAST_EXCHANGES ? 0 : 1;
+}
+function ended(e2, script) {
+  if (e2.exchange >= script.maxExchanges) return true;
+  if (e2.id === "exercise") return (e2.hull[0] ?? 0) <= 0;
+  if (e2.id === "fall") return e2.spool >= JUMP_SPOOL;
+  return false;
+}
+function lastVolleyRooms(s) {
+  return PROLOGUE_ROOMS.flatMap((type) => {
+    const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
+    return r ? [r.id] : [];
+  });
+}
+function playExchange(s, op, card, target, events) {
+  const e2 = op.engagement;
+  if (!e2) return fail8("colony.error.prologue_wrong_step");
+  const script = SCRIPTS[e2.id];
+  if (e2.last) {
+    if (card !== void 0) return fail8("colony.error.prologue_final");
+    answerMinute(s, op, events);
+    return { ok: true, ended: false };
+  }
+  if (card !== void 0) {
+    if (!script.cards.includes(card)) return fail8("colony.error.prologue_bad_card");
+    if (card === "dawnbreaker") {
+      if (e2.charge < DAWNBREAKER_FIRES_AT) return fail8("colony.error.prologue_no_charge");
+      const aim = target ?? firstHittable(script, e2);
+      if (aim < 0 || !script.contacts[aim]?.hostile || (e2.hull[aim] ?? 0) <= 0) {
+        return fail8("colony.error.prologue_bad_card");
+      }
+    } else if (card === "kindlings" ? e2.launched : e2.brace) {
+      return fail8("colony.error.prologue_bad_card");
+    }
+  }
+  const now = openingNow(s, op);
+  if (card === "dawnbreaker") {
+    e2.charge -= DAWNBREAKER_FIRES_AT;
+    fireGun(e2, target ?? firstHittable(script, e2));
+  } else if (card === "brace") {
+    e2.brace = true;
+  } else if (card === "kindlings") {
+    launchWing(s, e2, now);
+  }
+  if (e2.id === "ambush" && e2.exchange + 1 >= AMBUSH_FORCE_AT) {
+    if (!e2.launched) launchWing(s, e2, now);
+    if (e2.shots === 0) fireGun(e2, firstHittable(script, e2));
+  }
+  volley(s, e2, script, now, events);
+  answerMinute(s, op, events);
+  e2.exchange++;
+  e2.charge += chargeStep(s, openingNow(s, op));
+  if (e2.launched && e2.wing > 0) e2.wing = Math.max(0, e2.wing - WING_LOSS_PER_EXCHANGE);
+  if (e2.id === "fall") {
+    const online = reactorOnline(s);
+    if (online) e2.online++;
+    e2.spool += online ? 2 : 1;
+  }
+  if (e2.id === "ambush") {
+    if (e2.launched && e2.wing === 0 && e2.shots >= 1) {
+      clearEngagementIncidents(s, openingNow(s, op));
+      const ids = lastVolleyRooms(s);
+      e2.last = true;
+      if (ids.length >= 2) strikePrologue(s, ids, openingNow(s, op), events);
+      return { ok: true, ended: ids.length < 2 };
+    }
+    return { ok: true, ended: false };
+  }
+  if (!ended(e2, script)) return { ok: true, ended: false };
+  if (e2.id === "exercise") e2.grade = exerciseGrade(e2);
+  clearEngagementIncidents(s, openingNow(s, op));
+  return { ok: true, ended: true };
+}
+
+// src/data/maps/ascii.ts
+var ENEMY_MARKS = { M: "mote", K: "skitter", W: "warden" };
+var TERRAIN = /* @__PURE__ */ new Set([".", "h", "F", "^", "~", "D"]);
+var SURFACE = /* @__PURE__ */ new Set([".", "=", "p", "d", "g", "r", "f", "x"]);
+function defineMap(src) {
+  const height = src.rows.length;
+  const width = src.rows[0]?.length ?? 0;
+  const spawns = [];
+  const landing = [];
+  const marks = [];
+  const terrain = src.rows.map((row, y) => {
+    if (row.length !== width)
+      throw new Error(`map ${src.id}: row ${y} is ${row.length} wide, not ${width}`);
+    return [...row].map((ch, x) => {
+      if (TERRAIN.has(ch)) return ch;
+      if (ch === "_") {
+        landing.push({ x, y });
+        return ".";
+      }
+      if (ch === "S") {
+        spawns.push({ x, y });
+        landing.push({ x, y });
+        return ".";
+      }
+      const enemy = ENEMY_MARKS[ch];
+      if (enemy) {
+        marks.push({ pos: { x, y }, defId: enemy });
+        return ".";
+      }
+      throw new Error(`map ${src.id}: unknown character "${ch}" at ${x},${y}`);
+    }).join("");
+  });
+  const groups = [];
+  const taken = /* @__PURE__ */ new Set();
+  marks.forEach((m, i) => {
+    if (taken.has(i)) return;
+    const group = [m];
+    taken.add(i);
+    for (let k = 0; k < group.length; k++) {
+      const cur = group[k];
+      marks.forEach((o, j) => {
+        if (taken.has(j)) return;
+        if (Math.max(Math.abs(o.pos.x - cur.pos.x), Math.abs(o.pos.y - cur.pos.y)) <= 2) {
+          taken.add(j);
+          group.push(o);
+        }
+      });
+    }
+    groups.push(group);
+  });
+  const seen = /* @__PURE__ */ new Map();
+  const pods = groups.map((group) => {
+    const kinds = new Set(group.map((m) => m.defId));
+    const name = kinds.size === 1 ? `${group[0]?.defId}s` : [...kinds].sort().join("_");
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    const hasLeader2 = kinds.has("warden") && kinds.size > 1;
+    let leaderGiven = false;
+    const units = group.map((m) => {
+      const leader = hasLeader2 && m.defId === "warden" && !leaderGiven;
+      if (leader) leaderGiven = true;
+      return { defId: m.defId, pos: { ...m.pos }, ...leader ? { leader: true } : {} };
+    });
+    const patrol = src.patrols?.find(
+      (p) => group.some((m) => m.pos.x === p.at.x && m.pos.y === p.at.y)
+    );
+    return {
+      id: `${name}_${n}`,
+      units,
+      ...patrol ? { patrol: patrol.waypoints.map((w2) => ({ ...w2 })) } : {}
+    };
+  });
+  if (src.surfaces) {
+    if (src.surfaces.length !== height)
+      throw new Error(`map ${src.id}: surfaces has ${src.surfaces.length} rows, not ${height}`);
+    src.surfaces.forEach((row, y) => {
+      if (row.length !== width)
+        throw new Error(`map ${src.id}: surface row ${y} is ${row.length} wide, not ${width}`);
+      for (const ch of row)
+        if (!SURFACE.has(ch)) throw new Error(`map ${src.id}: unknown surface "${ch}" in row ${y}`);
+    });
+  }
+  for (const b of src.buildings ?? [])
+    if (b.w < 3 || b.h < 3 || b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height)
+      throw new Error(`map ${src.id}: bad building ${b.x},${b.y} ${b.w}x${b.h}`);
+  return {
+    id: src.id,
+    nameKey: src.nameKey,
+    ...src.mood ? { mood: src.mood } : {},
+    width,
+    height,
+    rows: terrain,
+    soldierSpawns: spawns,
+    landingZone: landing,
+    pods,
+    ...src.surfaces ? { surfaces: src.surfaces } : {},
+    ...src.buildings ? { buildings: src.buildings } : {},
+    ...src.reinforcements ? { reinforcements: src.reinforcements } : {}
+  };
+}
+
+// src/data/maps/anvil_range.ts
+var ANVIL_RANGE = defineMap({
+  id: "anvil_range",
+  nameKey: "map.anvil_range.name",
+  mood: "day",
+  rows: [
+    "................................",
+    "................................",
+    "................................",
+    ".......D...MM...^^^.............",
+    "...........M....^^^...FF........",
+    ".........F......................",
+    ".............hh............KK...",
+    "............................M...",
+    ".....hhhh.......................",
+    "....................F.....F.....",
+    "............D.......F...hhhhh...",
+    "...F..........FF................",
+    "...F............MM..............",
+    "................M........D......",
+    "........hhhhh...................",
+    "..................hhhhh......~~.",
+    ".............................~..",
+    ".h....h...hh....................",
+    "..SSSS..........................",
+    "..____.........................."
+  ]
+});
+
+// src/shared/campaign/liveFire.ts
+var LIVE_FIRE_CLASSES = ["rifleman", "marksman", "heavy"];
+var liveFireSeed = (s) => seedFromString(`${s.seed}:livefire`);
+var numeric3 = (id) => Number(id.slice(1));
+function liveFireSquad(s) {
+  const ready = (c2) => isAboard(s, c2) && !c2.building && (c2.injuredUntil ?? 0) <= s.minute;
+  return s.colonists.filter(ready).sort((a2, b) => b.skills.combat - a2.skills.combat || numeric3(a2.id) - numeric3(b.id)).slice(0, LIVE_FIRE_CLASSES.length).map((c2) => c2.id);
+}
+function liveFireSetup(s, squad2) {
+  const members = squad2.map((id, i) => ({
+    id,
+    callsign: id,
+    classId: LIVE_FIRE_CLASSES[i] ?? "rifleman"
+  }));
+  return { seed: liveFireSeed(s), map: ANVIL_RANGE, squad: members };
+}
+function liveFireOutcome(result) {
+  return {
+    cleared: result.outcome === "success",
+    taggedOut: result.soldiers.filter((x) => x.dead || x.hp <= 0).map((x) => x.id)
+  };
+}
+
+// src/shared/campaign/opening.ts
+var fail9 = (error) => ({ error });
+var OPENING_ACTION_TYPES = ["beginPrologue", "engage", "playLiveFire"];
+var isOpeningAction = (a2) => OPENING_ACTION_TYPES.includes(a2.type);
+var OPENING_OPEN = /* @__PURE__ */ new Set([
+  "build",
+  "assign",
+  "autoAssign",
+  "lock",
+  "collect",
+  "collectAll",
+  "sendCrew",
+  "repairRoom",
+  "reportBattle"
+]);
+var openOnDuringOpening = (a2) => OPENING_OPEN.has(a2.type);
+function roomsTrialBuild(s, a2) {
+  const op = s.campaign.opening;
+  if (a2.type !== "build" || !op || op.step !== "rooms") return "open";
+  return op.stage === 1 && a2.roomType === "reactor" ? "free" : "blocked";
+}
+function isStartingReactor(s, r) {
+  const start = START_ROOMS.find((x) => x[0] === "reactor");
+  return start !== void 0 && r.layer === start[1] && r.x === start[2] && r.cells === start[3] && r.tier === 1 && s.rooms.indexOf(r) >= 0;
+}
+var SETTLE_MINUTES = 240;
+var DRILL_RESPONDERS = 2;
+function finishConstructions(s) {
+  const freed = [];
+  for (const room2 of [...s.rooms]) {
+    const con = room2.construction;
+    if (!con) continue;
+    const builder = s.colonists.find((c2) => c2.id === con.builderId);
+    if (builder) {
+      builder.roomId = null;
+      builder.building = false;
+      freed.push(builder.id);
+    }
+    delete room2.construction;
+    if (con.kind === "upgrade") room2.tier = room2.tier + 1;
+    else if (con.kind === "repair") {
+      delete room2.integrity;
+      delete room2.down;
+    } else mergeFinished(s, room2.id);
+  }
+  if (freed.length > 0) {
+    autoAssignColonists(
+      s,
+      new Set(s.colonists.filter((c2) => c2.roomId === null && !c2.building).map((c2) => c2.id))
+    );
+  }
+}
+function enlistSquad(s, ids) {
+  ids.forEach((id, i) => {
+    const classId = LIVE_FIRE_CLASSES[i] ?? "rifleman";
+    performMission(s, { type: "enlist", colonistId: id, classId });
+  });
+}
+function endLiveFire(s, op, how) {
+  s.campaign.choices.live_fire = how;
+  enlistSquad(s, op.squad ?? []);
+  op.step = "fall";
+  op.engagement = newEngagement("fall");
+}
+function nextAfterEngagement(s, op, real, events) {
+  const e2 = op.engagement;
+  if (!e2) return;
+  if (e2.id === "exercise") {
+    s.campaign.choices.exercise_grade = String(e2.grade ?? 2);
+    op.step = "live_fire";
+    op.squad = liveFireSquad(s);
+    delete op.engagement;
+  } else if (e2.id === "fall") {
+    op.step = "ambush";
+    op.engagement = newEngagement("ambush");
+  } else {
+    finishOpening(s, real, events);
+  }
+}
+function startDrill(s, op, events) {
+  const room2 = s.rooms.find((r) => r.type === "quarters" && !r.construction && !isWrecked(r));
+  if (!room2) return false;
+  const fire2 = startIncident(s, "fire", room2, "drill", openingNow(s, op), events);
+  fire2.contained = true;
+  return true;
+}
+function progressRooms(s, op, events) {
+  for (let guard = 0; guard < 8; guard++) {
+    if (op.stage === 0) {
+      const hydro = s.rooms.find((r) => r.type === "hydroponics" && !r.construction);
+      const places = hydro ? slotsOf(getRoomDef("hydroponics"), hydro.cells) : 0;
+      const crew = hydro ? s.colonists.filter((c2) => c2.roomId === hydro.id && !c2.building).length : 0;
+      if (!hydro || crew < places) return;
+      for (const r of s.rooms.filter((x) => x.type === "reactor" && isStartingReactor(s, x))) {
+        for (const c2 of s.colonists) if (c2.roomId === r.id) c2.roomId = null;
+        s.rooms.splice(s.rooms.indexOf(r), 1);
+      }
+      op.stage = 1;
+    } else if (op.stage === 1) {
+      if (!s.rooms.some((r) => r.type === "reactor" && !r.construction)) return;
+      op.stage = 2;
+      if (!startDrill(s, op, events)) op.stage = 3;
+    } else if (op.stage === 2) {
+      if (s.vault.incidents.some((i) => i.source === "drill")) return;
+      op.stage = 3;
+    } else {
+      op.step = "exercise";
+      op.engagement = newEngagement("exercise");
+      return;
+    }
+  }
+}
+function settleAmbush(s, op, real, events) {
+  for (let i = 0; i < SETTLE_MINUTES; i++) {
+    if (!s.vault.incidents.some((x) => x.source === "prologue")) break;
+    answerMinute(s, op, events);
+  }
+  finishOpening(s, real, events);
+}
+function progressOpening(s, real, events) {
+  const op = s.campaign.opening;
+  if (!op) return;
+  finishConstructions(s);
+  if (op.step === "rooms") progressRooms(s, op, events);
+  const p = s.vault.prologue;
+  if (op.step === "ambush" && op.engagement?.last && p && p.saved !== null) {
+    settleAmbush(s, op, real, events);
+  }
+}
+function startStory(s, now, events) {
+  const c2 = s.campaign;
+  events.push({ type: "story", minute: now, what: "begun" });
+  c2.mode = "story";
+  c2.act = 1;
+  c2.startedAt = now;
+  c2.phase = "prologue";
+  c2.chapter = 0;
+  c2.sites = pickSites(s.seed, s.eden);
+  s.aegis.act = 1;
+  s.resources.rations = Math.min(
+    storageCap(s.rooms, "rations"),
+    s.resources.rations + STORY_START_RATIONS
+  );
+  activateVigil(s, VIGIL_ID, now + VIGIL_GRACE_MINUTES);
+  endPrologue(s, now, events);
+}
+function finishOpening(s, real, events) {
+  const op = s.campaign.opening;
+  if (!op) return;
+  const end = openingNow(s, op);
+  clearEngagementIncidents(s, end);
+  const delta = real - end;
+  for (const c2 of s.colonists) {
+    if (c2.injuredUntil === void 0) continue;
+    if (c2.injuredUntil > end) c2.injuredUntil += delta;
+    else delete c2.injuredUntil;
+  }
+  for (const r of s.rooms) delete r.overclockedAt;
+  for (const k of s.kindlings.wing) {
+    if (k.heardAt !== null) k.heardAt = real;
+    if (k.locatedAt !== null) k.locatedAt = real;
+  }
+  for (const i of s.vault.incidents) {
+    i.startedAt += delta;
+    if (i.fought !== void 0) i.fought += delta;
+  }
+  for (const p of s.vault.pending) {
+    p.warnAt += delta;
+    p.strikeAt += delta;
+  }
+  if (s.vault.coveringUntil > end) s.vault.coveringUntil += delta;
+  if (s.vault.prologue) s.vault.prologue.startedAt = real;
+  s.minute = real;
+  s.lastCryoDay = Math.floor(real / 1440);
+  s.aegis.lastSeen = real;
+  delete s.campaign.opening;
+  startStory(s, real, events);
+  autoAssignColonists(s);
+}
+function beginPrologue(s) {
+  const c2 = s.campaign;
+  if (c2.mode !== "unstarted" || c2.opening) return fail9("colony.error.story_started");
+  const op = { step: "rooms", stage: 0, t: 0 };
+  c2.opening = op;
+  const hydro = s.rooms.find((r) => r.type === "hydroponics");
+  if (hydro) {
+    for (const col of s.colonists) if (col.roomId === hydro.id) col.roomId = null;
+  }
+  const events = [];
+  progressOpening(s, s.minute, events);
+  return { ok: true, events };
+}
+function engage(s, a2, real) {
+  const op = s.campaign.opening;
+  if (!op) return fail9("colony.error.prologue_not_started");
+  const events = [];
+  if (op.step === "rooms") {
+    if (op.stage !== 2) return fail9("colony.error.prologue_wrong_step");
+    if (a2.card !== void 0) return fail9("colony.error.prologue_bad_card");
+    const fire2 = s.vault.incidents.find((i) => i.source === "drill");
+    const room2 = fire2 ? s.rooms.find((r2) => r2.id === fire2.roomId) : void 0;
+    if (room2 && !s.vault.responders.some((r2) => r2.roomId === room2.id)) {
+      const pick = pickIdle(s, DRILL_RESPONDERS, "engineering", openingNow(s, op));
+      sendTo(
+        s,
+        room2,
+        pick.map((c2) => c2.id),
+        true,
+        openingNow(s, op),
+        events
+      );
+    }
+    answerMinute(s, op, events);
+    progressOpening(s, real, events);
+    return { ok: true, events };
+  }
+  if (op.step === "live_fire" || !op.engagement) return fail9("colony.error.prologue_wrong_step");
+  if (a2.card !== void 0 && !["dawnbreaker", "brace", "kindlings"].includes(a2.card)) {
+    return fail9("colony.error.prologue_bad_card");
+  }
+  const r = playExchange(s, op, a2.card, a2.target, events);
+  if ("error" in r) return fail9(r.error);
+  if (r.ended) nextAfterEngagement(s, op, real, events);
+  if (s.campaign.opening) progressOpening(s, real, events);
+  return { ok: true, events };
+}
+function playLiveFire(s, a2, real) {
+  const op = s.campaign.opening;
+  if (!op) return fail9("colony.error.prologue_not_started");
+  if (op.step !== "live_fire") return fail9("colony.error.prologue_wrong_step");
+  if (a2.mode !== "auto" && a2.mode !== "skip") return fail9("colony.error.prologue_bad_card");
+  endLiveFire(s, op, a2.mode === "auto" ? "auto" : "skipped");
+  const events = [];
+  progressOpening(s, real, events);
+  return { ok: true, events };
+}
+function reportRange(s, a2, real) {
+  const op = s.campaign.opening;
+  if (!op || op.step !== "live_fire") return fail9("colony.error.prologue_wrong_step");
+  const r = a2.result;
+  const squad2 = op.squad ?? [];
+  if (a2.missionId !== "live_fire" || !r || r.battleSeed !== liveFireSeed(s) || !Array.isArray(r.soldiers) || r.soldiers.some((x) => !squad2.includes(x.id))) {
+    return fail9("colony.error.prologue_bad_result");
+  }
+  const out = liveFireOutcome(r);
+  endLiveFire(s, op, out.cleared ? "cleared" : "tagged");
+  const events = [];
+  progressOpening(s, real, events);
+  return { ok: true, events };
+}
+var isRangeReport = (a2) => a2.type === "reportBattle" && a2.missionId === "live_fire";
+function performOpening(s, a2, real) {
+  switch (a2.type) {
+    case "beginPrologue":
+      return beginPrologue(s);
+    case "engage":
+      return engage(s, a2, real);
+    case "playLiveFire":
+      return playLiveFire(s, a2, real);
+    case "reportBattle":
+      return reportRange(s, a2, real);
+    default:
+      return fail9("colony.error.unknown_action");
+  }
+}
+
+// src/shared/kindlings/actions.ts
+var KINDLING_ACTION_TYPES = ["assignPilot", "freeWake"];
+var isKindlingAction = (a2) => KINDLING_ACTION_TYPES.includes(a2.type);
+var fail10 = (error) => ({ error });
+var ok7 = (events = []) => ({ ok: true, events });
+function assignPilot(s, a2) {
+  const shuttle = s.eden.shuttle;
+  const before = shuttle.pilot ?? null;
+  if (a2.colonistId === null) {
+    const old = before === null ? void 0 : s.colonists.find((c3) => c3.id === before);
+    if (old) old.locked = false;
+    shuttle.pilot = null;
+    return ok7();
+  }
+  const c2 = s.colonists.find((x) => x.id === a2.colonistId);
+  if (!c2) return fail10("colony.error.unknown_colonist");
+  if (flightRating(c2) <= 0) return fail10("colony.error.kindling_not_pilot");
+  if ((c2.injuredUntil ?? 0) > s.minute) return fail10("colony.error.injured");
+  if (c2.soldier?.active) return fail10("colony.error.soldier_enlisted");
+  if (c2.building) return fail10("colony.error.builder_busy");
+  if (shuttle.down.includes(c2.id) || shuttle.up.includes(c2.id)) {
+    return fail10("colony.error.eden_queued");
+  }
+  if (!isAboard(s, c2)) return fail10("colony.error.eden_away");
+  if (s.vault.responders.some((r) => r.id === c2.id)) return fail10("colony.error.responding");
+  if (before !== null && before !== c2.id) {
+    const old = s.colonists.find((x) => x.id === before);
+    if (old) old.locked = false;
+  }
+  c2.roomId = null;
+  c2.locked = true;
+  shuttle.pilot = c2.id;
+  return ok7();
+}
+function freeWake(s, now) {
+  if (bankedWakes(s.kindlings) < 1) return fail10("colony.error.kindling_no_wake");
+  if (freeBeds(s) < WAKE_SIZE) {
+    return fail10("colony.error.kindling_no_beds");
+  }
+  const rng = new Rng(seedFromString(`${s.seed}:freewake:${s.kindlings.wakesUsed}`));
+  const fresh = generateColonists(rng, WAKE_SIZE, nextColonistNo(s));
+  s.colonists.push(...fresh);
+  s.kindlings.wakesUsed++;
+  autoAssignColonists(s, new Set(fresh.map((c2) => c2.id)));
+  return ok7([{ type: "free_wake", minute: now, n: fresh.length }]);
+}
+function performKindling(s, a2, now) {
+  switch (a2.type) {
+    case "assignPilot":
+      return assignPilot(s, a2);
+    case "freeWake":
+      return freeWake(s, now);
+  }
+}
+
+// src/data/store/index.ts
+var SPEED_MINUTES_PER_CRYO = 15;
+var SPEED_FLOOR_DIVISOR = 4;
+var SPEED_MAX_CRYO = 1e5;
+var SPEED_MAX_AGE_MINUTES = 5;
+var AD_CRYO = 5;
+var AD_SPEED_MINUTES = 30;
+var AD_SPEED_DIVISOR = 2;
+var AD_DAILY_CAP = 5;
+var CRYO_PACKS = [];
+
+// src/shared/store/timers.ts
+function allowance(full, sped, left) {
+  const floor = Math.floor(full * (SPEED_FLOOR_DIVISOR - 1) / SPEED_FLOOR_DIVISOR);
+  return Math.max(0, Math.min(floor - sped, left - 1));
+}
+function countdown(key5, kind, work, full, sped, pace, write) {
+  return {
+    key: key5,
+    kind,
+    left: Math.ceil(work / pace),
+    removable: Math.floor(allowance(full, sped, work) / pace),
+    remove: (minutes) => {
+      const off = Math.floor(minutes * pace);
+      write(work - off, sped + off);
+    }
+  };
+}
+function deadline(key5, kind, now, until, full, ledger, write) {
+  const left = until - now;
+  const same = ledger !== void 0 && until <= ledger.until;
+  const length = same ? ledger.full : full ?? left;
+  const removed = same ? ledger.removed : 0;
+  return {
+    key: key5,
+    kind,
+    // A Medbay leaves fractions of a minute: what is shown and what is removed stay whole.
+    left: Math.ceil(left),
+    removable: Math.floor(allowance(length, removed, left)),
+    remove: (minutes) => write(until - minutes, { full: length, removed: removed + minutes, until: until - minutes })
+  };
+}
+function roomWork(s, room2) {
+  const kind = room2.construction.kind;
+  if (kind === "build") return BUILD_MINUTES_BY_CELLS[room2.cells - 1];
+  if (kind === "repair") return repairMinutes(s);
+  if (getRoomDef(room2.type).fixed) return fixedUpgrade(room2.tier)?.minutes ?? UPGRADE_MINUTES;
+  return room2.tier === 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
+}
+function speedTimers(s) {
+  const out = [];
+  const now = s.minute;
+  for (const room2 of s.rooms) {
+    const con = room2.construction;
+    if (!con) continue;
+    const builder = s.colonists.find((c2) => c2.id === con.builderId);
+    const fast = builder !== void 0 && builder.skills.engineering >= FAST_BUILDER_SKILL;
+    out.push(
+      countdown(
+        `room:${room2.id}`,
+        con.kind,
+        con.remaining,
+        roomWork(s, room2),
+        con.sped ?? 0,
+        fast ? FAST_BUILDER_SPEED : 1,
+        (work, sped) => {
+          con.remaining = work;
+          con.sped = sped;
+        }
+      )
+    );
+  }
+  const dig2 = s.dig;
+  if (dig2) {
+    const full = DIG_MINUTES_PER_LAYER * dig2.layer;
+    out.push(
+      countdown("dig", "dig", dig2.remaining, full, dig2.sped ?? 0, 1, (work, sped) => {
+        dig2.remaining = work;
+        dig2.sped = sped;
+      })
+    );
+  }
+  for (const st of s.eden.settlements) {
+    const job = st.job;
+    if (!job) continue;
+    const fast = s.colonists.some(
+      (c2) => c2.settlementId === st.id && c2.skills.engineering >= IMPROVE_FAST_SKILL
+    );
+    out.push(
+      countdown(
+        `eden:${st.id}`,
+        "eden_build",
+        job.remaining,
+        // Without it (a job older than the store), what is known of the job: never more than its true length.
+        job.total ?? job.remaining + (job.sped ?? 0),
+        job.sped ?? 0,
+        fast ? IMPROVE_FAST_SPEED : 1,
+        (work, sped) => {
+          job.remaining = work;
+          job.sped = sped;
+        }
+      )
+    );
+  }
+  for (const a2 of s.research.active) {
+    out.push(
+      countdown(
+        `research:${a2.id}`,
+        "research",
+        a2.remaining,
+        a2.total,
+        a2.sped ?? 0,
+        1,
+        (work, sped) => {
+          a2.remaining = work;
+          a2.sped = sped;
+        }
+      )
+    );
+  }
+  for (const job of s.military.queue) {
+    if (!isRunning(s, job)) continue;
+    out.push(
+      countdown(
+        `craft:${job.id}`,
+        "craft",
+        job.remaining,
+        job.total,
+        job.sped ?? 0,
+        1,
+        (work, sped) => {
+          job.remaining = work;
+          job.sped = sped;
+        }
+      )
+    );
+  }
+  for (const id of ["shuttle_bay", "cryo_bay"]) {
+    const up = s.military.hull[id].upgrading;
+    if (!up) continue;
+    const full = fixedUpgrade(s.military.hull[id].tier)?.minutes ?? up.remaining;
+    out.push(
+      countdown(`hull:${id}`, "hull_upgrade", up.remaining, full, up.sped ?? 0, 1, (work, sped) => {
+        up.remaining = work;
+        up.sped = sped;
+      })
+    );
+  }
+  const thaw = s.military.hull.cryo_bay.thawing;
+  if (thaw) {
+    out.push(
+      countdown("thaw", "thaw", thaw.remaining, THAW_MINUTES, thaw.sped ?? 0, 1, (work, sped) => {
+        thaw.remaining = work;
+        thaw.sped = sped;
+      })
+    );
+  }
+  for (const c2 of s.colonists) {
+    const injured = c2.injuredUntil ?? 0;
+    const wounded = c2.soldier?.woundedUntil ?? 0;
+    const until = Math.max(injured, wounded);
+    if (until <= now) continue;
+    out.push(
+      deadline(`heal:${c2.id}`, "healing", now, until, null, c2.healSped, (to, ledger) => {
+        if (injured > now) c2.injuredUntil = Math.min(injured, to);
+        if (c2.soldier && wounded > now) c2.soldier.woundedUntil = Math.min(wounded, to);
+        c2.healSped = ledger;
+      })
+    );
+  }
+  s.ground.repair.forEach((r) => {
+    if (r.readyAt <= now) return;
+    out.push(
+      deadline(
+        `hangar:${r.item}:${r.readyAt}`,
+        "hangar_repair",
+        now,
+        r.readyAt,
+        SUPPORT_REPAIR_MINUTES,
+        r.sped,
+        (to, ledger) => {
+          s.ground.repair = s.ground.repair.map(
+            (x) => x === r ? { ...x, readyAt: to, sped: ledger } : x
+          );
+        }
+      )
+    );
+  });
+  const hulls = [s.eden.shuttle, s.eden.shuttle.second];
+  hulls.forEach((hull, i) => {
+    if (!hull || hull.destroyed) return;
+    if (hull.readyAt > now) {
+      out.push(
+        deadline(
+          `shuttle:${i + 1}`,
+          "shuttle_rebuild",
+          now,
+          hull.readyAt,
+          REBUILD_MINUTES,
+          hull.rebuildSped,
+          (to, ledger) => {
+            hull.readyAt = to;
+            hull.rebuildSped = ledger;
+          }
+        )
+      );
+    } else if (hull.flyAt !== null && hull.flyAt > now) {
+      const flyAt = hull.flyAt;
+      out.push(
+        deadline(
+          `shuttle:${i + 1}`,
+          "shuttle_repair",
+          now,
+          flyAt,
+          REPAIR_MINUTES2,
+          hull.repairSped,
+          (to, ledger) => {
+            hull.rollAt ??= flyAt;
+            if (!hull.rollThreat) {
+              const which = i === 0 ? 1 : 2;
+              const { base, vigil, dark } = interceptionOdds(
+                s,
+                now,
+                false,
+                "standard",
+                which
+              ).parts;
+              hull.rollThreat = { base, vigil, dark };
+            }
+            hull.flyAt = to;
+            hull.repairSped = ledger;
+          }
+        )
+      );
+    }
+  });
+  for (const m of s.missions) {
+    const returnAt = m.returnAt;
+    if (m.status !== "returning" || returnAt === null || returnAt <= now) continue;
+    const left = returnAt - now;
+    const full = Math.max(m.homeMinutes ?? (m.drop ? left : m.travelBack), left);
+    out.push(
+      countdown(`squad:${m.id}`, "squad_home", left, full, m.homeSped ?? 0, 1, (work, sped) => {
+        m.returnAt = now + work;
+        m.homeSped = sped;
+        if (m.drop) m.homeMinutes ??= full;
+      })
+    );
+  }
+  const teams = /* @__PURE__ */ new Set();
+  for (const c2 of s.colonists) {
+    const homeAt = c2.soldier?.homeAt;
+    if (homeAt === void 0 || homeAt <= now || teams.has(homeAt)) continue;
+    teams.add(homeAt);
+    const members = s.colonists.filter((x) => x.soldier?.homeAt === homeAt).map(
+      (x) => deadline(
+        `drop:${c2.id}`,
+        "squad_home",
+        now,
+        homeAt,
+        null,
+        x.soldier.dropSped,
+        (to, ledger) => {
+          x.soldier.homeAt = to;
+          x.soldier.dropSped = ledger;
+        }
+      )
+    );
+    out.push({
+      ...members[0],
+      removable: Math.min(...members.map((m) => m.removable)),
+      remove: (minutes) => members.forEach((m) => m.remove(minutes))
+    });
+  }
+  return out;
+}
+var speedTimer = (s, key5) => speedTimers(s).find((t) => t.key === key5);
+
+// src/shared/store/actions.ts
+var STORE_ACTION_TYPES = ["speedUp"];
+var isStoreAction = (a2) => STORE_ACTION_TYPES.includes(a2.type);
+function speedQuote(removable, cryo) {
+  const minutes = Math.min(removable, cryo * SPEED_MINUTES_PER_CRYO);
+  return { minutes, cost: Math.ceil(minutes / SPEED_MINUTES_PER_CRYO) };
+}
+function performStore(s, a2) {
+  const fail17 = (error) => ({ ok: false, error });
+  if (!s.store?.on) return fail17("colony.error.store_off");
+  if (!Number.isInteger(a2.cryo) || a2.cryo < 1 || a2.cryo > SPEED_MAX_CRYO) {
+    return fail17("colony.error.speed_bad");
+  }
+  const timer = speedTimer(s, a2.timer);
+  if (!timer) return fail17("colony.error.speed_no_timer");
+  const { minutes, cost } = speedQuote(timer.removable, a2.cryo);
+  if (minutes < 1) return fail17("colony.error.speed_floor");
+  if (s.resources.cryo < cost) return fail17("colony.error.cannot_afford");
+  s.resources.cryo -= cost;
+  timer.remove(minutes);
+  return { ok: true, events: [] };
+}
+
+// src/shared/signal/actions.ts
+var SIGNAL_ACTION_TYPES = [
+  "tightBeam",
+  "goQuiet",
+  "setPriorities",
+  "tellSignal"
+];
+var isSignalAction = (a2) => SIGNAL_ACTION_TYPES.includes(a2.type);
+var WREN_SIGNAL_FLAG = "wren_signal_told";
+var fail11 = (error) => ({ error });
+var ok8 = (events = []) => ({ ok: true, events });
+function performSignal(s, a2) {
+  switch (a2.type) {
+    case "tightBeam": {
+      if (!signalOn(s)) return fail11("colony.error.signal_locked");
+      const room2 = s.rooms.find((r) => r.id === a2.roomId);
+      if (!room2 || room2.type !== "comms_array") return fail11("colony.error.signal_no_comms");
+      if (typeof a2.on !== "boolean") return fail11("colony.error.signal_no_comms");
+      if (a2.on) room2.tightBeam = true;
+      else delete room2.tightBeam;
+      return ok8();
+    }
+    case "tellSignal": {
+      if (!signalOn(s)) return fail11("colony.error.signal_locked");
+      addFlag(s.campaign, WREN_SIGNAL_FLAG);
+      return ok8();
+    }
+    case "goQuiet": {
+      if (!signalOn(s)) return fail11("colony.error.signal_locked");
+      const k = kindlingById(s, a2.kindlingId);
+      if (!k || k.status !== "located" || typeof a2.on !== "boolean") {
+        return fail11("colony.error.kindling_not_quiet");
+      }
+      if (a2.on) k.quiet = true;
+      else delete k.quiet;
+      return ok8();
+    }
+    case "setPriorities": {
+      const list = a2.priorities;
+      const act = actOfState(s);
+      if (!Array.isArray(list) || list.length > MAX_PRIORITIES || new Set(list).size !== list.length || !list.every((id) => PRIORITY_IDS.includes(id) && act >= PRIORITY_FROM_ACT[id])) {
+        return fail11("colony.error.signal_bad_priorities");
+      }
+      if (list.length > 0) s.priorities = [...list];
+      else delete s.priorities;
+      const idle = new Set(
+        s.colonists.filter((c2) => c2.roomId === null && !c2.building).map((c2) => c2.id)
+      );
+      if (idle.size > 0) autoAssignColonists(s, idle);
+      return ok8();
+    }
+  }
+}
+
+// src/shared/ground/support.ts
+var fail12 = (error) => ({ error });
+var MAX_REINFORCE = 3;
+var CALLABLE = ["outbound", "working"];
+function callSupport(s, a2) {
+  const m = s.missions.find((x) => x.id === a2.missionId);
+  if (!m) return fail12("colony.error.mission_unknown");
+  if (!groundWarOn(s)) return fail12("colony.error.support_unknown");
+  if (!CALLABLE.includes(m.status) || m.mode !== "auto" || m.result) {
+    return fail12("colony.error.support_late");
+  }
+  const called = m.support ?? {};
+  const events = [];
+  const now = s.minute;
+  const region = regionOfHex(s, m.hex);
+  if (a2.option === "orbital") {
+    if (called.orbital) return fail12("colony.error.support_done");
+    if (vigilOverHex(s, m.hex)) return fail12("colony.error.support_vigil");
+    if (weaponsDeckTier(s) === 0 || s.ground.charge < 1)
+      return fail12("colony.error.support_no_charge");
+    if (factorsOf(m).noOrbital) return fail12("colony.error.support_storm");
+    s.ground.charge -= 1;
+    called.orbital = true;
+    m.support = called;
+    events.push({ type: "support_called", minute: now, missionId: m.id, option: "orbital" });
+    addSpike(s, "orbital_strike", SPIKES.orbital_strike, now, events, region);
+  } else if (a2.option === "reinforce") {
+    if (called.reinforce && called.reinforce.length > 0) return fail12("colony.error.support_done");
+    const ids = a2.soldierIds;
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_REINFORCE) {
+      return fail12("colony.error.support_no_cinders");
+    }
+    const crew = [];
+    for (const id of ids) {
+      const c2 = typeof id === "string" ? s.colonists.find((x) => x.id === id) : void 0;
+      if (!c2?.soldier?.active || crew.includes(c2)) return fail12("colony.error.unknown_colonist");
+      if (!isCinder(c2)) return fail12("colony.error.cinder_not_cinder");
+      if (!isAboard(s, c2)) return fail12("colony.error.mission_busy");
+      const why = notReady(c2.soldier, now);
+      if (why) return fail12(why);
+      crew.push(c2);
+    }
+    const refused = dropRefusal(s, m.hex, now);
+    if (refused) return fail12(refused);
+    for (const c2 of crew) c2.soldier.missionId = m.id;
+    called.reinforce = crew.map((c2) => c2.id);
+    m.support = called;
+    s.ground.drops.push(now);
+    events.push({ type: "support_called", minute: now, missionId: m.id, option: "reinforce" });
+    addSpike(s, "cinder_drop", SPIKES.cinder_drop, now, events, region);
+  } else if (a2.option === "medevac") {
+    if (callOf(s, m)?.twist === "no_dropship") return fail12("colony.error.call_no_dropship");
+    if (called.medevac) return fail12("colony.error.support_done");
+    if (s.resources.alloys < MEDEVAC_ALLOYS) return fail12("colony.error.cannot_afford");
+    s.resources.alloys -= MEDEVAC_ALLOYS;
+    called.medevac = true;
+    m.support = called;
+    events.push({ type: "support_called", minute: now, missionId: m.id, option: "medevac" });
+  } else {
+    return fail12("colony.error.support_unknown");
+  }
+  return { ok: true, events };
+}
+function extractSquad(s, a2) {
+  const m = s.missions.find((x) => x.id === a2.missionId);
+  if (!m) return fail12("colony.error.mission_unknown");
+  if (callOf(s, m)?.twist === "no_dropship") return fail12("colony.error.call_no_dropship");
+  if (!groundWarOn(s)) return fail12("colony.error.support_unknown");
+  const live = ["outbound", "working", "awaiting_battle"];
+  if (!live.includes(m.status) || m.result || m.pendingResult) {
+    return fail12("colony.error.extract_late");
+  }
+  const events = [];
+  if (eventOpen(m) && m.event) {
+    m.event.done = { choice: safeChoice(m.event), how: "default", at: s.minute };
+    events.push({
+      type: "mid_event_done",
+      minute: s.minute,
+      missionId: m.id,
+      kind: m.event.kind,
+      choice: m.event.done.choice,
+      how: "default"
+    });
+  }
+  m.support = { ...m.support ?? {}, extracted: true };
+  events.push({ type: "support_called", minute: s.minute, missionId: m.id, option: "extraction" });
+  if (m.status === "outbound") {
+    m.arriveAt = s.minute;
+    m.travelBack = Math.max(1, s.minute - m.departAt);
+  }
+  resolveMission(
+    s,
+    m,
+    {
+      outcome: "failure",
+      roll: null,
+      chance: null,
+      auto: m.mode === "auto",
+      injured: [],
+      dead: []
+    },
+    s.minute,
+    events
+  );
+  return { ok: true, events };
+}
+
+// src/shared/ground/actions.ts
+var GROUND_ACTION_TYPES = [
+  "answerMissionEvent",
+  "callSupport",
+  "extractSquad",
+  "trainCinder",
+  "setRelaxedTimers",
+  "dropToDefend"
+];
+var isGroundAction = (a2) => GROUND_ACTION_TYPES.includes(a2.type);
+function performGround(s, a2) {
+  switch (a2.type) {
+    case "answerMissionEvent": {
+      const m = s.missions.find((x) => x.id === a2.missionId);
+      const bad = answerError(m, a2.choice);
+      if (bad || !m) return { error: bad ?? "colony.error.event_none" };
+      const events = [];
+      settleEvent(s, m, a2.choice, "answered", s.minute, events);
+      return { ok: true, events };
+    }
+    case "callSupport":
+      return callSupport(s, a2);
+    case "extractSquad":
+      return extractSquad(s, a2);
+    case "trainCinder":
+      return trainCinder(s, a2);
+    case "dropToDefend":
+      return dropToDefend(s, a2);
+    case "setRelaxedTimers": {
+      if (a2.mode === "standard") delete s.ground.relaxed;
+      else if (a2.mode === "doubled" || a2.mode === "off") s.ground.relaxed = a2.mode;
+      else return { error: "colony.error.relaxed_bad" };
+      return { ok: true, events: [] };
+    }
   }
 }
 
@@ -7302,41 +14067,41 @@ var RESEARCH_ACTION_TYPES = [
   "unqueueResearch"
 ];
 var isResearchAction = (a2) => RESEARCH_ACTION_TYPES.includes(a2.type);
-var fail7 = (error) => ({ error });
+var fail13 = (error) => ({ error });
 function performResearch(s, a2, now) {
   const events = [];
   if (a2.type === "queueResearch") {
     const refusal = queueRefusal(s, a2.nodeId);
-    if (refusal) return fail7(refusal);
-    const def = getNode(a2.nodeId);
-    const officer = officerOfTree(def.tree);
-    const busy = s.research.queue.some((q) => getNode(q.id)?.tree === def.tree) || s.research.active.some((a3) => getNode(a3.id)?.tree === def.tree);
-    const rec = !busy && recommendedNode(s, officer) === def.id;
-    s.research.queue.push(rec ? { id: def.id, rec: true } : { id: def.id });
+    if (refusal) return fail13(refusal);
+    const def2 = getNode(a2.nodeId);
+    const officer = officerOfTree(def2.tree);
+    const busy = s.research.queue.some((q) => getNode(q.id)?.tree === def2.tree) || s.research.active.some((a3) => getNode(a3.id)?.tree === def2.tree);
+    const rec = !busy && recommendedNode(s, officer) === def2.id;
+    s.research.queue.push(rec ? { id: def2.id, rec: true } : { id: def2.id });
     startQueued(s, now, events);
     return { ok: true, events };
   }
   const at = s.research.queue.findIndex((q) => q.id === a2.nodeId);
-  if (at < 0) return fail7("colony.error.research_not_queued");
+  if (at < 0) return fail13("colony.error.research_not_queued");
   s.research.queue.splice(at, 1);
   return { ok: true, events };
 }
 
 // src/shared/colony/actions.ts
-var fail8 = (error) => ({ error });
+var fail14 = (error) => ({ error });
 var done = (events = []) => ({ events });
-function buildCost(def, cells) {
-  return def.cost * cells;
+function buildCost(def2, cells) {
+  return def2.cost * cells;
 }
-function upgradeCost(def, cells) {
-  return Math.ceil(def.cost * UPGRADE_COST_MULT) * cells;
+function upgradeCost(def2, cells) {
+  return Math.ceil(def2.cost * UPGRADE_COST_MULT) * cells;
 }
-function tier3Cost(def, cells) {
-  return def.cost * TIER3_COST_MULT * cells;
+function tier3Cost(def2, cells) {
+  return def2.cost * TIER3_COST_MULT * cells;
 }
 function paidFor(room2) {
-  const def = getRoomDef(room2.type);
-  return buildCost(def, room2.cells) + (room2.tier >= 2 ? upgradeCost(def, room2.cells) : 0) + (room2.tier >= 3 ? tier3Cost(def, room2.cells) : 0);
+  const def2 = getRoomDef(room2.type);
+  return buildCost(def2, room2.cells) + (room2.tier >= 2 ? upgradeCost(def2, room2.cells) : 0) + (room2.tier >= 3 ? tier3Cost(def2, room2.cells) : 0);
 }
 function layerOpen(s, layer) {
   return Number.isInteger(layer) && layer >= 0 && layer <= s.layersOpen;
@@ -7350,8 +14115,10 @@ function workersIn(s, roomId) {
   return s.colonists.filter((c2) => c2.roomId === roomId && !c2.building);
 }
 function unavailable(s, c2) {
+  if (onTheRoad(c2)) return "colony.error.on_the_road";
   if (c2.settlementId !== null) return "colony.error.eden_away";
   if (s.eden.shuttle.down.includes(c2.id)) return "colony.error.eden_queued";
+  if (s.eden.shuttle.pilot === c2.id) return "colony.error.kindling_at_stick";
   if (c2.soldier?.missionId) return "colony.error.mission_busy";
   if (c2.soldier?.active) return "colony.error.soldier_enlisted";
   if ((c2.injuredUntil ?? 0) > s.minute) return "colony.error.injured";
@@ -7373,27 +14140,31 @@ function pay(s, cost) {
   return true;
 }
 function build(s, a2) {
-  const def = ROOMS.find((r) => r.id === a2.roomType);
-  if (!def) return fail8("colony.error.unknown_room");
-  if (def.fixed) return fail8("colony.error.fixed");
-  if (def.gate !== void 0 && !s.vault.unlocks.includes(def.gate)) {
-    return fail8("colony.error.room_locked");
+  const def2 = ROOMS.find((r) => r.id === a2.roomType);
+  if (!def2) return fail14("colony.error.unknown_room");
+  if (def2.fixed) return fail14("colony.error.fixed");
+  if (def2.gate !== void 0 && !s.vault.unlocks.includes(def2.gate)) {
+    return fail14("colony.error.room_locked");
   }
-  if (!layerOpen(s, a2.layer)) return fail8("colony.error.layer_closed");
-  if (!Number.isInteger(a2.cells) || a2.cells < def.minCells || a2.cells > def.maxCells) {
-    return fail8("colony.error.bad_cells");
+  if (!layerOpen(s, a2.layer)) return fail14("colony.error.layer_closed");
+  if (def2.hullRing && a2.layer !== 0) return fail14("colony.error.hull_ring_only");
+  if (!Number.isInteger(a2.cells) || a2.cells < def2.minCells || a2.cells > def2.maxCells) {
+    return fail14("colony.error.bad_cells");
   }
   if (!Number.isInteger(a2.x) || a2.x < 0 || a2.x + a2.cells > GRID_WIDTH) {
-    return fail8("colony.error.bad_cells");
+    return fail14("colony.error.bad_cells");
   }
-  if (overlaps(s, a2.layer, a2.x, a2.cells)) return fail8("colony.error.occupied");
+  if (overlaps(s, a2.layer, a2.x, a2.cells)) return fail14("colony.error.occupied");
   const builder = checkBuilder(s, a2.builderId);
-  if (typeof builder === "string") return fail8(builder);
-  if (!pay(s, buildCost(def, a2.cells))) return fail8("colony.error.cannot_afford");
+  if (typeof builder === "string") return fail14(builder);
+  const salvage = def2.salvage ?? 0;
+  if (s.resources.salvage < salvage) return fail14("colony.error.cannot_afford");
+  if (!pay(s, buildCost(def2, a2.cells))) return fail14("colony.error.cannot_afford");
+  s.resources.salvage -= salvage;
   const id = `r${s.nextId++}`;
   s.rooms.push({
     id,
-    type: def.id,
+    type: def2.id,
     layer: a2.layer,
     x: a2.x,
     cells: a2.cells,
@@ -7412,25 +14183,25 @@ function build(s, a2) {
 }
 function upgrade(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
-  const def = getRoomDef(room2.type);
-  if (def.fixed && room2.type !== "command_bunker") return fail8("colony.error.fixed");
-  if (room2.tier >= 3) return fail8("colony.error.max_tier");
-  if (room2.construction) return fail8("colony.error.room_busy");
-  if (isWrecked(room2)) return fail8("colony.error.room_wrecked");
-  if (def.fixed) return upgradeFixed(s, room2, a2.builderId);
+  if (!room2) return fail14("colony.error.unknown_room");
+  const def2 = getRoomDef(room2.type);
+  if (def2.fixed && room2.type !== "command_bunker") return fail14("colony.error.fixed");
+  if (room2.tier >= 3) return fail14("colony.error.max_tier");
+  if (room2.construction) return fail14("colony.error.room_busy");
+  if (isWrecked(room2)) return fail14("colony.error.room_wrecked");
+  if (def2.fixed) return upgradeFixed(s, room2, a2.builderId);
   const toThree = room2.tier === 2;
-  if (toThree && tier3Lock(s, room2.type) !== null) return fail8("colony.error.research_locked");
+  if (toThree && tier3Lock(s, room2.type) !== null) return fail14("colony.error.research_locked");
   const builder = checkBuilder(s, a2.builderId);
-  if (typeof builder === "string") return fail8(builder);
+  if (typeof builder === "string") return fail14(builder);
   if (toThree) {
-    if (s.resources.alloys < tier3Cost(def, room2.cells) || s.resources.salvage < TIER3_SALVAGE) {
-      return fail8("colony.error.cannot_afford");
+    if (s.resources.alloys < tier3Cost(def2, room2.cells) || s.resources.salvage < TIER3_SALVAGE) {
+      return fail14("colony.error.cannot_afford");
     }
-    s.resources.alloys -= tier3Cost(def, room2.cells);
+    s.resources.alloys -= tier3Cost(def2, room2.cells);
     s.resources.salvage -= TIER3_SALVAGE;
-  } else if (!pay(s, upgradeCost(def, room2.cells))) {
-    return fail8("colony.error.cannot_afford");
+  } else if (!pay(s, upgradeCost(def2, room2.cells))) {
+    return fail14("colony.error.cannot_afford");
   }
   room2.construction = {
     kind: "upgrade",
@@ -7443,11 +14214,11 @@ function upgrade(s, a2) {
 }
 function upgradeFixed(s, room2, builderId) {
   const next = fixedUpgrade(room2.tier);
-  if (!next) return fail8("colony.error.max_tier");
+  if (!next) return fail14("colony.error.max_tier");
   const builder = checkBuilder(s, builderId);
-  if (typeof builder === "string") return fail8(builder);
+  if (typeof builder === "string") return fail14(builder);
   if (s.resources.alloys < next.alloys || s.resources.salvage < next.salvage) {
-    return fail8("colony.error.cannot_afford");
+    return fail14("colony.error.cannot_afford");
   }
   s.resources.alloys -= next.alloys;
   s.resources.salvage -= next.salvage;
@@ -7458,24 +14229,24 @@ function upgradeFixed(s, room2, builderId) {
 }
 function move(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail8("colony.error.fixed");
-  if (room2.construction) return fail8("colony.error.room_busy");
-  if (workersIn(s, room2.id).length > 0) return fail8("colony.error.not_empty");
-  if (!layerOpen(s, a2.layer)) return fail8("colony.error.layer_closed");
+  if (!room2) return fail14("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail14("colony.error.fixed");
+  if (room2.construction) return fail14("colony.error.room_busy");
+  if (workersIn(s, room2.id).length > 0) return fail14("colony.error.not_empty");
+  if (!layerOpen(s, a2.layer)) return fail14("colony.error.layer_closed");
   if (!Number.isInteger(a2.x) || a2.x < 0 || a2.x + room2.cells > GRID_WIDTH) {
-    return fail8("colony.error.bad_cells");
+    return fail14("colony.error.bad_cells");
   }
-  if (overlaps(s, a2.layer, a2.x, room2.cells, room2.id)) return fail8("colony.error.occupied");
+  if (overlaps(s, a2.layer, a2.x, room2.cells, room2.id)) return fail14("colony.error.occupied");
   room2.layer = a2.layer;
   room2.x = a2.x;
   return done();
 }
 function demolish(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail8("colony.error.fixed");
-  if (room2.construction) return fail8("colony.error.room_busy");
+  if (!room2) return fail14("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail14("colony.error.fixed");
+  if (room2.construction) return fail14("colony.error.room_busy");
   const refund = Math.floor(DEMOLISH_REFUND * paidFor(room2));
   const cap = storageCap(
     s.rooms.filter((r) => r !== room2),
@@ -7487,33 +14258,33 @@ function demolish(s, a2) {
   return done();
 }
 function dig(s) {
-  if (s.dig) return fail8("colony.error.dig_busy");
+  if (s.dig) return fail14("colony.error.dig_busy");
   const layer = s.layersOpen + 1;
-  if (layer > MAX_LAYERS) return fail8("colony.error.max_layers");
-  if (!deckOpen(s, layer)) return fail8("colony.error.deck_needs_research");
-  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail8("colony.error.cannot_afford");
+  if (layer > MAX_LAYERS) return fail14("colony.error.max_layers");
+  if (!deckOpen(s, layer)) return fail14("colony.error.deck_needs_research");
+  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail14("colony.error.cannot_afford");
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();
 }
 function assign(s, a2) {
   const colonist = s.colonists.find((c2) => c2.id === a2.colonistId);
-  if (!colonist) return fail8("colony.error.unknown_colonist");
+  if (!colonist) return fail14("colony.error.unknown_colonist");
   const away = unavailable(s, colonist);
-  if (away) return fail8(away);
-  if (colonist.building) return fail8("colony.error.builder_busy");
-  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail8("colony.error.responding");
+  if (away) return fail14(away);
+  if (colonist.building) return fail14("colony.error.builder_busy");
+  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail14("colony.error.responding");
   if (a2.roomId === null) {
     colonist.roomId = null;
     return done();
   }
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
-  const def = getRoomDef(room2.type);
-  if (room2.construction) return fail8("colony.error.room_busy");
-  if (!takesCrew(def)) return fail8("colony.error.no_workers");
+  if (!room2) return fail14("colony.error.unknown_room");
+  const def2 = getRoomDef(room2.type);
+  if (room2.construction) return fail14("colony.error.room_busy");
+  if (!takesCrew(def2)) return fail14("colony.error.no_workers");
   if (colonist.roomId === room2.id) return done();
-  if (workersIn(s, room2.id).length >= slotsOf(def, room2.cells)) {
-    return fail8("colony.error.room_full");
+  if (workersIn(s, room2.id).length >= slotsOf(def2, room2.cells)) {
+    return fail14("colony.error.room_full");
   }
   colonist.roomId = room2.id;
   return done();
@@ -7524,7 +14295,7 @@ function autoAssign(s) {
 }
 function lock(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail8("colony.error.unknown_colonist");
+  if (!c2) return fail14("colony.error.unknown_colonist");
   c2.locked = a2.locked;
   return done();
 }
@@ -7542,9 +14313,9 @@ function collectRoom(s, room2, minute) {
 }
 function collect(s, a2, minute) {
   const room2 = s.rooms.find((r2) => r2.id === a2.roomId);
-  if (!room2) return fail8("colony.error.unknown_room");
+  if (!room2) return fail14("colony.error.unknown_room");
   const r = collectRoom(s, room2, minute);
-  return "error" in r ? fail8(r.error) : done([r.event]);
+  return "error" in r ? fail14(r.error) : done([r.event]);
 }
 function collectAll(s, minute) {
   const events = [];
@@ -7554,40 +14325,93 @@ function collectAll(s, minute) {
     if ("event" in r) events.push(r.event);
     else if (r.error === "colony.error.storage_full") blocked = r.error;
   }
-  return events.length > 0 ? done(events) : fail8(blocked);
+  return events.length > 0 ? done(events) : fail14(blocked);
 }
 function perform(s, action, minute) {
+  const op = s.campaign.opening;
+  if (isOpeningAction(action) || op && isRangeReport(action)) {
+    const r2 = performOpening(s, action, minute);
+    return "error" in r2 ? fail14(r2.error) : done(r2.events);
+  }
+  if (!op) return performAny(s, action, minute);
+  if (!openOnDuringOpening(action)) return fail14("colony.error.story_locked");
+  const trial = roomsTrialBuild(s, action);
+  if (trial === "blocked") return fail14("colony.error.prologue_wrong_step");
+  if (trial === "free" && action.type === "build") {
+    const def2 = ROOMS.find((x) => x.id === action.roomType);
+    if (def2 && Number.isInteger(action.cells)) s.resources.alloys += buildCost(def2, action.cells);
+  }
+  const base = s.minute;
+  s.minute = base + op.t;
+  const r = performAny(s, action, s.minute);
+  s.minute = base;
+  if ("error" in r) return r;
+  const events = [...r.events];
+  progressOpening(s, minute, events);
+  return done(events);
+}
+function performAny(s, action, minute) {
+  if (action.type === "wake") {
+    const error = wakeRefusal(s);
+    if (error !== null) return fail14(error);
+    orderWake(s, minute);
+    return done();
+  }
   if (isEdenAction(action)) {
     const r = performEden(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
+  }
+  if (isStoreAction(action)) {
+    const r = performStore(s, action);
+    return r.ok ? done(r.events) : fail14(r.error);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   if ((action.type === "openBattle" || action.type === "reportBattle") && s.aegis.attacks.some((x) => x.id === action.missionId)) {
     const r = action.type === "openBattle" ? openDefense(s, action.missionId) : reportDefense(s, action.missionId, action.result);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   if (isCampaignAction(action)) {
     const r = performCampaign(s, action, minute);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   if (isResearchAction(action)) {
     const r = performResearch(s, action, minute);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   if (isSoldierAction(action)) {
     const r = performSoldier(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   if (isVaultAction(action)) {
     const r = performVault(s, action, minute);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   if (isMissionAction(action)) {
     const r = performMission(s, action);
-    return "error" in r ? fail8(r.error) : done(r.events);
+    return "error" in r ? fail14(r.error) : done(r.events);
+  }
+  if (isKindlingAction(action)) {
+    const r = performKindling(s, action, minute);
+    return "error" in r ? fail14(r.error) : done(r.events);
+  }
+  if (isGroundAction(action)) {
+    const r = performGround(s, action);
+    return "error" in r ? fail14(r.error) : done(r.events);
+  }
+  if (action.type === "letGoCall") {
+    const call2 = callById(s, action.callId);
+    if (!call2) return fail14("colony.error.call_gone");
+    if (call2.missionId !== void 0) return fail14("colony.error.call_taken");
+    const events = [];
+    closeCall(s, call2, "let_go", false, s.minute, events);
+    return done(events);
+  }
+  if (isSignalAction(action)) {
+    const r = performSignal(s, action);
+    return "error" in r ? fail14(r.error) : done(r.events);
   }
   switch (action.type) {
     case "build":
@@ -7611,13 +14435,14 @@ function perform(s, action, minute) {
     case "collectAll":
       return collectAll(s, minute);
     default:
-      return fail8("colony.error.unknown_action");
+      return fail14("colony.error.unknown_action");
   }
 }
 function applyAction(state, action, minute) {
   const sim = simulate(state, minute);
   const probe = cloneState(sim.state);
-  const outcome = perform(probe, action, sim.state.minute);
+  const real = probe.campaign.opening ? Math.max(sim.state.minute, minute) : sim.state.minute;
+  const outcome = perform(probe, action, real);
   if ("error" in outcome)
     return { ok: false, state: sim.state, events: sim.events, error: outcome.error };
   markSeen(probe, probe.minute);
@@ -7628,57 +14453,8777 @@ function canPerform(state, action, minute) {
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 
-// src/shared/research/bonuses.ts
-function battleBonuses(s, soldierIds) {
-  const haleAlong = s.colonists.some((c2) => c2.named === "hale" && soldierIds.includes(c2.id));
-  return { aim: aimBonus(s), will: haleAlong ? haleWill(s) : 0, hackTurns: hackTurns(s) };
-}
-
-// src/shared/missions/battle.ts
-function battleSquad(state, ids) {
-  return ids.flatMap((id) => {
-    const rec = state.colonists.find((c2) => c2.id === id)?.soldier;
-    return rec ? [
-      {
-        id,
-        classId: rec.classId,
-        rank: rec.rank,
-        weaponMark: rec.weaponMark,
-        armorMark: rec.armorMark,
-        wounded: rec.woundedUntil > state.minute,
-        ...rec.picks ? { picks: { ...rec.picks } } : {},
-        ...rec.weaponId ? { weaponId: rec.weaponId } : {},
-        ...rec.attachments && rec.attachments.length > 0 ? { attachments: [...rec.attachments] } : {},
-        ...rec.utility ? { utility: rec.utility } : {}
-      }
-    ] : [];
+// src/shared/eden/views.ts
+function regionsView(s) {
+  const held = heldKeys(s.eden);
+  const centres = new Set(s.eden.settlements.map((x) => hexKey(x.q, x.r)));
+  return REGIONS.map((def2) => {
+    const hexes = s.eden.hexes.filter((h) => h.region === def2.id);
+    const keys2 = hexes.map((h) => hexKey(h.q, h.r));
+    const vigil = s.vault.vigils.find((v) => v.region === def2.id);
+    return {
+      id: def2.id,
+      nameKey: def2.nameKey,
+      open: hexes.length > 0,
+      hexes: hexes.length,
+      revealed: hexes.filter((h) => h.revealed).length,
+      held: keys2.filter((k) => held.has(k)).length,
+      settlements: keys2.filter((k) => centres.has(k)).length,
+      vigil: vigil === void 0 ? "none" : vigil.active ? "active" : "silenced"
+    };
   });
 }
-function missionBattleSpec(state, missionId) {
-  const m = state.missions.find((x) => x.id === missionId);
-  if (!m || m.status !== "awaiting_battle") return null;
-  const h = hexAt(edenIndex(state.eden), m.hex);
-  const biome = h && h.feature !== void 0 && AEGIS_SITE_FEATURES.includes(h.feature) ? AEGIS_SITE_BIOME : BIOME_BY_TERRAIN[h?.terrain ?? "canyon"];
+function cryoBayView(s) {
+  const bay = s.military.hull.cryo_bay;
   return {
-    missionId: m.id,
-    kind: m.kind,
-    battleSeed: m.battleSeed,
-    biome,
-    missionType: BATTLE_MISSION[m.kind],
-    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: garrisonOf(state, m.kind, m.hex),
-    alertTier: alertTier(state),
-    intel: m.intel,
-    marks: {
-      objective: m.intel !== "none",
-      podCount: m.intel !== "none",
-      podDetail: m.intel === "full"
-    },
-    squad: battleSquad(state, m.soldierIds),
-    supportId: m.supportId,
-    bonuses: battleBonuses(state, m.soldierIds),
-    ...m.story ? { story: { site: m.story, boss: getSite(m.story)?.boss === true } } : {}
+    tier: bay.tier,
+    count: wakeSize(s),
+    cost: WAKE_COST_CRYO,
+    freeBeds: Math.max(0, freeBeds(s)),
+    thawing: bay.thawing ? { count: bay.thawing.count, remaining: bay.thawing.remaining } : null,
+    refusal: wakeRefusal(s),
+    freeWakes: bankedWakes(s.kindlings),
+    upgrading: bay.upgrading?.remaining ?? null
   };
+}
+function shuttleBayView(s) {
+  const bay = s.military.hull.shuttle_bay;
+  const carry = carryCap(s);
+  const carries = s.eden.shuttle.up.length + s.eden.shuttle.down.length > 0;
+  const view = (no, hull, nextRun) => ({
+    no,
+    destroyed: hull.destroyed,
+    readyAt: hull.readyAt,
+    nextRun,
+    odds: interceptionOdds(s, nextRun, carries, void 0, no)
+  });
+  const first = s.eden.shuttle;
+  const shuttles = [view(1, first, nextRunOf(first, s.minute, shuttlePeriod(s)))];
+  if (first.second) {
+    shuttles.push(view(2, first.second, nextRunOfSecond(first.second, s.minute)));
+  }
+  return {
+    tier: bay.tier,
+    carry: Number.isFinite(carry) ? carry : null,
+    shuttles,
+    upgrading: bay.upgrading?.remaining ?? null
+  };
+}
+function linkView(s, settlementId) {
+  const group = groupOf(s.eden, settlementId);
+  if (group.length === 0) return null;
+  const stockpile = { rations: 0, alloys: 0, data: 0, cryo: 0 };
+  const pops = settlementPops(s.colonists);
+  let people = 0;
+  for (const st of group) {
+    people += pops.get(st.id) ?? 0;
+    for (const r of Object.keys(stockpile)) stockpile[r] += st.stockpile[r];
+  }
+  return {
+    linkedTo: group.filter((x) => x.id !== settlementId).map((x) => x.id),
+    stockpile,
+    cap: groupCap(group),
+    people
+  };
+}
+function restoreView(s, key5) {
+  const h = hexAt(edenIndex(s.eden), key5);
+  if (!h || h.terrain !== "ash" && h.restoring === void 0) return null;
+  return {
+    cost: RESTORE_COST_ALLOYS,
+    minutes: RESTORE_MINUTES,
+    remaining: h.restoring ?? null,
+    refusal: restoreRefusal(s, key5)
+  };
+}
+
+// src/shared/store/grants.ts
+function adSpeedMinutes(timer) {
+  return Math.max(
+    0,
+    Math.min(AD_SPEED_MINUTES, Math.floor(timer.left / AD_SPEED_DIVISOR), timer.removable)
+  );
+}
+function applyGrant(s, g) {
+  if (g.kind === "ad_speed") {
+    const timer = g.timer === void 0 ? void 0 : speedTimer(s, g.timer);
+    const minutes = timer ? adSpeedMinutes(timer) : 0;
+    if (timer && minutes > 0) timer.remove(minutes);
+    else s.resources.cryo += AD_CRYO;
+    return;
+  }
+  if (Number.isInteger(g.cryo) && g.cryo > 0) s.resources.cryo += g.cryo;
+}
+function applyGrants(s, grants, marked = []) {
+  const seen = new Set(s.store?.applied ?? []);
+  const confirmed = new Set(marked);
+  const ids = new Set([...seen].filter((id) => !confirmed.has(id)));
+  for (const g of grants) {
+    if (!seen.has(g.id) && !ids.has(g.id)) applyGrant(s, g);
+    ids.add(g.id);
+  }
+  if (ids.size > 0) s.store = { ...s.store, applied: [...ids] };
+  else if (s.store) {
+    delete s.store.applied;
+    if (Object.keys(s.store).length === 0) delete s.store;
+  }
+}
+
+// src/shared/store/server.ts
+function setStore(s, server, minute) {
+  if (server?.on) {
+    const next = { ...s.store, on: true };
+    if (server.buy) next.buy = true;
+    else delete next.buy;
+    if (server.ads) next.adsOn = true;
+    else delete next.adsOn;
+    if (server.adsUsed !== void 0) {
+      next.ads = { day: Math.floor(minute / MINUTES_PER_DAY), used: server.adsUsed };
+    }
+    s.store = next;
+  } else if (s.store) {
+    delete s.store.on;
+    delete s.store.buy;
+    delete s.store.adsOn;
+    delete s.store.ads;
+    if (Object.keys(s.store).length === 0) delete s.store;
+  }
+}
+var refuse = (status, error) => ({
+  status,
+  body: { granted: false, error }
+});
+var granted = { status: 200, body: { granted: true } };
+var already = { status: 200, body: { granted: false, duplicate: true } };
+var validId = (v) => typeof v === "string" && v.length > 0 && v.length <= 512;
+var validSlot = (v) => v === 0 || v === 1 || v === 2;
+async function handleReceipt(env, request) {
+  if (!env.verifier) return refuse(503, "colony.error.store_no_provider");
+  let v;
+  try {
+    v = await env.verifier.verifyReceipt(request);
+  } catch (err) {
+    console.error("receipt verifier failed", err);
+    return refuse(502, "colony.error.store_unverified");
+  }
+  if (!v || !validId(v.receiptId)) return refuse(400, "colony.error.store_unverified");
+  const provider = env.verifier.provider;
+  const known = validId(v.userId) && validSlot(v.slot);
+  const pack = known ? (env.packs ?? CRYO_PACKS).find((p) => p.id === v.productId) : void 0;
+  if (!pack) {
+    const result2 = await env.db.insertUnmatched({
+      provider,
+      receiptId: v.receiptId,
+      userId: String(v.userId ?? "").slice(0, 512),
+      slot: Number.isInteger(v.slot) ? v.slot : -1,
+      productId: String(v.productId ?? "").slice(0, 512)
+    });
+    console.error("receipt held for manual handling", provider, v.receiptId);
+    if (!known) return refuse(400, "colony.error.store_unverified");
+    return {
+      status: 200,
+      body: {
+        granted: false,
+        held: true,
+        error: "colony.error.store_unknown_pack",
+        ...result2 === "duplicate" ? { duplicate: true } : {}
+      }
+    };
+  }
+  const result = await env.db.insertReceipt({
+    provider,
+    receiptId: v.receiptId,
+    userId: v.userId,
+    slot: v.slot,
+    productId: pack.id,
+    cryo: pack.cryo
+  });
+  return result === "ok" ? granted : already;
+}
+async function handleAdView(env, request, serverMs) {
+  if (!env.enabled) return refuse(403, "colony.error.store_off");
+  if (!env.verifier) return refuse(503, "colony.error.store_no_provider");
+  let v;
+  try {
+    v = await env.verifier.verifyAdView(request);
+  } catch (err) {
+    console.error("ad verifier failed", err);
+    return refuse(502, "colony.error.store_unverified");
+  }
+  if (!v || !validId(v.viewId) || !validId(v.userId) || !validSlot(v.slot)) {
+    return refuse(400, "colony.error.store_unverified");
+  }
+  const day = Math.floor(serverMs / 6e4 / MINUTES_PER_DAY);
+  const timer = typeof v.timer === "string" && v.timer.length <= 64 ? v.timer : null;
+  for (let n = 1; n <= AD_DAILY_CAP; n++) {
+    const result = await env.db.insertAdView({
+      provider: env.verifier.provider,
+      viewId: v.viewId,
+      userId: v.userId,
+      slot: v.slot,
+      day,
+      n,
+      timer,
+      cryo: AD_CRYO
+    });
+    if (result === "ok") return granted;
+    if (result === "duplicate") return already;
+  }
+  return refuse(429, "colony.error.ad_cap");
+}
+
+// src/shared/battle/grid.ts
+var CHAR_TO_TILE = {
+  ".": "open",
+  h: "half",
+  F: "full",
+  "^": "high",
+  "~": "hazard",
+  D: "destructible"
+};
+function parseMap(def2) {
+  if (def2.rows.length !== def2.height) throw new Error(`map ${def2.id}: bad height`);
+  const tiles = def2.rows.map((row, y) => {
+    if (row.length !== def2.width) throw new Error(`map ${def2.id}: bad width on row ${y}`);
+    return [...row].map((ch) => {
+      const tile = CHAR_TO_TILE[ch];
+      if (!tile) throw new Error(`map ${def2.id}: unknown tile "${ch}" on row ${y}`);
+      return tile;
+    });
+  });
+  return { width: def2.width, height: def2.height, tiles };
+}
+function inBounds(grid, p) {
+  return p.x >= 0 && p.y >= 0 && p.x < grid.width && p.y < grid.height;
+}
+function tileAt(grid, p) {
+  return inBounds(grid, p) ? grid.tiles[p.y]?.[p.x] ?? null : null;
+}
+function samePos(a2, b) {
+  return a2.x === b.x && a2.y === b.y;
+}
+function isBlockingTile(tile) {
+  return tile === null || tile === "half" || tile === "full" || tile === "destructible";
+}
+function coverOf(tile) {
+  if (tile === "half") return "half";
+  if (tile === "full" || tile === "destructible") return "full";
+  return "none";
+}
+function isWalkable(grid, p) {
+  return !isBlockingTile(tileAt(grid, p));
+}
+function distSq(a2, b) {
+  const dx = a2.x - b.x;
+  const dy = a2.y - b.y;
+  return dx * dx + dy * dy;
+}
+function distance(a2, b) {
+  return Math.sqrt(distSq(a2, b));
+}
+function chebyshev(a2, b) {
+  return Math.max(Math.abs(a2.x - b.x), Math.abs(a2.y - b.y));
+}
+var DIRS = {
+  n: { x: 0, y: -1 },
+  e: { x: 1, y: 0 },
+  s: { x: 0, y: 1 },
+  w: { x: -1, y: 0 }
+};
+var DIRECTIONS = ["n", "e", "s", "w"];
+function getCoverEdges(grid, pos) {
+  const out = { n: "none", e: "none", s: "none", w: "none" };
+  for (const d of DIRECTIONS) {
+    out[d] = coverOf(tileAt(grid, { x: pos.x + DIRS[d].x, y: pos.y + DIRS[d].y }));
+  }
+  return out;
+}
+function getCoverAgainst(grid, target, attacker) {
+  const dx = attacker.x - target.x;
+  const dy = attacker.y - target.y;
+  let level = "none";
+  let anyCover = false;
+  const sources = [];
+  for (const d of DIRECTIONS) {
+    const n = DIRS[d];
+    const p = { x: target.x + n.x, y: target.y + n.y };
+    const c2 = coverOf(tileAt(grid, p));
+    if (c2 === "none") continue;
+    anyCover = true;
+    const along = dx * n.x + dy * n.y;
+    const perp = Math.abs(dx * n.y - dy * n.x);
+    if (along > 0 && along >= perp) {
+      sources.push(p);
+      if (c2 === "full") level = "full";
+      else if (level === "none") level = "half";
+    }
+  }
+  return { level, sources, anyCover };
+}
+function lineTiles(a2, b) {
+  const out = [];
+  let x = a2.x;
+  let y = a2.y;
+  const dx = Math.abs(b.x - a2.x);
+  const dy = Math.abs(b.y - a2.y);
+  const sx = a2.x < b.x ? 1 : -1;
+  const sy = a2.y < b.y ? 1 : -1;
+  let err = dx - dy;
+  for (; ; ) {
+    out.push({ x, y });
+    if (x === b.x && y === b.y) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y += sy;
+    }
+  }
+  return out;
+}
+function clearLine(grid, a2, b) {
+  const dx = Math.abs(b.x - a2.x);
+  const dy = Math.abs(b.y - a2.y);
+  const len = Math.max(dx, dy) + 1;
+  if (len <= 4) return true;
+  const sx = a2.x < b.x ? 1 : -1;
+  const sy = a2.y < b.y ? 1 : -1;
+  let x = a2.x;
+  let y = a2.y;
+  let err = dx - dy;
+  for (let i = 0; i < len - 2; i++) {
+    if (i >= 2) {
+      const row = grid.tiles[y];
+      const tile = row ? row[x] : void 0;
+      if (tile === "full" || tile === "destructible") return false;
+    }
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y += sy;
+    }
+  }
+  return true;
+}
+function hasLineOfSight(grid, a2, b) {
+  return clearLine(grid, a2, b) || clearLine(grid, b, a2);
+}
+function withinVision(a2, b, range2 = VISION_RANGE) {
+  return distSq(a2, b) <= range2 * range2;
+}
+function neighbors8(grid, p) {
+  const out = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (inBounds(grid, q)) out.push(q);
+    }
+  }
+  return out;
+}
+function stepNeighbors(grid, p, passable = (q) => isWalkable(grid, q)) {
+  const out = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const q = { x: p.x + dx, y: p.y + dy };
+      if (!inBounds(grid, q) || !passable(q)) continue;
+      if (dx !== 0 && dy !== 0 && (!passable({ x: p.x + dx, y: p.y }) || !passable({ x: p.x, y: p.y + dy })))
+        continue;
+      out.push(q);
+    }
+  }
+  return out;
+}
+
+// src/data/enemies.ts
+var vael = (id, tier, firstSeenAct, [hp, shield, armor2], damage) => ({
+  id,
+  faction: "vael",
+  nameKey: `enemy.${id}.name`,
+  tier,
+  firstSeenAct,
+  hp,
+  shield,
+  armor: armor2,
+  attack: { nameKey: `enemy.${id}.attack`, damage },
+  behaviorKey: `enemy.${id}.behavior`,
+  counterKey: `enemy.${id}.counter`
+});
+var pale = (id, [hp, shield, armor2], damage) => ({
+  id,
+  faction: "pale",
+  nameKey: `enemy.${id}.name`,
+  firstSeenAct: 5,
+  hp,
+  shield,
+  armor: armor2,
+  attack: { nameKey: `enemy.${id}.attack`, damage },
+  behaviorKey: `enemy.${id}.behavior`,
+  counterKey: `enemy.${id}.counter`
+});
+var ENEMIES = [
+  vael("mote", 1, 1, [3, 0, 0], [1, 2]),
+  vael("skitter", 1, 1, [4, 2, 0], [2, 3]),
+  vael("warden", 2, 1, [8, 6, 0], [3, 5]),
+  vael("sentry", 2, 1, [5, 0, 1], [4, 6]),
+  vael("stalker", 2, 2, [7, 4, 0], [5, 7]),
+  vael("colossus", 3, 2, [20, 0, 3], [5, 8]),
+  vael("walker", 3, 2, [40, 10, 4], [4, 6]),
+  vael("skiff", 3, 2, [30, 10, 2], [3, 4]),
+  vael("hierarch", 4, 3, [18, 8, 1], [6, 9]),
+  pale("hush", [5, 0, 0], [2, 3]),
+  pale("gleaner", [9, 4, 1], [4, 6]),
+  pale("winnower", [15, 0, 2], null),
+  pale("thresher", [16, 8, 2], [5, 7])
+];
+var BOSS_UNITS = [
+  {
+    id: "kel_vas",
+    faction: "vael",
+    nameKey: "boss.kel_vas.name",
+    tier: 4,
+    firstSeenAct: 1,
+    hp: 30,
+    shield: 12,
+    armor: 1,
+    attack: { nameKey: "enemy.warden.attack", damage: [4, 6] },
+    behaviorKey: "boss.kel_vas.mechanic",
+    counterKey: "boss.kel_vas.mechanic"
+  }
+];
+var PLOUGH_UNITS = [
+  {
+    id: "plough_core",
+    faction: "vael",
+    nameKey: "battle.unit.plough_core",
+    tier: 4,
+    firstSeenAct: 2,
+    hp: 40,
+    shield: 10,
+    armor: 3,
+    attack: { nameKey: "enemy.walker.attack", damage: [4, 6] },
+    behaviorKey: "boss.plough.mechanic",
+    counterKey: "boss.plough.mechanic"
+  },
+  {
+    id: "plough_leg",
+    faction: "vael",
+    nameKey: "battle.unit.plough_leg",
+    tier: 3,
+    firstSeenAct: 2,
+    hp: 12,
+    shield: 0,
+    armor: 2,
+    attack: { nameKey: "enemy.walker.attack", damage: [1, 1] },
+    behaviorKey: "boss.plough.mechanic",
+    counterKey: "boss.plough.mechanic"
+  }
+];
+var BOSSES = [
+  { id: "kel_vas", act: 1 },
+  { id: "plough", act: 2 },
+  { id: "triad", act: 3 },
+  { id: "vigil_of_ash", act: 4 },
+  { id: "herald", act: 5 }
+].map((b) => ({
+  id: b.id,
+  act: b.act,
+  nameKey: `boss.${b.id}.name`,
+  mechanicKey: `boss.${b.id}.mechanic`
+}));
+
+// src/data/maps/m1_skirmish.ts
+var M1_SKIRMISH = defineMap({
+  id: "m1_skirmish",
+  nameKey: "map.m1_skirmish.name",
+  mood: "day",
+  rows: [
+    "............hh.....hF..................................h",
+    "........F.....Fh...hh.......................Fh.....h...h",
+    ".h.h...hF..............................F........hh.F....",
+    "..FFF.......FFFhFFFF....FFFhFFFhFFF.......~~............",
+    "h..h.h.h....F..F...F....F...h..F..F........~.h..........",
+    "............Fh.F..h.....F.hM.M.Fh.F...~~...hh^^^..h....h",
+    ".h..~~.h.h..h......h....h...M.....h......F...^^^...hhF.h",
+    "....~~~.....F..FF.FF....F.h....F..F..........^^K........",
+    "...~.h......F.hF...F....F.....hF..F......h....W...~~...h",
+    ".......hh...F..F.h.F....FFFFF.FFFFF.....^^.........~....",
+    ".FF......h..F.FhFFFF....h.........h...F.^^..............",
+    "hh......................F....F....F..........h..hF..^^^.",
+    ".....F......h.......h...F..h....h.F.Fh.....F....h...^^^.",
+    "h....F...FFFh...........F.h..F....F.....h.h...~~....^^^h",
+    "..Fh.....MF.............F....F...hF..^^.h......~.h....Fh",
+    "........M.M.......F.....FF.hFFFh.FF..^^.F.....F........h",
+    "......h...........h.Fh.......................h.hhh..F...",
+    "..hh...........................................hh....hh.",
+    "............hh..........h.h..........h..........h.......",
+    ".....h.hh...........hh....h.....................h.......",
+    "......hh.........h.......hh................h.....hh.....",
+    "......hh.h........................hh...h...h...........h",
+    "........................................................",
+    "..FFFhFF.hFFFhFFFF......FF.hFFFhFFF......FFFFFFFFFFFFFFF",
+    "h.F......F.......F......F....F....F......F^^^^^^^^^^^^^F",
+    "..F.h....F.h....hF......Fh...F.h..F......F^^^^^^^^^^h^^F",
+    "..h....h.....M.M.h......h...h....hh...hh.F^^^F^^^h^^^^^F",
+    "..F......F....M..F.hhh..F....F....F......F^h^^^^^^^^^F^F",
+    "h.F......FFFFF.FFF...h..F....FF.FFF......F^^^^FF^^^h^^^F",
+    "..FFFF.FFF.......F......FF.FFF....F......F^^h^^^^^K^^^^F",
+    "h.h......F.h.F.h.h......h....FhM.Mh......^^^^^^h^W^^F^^F",
+    "..F................hh.h......F..M.F....h.^^^^h^^h^^^^^^F",
+    "h.F.h..h.F.h.F...F......F....FFF.FF..hhh.^^^^^^^^^^^^h^F",
+    "..F......F...F..hF......F.h..F....F......Fh^^^^^^^FF^^^F",
+    "..FFFh.FFhFFFhFFFF......h...h..h..h......F^^^^h^^F^^^^^F",
+    ".....................hh.F....F....F.hhh.FF^^F^^^^^^^^^^F",
+    "h..h...Fh..h..FFF.h.....FFFhFFFh.FF.h..h.F^h^^^^F^^^^h^F",
+    "......h.......h.h.....................h..F^^^^^h^^h^^^^F",
+    ".FFFFFFFF....FFFFFFh.................h...F^^^^^^^^^^^^^F",
+    "hFFFFFFFF....FFFFFF..h....FFFFFF.........FFF^^FFFFF^^FFF",
+    ".FFFFFFFF....FFFFFF.......FFFFFF.....h..................",
+    ".h.........h.........h....FFFFFF.h......h...............",
+    ".......................................h.......h......h.",
+    "...........h.............h...h.....h.....h..h...........",
+    "h..hh.........h.h................h................h.~...",
+    "........................................................",
+    "FFFFFFFFFF..FFF.Fh.FF.......FF.FFhFFhFFh.F..............",
+    "...h........hFh.......h.....F.....F...F..F......FFFFFFF.",
+    "..__h____....F...F..FFFFFF..h.h.....h.Fh.h.......h...h..",
+    ".._____h_....F..F...FFFFFF..F.....F......h......FFFFFFF.",
+    ".._SSSS__....F..~~.hFFFFFF...FF.FFF...F..F..............",
+    "..h_____h.....Fh....FFFFFF..h.........F.hh...M....F...FF",
+    "............................Fh..h.F.h.F..F....M....F....",
+    ".............FF....h..~.....FFhFFhFFhFFhFF...M..........",
+    ".h..........hF....hFF..~.........................h......",
+    ".............F....................................F..h.."
+  ],
+  buildings: [
+    { x: 2, y: 23, w: 16, h: 12 },
+    { x: 24, y: 23, w: 11, h: 14 },
+    { x: 24, y: 3, w: 11, h: 13 },
+    { x: 12, y: 3, w: 8, h: 8 },
+    { x: 28, y: 46, w: 14, h: 8 }
+  ],
+  surfaces: [
+    "pppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "pppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "pppppppppppppppppppppppppppppppppppppggggggggggggggggggg",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====gggggggggggggggg",
+    "ppppppppppppppppppp====ppppppppppppp====pppppppppppppppp",
+    "ppppppppppppppppppp====ppppppppppppp====pppppppppppppppp",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "========================================================",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd",
+    "ppppppppppppppdddddddddddddddddddddddddddddddddddddddddd"
+  ],
+  patrols: [
+    {
+      at: { x: 45, y: 51 },
+      waypoints: [
+        { x: 46, y: 53 },
+        { x: 44, y: 45 },
+        { x: 26, y: 45 },
+        { x: 25, y: 53 },
+        { x: 34, y: 55 }
+      ]
+    }
+  ]
+});
+
+// src/data/maps/m1_skirmish_small.ts
+var M1_SKIRMISH_SMALL = {
+  id: "m1_skirmish_small",
+  nameKey: "map.m1_skirmish_small.name",
+  width: 10,
+  height: 10,
+  rows: [
+    "..~.......",
+    "....h..F..",
+    ".h....^...",
+    "...F....h.",
+    ".....h....",
+    ".h..D..F..",
+    "....F....~",
+    "..h...h...",
+    "..........",
+    ".........."
+  ],
+  soldierSpawns: [
+    { x: 3, y: 9 },
+    { x: 4, y: 9 },
+    { x: 5, y: 9 },
+    { x: 6, y: 9 }
+  ],
+  pods: [
+    {
+      id: "motes",
+      units: [
+        { defId: "mote", pos: { x: 1, y: 0 } },
+        { defId: "mote", pos: { x: 1, y: 1 } },
+        { defId: "mote", pos: { x: 2, y: 1 } }
+      ]
+    },
+    {
+      id: "skitter_warden",
+      units: [
+        { defId: "warden", pos: { x: 6, y: 0 }, leader: true },
+        { defId: "skitter", pos: { x: 5, y: 0 } }
+      ]
+    },
+    {
+      id: "warden_pair",
+      units: [
+        { defId: "warden", pos: { x: 8, y: 0 } },
+        { defId: "warden", pos: { x: 9, y: 1 } }
+      ]
+    }
+  ]
+};
+
+// src/data/maps/index.ts
+var MAPS = [M1_SKIRMISH, M1_SKIRMISH_SMALL];
+
+// src/shared/battle/units.ts
+function weaponOf(id) {
+  const w2 = WEAPONS.find((x) => x.id === id);
+  if (!w2) throw new Error(`unknown weapon ${id}`);
+  return {
+    id: w2.id,
+    nameKey: w2.nameKey,
+    damage: [w2.damage[0], w2.damage[1]],
+    range: w2.range,
+    type: w2.type
+  };
+}
+function createSoldier(member, pos) {
+  const stats = CLASS_STATS[member.classId];
+  const cls2 = CLASSES.find((c2) => c2.id === member.classId);
+  if (!stats || !cls2) throw new Error(`class ${member.classId} is not available in M1`);
+  const armor2 = ARMOR.find((a2) => a2.id === cls2.armorId);
+  if (!armor2) throw new Error(`unknown armor ${cls2.armorId}`);
+  const weaponId = member.weaponId ?? stats.defaultWeaponId;
+  const def2 = WEAPONS.find((w2) => w2.id === weaponId);
+  if (!def2) throw new Error(`unknown weapon ${weaponId}`);
+  const wMark = Math.min(3, Math.max(1, Math.floor(member.weaponMark ?? 1))) - 1;
+  const aMark = Math.min(3, Math.max(1, Math.floor(member.armorMark ?? 1))) - 1;
+  const hp = SOLDIER_BASE_HP + armor2.hp + ARMOR_MARK_HP[aMark];
+  let aim = stats.aim + WEAPON_MARK_AIM[wMark];
+  let crit = stats.crit;
+  let ammo = def2.ammo;
+  let damageMod = WEAPON_MARK_DAMAGE[wMark];
+  let armorMod = ARMOR_MARK_ARMOR[aMark];
+  for (const a2 of member.attachments ?? []) {
+    const e2 = ATTACHMENT_EFFECT[a2];
+    aim += e2?.aim ?? 0;
+    crit += e2?.crit ?? 0;
+    damageMod += e2?.damage ?? 0;
+    if (ammo !== null) ammo += e2?.ammo ?? 0;
+  }
+  const util = member.utility ? UTILITY_EFFECT[member.utility] : void 0;
+  armorMod += util?.armor ?? 0;
+  if (ammo !== null) ammo += util?.ammo ?? 0;
+  const abilities = member.rank !== void 0 ? abilitiesOf(member.classId, member.rank, member.picks ?? {}) : [];
+  const medkits = stats.medkits + (abilities.includes("steady_hands") ? 1 : 0);
+  if (ammo !== null && abilities.includes("hammer_drill")) ammo += 1;
+  const mobility = MOBILITY_BASE + armor2.mobility + stats.mobilityMod + (weaponId === "smg12" ? SMG_MOBILITY_BONUS : 0);
+  return {
+    id: member.id,
+    team: "player",
+    defId: member.classId,
+    classId: member.classId,
+    nameKey: cls2.nameKey,
+    callsign: member.callsign,
+    pos: { ...pos },
+    status: "active",
+    hp,
+    maxHp: hp,
+    shield: 0,
+    maxShield: 0,
+    armor: armor2.armor + armorMod,
+    aim,
+    defense: SOLDIER_BASE_DEFENSE,
+    mobility,
+    will: stats.will + (util?.commsWill ?? 0),
+    crit,
+    weapon: withDamage(weaponOf(weaponId), damageMod),
+    ammo,
+    maxAmmo: ammo,
+    ap: AP_PER_TURN,
+    hunkered: false,
+    overwatch: false,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits,
+    podId: null,
+    fleeing: false,
+    ...member.rank !== void 0 ? { rank: member.rank } : {},
+    ...abilities.length > 0 ? { abilities } : {}
+  };
+}
+function withDamage(w2, mod2) {
+  if (mod2 === 0) return w2;
+  return { ...w2, damage: [Math.max(1, w2.damage[0] + mod2), Math.max(1, w2.damage[1] + mod2)] };
+}
+var TURRET_DEF_ID = "turret";
+var TURRET_HP = 6;
+function createTurret(id, pos) {
+  const stats = CLASS_STATS.rifleman;
+  if (!stats) throw new Error("turret needs the rifleman stats");
+  const weapon2 = weaponOf(stats.defaultWeaponId);
+  return {
+    id,
+    team: "player",
+    defId: TURRET_DEF_ID,
+    classId: null,
+    nameKey: "battle.unit.turret",
+    callsign: null,
+    pos: { ...pos },
+    status: "active",
+    hp: TURRET_HP,
+    maxHp: TURRET_HP,
+    shield: 0,
+    maxShield: 0,
+    armor: 0,
+    aim: stats.aim,
+    defense: SOLDIER_BASE_DEFENSE,
+    mobility: 0,
+    will: 100,
+    crit: stats.crit,
+    weapon: weapon2,
+    ammo: null,
+    maxAmmo: null,
+    ap: 0,
+    hunkered: false,
+    overwatch: true,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: 0,
+    podId: null,
+    fleeing: false
+  };
+}
+var isTurret = (u) => u.team === "player" && u.defId === TURRET_DEF_ID;
+function createEnemy(id, defId, pos, podId) {
+  const def2 = ENEMIES.find((e2) => e2.id === defId) ?? BOSS_UNITS.find((e2) => e2.id === defId) ?? PLOUGH_UNITS.find((e2) => e2.id === defId);
+  const stats = ENEMY_STATS[defId];
+  if (!def2 || !stats || def2.hp === null || !def2.attack.damage) {
+    throw new Error(`enemy ${defId} is not available in M1`);
+  }
+  return {
+    id,
+    team: "enemy",
+    defId,
+    classId: null,
+    nameKey: def2.nameKey,
+    callsign: null,
+    pos: { ...pos },
+    status: "active",
+    hp: def2.hp,
+    maxHp: def2.hp,
+    shield: def2.shield ?? 0,
+    maxShield: def2.shield ?? 0,
+    armor: def2.armor ?? 0,
+    aim: stats.aim,
+    defense: stats.defense,
+    mobility: stats.mobility,
+    will: 100,
+    crit: stats.crit,
+    weapon: {
+      id: `${defId}_attack`,
+      nameKey: def2.attack.nameKey,
+      damage: [def2.attack.damage[0], def2.attack.damage[1]],
+      range: stats.range,
+      type: stats.damageType
+    },
+    ammo: null,
+    maxAmmo: null,
+    ap: AP_PER_TURN,
+    hunkered: false,
+    overwatch: false,
+    panicked: false,
+    grit: false,
+    bleedTurns: null,
+    shieldBroken: 0,
+    hitThisRound: false,
+    medkits: 0,
+    podId,
+    ...defId === "kel_vas" ? { boss: true } : {},
+    ...defId === "stalker" ? { cloaked: true } : {},
+    fleeing: false
+  };
+}
+function getUnit(state, id) {
+  return state.units.find((u) => u.id === id);
+}
+function isOnBoard(u) {
+  return u.status === "active" || u.status === "downed";
+}
+function activeSoldiers(state) {
+  return state.units.filter((u) => u.team === "player" && u.status === "active");
+}
+function activeRoster(state) {
+  return activeSoldiers(state).filter((u) => !isTurret(u));
+}
+function livingEnemies(state) {
+  return state.units.filter((u) => u.team === "enemy" && u.status !== "dead");
+}
+function unitAt(state, p) {
+  return state.units.find((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+}
+
+// src/shared/battle/plough.ts
+var PLOUGH_CORE = "plough_core";
+var PLOUGH_LEG = "plough_leg";
+var isPlough = (u) => u.defId === PLOUGH_CORE || u.defId === PLOUGH_LEG;
+var legsDown = (state) => state.units.filter((u) => u.defId === PLOUGH_LEG && u.status === "dead").length;
+var isShielded = (state, u) => u.defId === PLOUGH_CORE && legsDown(state) < PLOUGH_LEGS_TO_OPEN;
+var isCover = (t) => t === "half" || t === "full" || t === "destructible";
+function areaTiles(state, at) {
+  const out = [];
+  for (let dy = -PLOUGH_AREA; dy <= PLOUGH_AREA; dy++) {
+    for (let dx = -PLOUGH_AREA; dx <= PLOUGH_AREA; dx++) {
+      const p = { x: at.x + dx, y: at.y + dy };
+      if (inBounds(state.grid, p)) out.push(p);
+    }
+  }
+  return out;
+}
+var caughtIn = (state, at) => state.units.filter(
+  (u) => u.team === "player" && u.status === "active" && chebyshev(u.pos, at) <= PLOUGH_AREA
+);
+function pickMark(state, core) {
+  let best = null;
+  for (const u of activeSoldiers(state)) {
+    if (isTurret(u) || chebyshev(core.pos, u.pos) > PLOUGH_REACH) continue;
+    const cover = areaTiles(state, u.pos).filter((p) => isCover(tileAt(state.grid, p))).length;
+    const score = caughtIn(state, u.pos).length * 10 + cover;
+    if (!best || score > best.score) best = { u, score };
+  }
+  return best?.u ?? null;
+}
+function plough(state, at) {
+  const erased = [];
+  for (const p of areaTiles(state, at)) {
+    const was = tileAt(state.grid, p);
+    if (!isCover(was)) continue;
+    (state.ruins ??= []).push({ pos: { ...p }, tile: was });
+    state.grid.tiles[p.y][p.x] = "open";
+    erased.push(p);
+  }
+  return erased;
+}
+function stride(state, core) {
+  const soldiers = activeSoldiers(state).filter((u) => !isTurret(u));
+  const parts = state.units.filter((u) => isPlough(u) && u.status !== "dead");
+  const from = new Map(parts.map((u) => [u.id, { ...u.pos }]));
+  const erased = [];
+  for (let step = 0; step < PLOUGH_STEPS; step++) {
+    const near = [...soldiers].sort(
+      (a2, b) => chebyshev(core.pos, a2.pos) - chebyshev(core.pos, b.pos) || (a2.id < b.id ? -1 : 1)
+    )[0];
+    if (!near || chebyshev(core.pos, near.pos) <= PLOUGH_CLOSE) break;
+    const dx = Math.sign(near.pos.x - core.pos.x);
+    const dy = Math.sign(near.pos.y - core.pos.y);
+    const free = (p) => inBounds(state.grid, p) && !state.units.some(
+      (u) => !isPlough(u) && u.status !== "dead" && u.pos.x === p.x && u.pos.y === p.y
+    );
+    const way = [
+      [dx, dy],
+      [dx, 0],
+      [0, dy]
+    ].find(
+      ([x, y]) => (x !== 0 || y !== 0) && parts.every((u) => free({ x: u.pos.x + x, y: u.pos.y + y }))
+    );
+    if (!way) break;
+    for (const u of parts) {
+      u.pos = { x: u.pos.x + way[0], y: u.pos.y + way[1] };
+      const was = tileAt(state.grid, u.pos);
+      if (!isCover(was)) continue;
+      (state.ruins ??= []).push({ pos: { ...u.pos }, tile: was });
+      state.grid.tiles[u.pos.y][u.pos.x] = "open";
+      erased.push({ ...u.pos });
+    }
+  }
+  const moves = parts.flatMap((u) => {
+    const was = from.get(u.id);
+    return was.x === u.pos.x && was.y === u.pos.y ? [] : [{ unit: u, from: was, to: { ...u.pos } }];
+  });
+  return { moves, erased };
+}
+
+// src/shared/battle/combat.ts
+function roundHalfUp(x) {
+  return Math.floor(x + 0.5);
+}
+function clamp(v, lo, hi) {
+  return Math.min(hi, Math.max(lo, v));
+}
+function rangeModifier(range2, dist) {
+  const band = RANGE_BANDS[range2];
+  if (dist < band.min) return -Math.ceil(band.min - dist) * RANGE_CLOSE_PENALTY;
+  if (dist > band.max) return -Math.ceil(dist - band.max) * RANGE_FAR_PENALTY;
+  return 0;
+}
+function canSeeFrom(state, from, target, range2 = VISION_RANGE) {
+  return withinVision(from, target, range2) && hasLineOfSight(state.grid, from, target);
+}
+function computeShot(state, attacker, target, attackerPos = attacker.pos, overwatch = false) {
+  const explosive = attacker.weapon.type === "explosive";
+  const dist = distance(attackerPos, target.pos);
+  const cover = explosive ? { level: "none", sources: [], anyCover: false } : getCoverAgainst(state.grid, target.pos, attackerPos);
+  const hunkered = target.hunkered && cover.level !== "none";
+  const highGround = tileAt(state.grid, attackerPos) === "high" && tileAt(state.grid, target.pos) !== "high";
+  const flanked = !explosive && cover.anyCover && cover.level === "none";
+  const breakdown = [{ key: "battle.mod.aim", value: attacker.aim }];
+  const rangeMod = rangeModifier(attacker.weapon.range, dist);
+  if (rangeMod !== 0) breakdown.push({ key: "battle.mod.range", value: rangeMod });
+  const defense = target.defense + defenseBonus(state, target);
+  if (defense !== 0) breakdown.push({ key: "battle.mod.defense", value: -defense });
+  if (cover.level !== "none") {
+    const base = cover.level === "full" ? COVER_FULL : COVER_HALF;
+    const value = hunkered ? base * HUNKER_COVER_MULTIPLIER : base;
+    const key5 = `battle.mod.cover_${cover.level}${hunkered ? "_hunkered" : ""}`;
+    breakdown.push({ key: key5, value: -value });
+  }
+  if (highGround) breakdown.push({ key: "battle.mod.high_ground", value: HIGH_GROUND_BONUS });
+  if (attacker.grit) breakdown.push({ key: "battle.mod.grit", value: GRIT_BONUS });
+  if (overwatch) breakdown.push({ key: "battle.mod.overwatch", value: OVERWATCH_AIM_PENALTY });
+  const mods = attackModifiers(state, attacker, target, attackerPos, flanked);
+  breakdown.push(...mods.aim);
+  let rawHit = breakdown.reduce((s, m) => s + m.value, 0);
+  const domed = target.team === "player" && inDome(state, target);
+  if (domed) {
+    breakdown.push({ key: "battle.mod.dome", value: -rawHit });
+    rawHit = 0;
+  }
+  const critBreakdown = [{ key: "battle.mod.crit_base", value: attacker.crit }];
+  if (flanked) critBreakdown.push({ key: "battle.mod.flanked", value: FLANK_CRIT_BONUS });
+  critBreakdown.push(...mods.crit);
+  let rawCrit = critBreakdown.reduce((s, m) => s + m.value, 0);
+  if (overwatch) {
+    critBreakdown.push({ key: "battle.mod.overwatch_no_crit", value: -rawCrit });
+    rawCrit = 0;
+  }
+  const hit = domed ? 0 : clamp(rawHit, HIT_MIN, HIT_MAX);
+  return {
+    hit,
+    graze: domed ? 0 : Math.min(GRAZE_BAND, 100 - hit),
+    crit: domed ? 0 : clamp(rawCrit, 0, 100),
+    rawHit,
+    breakdown,
+    critBreakdown,
+    cover: cover.level,
+    hunkered,
+    flanked,
+    highGround,
+    distance: dist,
+    visible: canTarget(state, attacker, target, attackerPos) && (attacker.weapon.range !== "melee" || dist <= 1),
+    damageMin: roundHalfUp(
+      attacker.weapon.damage[0] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1)
+    ),
+    damageMax: roundHalfUp(
+      attacker.weapon.damage[1] * (attacker.deadeye ? DEADEYE_DAMAGE_MULT : 1)
+    )
+  };
+}
+function calculateDamage(input) {
+  const base = input.crit ? roundHalfUp(input.roll * CRIT_MULTIPLIER) : input.graze ? Math.max(MIN_DAMAGE, Math.floor(input.roll * GRAZE_DAMAGE_MULT)) : input.roll;
+  const armorStripped = input.type === "explosive" ? Math.min(EXPLOSIVE_ARMOR_STRIP, input.armor) : 0;
+  const armor2 = input.armor - armorStripped;
+  const afterArmor = Math.max(MIN_DAMAGE, base - armor2);
+  const shieldMult = input.type === "kinetic" ? KINETIC_SHIELD_MULT : input.type === "energy" ? ENERGY_SHIELD_MULT : 1;
+  const healthMult = input.type === "energy" ? ENERGY_HEALTH_MULT : 1;
+  let raw = afterArmor;
+  let shieldDamage = 0;
+  let shieldBroken = false;
+  if (input.shield > 0) {
+    const rawToBreak = Math.ceil(input.shield / shieldMult);
+    if (raw < rawToBreak) {
+      shieldDamage = Math.min(input.shield, Math.max(1, roundHalfUp(raw * shieldMult)));
+      raw = 0;
+      if (shieldDamage >= input.shield) shieldBroken = true;
+    } else {
+      shieldDamage = input.shield;
+      shieldBroken = true;
+      raw -= rawToBreak;
+    }
+  }
+  const healthDamage = raw > 0 ? Math.max(MIN_DAMAGE, roundHalfUp(raw * healthMult)) : 0;
+  return { afterArmor, shieldDamage, healthDamage, armorStripped, shieldBroken };
+}
+function averageDamage(u) {
+  return (u.weapon.damage[0] + u.weapon.damage[1]) / 2;
+}
+
+// src/shared/battle/modifiers.ts
+var hasAbility2 = (u, id) => u.abilities !== void 0 && u.abilities.includes(id);
+var sightOf = (u) => u.classId === "scout" ? SCOUT_VISION_RANGE : VISION_RANGE;
+var mobilityOf = (u) => {
+  const m = u.mobility + (u.temp?.mobility ?? 0);
+  return Math.max(0, u.legsDown ? Math.floor(m / 2) : m);
+};
+var allies = (state, u) => state.units.filter((o) => o.team === u.team && o.status === "active");
+function auraBonus(state, u) {
+  const sum2 = { aim: 0, crit: 0, defense: 0, mobility: 0 };
+  for (const a2 of allies(state, u)) {
+    for (const id of a2.abilities ?? []) {
+      const def2 = AURA_BONUS[id];
+      if (!def2 || chebyshev(a2.pos, u.pos) > def2.range) continue;
+      if (def2.only && u.defId !== def2.only) continue;
+      sum2.aim += def2.aim ?? 0;
+      sum2.crit += def2.crit ?? 0;
+      sum2.defense += def2.defense ?? 0;
+      sum2.mobility += def2.mobility ?? 0;
+    }
+  }
+  return sum2;
+}
+function canTarget(state, shooter, target, from = shooter.pos) {
+  if (isShielded(state, target)) return false;
+  if (canSeeFrom(state, from, target.pos, sightOf(shooter))) return true;
+  return hasAbility2(shooter, "spotters_eye") && shooter.weapon.range !== "melee" && chebyshev(from, target.pos) <= RANGE_BANDS[shooter.weapon.range].max && seenByAlly(state, shooter, target);
+}
+var dot = (a2, b) => a2.x * b.x + a2.y * b.y;
+function isFront(state, u, from) {
+  let nearest = null;
+  for (const o of state.units) {
+    if (o.team === u.team || o.status !== "active") continue;
+    if (!nearest || chebyshev(o.pos, u.pos) < chebyshev(nearest.pos, u.pos)) nearest = o;
+  }
+  if (!nearest) return true;
+  const f = { x: nearest.pos.x - u.pos.x, y: nearest.pos.y - u.pos.y };
+  const a2 = { x: from.x - u.pos.x, y: from.y - u.pos.y };
+  const lf = Math.hypot(f.x, f.y);
+  const la = Math.hypot(a2.x, a2.y);
+  if (lf === 0 || la === 0) return true;
+  return dot(f, a2) / (lf * la) >= FRONT_COS;
+}
+var isBulwarkBack = (state, target, from) => target.defId === "colossus" && !isFront(state, target, from);
+var backMultiplier = (state, target, from) => isBulwarkBack(state, target, from) ? BULWARK_BACK_MULT : 1;
+function effectiveArmor(state, attacker, target, from = attacker.pos) {
+  let armor2 = target.armor;
+  if (target.defId === "sentry" && attacker.weapon.type === "kinetic") {
+    if (isFront(state, target, from)) armor2 += LANCER_FRONT_ARMOR;
+  }
+  if (target.hunkered && hasAbility2(target, "hold_the_line")) armor2 += HOLD_LINE_ARMOR;
+  return Math.max(0, armor2);
+}
+function defenseBonus(state, u) {
+  let d = u.temp?.defense ?? 0;
+  if (u.team === "player") d += auraBonus(state, u).defense;
+  return d;
+}
+function inDome(state, u) {
+  return (state.domes ?? []).some((d) => chebyshev(d.pos, u.pos) <= d.radius);
+}
+function seenByAlly(state, shooter, target) {
+  return state.units.some(
+    (o) => o.team === shooter.team && o.id !== shooter.id && o.status === "active" && o.defId !== "turret" && canSeeFrom(state, o.pos, target.pos, sightOf(o))
+  );
+}
+function attackModifiers(state, attacker, target, from, flanked) {
+  const aim = [];
+  const crit = [];
+  const addAim = (key5, value) => {
+    if (value !== 0) aim.push({ key: key5, value });
+  };
+  const addCrit = (key5, value) => {
+    if (value !== 0) crit.push({ key: key5, value });
+  };
+  if (attacker.team === "player") {
+    const aura = auraBonus(state, attacker);
+    addAim("battle.mod.aura", aura.aim);
+    addCrit("battle.mod.aura", aura.crit);
+    addAim("battle.mod.ability", attacker.temp?.aim ?? 0);
+    addCrit("battle.mod.ability", attacker.temp?.crit ?? 0);
+    if (attacker.steady) {
+      addAim("battle.mod.steady_aim", STEADY_AIM_BONUS);
+      addCrit("battle.mod.steady_aim", STEADY_AIM_CRIT);
+    }
+    if (attacker.deadeye) addAim("battle.mod.deadeye", DEADEYE_AIM);
+    if (hasAbility2(attacker, "flanker") && flanked) addCrit("battle.mod.flanker", FLANKER_CRIT);
+    if (hasAbility2(attacker, "spotters_eye") && !canSeeFrom(state, from, target.pos, sightOf(attacker))) {
+      addAim("battle.mod.spotters_eye", SPOTTERS_EYE_AIM);
+    }
+    let spot = 0;
+    for (const m of allies(state, attacker)) {
+      if (m.id === attacker.id || !hasAbility2(m, "spotter")) continue;
+      if (chebyshev(m.pos, from) > SPOTTER_RANGE) continue;
+      if (canSeeFrom(state, m.pos, target.pos, sightOf(m))) spot += SPOTTER_AIM;
+    }
+    addAim("battle.mod.spotter", spot);
+  } else {
+    if (attacker.suppressed) addAim("battle.mod.suppressed", SUPPRESS_AIM);
+    if (attacker.defId !== "hierarch") {
+      const near = state.units.some(
+        (o) => o.team === "enemy" && o.defId === "hierarch" && o.status === "active" && chebyshev(o.pos, attacker.pos) <= CASTELLAN_AURA_RANGE
+      );
+      if (near) addAim("battle.mod.castellan", CASTELLAN_AURA_AIM);
+    }
+  }
+  return { aim, crit };
+}
+
+// src/shared/battle/movement.ts
+var key = (state, p) => p.y * state.grid.width + p.x;
+function search(state, unit, budget) {
+  const { grid } = state;
+  const W = grid.width;
+  const size = W * grid.height;
+  const blocked = new Uint8Array(size);
+  for (const u of state.units) {
+    if (isOnBoard(u) && u.id !== unit.id) blocked[u.pos.y * W + u.pos.x] = 1;
+  }
+  const walk2 = (x, y) => {
+    const row = grid.tiles[y];
+    const tile = row ? row[x] : void 0;
+    return tile !== void 0 && !isBlockingTile(tile);
+  };
+  const costs = new Int32Array(size).fill(-1);
+  const prevs = new Int32Array(size).fill(-1);
+  const startKey = unit.pos.y * W + unit.pos.x;
+  costs[startKey] = 0;
+  const SHIFT = 1 << 14;
+  const heap = [startKey];
+  const push = (v) => {
+    let i = heap.length;
+    heap.push(v);
+    while (i > 0) {
+      const p = i - 1 >> 1;
+      if (heap[p] <= v) break;
+      heap[i] = heap[p];
+      i = p;
+    }
+    heap[i] = v;
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0) {
+      let i = 0;
+      const n = heap.length;
+      for (; ; ) {
+        let c2 = 2 * i + 1;
+        if (c2 >= n) break;
+        if (c2 + 1 < n && heap[c2 + 1] < heap[c2]) c2++;
+        if (heap[c2] >= last) break;
+        heap[i] = heap[c2];
+        i = c2;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+  const settled = new Uint8Array(size);
+  const out = /* @__PURE__ */ new Map();
+  while (heap.length > 0) {
+    const top = pop();
+    const cur = top % SHIFT;
+    const curCost = (top - cur) / SHIFT;
+    if (settled[cur] || costs[cur] !== curCost) continue;
+    settled[cur] = 1;
+    out.set(cur, { cost: curCost, prev: prevs[cur] });
+    const cx = cur % W;
+    const cy = (cur - cx) / W;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= grid.height || !walk2(nx, ny)) continue;
+        const nk = ny * W + nx;
+        if (blocked[nk] || settled[nk]) continue;
+        const diagonal = dx !== 0 && dy !== 0;
+        if (diagonal && (!walk2(cx + dx, cy) || !walk2(cx, cy + dy))) continue;
+        const cost = curCost + (diagonal ? COST_DIAGONAL : COST_ORTHOGONAL);
+        if (cost > budget) continue;
+        const known = costs[nk];
+        if (known === -1 || cost < known) {
+          costs[nk] = cost;
+          prevs[nk] = cur;
+          push(cost * SHIFT + nk);
+        }
+      }
+    }
+  }
+  return out;
+}
+function moveBudget(unit, ap) {
+  if (ap < 1) return 0;
+  return ap >= 2 ? mobilityOf(unit) * DASH_MULTIPLIER : mobilityOf(unit);
+}
+function getReachableTiles(state, unitId, ap) {
+  const unit = state.units.find((u) => u.id === unitId);
+  if (!unit || !isOnBoard(unit)) return [];
+  const budget = moveBudget(unit, ap) * COST_ORTHOGONAL;
+  const found2 = search(state, unit, budget);
+  const normal = mobilityOf(unit) * COST_ORTHOGONAL;
+  const out = [];
+  for (const [k, node2] of found2) {
+    if (node2.prev === -1) continue;
+    out.push({
+      x: k % state.grid.width,
+      y: Math.floor(k / state.grid.width),
+      cost: node2.cost / COST_ORTHOGONAL,
+      apCost: node2.cost <= normal ? 1 : 2
+    });
+  }
+  return out.sort((a2, b) => a2.y - b.y || a2.x - b.x);
+}
+function findPath(state, unitId, to, ap) {
+  const unit = state.units.find((u) => u.id === unitId);
+  if (!unit || !isOnBoard(unit)) return null;
+  const found2 = search(state, unit, moveBudget(unit, ap) * COST_ORTHOGONAL);
+  const goal = key(state, to);
+  if (!inBounds(state.grid, to) || !found2.has(goal) || samePos(unit.pos, to)) return null;
+  const path = [];
+  for (let k = goal; k !== -1; k = found2.get(k).prev) {
+    path.push({ x: k % state.grid.width, y: Math.floor(k / state.grid.width) });
+  }
+  path.pop();
+  return path.reverse();
+}
+
+// src/shared/battle/explore.ts
+function createExplored(width, height) {
+  return new Array(Math.ceil(width * height / 32)).fill(0);
+}
+function isExplored(state, x, y) {
+  const { width, height } = state.grid;
+  if (x < 0 || y < 0 || x >= width || y >= height) return false;
+  const i = y * width + x;
+  return ((state.explored[i >> 5] ?? 0) & 1 << (i & 31)) !== 0;
+}
+function setExplored(state, x, y) {
+  const i = y * state.grid.width + x;
+  const w2 = i >> 5;
+  const bit = 1 << (i & 31);
+  const cur = state.explored[w2] ?? 0;
+  if ((cur & bit) !== 0) return false;
+  state.explored[w2] = cur | bit;
+  return true;
+}
+function markExploredFrom(state, pos, range2 = VISION_RANGE) {
+  const { grid } = state;
+  let fresh = 0;
+  const x0 = Math.max(0, pos.x - range2);
+  const x1 = Math.min(grid.width - 1, pos.x + range2);
+  const y0 = Math.max(0, pos.y - range2);
+  const y1 = Math.min(grid.height - 1, pos.y + range2);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (isExplored(state, x, y)) continue;
+      if (canSeeFrom(state, pos, { x, y }, range2) && setExplored(state, x, y)) fresh++;
+    }
+  }
+  return fresh;
+}
+function refreshExplored(state) {
+  let fresh = 0;
+  for (const s of activeSoldiers(state)) fresh += markExploredFrom(state, s.pos, sightOf(s));
+  return fresh;
+}
+
+// src/shared/battle/visibility.ts
+function isConcealed(state, u) {
+  if (!u.cloaked || u.revealed) return false;
+  return !activeSoldiers(state).some(
+    (s) => Math.max(Math.abs(s.pos.x - u.pos.x), Math.abs(s.pos.y - u.pos.y)) <= CLOAK_SIGHT_RANGE
+  );
+}
+
+// src/shared/battle/abilities.ts
+var fail15 = (key5, vars) => ({
+  ok: false,
+  error: vars ? { key: key5, vars } : { key: key5 }
+});
+var OK = { ok: true };
+var DEFAULT_RANGE = 8;
+var cooldownOf = (u, id) => u.cd?.[id] ?? 0;
+var usesOf = (u, id) => u.uses?.[id] ?? 0;
+var SHOOTS = /* @__PURE__ */ new Set(["hail_of_bullets", "ghost_strike"]);
+var TURRET_IDS = ["field_turret", "fabricate_turrets"];
+var turretsBuilt = (u) => TURRET_IDS.reduce((n, id) => n + usesOf(u, id), 0);
+var turretLimit = (u) => hasAbility2(u, "fabricate_turrets") ? FABRICATOR_TURRETS : 1;
+function usesLeft(u, def2) {
+  if (TURRET_IDS.includes(def2.id)) return Math.max(0, turretLimit(u) - turretsBuilt(u));
+  return def2.perBattle === void 0 ? null : Math.max(0, def2.perBattle - usesOf(u, def2.id));
+}
+function inCone(from, aim, tile) {
+  const d = chebyshev(from, tile);
+  if (d === 0 || d > CONE_LENGTH) return false;
+  const ax = aim.x - from.x;
+  const ay = aim.y - from.y;
+  const tx = tile.x - from.x;
+  const ty = tile.y - from.y;
+  const la = Math.hypot(ax, ay);
+  const lt = Math.hypot(tx, ty);
+  return la > 0 && (ax * tx + ay * ty) / (la * lt) >= CONE_COS;
+}
+function abilityCheck(state, unit, action) {
+  const def2 = getAbility(action.abilityId);
+  if (!def2 || def2.kind !== "active" || !hasAbility2(unit, def2.id)) {
+    return fail15("battle.error.no_ability");
+  }
+  if (cooldownOf(unit, def2.id) > 0) return fail15("battle.error.cooldown");
+  if (usesLeft(unit, def2) === 0) return fail15("battle.error.no_uses");
+  if (def2.ammo !== void 0 && unit.ammo !== null && unit.ammo < def2.ammo) {
+    return fail15("battle.error.no_ammo");
+  }
+  if (def2.id === "run_and_gun" && (unit.ap < 2 || unit.runGun)) return fail15("battle.error.no_ap");
+  const range2 = def2.range ?? DEFAULT_RANGE;
+  const target = action.targetId !== void 0 ? getUnit(state, action.targetId) : void 0;
+  switch (def2.target) {
+    case "enemy":
+    case "cone": {
+      if (!target || target.team !== "enemy" || target.status !== "active") {
+        return fail15("battle.error.bad_target");
+      }
+      if (isConcealed(state, target)) return fail15("battle.error.no_los");
+      if (!canTarget(state, unit, target)) return fail15("battle.error.no_los");
+      if (def2.id === "shield_break" && chebyshev(unit.pos, target.pos) > range2) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "suppressing_cone" && chebyshev(unit.pos, target.pos) > CONE_LENGTH) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "shield_break" && target.maxShield === 0)
+        return fail15("battle.error.bad_target");
+      if (unit.weapon.range === "melee" && chebyshev(unit.pos, target.pos) > 1) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "ghost_strike" && seenByEnemy(state, unit.pos)) {
+        return fail15("battle.error.seen");
+      }
+      return OK;
+    }
+    case "ally": {
+      if (!target || target.team !== "player" || !isOnBoard(target) || isTurret(target)) {
+        return fail15("battle.error.bad_target");
+      }
+      if ((def2.id === "stim" || def2.id === "rally") && target.id === unit.id) {
+        return fail15("battle.error.bad_target");
+      }
+      if (def2.id === "stim" && unit.stimmed?.includes(target.id)) {
+        return fail15("battle.error.already_stimmed");
+      }
+      if (def2.id === "remote_revive") {
+        if (target.status !== "downed") return fail15("battle.error.bad_target");
+      } else if (target.status !== "active") {
+        return fail15("battle.error.bad_target");
+      }
+      if (def2.id !== "rally" && chebyshev(unit.pos, target.pos) > range2) {
+        return fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "remote_revive" && !canSeeFrom(state, unit.pos, target.pos, range2)) {
+        return fail15("battle.error.no_los");
+      }
+      return OK;
+    }
+    case "tile": {
+      const to = action.to;
+      if (!to) return fail15("battle.error.bad_target");
+      const tile = tileAt(state.grid, to);
+      if (tile === null) return fail15("battle.error.bad_target");
+      if (def2.id === "repair_cover") {
+        if (tile !== "open" || unitAt(state, to)) return fail15("battle.error.bad_target");
+        if (!state.ruins?.some((r) => r.pos.x === to.x && r.pos.y === to.y)) {
+          return fail15("battle.error.no_ruin");
+        }
+        return chebyshev(unit.pos, to) <= REPAIR_RANGE ? OK : fail15("battle.error.out_of_range");
+      }
+      if (def2.id === "shield_dome") {
+        if (chebyshev(unit.pos, to) > DOME_RANGE) return fail15("battle.error.out_of_range");
+        return canSeeFrom(state, unit.pos, to, DOME_RANGE) ? OK : fail15("battle.error.no_los");
+      }
+      if (def2.id === "shadowstep") {
+        return getReachableTiles(state, unit.id, 1).some((t) => t.x === to.x && t.y === to.y) ? OK : fail15("battle.error.unreachable");
+      }
+      if (!isWalkable(state.grid, to) || unitAt(state, to)) return fail15("battle.error.bad_target");
+      if (chebyshev(unit.pos, to) > FIELD_TURRET_RANGE) return fail15("battle.error.out_of_range");
+      if (!canSeeFrom(state, unit.pos, to, FIELD_TURRET_RANGE)) return fail15("battle.error.no_los");
+      return OK;
+    }
+    default:
+      return OK;
+  }
+}
+function seenByEnemy(state, pos) {
+  return state.units.some(
+    (e2) => e2.team === "enemy" && e2.status === "active" && canSeeFrom(state, e2.pos, pos, ENEMY_VISION_RANGE)
+  );
+}
+var addTemp = (u, k, v) => {
+  u.temp = { ...u.temp, [k]: (u.temp?.[k] ?? 0) + v };
+};
+var squad = (state, u) => state.units.filter((o) => o.team === u.team && o.status === "active" && !isTurret(o));
+function spawnTurret(state, unit, to, hooks) {
+  const id = hooks.newId("t");
+  const t = createTurret(id, to);
+  t.hp = FIELD_TURRET_HP;
+  t.maxHp = FIELD_TURRET_HP;
+  state.units.push(t);
+  hooks.emit({ type: "turret_built", unitId: unit.id, turretId: id, pos: { ...to } });
+}
+var reviveHp = (healer, target) => hasAbility2(healer, "field_surgeon") ? Math.ceil(target.maxHp / 2) : 1;
+function performAbility(state, unit, action, hooks) {
+  const def2 = getAbility(action.abilityId);
+  const target = action.targetId !== void 0 ? getUnit(state, action.targetId) : void 0;
+  unit.ap -= def2.ap;
+  if (def2.cooldown > 0) unit.cd = { ...unit.cd, [def2.id]: def2.cooldown };
+  unit.uses = { ...unit.uses, [def2.id]: usesOf(unit, def2.id) + 1 };
+  if (def2.ammo !== void 0 && unit.ammo !== null && def2.id !== "kill_zone") {
+    unit.ammo = Math.max(0, unit.ammo - (SHOOTS.has(def2.id) ? def2.ammo - 1 : def2.ammo));
+  }
+  hooks.emit({
+    type: "ability_used",
+    unitId: unit.id,
+    abilityId: def2.id,
+    ...action.targetId !== void 0 ? { targetId: action.targetId } : {},
+    ...action.to ? { to: { ...action.to } } : {}
+  });
+  switch (def2.id) {
+    case "suppress":
+      target.suppressed = true;
+      hooks.emit({ type: "suppressed", unitId: unit.id, targetId: target.id });
+      break;
+    case "suppressing_cone":
+      for (const e2 of state.units) {
+        if (e2.team !== "enemy" || e2.status !== "active") continue;
+        if (!inCone(unit.pos, target.pos, e2.pos)) continue;
+        e2.suppressed = true;
+        hooks.emit({ type: "suppressed", unitId: unit.id, targetId: e2.id });
+      }
+      break;
+    case "run_and_gun":
+      unit.runGun = true;
+      break;
+    case "hail_of_bullets":
+      hooks.shoot(unit, target, { sureHit: true });
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      break;
+    case "steady_aim":
+      unit.steady = true;
+      break;
+    case "deadeye":
+      unit.deadeye = true;
+      break;
+    case "kill_zone":
+      unit.overwatch = true;
+      unit.killZone = true;
+      unit.kzLeft = KILL_ZONE_SHOTS;
+      unit.kzHit = [];
+      unit.ap = 0;
+      hooks.emit({ type: "overwatch_set", unitId: unit.id });
+      break;
+    case "covering_advance":
+      for (const o of squad(state, unit)) {
+        if (chebyshev(o.pos, unit.pos) > (def2.range ?? 4)) continue;
+        addTemp(o, "mobility", 1);
+        addTemp(o, "defense", 10);
+      }
+      break;
+    case "shield_dome": {
+      const to = action.to;
+      state.domes = [
+        ...state.domes ?? [],
+        { pos: { ...to }, radius: DOME_RADIUS, turns: DOME_TURNS }
+      ];
+      hooks.emit({ type: "dome_raised", unitId: unit.id, pos: { ...to }, radius: DOME_RADIUS });
+      break;
+    }
+    case "field_turret":
+    case "fabricate_turrets":
+      spawnTurret(state, unit, action.to, hooks);
+      break;
+    case "repair_cover": {
+      const to = action.to;
+      const ruin = (state.ruins ?? []).find((r) => r.pos.x === to.x && r.pos.y === to.y);
+      state.grid.tiles[to.y][to.x] = ruin?.tile ?? "half";
+      state.ruins = (state.ruins ?? []).filter((r) => r !== ruin);
+      if (state.ruins.length === 0) delete state.ruins;
+      hooks.emit({ type: "cover_built", unitId: unit.id, pos: { ...to } });
+      break;
+    }
+    case "shield_break": {
+      const t = target;
+      t.shield = 0;
+      t.shieldBroken = SHIELD_BREAK_TURNS;
+      hooks.emit({ type: "shield_broken", unitId: t.id });
+      break;
+    }
+    case "remote_revive":
+      hooks.standUp(unit, target, reviveHp(unit, target));
+      break;
+    case "stim": {
+      const t = target;
+      t.ap += 1;
+      unit.stimmed = [...unit.stimmed ?? [], t.id];
+      break;
+    }
+    case "scan":
+      for (const e2 of state.units) {
+        if (e2.team === "enemy" && e2.status === "active" && chebyshev(e2.pos, unit.pos) <= SCAN_RANGE) {
+          e2.revealed = true;
+        }
+      }
+      break;
+    case "shadowstep":
+      hooks.move(unit, action.to);
+      break;
+    case "ghost_strike":
+      hooks.shoot(unit, target, { sureHit: true, sureCrit: true });
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      break;
+    case "rally": {
+      const t = target;
+      t.panicked = false;
+      t.ap += 1;
+      addTemp(t, "aim", RALLY_AIM);
+      break;
+    }
+    case "coordinated_fire":
+      for (const o of squad(state, unit)) {
+        addTemp(o, "aim", COORDINATED_AIM);
+        addTemp(o, "crit", COORDINATED_CRIT);
+      }
+      break;
+    case "fall_back":
+      for (const o of squad(state, unit)) {
+        addTemp(o, "defense", FALL_BACK_DEFENSE);
+        addTemp(o, "mobility", FALL_BACK_MOBILITY);
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+// src/shared/battle/ai.ts
+function distanceField(state, from) {
+  const { grid } = state;
+  const field = grid.tiles.map((row) => row.map(() => Infinity));
+  const queue = [from];
+  field[from.y][from.x] = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = field[cur.y][cur.x];
+    for (const n of stepNeighbors(grid, cur)) {
+      if (field[n.y][n.x] !== Infinity) continue;
+      field[n.y][n.x] = d + 1;
+      queue.push(n);
+    }
+  }
+  return field;
+}
+function coverBonus(state, pos, full, half) {
+  const edges = Object.values(getCoverEdges(state.grid, pos));
+  if (edges.includes("full")) return full;
+  if (edges.includes("half")) return half;
+  return 0;
+}
+function partnerDistance(state, unit, pos) {
+  let best = 0;
+  let found2 = false;
+  for (const other of livingEnemies(state)) {
+    if (other.id === unit.id || other.defId !== "warden" || other.podId !== unit.podId) continue;
+    const d = chebyshev(pos, other.pos);
+    if (!found2 || d < best) best = d;
+    found2 = true;
+  }
+  return best;
+}
+function targetPriority(unit, target, flanked, cover) {
+  let p = (target.maxHp - target.hp) * AI.weakPerMissingHp;
+  if (target.hp <= averageDamage(unit)) p += AI.killBonus;
+  if (flanked) p += AI.flankedBonus;
+  if (cover === "none") p += AI.exposedBonus;
+  if (target.hitThisRound) p += AI.focusBonus;
+  return p;
+}
+function incomingFire(state, unit, tile, soldiers) {
+  const proxy = { ...unit, pos: tile };
+  let total = 0;
+  for (const s of soldiers) {
+    const p = computeShot(state, s, proxy);
+    if (!p.visible) continue;
+    total += (p.hit + p.graze * GRAZE_DAMAGE_MULT) / 100 * averageDamage(s) * (1 + 0.5 * p.crit / 100);
+  }
+  return total;
+}
+function overwatchRisk(state, unit, tile, soldiers) {
+  if (tile.x === unit.pos.x && tile.y === unit.pos.y) return 0;
+  const path = lineTiles(unit.pos, tile).slice(1);
+  const fade = Math.max(0.25, 1 - Math.max(0, state.turn - AI.overwatchFadeTurn) * 0.15);
+  const scale = (unit.defId === "mote" ? AI.moteOverwatchScale : 1) * fade;
+  let risk = 0;
+  for (const s of soldiers) {
+    if (!s.overwatch || s.panicked || s.ammo !== null && s.ammo <= 0) continue;
+    const seen = path.find((p) => canSeeFrom(state, s.pos, p));
+    if (!seen) continue;
+    const hit = computeShot(state, s, { ...unit, pos: seen }, s.pos, true).hit / 100;
+    risk += AI.overwatchPenalty * hit * scale;
+  }
+  return risk;
+}
+function selfCover(state, unit, tile, target) {
+  const cover = getCoverAgainst(state.grid, tile, target).level;
+  if (unit.defId === "warden")
+    return cover === "full" ? AI.wardenFullCover : cover === "half" ? AI.wardenHalfCover : 0;
+  return cover === "full" ? AI.selfFullCover : cover === "half" ? AI.selfHalfCover : 0;
+}
+function bestShot(state, unit, tiles, soldiers, smart) {
+  let best = null;
+  for (const tile of tiles) {
+    const moved = tile.x !== unit.pos.x || tile.y !== unit.pos.y;
+    let positional = 0;
+    if (smart) {
+      positional -= AI.exposurePerDamage * incomingFire(state, unit, tile, soldiers);
+      positional -= overwatchRisk(state, unit, tile, soldiers);
+    }
+    for (const s of soldiers) {
+      const p = computeShot(state, unit, s, tile);
+      if (!p.visible) continue;
+      let score = p.hit + targetPriority(unit, s, p.flanked, p.cover) + positional;
+      if (smart) score += selfCover(state, unit, tile, s.pos);
+      if (unit.defId === "warden") {
+        if (p.flanked) score += AI.wardenFlank;
+        score -= AI.wardenPartnerPerTile * partnerDistance(state, unit, tile);
+      }
+      if (moved) score -= 2;
+      if (!best || score > best.score) best = { tile, targetId: s.id, score };
+    }
+  }
+  return best;
+}
+function distanceFromGoals(state, goals) {
+  const { grid } = state;
+  const field = grid.tiles.map((row) => row.map(() => Infinity));
+  const queue = [];
+  for (const g of goals) {
+    if (!isWalkable(grid, g) || field[g.y][g.x] !== Infinity) continue;
+    field[g.y][g.x] = 0;
+    queue.push(g);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = field[cur.y][cur.x];
+    for (const n of stepNeighbors(grid, cur)) {
+      if (field[n.y][n.x] !== Infinity) continue;
+      field[n.y][n.x] = d + 1;
+      queue.push(n);
+    }
+  }
+  return field;
+}
+function flankGoals(state, soldiers) {
+  const goals = [];
+  const { grid } = state;
+  for (const s of soldiers) {
+    for (let dy = -6; dy <= 6; dy++) {
+      for (let dx = -6; dx <= 6; dx++) {
+        const t = { x: s.pos.x + dx, y: s.pos.y + dy };
+        if (!inBounds(grid, t) || !isWalkable(grid, t)) continue;
+        const d = Math.max(Math.abs(dx), Math.abs(dy));
+        if (d < 2 || d > 6) continue;
+        const c2 = getCoverAgainst(grid, s.pos, t);
+        if (c2.level === "none") goals.push(t);
+      }
+    }
+  }
+  return goals;
+}
+function pickFleeTile(state, unit, threats, ap) {
+  if (threats.length === 0) return null;
+  const safety = (p) => Math.min(...threats.map((t) => distSq(p, t.pos)));
+  let best = null;
+  let bestScore = safety(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, ap)) {
+    const s = safety(t);
+    if (s > bestScore) {
+      bestScore = s;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best;
+}
+function pickScamperTile(state, unit, soldiers) {
+  const allowed = leashFilter(state, unit);
+  const near = soldiers.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  if (near.length === 0) return null;
+  const nearestDist = (p) => Math.min(...near.map((s) => Math.hypot(s.pos.x - p.x, s.pos.y - p.y)));
+  const startDist = nearestDist(unit.pos);
+  const score = (p) => {
+    let cover = 0;
+    for (const s of near) {
+      if (!canSeeFrom(state, s.pos, p)) {
+        cover += AI.scamperHalfCover * 0.75;
+        continue;
+      }
+      const c2 = getCoverAgainst(state.grid, p, s.pos).level;
+      cover += c2 === "full" ? AI.scamperFullCover : c2 === "half" ? AI.scamperHalfCover : 0;
+    }
+    let v = cover / near.length;
+    if (unit.defId === "warden") v *= 1.4;
+    v -= AI.scamperGroundPenalty * Math.max(0, startDist - nearestDist(p));
+    v -= AI.scamperExposure * incomingFire(state, unit, p, near);
+    if (tileAt(state.grid, p) === "hazard") v -= 50;
+    return v;
+  };
+  let best = null;
+  let bestScore = score(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, 1)) {
+    if (!allowed(t)) continue;
+    const sc = score(t);
+    if (sc > bestScore + 0.01) {
+      bestScore = sc;
+      best = { x: t.x, y: t.y };
+    }
+  }
+  return best;
+}
+function approachDecision(state, unit, soldiers, allowed) {
+  let nearest = soldiers[0];
+  for (const s of soldiers) {
+    if (distSq(s.pos, unit.pos) < distSq(nearest.pos, unit.pos)) nearest = s;
+  }
+  const field = distanceField(state, nearest.pos);
+  const at = (p) => field[p.y][p.x];
+  let best = null;
+  let bestD = at(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, unit.ap)) {
+    if (!allowed(t)) continue;
+    const d = at(t);
+    if (d < bestD) {
+      bestD = d;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best ? { kind: "move", ...best } : { kind: "hold" };
+}
+function leashFilter(state, unit) {
+  const pod = state.pods.find((q) => q.id === unit.podId);
+  const g = pod?.guard;
+  if (!g || state.objectiveDone || unit.fleeing) return () => true;
+  const limit = (g.radius + 2) * (g.radius + 2);
+  const here = distSq(unit.pos, g.pos);
+  return (p) => {
+    const d = distSq(p, g.pos);
+    return d <= limit || d < here;
+  };
+}
+function decideEnemy(state, unit) {
+  const all = activeSoldiers(state);
+  if (all.length === 0 || unit.ap <= 0) return { kind: "hold" };
+  const soldiers = all.filter((s) => chebyshev(s.pos, unit.pos) <= AI_SEARCH_RADIUS);
+  const allowed = leashFilter(state, unit);
+  if (soldiers.length === 0) {
+    return unit.fleeing ? { kind: "hold" } : approachDecision(state, unit, all, allowed);
+  }
+  if (unit.fleeing) {
+    const flee = pickFleeTile(state, unit, soldiers, unit.ap);
+    if (flee) return { kind: "move", ...flee };
+    const cornered = bestShot(state, unit, [unit.pos], soldiers, false);
+    return cornered ? { kind: "shoot", targetId: cornered.targetId } : { kind: "hold" };
+  }
+  const reach1 = getReachableTiles(state, unit.id, 1);
+  const shotTiles = [unit.pos];
+  if (unit.ap >= 2) shotTiles.push(...reach1.filter(allowed).map((t) => ({ x: t.x, y: t.y })));
+  const shot = bestShot(state, unit, shotTiles, soldiers, true);
+  if (shot) {
+    if (shot.tile.x === unit.pos.x && shot.tile.y === unit.pos.y)
+      return { kind: "shoot", targetId: shot.targetId };
+    return { kind: "move", to: shot.tile, dash: false };
+  }
+  const goals = flankGoals(state, soldiers);
+  const fields = soldiers.map((s) => distanceField(state, s.pos));
+  const goalField = goals.length > 0 ? distanceFromGoals(state, goals) : null;
+  const nearest = (p) => Math.min(...fields.map((f) => f[p.y][p.x]));
+  const isWarden = unit.defId === "warden";
+  const score = (p) => {
+    const toSoldier = nearest(p);
+    const toFlank = goalField ? goalField[p.y][p.x] : toSoldier;
+    let v = -AI.advancePerTile * Math.min(toSoldier, toFlank + 2);
+    if (toFlank === 0) v += AI.advanceFlank;
+    const cover = coverBonus(state, p, AI.advanceFullCover, AI.advanceHalfCover);
+    v += isWarden ? cover : cover / 2;
+    if (isWarden) v -= AI.wardenPartnerPerTile * partnerDistance(state, unit, p);
+    v -= AI.exposurePerDamage * incomingFire(state, unit, p, soldiers);
+    v -= overwatchRisk(state, unit, p, soldiers);
+    return v;
+  };
+  const candidates = getReachableTiles(state, unit.id, isWarden ? 1 : unit.ap).filter(allowed);
+  let best = null;
+  let bestScore = score(unit.pos);
+  for (const t of candidates) {
+    const sc = score(t);
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = { to: { x: t.x, y: t.y }, dash: t.apCost === 2 };
+    }
+  }
+  return best ? { kind: "move", ...best } : { kind: "hold" };
+}
+
+// src/shared/battle/objective.ts
+function getPoi(state, id) {
+  return state.pois?.find((p) => p.id === id);
+}
+function objectiveOf(state) {
+  return state.mission?.objective ?? { kind: "eliminate" };
+}
+function interactPoi(state) {
+  const o = objectiveOf(state);
+  return o.kind === "interact" ? getPoi(state, o.poiId) : void 0;
+}
+function evacZone(state) {
+  return state.pois?.find((p) => p.tag === "extraction");
+}
+function inArea(poi, p) {
+  return poi.area.some((a2) => samePos(a2, p)) || samePos(poi.pos, p);
+}
+function isAtPoi(poi, p) {
+  return inArea(poi, p) || chebyshev(poi.pos, p) <= 1;
+}
+function missionVictory(state) {
+  const o = objectiveOf(state);
+  if (o.kind === "eliminate") return livingEnemies(state).length === 0;
+  if (!state.objectiveDone) return false;
+  if (!o.thenExtract) return true;
+  const zone = evacZone(state);
+  if ((state.survivors ?? []).some((s) => zone ? s.status !== "out" : s.status === "waiting")) {
+    return false;
+  }
+  return livingEnemies(state).length === 0;
+}
+function needsHack(state) {
+  return state.mission?.type === "capture_node" && interactPoi(state) !== void 0;
+}
+
+// src/shared/battle/survivors.ts
+var SURVIVOR_NOTICE = 4;
+var SURVIVOR_SPEED = 3;
+function survivorsFrom(pois) {
+  return pois.filter((p) => p.tag === "survivor").map((p) => ({ id: p.id, pos: { ...p.pos }, status: "waiting" }));
+}
+function survivorsSaved(state) {
+  return (state.survivors ?? []).filter((s) => s.status === "out").length;
+}
+function pathTo(state, from, goal, blocked) {
+  const { grid } = state;
+  const W = grid.width;
+  const idx = (p) => p.y * W + p.x;
+  const prev = /* @__PURE__ */ new Map([[idx(from), -1]]);
+  let frontier2 = [from];
+  while (frontier2.length > 0) {
+    const next = [];
+    for (const p of frontier2) {
+      if (goal(p) && !samePos(p, from)) {
+        const out = [];
+        for (let k = idx(p); k !== idx(from); k = prev.get(k))
+          out.unshift({ x: k % W, y: Math.floor(k / W) });
+        return out;
+      }
+      for (const q of stepNeighbors(grid, p, (r) => isWalkable(grid, r))) {
+        const k = idx(q);
+        if (prev.has(k) || blocked.has(k) && !goal(q)) continue;
+        prev.set(k, idx(p));
+        next.push(q);
+      }
+    }
+    frontier2 = next;
+  }
+  return [];
+}
+function stepSurvivors(state) {
+  const events = [];
+  const list = state.survivors;
+  if (!list || list.length === 0) return events;
+  const zone = evacZone(state);
+  const soldiers = activeSoldiers(state);
+  const W = state.grid.width;
+  const taken = /* @__PURE__ */ new Set();
+  for (const u of state.units) if (isOnBoard(u)) taken.add(u.pos.y * W + u.pos.x);
+  for (const s of list) if (s.status !== "out") taken.add(s.pos.y * W + s.pos.x);
+  for (const s of list) {
+    if (s.status === "out") continue;
+    if (s.status === "waiting") {
+      if (!soldiers.some((u) => chebyshev(u.pos, s.pos) <= SURVIVOR_NOTICE)) continue;
+      s.status = "following";
+      events.push({ type: "survivor_following", survivorId: s.id });
+    }
+    if (zone && inArea(zone, s.pos)) {
+      s.status = "out";
+      events.push({ type: "survivor_out", survivorId: s.id });
+      continue;
+    }
+    if (soldiers.length === 0) continue;
+    taken.delete(s.pos.y * W + s.pos.x);
+    const covered = zone ? soldiers.some((u) => inArea(zone, u.pos)) : false;
+    let path;
+    if (covered && zone) {
+      path = pathTo(state, s.pos, (p) => inArea(zone, p), taken);
+    } else {
+      const beside = (p) => soldiers.some((u) => chebyshev(u.pos, p) <= 1);
+      path = beside(s.pos) ? [] : pathTo(state, s.pos, beside, taken);
+    }
+    const from = { ...s.pos };
+    let at = from;
+    for (const step of path.slice(0, SURVIVOR_SPEED)) {
+      at = step;
+      if (zone && inArea(zone, step)) break;
+    }
+    if (!samePos(at, from)) {
+      s.pos = { ...at };
+      events.push({ type: "survivor_moved", survivorId: s.id, from, to: { ...at } });
+    }
+    taken.add(s.pos.y * W + s.pos.x);
+    if (zone && inArea(zone, s.pos)) {
+      s.status = "out";
+      events.push({ type: "survivor_out", survivorId: s.id });
+    }
+  }
+  return events;
+}
+function extractSurvivors(state) {
+  const events = [];
+  const zone = evacZone(state);
+  if (!zone) return events;
+  for (const s of state.survivors ?? []) {
+    if (s.status === "out") continue;
+    const near = inArea(zone, s.pos) || [zone.pos, ...zone.area].some((a2) => chebyshev(a2, s.pos) <= 1);
+    if (!near) continue;
+    s.status = "out";
+    events.push({ type: "survivor_out", survivorId: s.id });
+  }
+  return events;
+}
+
+// src/shared/battle/engine.ts
+var DEFAULT_SQUAD = [
+  { id: "s1", callsign: "Rook", classId: "rifleman" },
+  { id: "s2", callsign: "Hawk", classId: "marksman" },
+  { id: "s3", callsign: "Bulwark", classId: "heavy" },
+  { id: "s4", callsign: "Doc", classId: "medic" }
+];
+function createBattle(setup) {
+  const { map } = setup;
+  const squad2 = setup.squad ?? DEFAULT_SQUAD;
+  if (squad2.length > map.soldierSpawns.length) throw new Error("squad larger than spawn zone");
+  const units = squad2.map((m, i) => createSoldier(m, map.soldierSpawns[i]));
+  (map.turrets ?? []).forEach((p, i) => units.push(createTurret(`t${i + 1}`, p)));
+  const pods = [];
+  let n = 1;
+  for (const podDef of map.pods) {
+    const awake = podDef.assault === true || podDef.units.some((u) => isPlough({ defId: u.defId }));
+    const pod = {
+      id: podDef.id,
+      active: awake,
+      unitIds: [],
+      leaderId: null,
+      revealed: awake
+    };
+    for (const pu of podDef.units) {
+      const id = `e${n++}`;
+      units.push(createEnemy(id, pu.defId, pu.pos, pod.id));
+      pod.unitIds.push(id);
+      if (pu.leader) pod.leaderId = id;
+    }
+    if (podDef.patrol && podDef.patrol.length > 0) {
+      pod.leaderId ??= pod.unitIds[0] ?? null;
+      pod.patrol = { waypoints: podDef.patrol.map((p) => ({ ...p })), next: 0 };
+    }
+    if (podDef.guard) {
+      const poi = map.pois?.find((p) => p.id === podDef.guard?.poiId);
+      if (poi) pod.guard = { poiId: poi.id, pos: { ...poi.pos }, radius: podDef.guard.radius };
+    }
+    pods.push(pod);
+  }
+  const grid = parseMap(map);
+  const pois = (map.pois ?? []).map((p) => ({
+    id: p.id,
+    tag: p.tag,
+    pos: { ...p.pos },
+    area: p.area.map((a2) => ({ ...a2 })),
+    labelKey: p.labelKey
+  }));
+  const lz = map.landingZone ?? map.soldierSpawns;
+  if (!pois.some((p) => p.tag === "extraction") && lz.length > 0) pois.push(landingZonePoi(lz));
+  const explored = createExplored(grid.width, grid.height);
+  const state = {
+    version: 3,
+    seed: setup.seed >>> 0,
+    rngState: setup.seed >>> 0,
+    mapId: map.id,
+    turn: 1,
+    phase: "player",
+    outcome: "ongoing",
+    grid,
+    units,
+    pods,
+    explored,
+    ...map.reinforcements ? { reinforce: { def: map.reinforcements, waves: 0 } } : {},
+    ...pois.length > 0 ? { pois } : {},
+    ...pois.some((p) => p.tag === "survivor") ? { survivors: survivorsFrom(pois) } : {},
+    ...map.mission ? { mission: structuredClone(map.mission) } : {},
+    actionLog: []
+  };
+  for (const p of map.landingZone ?? []) markExploredFrom(state, p, 0);
+  refreshKnowledge(state);
+  return state;
+}
+function landingZonePoi(lz) {
+  const cx = lz.reduce((a2, p) => a2 + p.x, 0) / lz.length;
+  const cy = lz.reduce((a2, p) => a2 + p.y, 0) / lz.length;
+  const pos = [...lz].sort(
+    (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy)
+  )[0];
+  return {
+    id: "extraction1",
+    tag: "extraction",
+    pos: { ...pos },
+    area: lz.map((p) => ({ ...p })),
+    labelKey: "poi.extraction"
+  };
+}
+function refreshKnowledge(state) {
+  refreshExplored(state);
+  const soldiers = activeSoldiers(state);
+  for (const pod of state.pods) {
+    if (pod.revealed) continue;
+    pod.revealed = pod.unitIds.some((id) => {
+      const u = getUnit(state, id);
+      return u.status !== "dead" && soldiers.some(
+        (s) => canSeeFrom(state, s.pos, u.pos) || state.recon !== void 0 && distSq(s.pos, u.pos) <= state.recon * state.recon
+      );
+    });
+  }
+}
+var fail16 = (key5, vars) => ({
+  ok: false,
+  error: vars ? { key: key5, vars } : { key: key5 }
+});
+var OK2 = { ok: true };
+function actorCheck(state, unitId, needAp = 1) {
+  if (state.outcome !== "ongoing") return fail16("battle.error.battle_over");
+  if (state.phase !== "player") return fail16("battle.error.not_player_phase");
+  const unit = getUnit(state, unitId);
+  if (!unit) return fail16("battle.error.no_unit");
+  if (unit.team !== "player" || isTurret(unit)) return fail16("battle.error.not_your_unit");
+  if (unit.status !== "active") return fail16("battle.error.unit_down");
+  if (unit.panicked) return fail16("battle.error.panicked");
+  if (unit.ap < needAp) return fail16("battle.error.no_ap");
+  return { ...OK2, unit };
+}
+function medkitTargetCheck(state, unit, target) {
+  if (target.team !== "player" || !isOnBoard(target)) return fail16("battle.error.bad_target");
+  if (distSq(unit.pos, target.pos) > MEDKIT_RANGE * MEDKIT_RANGE)
+    return fail16("battle.error.out_of_range");
+  if (target.status === "active" && target.hp >= target.maxHp) return fail16("battle.error.full_hp");
+  if (!canSeeFrom(state, unit.pos, target.pos, MEDKIT_RANGE)) return fail16("battle.error.no_los");
+  return OK2;
+}
+function canPerform2(state, action) {
+  if (action.type === "endTurn") {
+    if (state.outcome !== "ongoing") return fail16("battle.error.battle_over");
+    return state.phase === "player" ? OK2 : fail16("battle.error.not_player_phase");
+  }
+  const need2 = action.type === "dash" ? 2 : action.type === "ability" ? getAbility(action.abilityId)?.ap ?? 1 : 1;
+  const a2 = actorCheck(state, action.unitId, need2);
+  if (!a2.ok || !a2.unit) return a2;
+  const unit = a2.unit;
+  if (unit.dashShot && action.type !== "shoot") {
+    return fail16("battle.error.dash_shot_only");
+  }
+  switch (action.type) {
+    case "move":
+    case "dash": {
+      const dash = action.type === "dash";
+      const tile = getReachableTiles(state, unit.id, dash ? 2 : 1).find(
+        (t) => t.x === action.to.x && t.y === action.to.y
+      );
+      return tile ? OK2 : fail16("battle.error.unreachable");
+    }
+    case "shoot": {
+      const target = getUnit(state, action.targetId);
+      if (!target || target.team !== "enemy" || !isOnBoard(target))
+        return fail16("battle.error.bad_target");
+      if (unit.ammo !== null && unit.ammo <= 0) return fail16("battle.error.no_ammo");
+      if (isShielded(state, target)) return fail16("battle.error.core_shielded");
+      if (!canTarget(state, unit, target) || isConcealed(state, target)) {
+        return fail16("battle.error.no_los");
+      }
+      if (unit.weapon.range === "melee" && chebyshev(unit.pos, target.pos) > 1) {
+        return fail16("battle.error.out_of_range");
+      }
+      return OK2;
+    }
+    case "ability":
+      return abilityCheck(state, unit, action);
+    case "overwatch":
+      return unit.ammo !== null && unit.ammo <= 0 ? fail16("battle.error.no_ammo") : OK2;
+    case "hunker":
+      return OK2;
+    case "reload":
+      return unit.ammo === null || unit.ammo >= (unit.maxAmmo ?? 0) ? fail16("battle.error.full_ammo") : OK2;
+    case "useItem": {
+      if (unit.medkits <= 0) return fail16("battle.error.no_item");
+      const target = getUnit(state, action.targetId);
+      return target ? medkitTargetCheck(state, unit, target) : fail16("battle.error.bad_target");
+    }
+    case "revive": {
+      const target = getUnit(state, action.targetId);
+      if (!target || target.team !== "player" || target.status !== "downed")
+        return fail16("battle.error.bad_target");
+      return chebyshev(unit.pos, target.pos) <= 1 ? OK2 : fail16("battle.error.out_of_range");
+    }
+    case "interact": {
+      const light = hardLightPoi(state);
+      if (light && action.poiId === light.id) {
+        return isAtPoi(light, unit.pos) ? OK2 : fail16("battle.error.not_at_poi");
+      }
+      const poi = interactPoi(state);
+      if (!poi || poi.id !== action.poiId) return fail16("battle.error.bad_target");
+      if (state.objectiveDone) return fail16("battle.error.objective_done");
+      if (needsHack(state) && !(unit.classId === "engineer" && hasAbility2(unit, "hack"))) {
+        return fail16("battle.error.needs_engineer");
+      }
+      return isAtPoi(poi, unit.pos) ? OK2 : fail16("battle.error.not_at_poi");
+    }
+    case "evac": {
+      const zone = evacZone(state);
+      return zone && inArea(zone, unit.pos) ? OK2 : fail16("battle.error.not_in_zone");
+    }
+  }
+}
+function emit(ctx, e2) {
+  ctx.events.push(e2);
+}
+function applyAction2(state, action) {
+  const check = canPerform2(state, action);
+  if (!check.ok) return { ok: false, state, events: [], error: check.error };
+  const next = structuredClone(state);
+  const rng = new Rng(0);
+  rng.setState(next.rngState);
+  const ctx = { state: next, rng, events: [] };
+  next.actionLog.push({ turn: next.turn, action: structuredClone(action) });
+  perform2(ctx, action);
+  refreshKnowledge(next);
+  next.rngState = rng.getState();
+  return { ok: true, state: next, events: ctx.events, error: null };
+}
+function perform2(ctx, action) {
+  const { state } = ctx;
+  if (action.type === "endTurn") {
+    runEndTurn(ctx);
+    return;
+  }
+  const unit = getUnit(state, action.unitId);
+  switch (action.type) {
+    case "move":
+    case "dash": {
+      const dash = action.type === "dash";
+      const path = findPath(state, unit.id, action.to, dash ? 2 : 1);
+      unit.ap -= dash ? 2 : 1;
+      delete unit.steady;
+      performMove(ctx, unit, path, dash);
+      if (dash && unit.runGun && unit.status === "active") {
+        delete unit.runGun;
+        unit.ap = 1;
+        unit.dashShot = true;
+      }
+      break;
+    }
+    case "shoot": {
+      const target = getUnit(state, action.targetId);
+      resolveShot(ctx, unit, target, false);
+      unit.ap = unit.refundAp ?? 0;
+      delete unit.refundAp;
+      delete unit.dashShot;
+      break;
+    }
+    case "overwatch":
+      unit.overwatch = true;
+      unit.ap = 0;
+      emit(ctx, { type: "overwatch_set", unitId: unit.id });
+      break;
+    case "hunker":
+      unit.hunkered = true;
+      unit.ap = 0;
+      emit(ctx, { type: "hunkered", unitId: unit.id });
+      break;
+    case "reload":
+      unit.ammo = unit.maxAmmo;
+      unit.ap -= 1;
+      emit(ctx, { type: "reloaded", unitId: unit.id });
+      break;
+    case "useItem": {
+      const target = getUnit(state, action.targetId);
+      unit.ap -= 1;
+      unit.medkits -= 1;
+      if (target.status === "downed") {
+        standUp(ctx, unit, target, STABILIZE_HP);
+      } else {
+        const heal = hasAbility2(unit, "field_surgeon") ? SURGEON_HEAL : MEDKIT_HEAL + (hasAbility2(unit, "field_triage") ? TRIAGE_HEAL : 0);
+        const amount = Math.min(heal, target.maxHp - target.hp);
+        target.hp += amount;
+        emit(ctx, { type: "healed", unitId: unit.id, targetId: target.id, amount });
+      }
+      break;
+    }
+    case "revive": {
+      const target = getUnit(state, action.targetId);
+      unit.ap -= 1;
+      standUp(ctx, unit, target, reviveHp(unit, target));
+      break;
+    }
+    case "evac": {
+      const zone = evacZone(state);
+      unit.status = "evacuated";
+      unit.ap = 0;
+      unit.overwatch = false;
+      unit.hunkered = false;
+      emit(ctx, { type: "evacuated", unitId: unit.id, poiId: zone.id });
+      if (activeRoster(state).length === 0) ctx.events.push(...extractSurvivors(state));
+      break;
+    }
+    case "ability":
+      performAbility(state, unit, action, abilityHooks(ctx));
+      break;
+    case "interact": {
+      interact(ctx, unit, action.poiId);
+      break;
+    }
+  }
+  checkOutcome(ctx);
+}
+function abilityHooks(ctx) {
+  return {
+    emit: (e2) => emit(ctx, e2),
+    shoot: (attacker, target, opts) => resolveShot(ctx, attacker, target, false, opts),
+    move: (unit, to) => {
+      const path = findPath(ctx.state, unit.id, to, 1);
+      delete unit.steady;
+      performMove(ctx, unit, path, false, false, true);
+    },
+    standUp: (healer, target, hp) => standUp(ctx, healer, target, hp),
+    newId: (prefix) => {
+      let n = 1;
+      while (getUnit(ctx.state, `${prefix}${n}`)) n++;
+      return `${prefix}${n}`;
+    }
+  };
+}
+function interact(ctx, unit, poiId) {
+  const { state } = ctx;
+  emit(ctx, { type: "interacted", unitId: unit.id, poiId });
+  if (state.hardLight && poiId === state.hardLight.poiId) {
+    unit.ap -= 1;
+    breakHardLight(state);
+    return;
+  }
+  if (!needsHack(state)) {
+    unit.ap -= 1;
+    state.objectiveDone = true;
+    emit(ctx, { type: "objective_complete", poiId });
+    wakeAtObjective(ctx);
+    return;
+  }
+  const h = state.hack;
+  const goes = h && h.unitId === unit.id && h.poiId === poiId && h.turn === state.turn - 1;
+  const left = (goes ? h.left : state.mission?.hackTurns ?? HACK_TURNS2) - 1;
+  if (left <= 0) {
+    delete state.hack;
+    unit.ap -= 1;
+    state.objectiveDone = true;
+    emit(ctx, { type: "objective_complete", poiId });
+    wakeAtObjective(ctx);
+    return;
+  }
+  state.hack = { poiId, unitId: unit.id, left, turn: state.turn };
+  unit.ap = 0;
+}
+function hardLightPoi(state) {
+  const h = state.hardLight;
+  return h && !h.broken ? state.pois?.find((p) => p.id === h.poiId) : void 0;
+}
+function breakHardLight(state) {
+  const h = state.hardLight;
+  h.broken = true;
+  for (const u of state.units) {
+    if (u.team !== "enemy") continue;
+    const fed = Math.min(h.shield, u.maxShield);
+    u.maxShield -= fed;
+    u.shield = Math.min(u.shield, u.maxShield);
+  }
+}
+function wakeAtObjective(ctx) {
+  const o = objectiveOf(ctx.state);
+  if (o.kind !== "interact" || !o.wakesPods) return;
+  activatePods(
+    ctx,
+    ctx.state.pods.filter((p) => !p.active).map((p) => p.id),
+    "noise"
+  );
+}
+function interruptHack(state, unitId) {
+  if (state.hack?.unitId === unitId) delete state.hack;
+}
+function standUp(ctx, healer, target, hp) {
+  target.status = "active";
+  target.hp = hp;
+  target.bleedTurns = null;
+  target.ap = 0;
+  emit(ctx, { type: "revived", unitId: healer.id, targetId: target.id, hp });
+}
+function podsSightedFrom(state, pos) {
+  return state.pods.filter(
+    (pod) => !pod.active && pod.unitIds.some((id) => {
+      const u = getUnit(state, id);
+      return u.status !== "dead" && (canSeeFrom(state, pos, u.pos) || canSeeFrom(state, u.pos, pos, ENEMY_VISION_RANGE));
+    })
+  ).map((p) => p.id);
+}
+function podsHearing(state, pos) {
+  const r2 = POD_NOISE_RADIUS * POD_NOISE_RADIUS;
+  return state.pods.filter(
+    (pod) => !pod.active && pod.unitIds.some((id) => {
+      const u = getUnit(state, id);
+      return u.status !== "dead" && distSq(u.pos, pos) <= r2;
+    })
+  ).map((p) => p.id);
+}
+function activatePods(ctx, podIds, cause) {
+  const { state } = ctx;
+  for (const pod of state.pods) {
+    if (pod.active || !podIds.includes(pod.id)) continue;
+    pod.active = true;
+    pod.revealed = true;
+    emit(ctx, {
+      type: "pod_activated",
+      podId: pod.id,
+      unitIds: pod.unitIds.filter((id) => getUnit(state, id).status !== "dead"),
+      cause
+    });
+    for (const id of pod.unitIds) {
+      const u = getUnit(state, id);
+      if (u.status === "dead" || isPlough(u)) continue;
+      const soldiers = activeSoldiers(state);
+      const to = pickScamperTile(state, u, soldiers);
+      if (to) {
+        const path = findPath(state, u.id, to, 1);
+        if (path) performMove(ctx, u, path, false, true);
+      }
+      if (state.phase === "enemy") u.ap = 0;
+    }
+  }
+}
+function makeNoise(ctx, from) {
+  const heard = podsHearing(ctx.state, from);
+  if (heard.length > 0) activatePods(ctx, heard, "noise");
+}
+function performMove(ctx, unit, path, dash, scamper = false, quiet = false) {
+  const { state } = ctx;
+  if (unit.team === "player") interruptHack(state, unit.id);
+  let from = { ...unit.pos };
+  let segment = [];
+  const flush = () => {
+    if (segment.length === 0) return;
+    emit(ctx, {
+      type: "moved",
+      unitId: unit.id,
+      from,
+      path: segment,
+      dash,
+      ...scamper ? { scamper: true } : {}
+    });
+    from = { ...unit.pos };
+    segment = [];
+  };
+  const ownPod = unit.team === "enemy" ? state.pods.find((p) => p.id === unit.podId) : void 0;
+  const wasSleeping = !!ownPod && !ownPod.active;
+  let revealed = [];
+  for (const step of path) {
+    unit.pos = { ...step };
+    segment.push({ ...step });
+    if (unit.team === "player") {
+      markExploredFrom(state, unit.pos);
+      revealed = podsSightedFrom(state, unit.pos);
+      if (revealed.length > 0) break;
+      continue;
+    }
+    if (quiet) continue;
+    for (const s of state.units) {
+      if (unit.status === "dead") break;
+      if (s.team !== "player" || s.status !== "active" || !s.overwatch || s.panicked) continue;
+      if (s.ammo !== null && s.ammo <= 0) continue;
+      if (!canSeeFrom(state, s.pos, unit.pos) || isConcealed(state, unit)) continue;
+      if (s.killZone && s.kzHit?.includes(unit.id)) continue;
+      flush();
+      emit(ctx, { type: "overwatch_triggered", unitId: s.id, targetId: unit.id });
+      if (s.killZone) {
+        s.kzHit = [...s.kzHit ?? [], unit.id];
+        s.kzLeft = (s.kzLeft ?? 1) - 1;
+        if (s.kzLeft <= 0) s.overwatch = false;
+      } else s.overwatch = false;
+      resolveShot(ctx, s, unit, true);
+    }
+    if (unit.status === "dead" || wasSleeping && ownPod?.active) break;
+  }
+  flush();
+  if (unit.status !== "dead") {
+    if (unit.team === "player" && revealed.length > 0) activatePods(ctx, revealed, "sight");
+    if (tileAt(state.grid, unit.pos) === "hazard")
+      applyDirectDamage(ctx, unit, HAZARD_DAMAGE, "hazard");
+  }
+}
+function resolveShot(ctx, attacker, target, overwatch, opts = {}) {
+  const { state, rng } = ctx;
+  const preview = computeShot(
+    state,
+    attacker,
+    target,
+    attacker.pos,
+    overwatch && !attacker.killZone
+  );
+  const roll = rng.int(1, 100);
+  let result = opts.sureHit ? "hit" : roll <= preview.hit ? "hit" : roll <= preview.hit + preview.graze ? "graze" : "miss";
+  if (attacker.ammo !== null) attacker.ammo = Math.max(0, attacker.ammo - 1);
+  const deadeye = attacker.deadeye === true;
+  delete attacker.deadeye;
+  delete attacker.steady;
+  attacker.grit = false;
+  let damage = 0;
+  let shieldDamage = 0;
+  let healthDamage = 0;
+  let armorStripped = 0;
+  let shieldBroke = false;
+  if (result === "hit" && (rng.int(1, 100) <= preview.crit || opts.sureCrit)) result = "crit";
+  if (result !== "miss") {
+    let dmgRoll = rng.int(attacker.weapon.damage[0], attacker.weapon.damage[1]);
+    if (deadeye) dmgRoll = roundHalfUp(dmgRoll * DEADEYE_DAMAGE_MULT);
+    dmgRoll *= backMultiplier(state, target, attacker.pos);
+    const res3 = calculateDamage({
+      roll: dmgRoll,
+      crit: result === "crit",
+      graze: result === "graze",
+      type: attacker.weapon.type,
+      armor: effectiveArmor(state, attacker, target),
+      shield: target.shield
+    });
+    shieldDamage = res3.shieldDamage;
+    healthDamage = res3.healthDamage;
+    armorStripped = res3.armorStripped;
+    damage = shieldDamage + healthDamage;
+    shieldBroke = res3.shieldBroken && target.shield > 0;
+    target.shield -= shieldDamage;
+    target.hp -= healthDamage;
+    target.armor -= armorStripped;
+    target.hitThisRound = true;
+    if (hasAbility2(attacker, "shredder") && target.armor > 0) {
+      target.armor = Math.max(0, target.armor - SHREDDER_STRIP);
+    }
+    interruptHack(state, target.id);
+  }
+  const landed = result === "hit" || result === "crit";
+  emit(ctx, {
+    type: "shot",
+    attackerId: attacker.id,
+    targetId: target.id,
+    hitChance: preview.hit,
+    critChance: preview.crit,
+    grazeChance: preview.graze,
+    roll,
+    result,
+    hit: landed,
+    crit: result === "crit",
+    graze: result === "graze",
+    damage,
+    shieldDamage,
+    healthDamage,
+    armorStripped,
+    overwatch,
+    ammoLeft: attacker.ammo
+  });
+  if (!landed && preview.hit >= GRIT_THRESHOLD) {
+    attacker.grit = true;
+    emit(ctx, { type: "grit_gained", unitId: attacker.id });
+  }
+  if (attacker.weapon.type === "explosive") {
+    const sources = getCoverAgainst(state.grid, target.pos, attacker.pos).sources;
+    for (const p of sources) {
+      const was = state.grid.tiles[p.y][p.x];
+      (state.ruins ??= []).push({ pos: { ...p }, tile: was });
+      state.grid.tiles[p.y][p.x] = "open";
+    }
+    if (sources.length > 0) emit(ctx, { type: "cover_destroyed", tiles: sources });
+  }
+  if (attacker.defId === "walker" && result !== "miss") splash(ctx, attacker, target);
+  if (shieldBroke) {
+    target.shieldBroken = SHIELD_BROKEN_TURNS;
+    emit(ctx, { type: "shield_broken", unitId: target.id });
+  }
+  if (target.defId === "walker" && !target.legsDown && target.hp <= target.maxHp * BREAKER_LEGS_AT && target.hp > 0) {
+    target.legsDown = true;
+    emit(ctx, { type: "legs_destroyed", unitId: target.id });
+  }
+  if (result !== "miss" && target.hp <= 0) {
+    loseUnit(ctx, target, "damage");
+    if (state.phase === "player" && attacker.team === "player" && target.team === "enemy" && !attacker.refunded && (hasAbility2(attacker, "reaper_rush") || hasAbility2(attacker, "breacher_drill") && attacker.weapon.id === "sg4")) {
+      attacker.refunded = true;
+      attacker.refundAp = 1;
+    }
+  } else if (target.boss && target.status !== "dead") bossPhase(ctx, target);
+  if (attacker.team === "player") makeNoise(ctx, attacker.pos);
+}
+function splash(ctx, attacker, target) {
+  const hit = ctx.state.units.filter(
+    (u) => u.team === "player" && u.status === "active" && u.id !== target.id && !isTurret(u) && chebyshev(u.pos, target.pos) <= 1
+  );
+  if (hit.length === 0) return;
+  emit(ctx, { type: "splash", unitId: attacker.id, targetIds: hit.map((u) => u.id) });
+  for (const u of hit) applyDirectDamage(ctx, u, BREAKER_SPLASH, "burst");
+}
+function ploughTurn(ctx, core) {
+  const { state, rng } = ctx;
+  const mark = pickMark(state, core);
+  if (mark) {
+    const at = { ...mark.pos };
+    const erased = plough(state, at);
+    if (erased.length > 0) emit(ctx, { type: "cover_destroyed", tiles: erased });
+    const hit = caughtIn(state, at);
+    emit(ctx, { type: "splash", unitId: core.id, targetIds: hit.map((u) => u.id) });
+    for (const u of hit) {
+      const res3 = calculateDamage({
+        roll: rng.int(core.weapon.damage[0], core.weapon.damage[1]),
+        crit: false,
+        graze: false,
+        // Armor takes its share and is left whole: a mortar that stripped it every turn would leave no way to stand.
+        type: "kinetic",
+        armor: u.armor,
+        shield: u.shield
+      });
+      u.shield -= res3.shieldDamage;
+      applyDirectDamage(ctx, u, res3.healthDamage, "burst");
+    }
+  }
+  const walked = stride(state, core);
+  if (walked.erased.length > 0) emit(ctx, { type: "cover_destroyed", tiles: walked.erased });
+  for (const m of walked.moves) {
+    emit(ctx, { type: "moved", unitId: m.unit.id, from: m.from, path: [m.to], dash: false });
+  }
+}
+function callMotes(ctx, unit) {
+  const cfg = CALLERS[unit.defId];
+  const { state } = ctx;
+  if (!cfg || (unit.calls ?? 0) >= cfg.waves || state.turn % cfg.every !== 0) return;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && samePos(u.pos, p));
+  const near = [];
+  for (let radius = 1; radius <= 4 && near.length < cfg.count; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: unit.pos.x + dx, y: unit.pos.y + dy };
+        if (near.length < cfg.count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  if (near.length === 0) return;
+  unit.calls = (unit.calls ?? 0) + 1;
+  const pod = {
+    id: `call_${unit.id}_${unit.calls}`,
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true
+  };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, "mote", pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  state.pods.push(pod);
+  emit(ctx, { type: "enemy_called", unitId: unit.id, unitIds: [...pod.unitIds] });
+}
+function bossPhase(ctx, boss) {
+  const { state } = ctx;
+  if ((boss.phase ?? 1) >= 2 || boss.hp > boss.maxHp / 2) return;
+  boss.phase = 2;
+  boss.cloaked = true;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const count = state.bossMotes ?? KEL_VAS_MOTES;
+  const near = [];
+  for (let radius = 1; radius <= 6 && near.length < count; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const p = { x: boss.pos.x + dx, y: boss.pos.y + dy };
+        if (near.length < count && isWalkable(state.grid, p) && !taken(p)) near.push(p);
+      }
+    }
+  }
+  const pod = {
+    id: "kel_vas_motes",
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true
+  };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  for (const pos of near) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, "mote", pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length > 0) state.pods.push(pod);
+  emit(ctx, { type: "boss_phase", unitId: boss.id, phase: 2, unitIds: [...pod.unitIds] });
+}
+function applyDirectDamage(ctx, unit, amount, cause) {
+  if (unit.status !== "active") return;
+  unit.hp -= amount;
+  unit.hitThisRound = true;
+  interruptHack(ctx.state, unit.id);
+  if (cause === "hazard") emit(ctx, { type: "hazard_damage", unitId: unit.id, amount });
+  if (unit.hp <= 0) loseUnit(ctx, unit, cause);
+}
+function loseUnit(ctx, unit, cause) {
+  unit.hp = 0;
+  interruptHack(ctx.state, unit.id);
+  unit.overwatch = false;
+  unit.hunkered = false;
+  unit.ap = 0;
+  if (unit.team === "player" && cause !== "bleed_out" && !isTurret(unit)) {
+    unit.status = "downed";
+    const care = ctx.state.units.some(
+      (m) => m.team === "player" && m.status === "active" && m.id !== unit.id && hasAbility2(m, "field_care") && chebyshev(m.pos, unit.pos) <= FIELD_CARE_RANGE
+    );
+    unit.bleedTurns = BLEED_OUT_TURNS + (care ? FIELD_CARE_TURNS : 0);
+    emit(ctx, { type: "unit_downed", unitId: unit.id });
+    panicCheck(ctx, unit);
+    return;
+  }
+  unit.status = "dead";
+  unit.bleedTurns = null;
+  emit(ctx, { type: "unit_died", unitId: unit.id, cause });
+  if (unit.team === "player") {
+    if (!isTurret(unit)) panicCheck(ctx, unit);
+    return;
+  }
+  const pod = ctx.state.pods.find((p) => p.id === unit.podId);
+  if (unit.defId === "mote") {
+    const adjacent = ctx.state.units.filter(
+      (u) => u.status === "active" && u.id !== unit.id && chebyshev(u.pos, unit.pos) <= 1
+    );
+    if (adjacent.length > 0) {
+      emit(ctx, { type: "burst", unitId: unit.id, targetIds: adjacent.map((u) => u.id) });
+      for (const u of adjacent) applyDirectDamage(ctx, u, MOTE_BURST_DAMAGE, "burst");
+    }
+  }
+  if (unit.defId === PLOUGH_CORE) {
+    for (const u of ctx.state.units) {
+      if (u.defId === PLOUGH_LEG && u.status !== "dead") loseUnit(ctx, u, cause);
+    }
+  }
+  if (unit.defId === "colossus") {
+    for (const u of ctx.state.units) {
+      if (u.team === "enemy" && u.defId === "colossus" && u.status === "active" && !u.enraged) {
+        u.enraged = true;
+        emit(ctx, { type: "enraged", unitId: u.id });
+      }
+    }
+  }
+  if (pod && pod.leaderId === unit.id) {
+    for (const id of pod.unitIds) {
+      const u = getUnit(ctx.state, id);
+      if (u.defId === "skitter" && u.status !== "dead" && !u.fleeing) {
+        u.fleeing = true;
+        emit(ctx, { type: "enemy_fleeing", unitId: u.id });
+      }
+    }
+  }
+}
+function panicCheck(ctx, fallen) {
+  for (const s of ctx.state.units) {
+    if (s.team !== "player" || s.status !== "active" || s.id === fallen.id || s.panicked) continue;
+    if (distSq(s.pos, fallen.pos) > PANIC_RADIUS * PANIC_RADIUS) continue;
+    const success = ctx.rng.int(1, 100) <= s.will;
+    emit(ctx, { type: "will_check", unitId: s.id, success });
+    if (!success) {
+      s.panicked = true;
+      s.overwatch = false;
+      s.ap = 0;
+      emit(ctx, { type: "panicked", unitId: s.id });
+    }
+  }
+}
+function checkOutcome(ctx) {
+  const { state } = ctx;
+  if (state.outcome !== "ongoing") return;
+  let outcome = null;
+  if (missionVictory(state)) outcome = "victory";
+  else if (activeRoster(state).length === 0) {
+    const out = state.units.some((u) => u.team === "player" && u.status === "evacuated");
+    outcome = !out ? "defeat" : state.objectiveDone ? "victory" : "aborted";
+  }
+  if (outcome === "victory" && !evacZone(state)) {
+    for (const s of state.survivors ?? []) {
+      if (s.status !== "following") continue;
+      s.status = "out";
+      emit(ctx, { type: "survivor_out", survivorId: s.id });
+    }
+  }
+  if (outcome) endBattle(ctx, outcome);
+}
+function endBattle(ctx, outcome) {
+  ctx.state.outcome = outcome;
+  ctx.state.phase = "ended";
+  emit(ctx, { type: "battle_ended", outcome });
+}
+function runEndTurn(ctx) {
+  const { state } = ctx;
+  for (const u of state.units) {
+    if (u.team !== "player" || u.status !== "downed" || u.bleedTurns === null) continue;
+    u.bleedTurns -= 1;
+    emit(ctx, { type: "bleed_tick", unitId: u.id, remaining: u.bleedTurns });
+    if (u.bleedTurns <= 0) loseUnit(ctx, u, "bleed_out");
+  }
+  checkOutcome(ctx);
+  if (state.outcome !== "ongoing") return;
+  state.phase = "enemy";
+  emit(ctx, { type: "turn_started", turn: state.turn, phase: "enemy" });
+  for (const u of state.units) {
+    if (u.team === "enemy") u.ap = AP_PER_TURN + (u.enraged ? BULWARK_ENRAGED_AP : 0);
+  }
+  runPatrols(ctx);
+  checkOutcome(ctx);
+  if (state.outcome !== "ongoing") return;
+  for (const enemy of state.units.filter((u) => u.team === "enemy")) {
+    if (enemy.status === "dead") continue;
+    const pod = state.pods.find((p) => p.id === enemy.podId);
+    if (!pod || !pod.active) continue;
+    runEnemyTurn(ctx, enemy);
+    checkOutcome(ctx);
+    if (state.outcome !== "ongoing") return;
+  }
+  state.phase = "environment";
+  emit(ctx, { type: "turn_started", turn: state.turn, phase: "environment" });
+  for (const u of state.units) {
+    if (u.status === "active" && tileAt(state.grid, u.pos) === "hazard") {
+      applyDirectDamage(ctx, u, HAZARD_DAMAGE, "hazard");
+    }
+  }
+  for (const u of state.units) {
+    if (u.status === "dead" || u.maxShield === 0) continue;
+    if (u.shieldBroken > 0) u.shieldBroken -= 1;
+    else if (!u.hitThisRound && u.shield < u.maxShield) {
+      const amount = Math.min(SHIELD_RECHARGE, u.maxShield - u.shield);
+      u.shield += amount;
+      emit(ctx, { type: "shield_recharged", unitId: u.id, amount });
+    }
+  }
+  for (const u of state.units) u.hitThisRound = false;
+  if (state.domes) {
+    for (const d of state.domes) d.turns -= 1;
+    state.domes = state.domes.filter((d) => d.turns > 0);
+    if (state.domes.length === 0) delete state.domes;
+  }
+  ctx.events.push(...stepSurvivors(state));
+  dropReinforcements(ctx);
+  dropWave(ctx);
+  checkOutcome(ctx);
+  if (state.outcome !== "ongoing") return;
+  const limit = state.mission?.turnLimit;
+  if (limit !== void 0 && state.turn >= limit) {
+    endBattle(ctx, "defeat");
+    return;
+  }
+  state.turn += 1;
+  startPlayerPhase(ctx);
+}
+function dropWave(ctx) {
+  const { state } = ctx;
+  const w2 = state.wave;
+  if (!w2 || w2.done || state.turn < w2.turn) return;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const free = w2.spawns.filter((p) => !taken(p));
+  const pod = { id: "wave", active: true, unitIds: [], leaderId: null, revealed: true };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  w2.units.slice(0, free.length).forEach((defId, i) => {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, defId, free[i], pod.id));
+    pod.unitIds.push(id);
+  });
+  if (pod.unitIds.length === 0) return;
+  w2.done = true;
+  state.pods.push(pod);
+  emit(ctx, {
+    type: "pod_activated",
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: "reinforce"
+  });
+}
+function dropReinforcements(ctx) {
+  const { state } = ctx;
+  const r = state.reinforce;
+  if (!r || r.waves >= r.def.maxWaves || state.turn < r.def.firstTurn) return;
+  if ((state.turn - r.def.firstTurn) % r.def.every !== 0) return;
+  const taken = (p) => state.units.some((u) => isOnBoard(u) && u.pos.x === p.x && u.pos.y === p.y);
+  const free = r.def.spawns.filter((p) => !taken(p) && tileAt(state.grid, p) !== null);
+  const wave = r.waves + 1;
+  const pod = {
+    id: `reinforce_${wave}`,
+    active: true,
+    unitIds: [],
+    leaderId: null,
+    revealed: true
+  };
+  let n = state.units.filter((u) => u.team === "enemy").length + 1;
+  for (const pos of free.slice(0, r.def.count)) {
+    while (getUnit(state, `e${n}`)) n++;
+    const id = `e${n}`;
+    state.units.push(createEnemy(id, r.def.defId, pos, pod.id));
+    pod.unitIds.push(id);
+  }
+  if (pod.unitIds.length === 0) return;
+  r.waves = wave;
+  state.pods.push(pod);
+  emit(ctx, {
+    type: "pod_activated",
+    podId: pod.id,
+    unitIds: [...pod.unitIds],
+    cause: "reinforce"
+  });
+}
+function startPlayerPhase(ctx) {
+  const { state } = ctx;
+  state.phase = "player";
+  emit(ctx, { type: "turn_started", turn: state.turn, phase: "player" });
+  for (const u of state.units) {
+    if (u.team !== "player" || !isOnBoard(u)) continue;
+    u.ap = u.status === "active" && !isTurret(u) ? AP_PER_TURN : 0;
+    u.hunkered = false;
+    u.overwatch = isTurret(u) && u.status === "active";
+  }
+  for (const u of state.units) {
+    delete u.temp;
+    delete u.killZone;
+    delete u.kzLeft;
+    delete u.kzHit;
+    delete u.steady;
+    delete u.deadeye;
+    delete u.runGun;
+    delete u.dashShot;
+    delete u.refunded;
+    delete u.refundAp;
+    if (u.cd) {
+      for (const k of Object.keys(u.cd)) {
+        const left = u.cd[k] - 1;
+        if (left > 0) u.cd[k] = left;
+        else delete u.cd[k];
+      }
+    }
+    if (u.team === "enemy") {
+      delete u.suppressed;
+      delete u.revealed;
+    }
+  }
+  for (const u of state.units) {
+    if (u.team !== "player" || u.status !== "active") continue;
+    const m = auraBonus(state, u).mobility;
+    if (m !== 0) u.temp = { ...u.temp, mobility: m };
+  }
+  for (const u of state.units) {
+    if (u.team !== "player" || u.status !== "active" || !u.panicked) continue;
+    emit(ctx, { type: "panic_acted", unitId: u.id });
+    const flee = pickFleeTile(state, u, livingEnemies(state), 2);
+    if (flee) {
+      const path = findPath(state, u.id, flee.to, 2);
+      performMove(ctx, u, path, flee.dash);
+    }
+    if (u.status === "active") u.hunkered = true;
+    u.panicked = false;
+    u.ap = 0;
+  }
+  checkOutcome(ctx);
+}
+function runPatrols(ctx) {
+  const { state } = ctx;
+  for (const pod of state.pods) {
+    if (pod.active || !pod.patrol) continue;
+    const members = pod.unitIds.map((id) => getUnit(state, id)).filter((u) => u.status !== "dead");
+    if (members.length === 0) continue;
+    const leader = members.find((u) => u.id === pod.leaderId) ?? members[0];
+    const { waypoints } = pod.patrol;
+    if (samePos(leader.pos, waypoints[pod.patrol.next]))
+      pod.patrol.next = (pod.patrol.next + 1) % waypoints.length;
+    walkToward(ctx, leader, waypoints[pod.patrol.next]);
+    if (pod.active) continue;
+    if (samePos(leader.pos, waypoints[pod.patrol.next]))
+      pod.patrol.next = (pod.patrol.next + 1) % waypoints.length;
+    for (const m of members) {
+      if (m.id === leader.id || m.status === "dead") continue;
+      walkToward(ctx, m, leader.pos);
+      if (pod.active) break;
+    }
+    if (pod.active) continue;
+    const seen = state.units.some(
+      (s) => s.team === "player" && s.status === "active" && members.some(
+        (m) => m.status !== "dead" && canSeeFrom(state, m.pos, s.pos, ENEMY_VISION_RANGE)
+      )
+    );
+    if (seen) activatePods(ctx, [pod.id], "seen");
+  }
+}
+function walkToward(ctx, unit, goal) {
+  const { state } = ctx;
+  const field = distanceField(state, goal);
+  const at = (p) => field[p.y][p.x];
+  let best = null;
+  let bestD = at(unit.pos);
+  for (const t of getReachableTiles(state, unit.id, 1)) {
+    const d = at(t);
+    if (d < bestD) {
+      bestD = d;
+      best = { x: t.x, y: t.y };
+    }
+  }
+  if (!best) return;
+  const path = findPath(state, unit.id, best, 1);
+  if (path) performMove(ctx, unit, path, false);
+}
+function runEnemyTurn(ctx, unit) {
+  const { state } = ctx;
+  if (isPlough(unit)) {
+    if (unit.defId === PLOUGH_CORE) ploughTurn(ctx, unit);
+    unit.ap = 0;
+    return;
+  }
+  callMotes(ctx, unit);
+  while (unit.status !== "dead" && unit.ap > 0 && state.outcome === "ongoing") {
+    const d = decideEnemy(state, unit);
+    if (d.kind === "hold") break;
+    if (d.kind === "move") {
+      const cost = d.dash ? 2 : 1;
+      const path = findPath(state, unit.id, d.to, cost);
+      if (!path) break;
+      unit.ap -= cost;
+      performMove(ctx, unit, path, d.dash);
+      continue;
+    }
+    const target = getUnit(state, d.targetId);
+    resolveShot(ctx, unit, target, false);
+    unit.ap = 0;
+  }
+  unit.ap = 0;
+}
+
+// src/shared/battle/mapcheck.ts
+function validateMap(def2) {
+  const errors = [];
+  let grid;
+  try {
+    grid = parseMap(def2);
+  } catch (e2) {
+    return [e2.message];
+  }
+  const walkable = (p) => inBounds(grid, p) && isWalkable(grid, p);
+  const spawns = def2.soldierSpawns;
+  if (spawns.length < 4) errors.push("needs at least 4 soldier spawns");
+  for (const s of spawns) if (!walkable(s)) errors.push(`spawn ${s.x},${s.y} is not walkable`);
+  const lz = def2.landingZone ?? [];
+  for (const s of spawns)
+    if (!lz.some((p) => samePos(p, s)))
+      errors.push(`spawn ${s.x},${s.y} is outside the landing zone`);
+  for (const p of lz) if (!walkable(p)) errors.push(`landing tile ${p.x},${p.y} is not walkable`);
+  const start = spawns[0];
+  const reach = /* @__PURE__ */ new Set();
+  if (start && walkable(start)) {
+    const queue = [start];
+    reach.add(start.y * grid.width + start.x);
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i];
+      for (const n of neighbors8(grid, cur)) {
+        const diag = n.x !== cur.x && n.y !== cur.y;
+        if (!walkable(n) || reach.has(n.y * grid.width + n.x)) continue;
+        if (diag && (!walkable({ x: cur.x + (n.x - cur.x), y: cur.y }) || !walkable({ x: cur.x, y: n.y })))
+          continue;
+        reach.add(n.y * grid.width + n.x);
+        queue.push(n);
+      }
+    }
+  }
+  const reachable2 = (p) => reach.has(p.y * grid.width + p.x);
+  const seenPos = /* @__PURE__ */ new Set();
+  for (const pod of def2.pods) {
+    if (pod.units.length === 0) errors.push(`pod ${pod.id} is empty`);
+    for (const u of pod.units) {
+      const k = `${u.pos.x},${u.pos.y}`;
+      if (!walkable(u.pos)) errors.push(`pod ${pod.id}: unit at ${k} is not on walkable ground`);
+      else if (!reachable2(u.pos))
+        errors.push(`pod ${pod.id}: unit at ${k} cannot be reached from the landing zone`);
+      if (seenPos.has(k)) errors.push(`two units share ${k}`);
+      seenPos.add(k);
+    }
+    for (const w2 of pod.patrol ?? []) {
+      if (!walkable(w2) || !reachable2(w2))
+        errors.push(`pod ${pod.id}: waypoint ${w2.x},${w2.y} is not reachable`);
+    }
+  }
+  const probe = { grid, units: [] };
+  for (const pod of def2.pods) {
+    for (const u of pod.units) {
+      for (const p of lz) {
+        if (canSeeFrom(probe, p, u.pos, VISION_RANGE))
+          errors.push(
+            `pod ${pod.id}: unit at ${u.pos.x},${u.pos.y} is visible from landing tile ${p.x},${p.y}`
+          );
+      }
+    }
+  }
+  return errors;
+}
+
+// src/shared/battle/fortify.ts
+var key2 = (p) => `${p.x},${p.y}`;
+var TAU = Math.PI * 2;
+var turn = (a2, b) => {
+  let d = (a2 - b) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d <= -Math.PI) d += TAU;
+  return d;
+};
+function reserved(map) {
+  const out = /* @__PURE__ */ new Set();
+  for (const p of map.soldierSpawns) out.add(key2(p));
+  for (const p of map.landingZone ?? []) out.add(key2(p));
+  for (const pod of map.pods) for (const u of pod.units) out.add(key2(u.pos));
+  for (const poi of map.pois ?? []) {
+    out.add(key2(poi.pos));
+    for (const a2 of poi.area) out.add(key2(a2));
+  }
+  for (const p of map.turrets ?? []) out.add(key2(p));
+  return out;
+}
+function everyPodReachable(map) {
+  const grid = parseMap(map);
+  const start = map.soldierSpawns[0];
+  if (!start) return true;
+  const seen = /* @__PURE__ */ new Set([key2(start)]);
+  const queue = [start];
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const n = { x: cur.x + dx, y: cur.y + dy };
+        if (!isWalkable(grid, n) || seen.has(key2(n))) continue;
+        if (dx !== 0 && dy !== 0) {
+          if (!isWalkable(grid, { x: cur.x + dx, y: cur.y }) || !isWalkable(grid, { x: cur.x, y: cur.y + dy }))
+            continue;
+        }
+        seen.add(key2(n));
+        queue.push(n);
+      }
+    }
+  }
+  return map.pods.every((pod) => pod.units.every((u) => seen.has(key2(u.pos))));
+}
+function facing(map) {
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const n = Math.max(1, lz.length);
+  const cx = lz.reduce((a2, p) => a2 + p.x, 0) / n;
+  const cy = lz.reduce((a2, p) => a2 + p.y, 0) / n;
+  let radius = 0;
+  for (const p of lz) radius = Math.max(radius, Math.hypot(p.x - cx, p.y - cy));
+  let best = null;
+  let bestD = Infinity;
+  for (const pod of map.pods) {
+    for (const u of pod.units) {
+      const d = Math.hypot(u.pos.x - cx, u.pos.y - cy);
+      if (d < bestD) {
+        bestD = d;
+        best = u.pos;
+      }
+    }
+  }
+  const angle = best ? Math.atan2(best.y - cy, best.x - cx) : -Math.PI / 2;
+  return { cx, cy, angle, radius };
+}
+function placeTurrets(map, count) {
+  if (count <= 0) return [];
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = reserved(map);
+  const f = facing(map);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const want = f.angle + (i === 0 ? 0 : (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * 0.55);
+    let best = null;
+    for (let y = 0; y < grid.height; y++) {
+      for (let x = 0; x < grid.width; x++) {
+        const p = { x, y };
+        if (taken.has(key2(p)) || !isWalkable(grid, p) || grid.tiles[y]?.[x] !== "open") continue;
+        const gap = Math.min(...lz.map((l) => Math.max(Math.abs(l.x - x), Math.abs(l.y - y))));
+        if (gap < 2 || gap > 3) continue;
+        const off = Math.abs(turn(Math.atan2(y - f.cy, x - f.cx), want));
+        const score = off * 10 + gap + (x + y * grid.width) * 1e-6;
+        if (!best || score < best.score) best = { p, score };
+      }
+    }
+    if (!best) break;
+    taken.add(key2(best.p));
+    out.push(best.p);
+  }
+  return out;
+}
+function placeWalls(map, walls, turrets) {
+  const rows = map.rows.map((r) => [...r]);
+  if (walls <= 0) return [...map.rows];
+  const grid = parseMap(map);
+  const taken = reserved({ ...map, turrets });
+  const f = facing(map);
+  const half = Math.min(Math.PI / 2, WALL_HALF_ARC * (1 + 0.4 * (walls - 1)));
+  const arc = [];
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      const d = Math.hypot(x - f.cx, y - f.cy);
+      if (d < WALL_ARC_RADIUS - 0.5 || d >= WALL_ARC_RADIUS + 0.5) continue;
+      const off = turn(Math.atan2(y - f.cy, x - f.cx), f.angle);
+      if (Math.abs(off) > half) continue;
+      const p = { x, y };
+      if (taken.has(key2(p)) || grid.tiles[y]?.[x] !== "open") continue;
+      arc.push({ p, off });
+    }
+  }
+  arc.sort((a2, b) => a2.off - b.off || a2.p.y - b.p.y || a2.p.x - b.p.x);
+  const gaps = new Set(
+    arc.length >= 9 ? [Math.floor(arc.length / 3), Math.floor(2 * arc.length / 3)] : arc.length >= 3 ? [Math.floor(arc.length / 2)] : []
+  );
+  arc.forEach((a2, i) => {
+    if (gaps.has(i)) return;
+    rows[a2.p.y][a2.p.x] = i % 2 === 0 ? "h" : "F";
+  });
+  return rows.map((r) => r.join(""));
+}
+function defenseFortify(map, spec) {
+  const turrets = placeTurrets(map, Math.max(0, Math.floor(spec.turrets)));
+  const pods = map.pods.map((pod) => {
+    const { patrol: _patrol, guard: _guard, ...rest } = pod;
+    void _patrol;
+    void _guard;
+    return { ...rest, assault: true };
+  });
+  const base = { ...map, pods, ...turrets.length > 0 ? { turrets } : {} };
+  if (spec.walls <= 0) return base;
+  const walled = { ...base, rows: placeWalls(base, Math.floor(spec.walls), turrets) };
+  return everyPodReachable(walled) ? walled : base;
+}
+
+// src/data/mapgen/biomes.ts
+function weights(w2) {
+  return {
+    building: 0,
+    yard: 0,
+    plaza: 0,
+    carpark: 0,
+    ruin: 0,
+    graveyard: 0,
+    park: 0,
+    vael: 0,
+    wilds: 0,
+    lz: 0,
+    ...w2
+  };
+}
+var OUTSKIRTS = {
+  id: "outskirts",
+  nameKey: "biome.outskirts.name",
+  plots: ["city_grid", "main_road"],
+  parcelWeights: {
+    building: 10,
+    yard: 3,
+    plaza: 1,
+    carpark: 2,
+    ruin: 2.5,
+    graveyard: 1,
+    park: 1.5,
+    vael: 1.2,
+    wilds: 0.6,
+    lz: 1
+  },
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "day"
+};
+var CANYON = {
+  id: "canyon",
+  nameKey: "biome.canyon.name",
+  plots: ["canyon_floor", "dry_wash"],
+  parcelWeights: weights({ wilds: 10, yard: 4, lz: 1 }),
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "dusk"
+};
+var FARMLAND = {
+  id: "farmland",
+  nameKey: "biome.farmland.name",
+  plots: ["country_road", "field_grid"],
+  parcelWeights: weights({ building: 3, yard: 3, park: 1.5, wilds: 5, lz: 1 }),
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "day"
+};
+var VAEL_SITE = {
+  id: "vael_site",
+  nameKey: "biome.vael_site.name",
+  plots: ["glass_rings", "glass_causeway"],
+  parcelWeights: weights({ vael: 10, yard: 3, lz: 1 }),
+  fallbackMapId: "m1_skirmish",
+  defaultMood: "night",
+  // Vast open glass between the monolith rows is part of the site's identity: allow it to be mostly open.
+  openShareBand: [0.45, 0.92]
+};
+var BIOMES2 = [OUTSKIRTS, CANYON, FARMLAND, VAEL_SITE];
+
+// src/data/mapgen/parcels/dsl.ts
+var POI_MARKS = {
+  T: "terminal",
+  C: "cache",
+  R: "captive",
+  P: "pylon",
+  Y: "vehicle",
+  X: "extraction",
+  E: "defend",
+  L: "landmark",
+  W: "wreck"
+};
+var POD_MARKS = { "1": "interior", "2": "street", "3": "yard" };
+function parseSockets(rows) {
+  const h = rows.length;
+  const w2 = rows[0]?.length ?? 0;
+  const seen = Array.from({ length: h }, () => Array(w2).fill(false));
+  const sockets = [];
+  const clean = rows.map((r) => [...r]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w2; x++) {
+      const ch = rows[y]?.[x];
+      const poi = POI_MARKS[ch];
+      const pod = POD_MARKS[ch];
+      if (!poi && !pod && ch !== "Z" && ch !== "s") continue;
+      if (seen[y]?.[x]) continue;
+      let x0 = x;
+      let y0 = y;
+      let x1 = x;
+      let y1 = y;
+      const stack = [[x, y]];
+      seen[y][x] = true;
+      while (stack.length > 0) {
+        const [cx, cy] = stack.pop();
+        x0 = Math.min(x0, cx);
+        y0 = Math.min(y0, cy);
+        x1 = Math.max(x1, cx);
+        y1 = Math.max(y1, cy);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= w2 || ny >= h || seen[ny]?.[nx]) continue;
+          if (rows[ny]?.[nx] !== ch) continue;
+          seen[ny][nx] = true;
+          stack.push([nx, ny]);
+        }
+      }
+      const rect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      if (poi) sockets.push({ kind: "poi", ...rect, tags: [poi] });
+      else if (pod) sockets.push({ kind: "pod", ...rect, tags: [pod] });
+      else if (ch === "Z") sockets.push({ kind: "lz", ...rect, tags: [] });
+      else sockets.push({ kind: "scatter", ...rect, tags: [] });
+    }
+  }
+  const marks = /* @__PURE__ */ new Set([...Object.keys(POI_MARKS), ...Object.keys(POD_MARKS), "Z", "s"]);
+  for (const line of clean)
+    for (let i = 0; i < line.length; i++) if (marks.has(line[i])) line[i] = ".";
+  return { rows: clean.map((l) => l.join("")), sockets };
+}
+function parcel(spec) {
+  const { rows, sockets } = parseSockets(spec.rows);
+  const buildings = (spec.buildings ?? []).map(([x, y, w2, h]) => ({ x, y, w: w2, h }));
+  return {
+    id: spec.id,
+    kind: spec.kind,
+    biomes: spec.biomes ?? ["outskirts"],
+    rows,
+    ...spec.surfaces ? { surfaces: spec.surfaces } : {},
+    ...buildings.length > 0 ? { buildings } : {},
+    entrances: [...spec.entrances].filter((c2) => "nesw".includes(c2)),
+    sockets,
+    ...spec.weight !== void 0 ? { weight: spec.weight } : {},
+    ...spec.zones ? { zones: spec.zones } : {},
+    ...spec.strict ? { strict: true } : {},
+    ...spec.fixedOrientation ? { fixedOrientation: true } : {}
+  };
+}
+
+// src/data/mapgen/parcels/buildings.ts
+var B_SHOP = parcel({
+  id: "b_shop",
+  kind: "building",
+  entrances: "se",
+  buildings: [[0, 0, 8, 8]],
+  rows: [
+    "FFhFFhFF",
+    //
+    "F..F...F",
+    "F..F.T.F",
+    "F......F",
+    "FF.FFF.F",
+    "Fh.hh..F",
+    "F...1...",
+    "FFh..hFF"
+  ]
+});
+var B_RELAY = parcel({
+  id: "b_relay",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 8, 8]],
+  weight: 0.8,
+  rows: [
+    "FFFhhFFF",
+    //
+    "Fh....hF",
+    "F..T...F",
+    ".......F",
+    "F.hFFh.F",
+    "F...1..F",
+    "Fh....hF",
+    "FFF..FFF"
+  ]
+});
+var B_CLINIC = parcel({
+  id: "b_clinic",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 8]],
+  rows: [
+    "FFhFFFhFFFhFFFhF",
+    //
+    "F...F...F...F..F",
+    "F.R.F...F.h.F..F",
+    "F...F...F..TF..F",
+    "FF.FFF.FFF.FF.FF",
+    "F...hh.1hh.....F",
+    "................",
+    "FFh..hFFFFh..hFF"
+  ]
+});
+var B_WAREHOUSE_A = parcel({
+  id: "b_warehouse_a",
+  kind: "building",
+  entrances: "ws",
+  buildings: [[0, 0, 16, 16]],
+  rows: [
+    "FFFFhFFFFFFFhFFF",
+    //
+    "F........F.....F",
+    "F........F...T.F",
+    "F.hh.hh..F.....F",
+    "F..............F",
+    "F.hh.hh..F.h...F",
+    "F........FFF.FFF",
+    "F......L.......F",
+    "F.hhh..hh..hhh.F",
+    ".......1.......F",
+    "F..............F",
+    "F.hhh..hh..hhh.F",
+    "F..............F",
+    "F.C.........1..F",
+    "F..............F",
+    "FFhF..FFFhF..hFF"
+  ]
+});
+var B_WAREHOUSE_B = parcel({
+  id: "b_warehouse_b",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 8]],
+  rows: [
+    "FFFhFFFFFFFFhFFF",
+    //
+    "F....F.........F",
+    "F.T..F..hh..hh.F",
+    "F....F.........F",
+    "FF.FFF.........F",
+    "F.......h..h...F",
+    ".......1........",
+    "FFFh..FFFFFF..hF"
+  ]
+});
+var B_DEPOT = parcel({
+  id: "b_depot",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 16]],
+  rows: [
+    "FFFFFhFFFFFFhFFF",
+    //
+    "F..............F",
+    "F.hh....hh..FF.F",
+    "F.hh....hh..FF.F",
+    "F..............F",
+    ".......1........",
+    "F..hh......hh..F",
+    "F..............F",
+    "F..............F",
+    "FF.FFFFF.FFFF.FF",
+    "F....F.....F...F",
+    "F.T..F..1..F...F",
+    "F....F.....F...F",
+    "FF.FFFFF.FFFF.FF",
+    "F............C.F",
+    "FFhF..FFFFFF..hF"
+  ]
+});
+var B_APARTMENTS = parcel({
+  id: "b_apartments",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 8, 16]],
+  rows: [
+    "FFhFFhFF",
+    //
+    "F..F...F",
+    "Fh.F..hF",
+    "F......F",
+    "FF.FFFFF",
+    "F......F",
+    "....1..F",
+    "FFFFF.FF",
+    "F..F...F",
+    "Fh.F.T.F",
+    "F......F",
+    "FF.FFFFF",
+    "F..F...F",
+    "F..F.h.F",
+    "F......F",
+    "FFh..hFF"
+  ]
+});
+var B_OFFICE = parcel({
+  id: "b_office",
+  kind: "building",
+  entrances: "wes",
+  buildings: [[0, 0, 16, 8]],
+  rows: [
+    "FhhFFhhFFhhFFhhF",
+    //
+    "F....F.....F...F",
+    "F.hh.F.....F.T.F",
+    "F....F.....F...F",
+    "FF.FFFFF.FFFF.FF",
+    "F..hh....hh....F",
+    ".......1........",
+    "FFFhh.FFFF.hhFFF"
+  ]
+});
+var B_WORKSHOP = parcel({
+  id: "b_workshop",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 8, 16]],
+  rows: [
+    "FFhFFhFF",
+    //
+    "F......F",
+    "F.hh...F",
+    "F.hh...F",
+    "F......F",
+    ".......F",
+    "F......F",
+    "F...hh.F",
+    "F..1hh.F",
+    "F......F",
+    "FFF.FFFF",
+    "F...F..F",
+    "F.C.F.TF",
+    "F...F..F",
+    "F......F",
+    "FFh..hFF"
+  ]
+});
+var B_HALL = parcel({
+  id: "b_hall",
+  kind: "building",
+  entrances: "sw",
+  buildings: [[0, 0, 16, 16]],
+  weight: 0.9,
+  rows: [
+    "FFFFhFFhhFFhFFFF",
+    //
+    "F...F......F...F",
+    "F.C.F..hh..F.T.F",
+    "F...F......F...F",
+    "FF.FF......FF.FF",
+    "F..............F",
+    "F.hhh......hhh.F",
+    "F.hhh......hhh.F",
+    "F..............F",
+    "F.hhh......hhh.F",
+    "F.hhh..1...hhh.F",
+    "F.hhh......hhh.F",
+    "F..............F",
+    ".......L.......F",
+    "F..............F",
+    "FFhFFF..FFFFhFFF"
+  ]
+});
+var B_HOUSE_YARD = parcel({
+  id: "b_house_yard",
+  kind: "building",
+  entrances: "nes",
+  buildings: [[0, 0, 8, 8]],
+  rows: [
+    "FFhFFhFF........",
+    //
+    "F..F...F.ss.....",
+    "F..F.T.F.ss..h..",
+    "F......F........",
+    "FF.FFF.F....3...",
+    "Fh.hh..F.h......",
+    "F...1...........",
+    "FFh..hFF....hh.."
+  ]
+});
+var SOLID_DOCK = parcel({
+  id: "solid_dock",
+  kind: "building",
+  entrances: "s",
+  weight: 0.7,
+  rows: [
+    "FFFFFFFF",
+    //
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FFFFFFFF",
+    "FF2..hFF",
+    "FF....FF"
+  ]
+});
+var SOLID_ARCADE = parcel({
+  id: "solid_arcade",
+  kind: "building",
+  entrances: "s",
+  weight: 0.7,
+  rows: [
+    "FFFFFFFFFFFFFFFF",
+    //
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFFF........FFFF",
+    "FFF..2h...h....F"
+  ]
+});
+var SOLID_ALLEY = parcel({
+  id: "solid_alley",
+  kind: "building",
+  entrances: "ns",
+  weight: 0.8,
+  rows: [
+    "FFFFFFF..FFFFFFF",
+    //
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFFh.FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF.2FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF.hFFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF",
+    "FFFFFFF..FFFFFFF"
+  ]
+});
+
+// src/data/mapgen/parcels/paint.ts
+var SOLID = "hFD";
+var Stamp = class {
+  constructor(w2, h, seed, surface = "d") {
+    this.w = w2;
+    this.h = h;
+    this.rng = new Rng(seed * 7919 + 13);
+    this.t = Array.from({ length: h }, () => Array(w2).fill("."));
+    this.s = Array.from({ length: h }, () => Array(w2).fill(surface));
+    this.keep = Array.from({ length: h }, () => Array(w2).fill(false));
+  }
+  w;
+  h;
+  t;
+  s;
+  rng;
+  keep;
+  footprints = [];
+  inside(x, y) {
+    return x >= 0 && y >= 0 && x < this.w && y < this.h;
+  }
+  get(x, y) {
+    return this.t[y]?.[x] ?? "F";
+  }
+  solid(x, y) {
+    return !this.inside(x, y) || SOLID.includes(this.get(x, y));
+  }
+  put(x, y, ch) {
+    if (this.inside(x, y)) this.t[y][x] = ch;
+    return this;
+  }
+  rect(x, y, w2, h, ch) {
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w2; i++) this.put(i, j, ch);
+    return this;
+  }
+  surf(x, y, w2, h, ch) {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w2; i++) if (this.inside(i, j)) this.s[j][i] = ch;
+    return this;
+  }
+  surfEllipse(cx, cy, rx, ry, ch) {
+    for (let j = 0; j < this.h; j++)
+      for (let i = 0; i < this.w; i++)
+        if (((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2 <= 1) this.s[j][i] = ch;
+    return this;
+  }
+  /** Surface of every tile currently holding `ch` (e.g. paint the surface under all crop rows). */
+  surfWhere(ch, surface) {
+    for (let j = 0; j < this.h; j++)
+      for (let i = 0; i < this.w; i++)
+        if (this.get(i, j) === ch) this.s[j][i] = surface;
+    return this;
+  }
+  line(x0, y0, x1, y1, ch) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= n; i++)
+      this.put(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), ch);
+    return this;
+  }
+  /** Rim of a rectangle. */
+  frame(x, y, w2, h, ch) {
+    for (let i = x; i < x + w2; i++) this.put(i, y, ch).put(i, y + h - 1, ch);
+    for (let j = y; j < y + h; j++) this.put(x, j, ch).put(x + w2 - 1, j, ch);
+    return this;
+  }
+  /** Filled ellipse, with a ragged edge when `rough` > 0 (only over tiles accepted by `over`). */
+  blob(cx, cy, rx, ry, ch, rough = 0.15, over = ".") {
+    for (let j = Math.floor(cy - ry - 1); j <= Math.ceil(cy + ry + 1); j++)
+      for (let i = Math.floor(cx - rx - 1); i <= Math.ceil(cx + rx + 1); i++) {
+        if (!this.inside(i, j) || !over.includes(this.get(i, j)) || this.keep[j]?.[i]) continue;
+        const d = ((i - cx) / rx) ** 2 + ((j - cy) / ry) ** 2;
+        if (d <= 1 - rough * this.rng.next()) this.put(i, j, ch);
+      }
+    return this;
+  }
+  /**
+   * Fill from one side with a ragged boundary: the solid mass is `depth` tiles deep (+/- jitter) on `side`,
+   * the rest stays open fringe. The boundary wanders by at most one tile per step.
+   */
+  cliff(side, depth, jitter = 1, ch = "F") {
+    const along = side === "n" || side === "s" ? this.w : this.h;
+    const across = side === "n" || side === "s" ? this.h : this.w;
+    let d = depth;
+    for (let a2 = 0; a2 < along; a2++) {
+      d = Math.max(1, Math.min(across - 2, d + this.rng.int(-jitter, jitter)));
+      if (Math.abs(d - depth) > jitter + 1) d = depth;
+      for (let k = 0; k < d; k++) {
+        const x = side === "w" ? k : side === "e" ? this.w - 1 - k : a2;
+        const y = side === "n" ? k : side === "s" ? this.h - 1 - k : a2;
+        this.put(x, y, ch);
+      }
+    }
+    return this;
+  }
+  /** Open the outermost ring of tiles on the given sides (neighbouring parcels then always connect). */
+  clearEdge(sides = "nesw") {
+    const x0 = sides.includes("w") ? 0 : 1;
+    const x1 = sides.includes("e") ? this.w - 1 : this.w - 2;
+    const y0 = sides.includes("n") ? 0 : 1;
+    const y1 = sides.includes("s") ? this.h - 1 : this.h - 2;
+    for (let i = x0; i <= x1; i++) {
+      if (sides.includes("n") && !this.inFootprint(i, 0)) this.put(i, 0, ".");
+      if (sides.includes("s") && !this.inFootprint(i, this.h - 1)) this.put(i, this.h - 1, ".");
+    }
+    for (let j = y0; j <= y1; j++) {
+      if (sides.includes("w") && !this.inFootprint(0, j)) this.put(0, j, ".");
+      if (sides.includes("e") && !this.inFootprint(this.w - 1, j)) this.put(this.w - 1, j, ".");
+    }
+    return this;
+  }
+  /**
+   * A hedge (or wall) round the stamp with one gap of `gap` tiles per side, at a random place off the corners.
+   * Draw it last: it replaces whatever stands on the rim, except building walls and markers.
+   */
+  hedgeRing(sides = "nesw", gap = 3, ch = "F") {
+    for (const side of ["n", "e", "s", "w"]) {
+      if (!sides.includes(side)) continue;
+      const len = side === "n" || side === "s" ? this.w : this.h;
+      const g0 = this.rng.int(1, len - gap - 1);
+      for (let i = 0; i < len; i++) {
+        if (i >= g0 && i < g0 + gap) continue;
+        const x = side === "w" ? 0 : side === "e" ? this.w - 1 : i;
+        const y = side === "n" ? 0 : side === "s" ? this.h - 1 : i;
+        if (!this.inFootprint(x, y) && ".".includes(this.get(x, y))) this.put(x, y, ch);
+      }
+    }
+    return this;
+  }
+  /** Reserve tiles so later random scatter/blobs leave them alone. */
+  reserve(x, y, w2, h) {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w2; i++) if (this.inside(i, j)) this.keep[j][i] = true;
+    return this;
+  }
+  /** Marker letter(s); the tiles become open ground (a marker is never solid). */
+  mark(x, y, ch, w2 = 1, h = 1) {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w2; i++) {
+        if (!this.inside(i, j)) throw new Error(`mark ${ch} at ${i},${j} is outside the stamp`);
+        this.put(i, j, ch);
+      }
+    return this.reserve(x - 1, y - 1, w2 + 2, h + 2);
+  }
+  /** A pod socket: clears a 5x5 patch of loose cover round (cx, cy) first (not building walls). */
+  pod(cx, cy, tag = "2") {
+    if (tag !== "1") {
+      for (let j = cy - 2; j <= cy + 2; j++)
+        for (let i = cx - 2; i <= cx + 2; i++)
+          if (this.inside(i, j) && !this.inFootprint(i, j)) this.put(i, j, ".");
+    }
+    return this.mark(cx - 1, cy - 1, tag, 3, 3).reserve(cx - 2, cy - 2, 5, 5);
+  }
+  reserved(x, y) {
+    return this.keep[y]?.[x] ?? false;
+  }
+  /** True when any of the eight neighbours of (x, y) is solid. */
+  solidAround(x, y) {
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) if ((i || j) && this.solid(x + i, y + j)) return true;
+    return false;
+  }
+  inFootprint(x, y) {
+    return this.footprints.some(
+      ([bx, by, bw, bh]) => x >= bx && y >= by && x < bx + bw && y < by + bh
+    );
+  }
+  /**
+   * Scatter `n` single-tile objects on open ground, each with `gap` clear tiles round it (so they never
+   * pinch a lane shut). `region` limits the area, `margin` keeps the parcel edge clear for neighbours.
+   */
+  scatter(ch, n, opts = {}) {
+    const [rx, ry, rw, rh] = opts.region ?? [0, 0, this.w, this.h];
+    const gap = opts.gap ?? 1;
+    const margin = opts.margin ?? 1;
+    let placed = 0;
+    for (let tries = 0; tries < n * 40 && placed < n; tries++) {
+      const x = this.rng.int(rx, rx + rw - 1);
+      const y = this.rng.int(ry, ry + rh - 1);
+      if (x < margin || y < margin || x >= this.w - margin || y >= this.h - margin) continue;
+      if (this.get(x, y) !== "." || this.keep[y]?.[x] || this.inFootprint(x, y)) continue;
+      let clear = true;
+      for (let j = -gap; j <= gap && clear; j++)
+        for (let i = -gap; i <= gap; i++) if ((i || j) && this.solid(x + i, y + j)) clear = false;
+      if (!clear) continue;
+      this.put(x, y, ch);
+      placed++;
+    }
+    return this;
+  }
+  /**
+   * A walk-in building: wall ring `F` (corners always), `h` windows, doorways `.`, floor surface inside.
+   * `doors` are tile positions on the ring. The footprint is recorded for the parcel.
+   */
+  building(x, y, w2, h, doors, opts = {}) {
+    this.rect(x, y, w2, h, ".").frame(x, y, w2, h, opts.wall ?? "F");
+    for (const [dx, dy] of doors) this.put(dx, dy, ".");
+    for (const [wx, wy] of opts.windows ?? []) this.put(wx, wy, "h");
+    this.surf(x, y, w2, h, opts.floor ?? "p");
+    this.footprints.push([x, y, w2, h]);
+    return this.reserve(x, y, w2, h);
+  }
+  /**
+   * Make the stamp one walkable area: a pocket holding a marker is joined to the main area by cutting the
+   * shortest corridor through the rock (never through a building wall); any other pocket is filled in.
+   */
+  seal() {
+    const MARKERS = "TCRPYXELZs123";
+    for (let round = 0; round < 12; round++) {
+      const comps = this.components();
+      if (comps.length <= 1) return this;
+      const main = comps.reduce(
+        (a2, c2) => c2.length > a2.length ? c2 : a2,
+        comps[0]
+      );
+      const stray = comps.find(
+        (c2) => c2 !== main && c2.some(([x, y]) => MARKERS.includes(this.get(x, y)))
+      );
+      if (!stray) {
+        for (const comp of comps) if (comp !== main) for (const [x, y] of comp) this.put(x, y, "F");
+        return this;
+      }
+      const inMain = new Set(main.map(([x, y]) => y * this.w + x));
+      const prev = /* @__PURE__ */ new Map();
+      const queue = stray.map(([x, y]) => y * this.w + x);
+      for (const q of queue) prev.set(q, -1);
+      let hit = -1;
+      for (let i = 0; i < queue.length && hit < 0; i++) {
+        const cur = queue[i];
+        const cx = cur % this.w;
+        const cy = (cur - cx) / this.w;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (!this.inside(nx, ny) || this.inFootprint(nx, ny)) continue;
+          const ni = ny * this.w + nx;
+          if (prev.has(ni)) continue;
+          prev.set(ni, cur);
+          if (inMain.has(ni)) {
+            hit = ni;
+            break;
+          }
+          queue.push(ni);
+        }
+      }
+      if (hit < 0) throw new Error("stamp has a marker pocket that cannot be connected");
+      for (let at = prev.get(hit); at >= 0; at = prev.get(at))
+        this.put(at % this.w, Math.floor(at / this.w), ".");
+    }
+    return this;
+  }
+  components() {
+    const seen = Array.from({ length: this.h }, () => Array(this.w).fill(false));
+    const comps = [];
+    for (let y = 0; y < this.h; y++)
+      for (let x = 0; x < this.w; x++) {
+        if (this.solid(x, y) || seen[y][x]) continue;
+        const comp = [[x, y]];
+        seen[y][x] = true;
+        for (let q = 0; q < comp.length; q++) {
+          const [cx, cy] = comp[q];
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1]
+          ]) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (this.solid(nx, ny) || seen[ny][nx]) continue;
+            seen[ny][nx] = true;
+            comp.push([nx, ny]);
+          }
+        }
+        comps.push(comp);
+      }
+    return comps;
+  }
+  /** Share of walkable tiles (for authoring checks). */
+  openShare() {
+    let open = 0;
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (!this.solid(x, y)) open++;
+    return open / (this.w * this.h);
+  }
+  build(spec) {
+    this.seal();
+    const rows = this.t.map((r) => r.join(""));
+    const open = (x, y) => !this.solid(x, y);
+    let entrances = "";
+    if (rows[0]?.split("").some((_, x) => open(x, 0))) entrances += "n";
+    if (rows.some((_, y) => open(this.w - 1, y))) entrances += "e";
+    if (rows[0]?.split("").some((_, x) => open(x, this.h - 1))) entrances += "s";
+    if (rows.some((_, y) => open(0, y))) entrances += "w";
+    return parcel({
+      id: spec.id,
+      kind: spec.kind,
+      rows,
+      surfaces: this.s.map((r) => r.join("")),
+      entrances,
+      biomes: [spec.biome],
+      zones: spec.zones,
+      ...spec.strict ? { strict: true } : {},
+      ...this.footprints.length > 0 ? { buildings: this.footprints } : {},
+      ...spec.weight !== void 0 ? { weight: spec.weight } : {}
+    });
+  }
+};
+
+// src/data/mapgen/parcels/canyon.ts
+var B = "canyon";
+var FLOOR = ["floor"];
+var FLOOR_WASH = ["floor", "wash"];
+function dust(st, n) {
+  for (let i = 0; i < n; i++)
+    st.surfEllipse(
+      st.rng.int(0, st.w - 1),
+      st.rng.int(0, st.h - 1),
+      st.rng.int(2, 4),
+      st.rng.int(2, 3),
+      "d"
+    );
+  return st;
+}
+function boulders(id, w2, h, seed, big, small2, opts = {}) {
+  const st = dust(new Stamp(w2, h, seed, "r"), opts.dust ?? 3);
+  for (const [x, y] of opts.pods ?? []) st.pod(x, y, "2");
+  for (let i = 0; i < big; i++) {
+    const rx = st.rng.int(1, 2);
+    const ry = st.rng.int(1, 2);
+    st.blob(st.rng.int(2, w2 - 3), st.rng.int(2, h - 3), rx + 0.6, ry + 0.4, "F", 0.25);
+  }
+  st.scatter("h", small2, { gap: 1 });
+  st.clearEdge();
+  opts.marks?.(st);
+  return st.build({
+    id,
+    kind: "wilds",
+    biome: B,
+    zones: opts.zones ?? FLOOR_WASH,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var CANYON_BOULDERS_A = boulders("canyon_boulders_a", 8, 8, 1, 2, 3);
+var CANYON_BOULDERS_B = boulders("canyon_boulders_b", 8, 8, 2, 3, 2, { dust: 2 });
+var CANYON_SCRUB = (() => {
+  const st = dust(new Stamp(8, 8, 3, "r"), 4);
+  st.surfEllipse(3, 4, 3, 2, "g").surfEllipse(6, 2, 1.5, 1.5, "g");
+  st.mark(1, 1, "s", 3, 2);
+  st.scatter("h", 3, { gap: 1 });
+  st.blob(5.5, 5.5, 1.3, 1.1, "F", 0.2);
+  st.clearEdge();
+  return st.build({ id: "canyon_scrub", kind: "wilds", biome: B, zones: FLOOR_WASH, weight: 0.8 });
+})();
+var CANYON_OUTCROP = (() => {
+  const st = dust(new Stamp(8, 8, 4, "r"), 2);
+  st.blob(3.5, 3.5, 2.3, 2, "F", 0.3);
+  st.mark(3, 3, "L");
+  st.scatter("h", 3, { gap: 1 });
+  st.clearEdge();
+  return st.build({ id: "canyon_outcrop", kind: "wilds", biome: B, zones: FLOOR_WASH });
+})();
+var CANYON_BOULDER_FIELD = boulders("canyon_boulder_field", 8, 16, 5, 4, 5, {
+  pods: [[4, 11]],
+  zones: FLOOR_WASH,
+  marks: (st) => st.mark(4, 3, "T").mark(1, 5, "E", 2, 2)
+});
+var CANYON_SCRUB_FLATS = (() => {
+  const st = dust(new Stamp(8, 16, 6, "r"), 5);
+  st.surfEllipse(4, 5, 3.5, 3, "g").surfEllipse(3, 12, 3, 2, "g");
+  st.blob(2.5, 3, 1.6, 1.6, "F", 0.25).blob(5.5, 10, 1.6, 1.8, "F", 0.25);
+  st.pod(4, 8, "2");
+  st.mark(5, 13, "C");
+  st.mark(1, 13, "X", 2, 2);
+  st.scatter("h", 6, { gap: 1 });
+  st.mark(1, 4, "s", 3, 2);
+  st.clearEdge();
+  return st.build({ id: "canyon_scrub_flats", kind: "wilds", biome: B, zones: FLOOR_WASH });
+})();
+var MINERS_CAMP_SMALL = (() => {
+  const st = new Stamp(8, 16, 7, "d");
+  st.surf(0, 0, 8, 16, "r").surfEllipse(4, 8, 4, 6, "d");
+  st.building(1, 2, 6, 5, [[3, 6]], { windows: [[4, 2]], floor: "d" });
+  st.put(2, 3, "h").put(5, 3, "h");
+  st.mark(3, 4, "T");
+  st.mark(4, 4, "1", 2, 1);
+  st.building(1, 10, 3, 4, [[2, 10]], { floor: "d" });
+  st.rect(5, 11, 2, 1, "h").put(6, 13, "h");
+  st.pod(5, 9, "2");
+  st.mark(6, 7, "s");
+  st.clearEdge();
+  return st.build({ id: "miners_camp_small", kind: "yard", biome: B, zones: FLOOR });
+})();
+var CANYON_BOULDER_FIELD_BIG = boulders("canyon_boulder_field_big", 16, 16, 8, 8, 9, {
+  pods: [
+    [4, 11],
+    [12, 4]
+  ],
+  zones: FLOOR,
+  dust: 5,
+  marks: (st) => st.mark(8, 9, "X", 2, 2).mark(8, 2, "L")
+});
+var WRECKED_LANDER = (() => {
+  const st = dust(new Stamp(16, 16, 9, "r"), 4);
+  st.building(
+    3,
+    3,
+    10,
+    7,
+    [
+      [7, 3],
+      [3, 6],
+      [12, 6],
+      [7, 9]
+    ],
+    {
+      windows: [
+        [5, 3],
+        [9, 3],
+        [5, 9],
+        [9, 9]
+      ],
+      floor: "d"
+    }
+  );
+  st.put(7, 5, "F").put(8, 5, "F").put(7, 7, "h").put(9, 7, "h");
+  st.mark(5, 6, "T");
+  st.mark(10, 6, "1", 2, 1);
+  st.rect(14, 5, 1, 4, "F");
+  st.mark(14, 6, "L");
+  st.rect(1, 12, 2, 1, "h").put(5, 12, "h").put(11, 13, "h").rect(13, 12, 2, 1, "h");
+  st.pod(3, 13, "2");
+  st.pod(11, 1, "2");
+  st.mark(8, 12, "C");
+  st.mark(0, 8, "s", 2, 2);
+  st.clearEdge();
+  return st.build({ id: "wrecked_lander", kind: "wilds", biome: B, zones: FLOOR, weight: 1.2 });
+})();
+var MINERS_CAMP = (() => {
+  const st = new Stamp(16, 16, 10, "d");
+  st.surf(0, 0, 16, 16, "r").surfEllipse(8, 8, 7, 7, "d");
+  st.building(
+    1,
+    1,
+    7,
+    5,
+    [
+      [4, 5],
+      [7, 3]
+    ],
+    {
+      windows: [
+        [3, 1],
+        [5, 1]
+      ],
+      floor: "d"
+    }
+  );
+  st.mark(2, 3, "T");
+  st.mark(5, 3, "1", 1, 2);
+  st.building(11, 1, 4, 4, [[12, 4]], { floor: "d" });
+  st.building(11, 10, 4, 4, [[11, 11]], { floor: "d" });
+  st.rect(2, 9, 4, 2, "F").rect(2, 12, 3, 1, "h");
+  st.mark(8, 7, "E", 3, 3);
+  st.rect(7, 6, 1, 1, "h").rect(11, 8, 1, 1, "h").put(7, 11, "h");
+  st.mark(13, 7, "C");
+  st.mark(8, 13, "X", 3, 2);
+  st.pod(4, 8, "3");
+  st.pod(9, 1, "2");
+  st.mark(0, 12, "s", 2, 3);
+  st.clearEdge("nesw");
+  return st.build({ id: "miners_camp", kind: "yard", biome: B, zones: FLOOR, weight: 1.1 });
+})();
+var CANYON_ROCK_GARDEN = (() => {
+  const st = dust(new Stamp(16, 16, 11, "r"), 5);
+  st.blob(7.5, 7.5, 2.2, 3, "F", 0.15);
+  st.mark(8, 6, "L");
+  st.blob(3, 3, 1.5, 1.5, "F", 0.2).blob(12.5, 12, 1.8, 1.4, "F", 0.2).blob(12, 3.5, 1.2, 1.6, "F", 0.2);
+  st.pod(3, 11, "2");
+  st.pod(12, 8, "2");
+  st.mark(5, 14, "T");
+  st.scatter("h", 9, { gap: 1 });
+  st.mark(1, 6, "s", 2, 2);
+  st.clearEdge();
+  return st.build({ id: "canyon_rock_garden", kind: "wilds", biome: B, zones: FLOOR });
+})();
+var DRY_WASH_STRIP = (() => {
+  const st = new Stamp(8, 16, 12, "r");
+  st.surf(1, 0, 6, 16, "d");
+  st.cliff("w", 1, 1).cliff("e", 1, 1);
+  st.blob(4, 5, 1.5, 1.4, "h", 0.3).blob(3.5, 11, 1.4, 1.6, "F", 0.3);
+  st.pod(4, 8, "2");
+  st.scatter("h", 4, { gap: 1 });
+  st.clearEdge("ns");
+  return st.build({
+    id: "dry_wash_strip",
+    kind: "wilds",
+    biome: B,
+    zones: ["wash"],
+    strict: true,
+    weight: 1.5
+  });
+})();
+var DRY_WASH_WIDE = (() => {
+  const st = new Stamp(16, 16, 13, "r");
+  st.surf(0, 4, 16, 8, "d");
+  st.cliff("n", 2, 1).cliff("s", 2, 1);
+  st.blob(4, 8, 2, 1.2, "F", 0.3).blob(11, 7, 1.6, 1.4, "F", 0.3).blob(8, 9.5, 1.2, 1, "h", 0.3);
+  st.pod(3, 6, "2");
+  st.pod(13, 9, "2");
+  st.mark(8, 6, "C");
+  st.mark(1, 11, "E", 2, 2);
+  st.scatter("h", 6, { gap: 1, region: [0, 4, 16, 8] });
+  st.clearEdge();
+  return st.build({ id: "dry_wash_wide", kind: "wilds", biome: B, zones: ["wash"], weight: 1.2 });
+})();
+function corridor(id, w2, h, seed, open, opts = {}) {
+  const st = dust(new Stamp(w2, h, seed, "r"), 3);
+  const wall = opts.wall ?? 2;
+  for (const side of ["n", "e", "s", "w"])
+    if (!open.includes(side)) st.cliff(side, wall, 1);
+  for (const [x, y] of opts.pods ?? []) st.pod(x, y, "2");
+  opts.marks?.(st);
+  st.scatter("h", Math.round(w2 * h / 20), { gap: 1 });
+  for (let i = 0; i < (opts.boulders ?? 1); i++)
+    st.blob(st.rng.int(3, w2 - 4), st.rng.int(3, h - 4), 1.4, 1.2, "F", 0.3);
+  st.clearEdge(open);
+  return st.build({
+    id,
+    kind: "wilds",
+    biome: B,
+    zones: FLOOR_WASH,
+    strict: true,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var CANYON_PASS = corridor("canyon_pass", 8, 8, 30, "ns", { weight: 1.6 });
+var CANYON_BEND = corridor("canyon_bend", 8, 8, 31, "ne", { weight: 1.6 });
+var CANYON_NOOK = corridor("canyon_nook", 8, 8, 32, "n", {
+  weight: 1.2,
+  boulders: 0,
+  marks: (st) => st.mark(3, 5, "C")
+});
+var CANYON_GORGE = corridor("canyon_gorge", 8, 16, 33, "ns", {
+  weight: 1.6,
+  boulders: 2,
+  pods: [[4, 8]]
+});
+var CANYON_GORGE_CAMP = corridor("canyon_gorge_camp", 8, 16, 34, "ns", {
+  weight: 1.2,
+  boulders: 1,
+  marks: (st) => st.mark(4, 12, "T").mark(2, 4, "E", 3, 2)
+});
+function mesa(id, w2, h, seed, opts) {
+  const st = new Stamp(w2, h, seed, "r");
+  const top = h - 4;
+  st.rect(0, 0, w2, h, "F");
+  st.rect(1, 1, w2 - 2, top, "^");
+  st.rect(1, h - 1, w2 - 2, 1, ".");
+  for (const rx of opts.ramps) st.rect(rx, top, 2, h - 1 - top, "^");
+  for (const [x, y] of opts.pods ?? [])
+    st.mark(x - 1, y - 1, "2", 3, 3).reserve(x - 2, y - 2, 5, 5);
+  opts.marks?.(st);
+  for (let i = 0; i < (opts.cover ?? 5); i++)
+    st.scatter(i % 3 === 0 ? "F" : "h", 1, { gap: 1, region: [1, 1, w2 - 2, top] });
+  st.surf(1, 3, w2 - 2, h - 4, "d").surf(1, 1, w2 - 2, 2, "r");
+  return st.build({
+    id,
+    kind: "wilds",
+    biome: B,
+    zones: ["mesa"],
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var MESA_KNOB = mesa("mesa_knob", 8, 8, 14, {
+  ramps: [3],
+  cover: 1,
+  weight: 0.8,
+  marks: (st) => st.mark(5, 2, "L")
+});
+var MESA_SHELF_LONG = mesa("mesa_shelf_long", 16, 8, 24, {
+  ramps: [6],
+  cover: 3,
+  weight: 0.9
+});
+var MESA_SHELF = mesa("mesa_shelf", 8, 16, 15, {
+  ramps: [3],
+  cover: 4,
+  pods: [[4, 5]],
+  marks: (st) => st.mark(4, 10, "L")
+});
+var MESA_SHELF_WIDE = mesa("mesa_shelf_wide", 16, 16, 16, {
+  ramps: [3, 11],
+  cover: 9,
+  pods: [[6, 5]],
+  marks: (st) => st.mark(12, 4, "C")
+});
+var MESA_BUTTE = mesa("mesa_butte", 16, 16, 17, {
+  ramps: [7],
+  cover: 6,
+  weight: 1.2,
+  pods: [
+    [4, 8],
+    [12, 5]
+  ],
+  marks: (st) => {
+    st.rect(7, 3, 2, 2, "F");
+    st.mark(8, 6, "T");
+    st.mark(8, 1, "L");
+  }
+});
+function cliffWall(id, w2, h, seed, depth, notch = false, weight) {
+  const st = new Stamp(w2, h, seed, "r");
+  st.cliff("n", depth, 1);
+  st.surf(0, depth, w2, h - depth, "d");
+  st.surf(0, 0, w2, depth, "r");
+  st.rect(0, h - 2, w2, 2, ".");
+  st.scatter("h", Math.round(w2 / 4), { region: [0, depth + 1, w2, h - depth - 2], gap: 1 });
+  if (notch) st.rect(w2 >> 1, depth - 2, 2, 3, ".");
+  return st.build({ id, kind: "wilds", biome: B, zones: ["cliff"], ...weight ? { weight } : {} });
+}
+var CLIFF_WALL_A = cliffWall("cliff_wall_a", 8, 8, 18, 5);
+var CLIFF_WALL_B = cliffWall("cliff_wall_b", 8, 8, 19, 5, true);
+var CLIFF_WALL_C = cliffWall("cliff_wall_c", 8, 16, 20, 11);
+var CLIFF_WALL_D = cliffWall("cliff_wall_d", 8, 16, 21, 10, true);
+var CLIFF_WALL_E = cliffWall("cliff_wall_e", 16, 8, 25, 5);
+var CLIFF_WALL_F = cliffWall("cliff_wall_f", 16, 8, 26, 5, true);
+var LZ_CANYON_POCKET = (() => {
+  const st = new Stamp(16, 16, 22, "r");
+  st.rect(0, 0, 16, 16, "F").rect(1, 1, 14, 14, ".").rect(1, 15, 14, 1, ".");
+  st.mark(3, 3, "Z", 8, 5);
+  st.surf(1, 1, 14, 15, "d");
+  st.rect(12, 2, 2, 1, "h").put(2, 10, "h").put(13, 12, "h").put(5, 11, "h");
+  st.blob(13, 6, 1.4, 1.6, "F", 0.2);
+  st.rect(1, 13, 3, 2, "F").rect(12, 13, 3, 2, "F");
+  return st.build({ id: "lz_canyon_pocket", kind: "lz", biome: B, zones: [] });
+})();
+var LZ_CANYON_LEDGE = (() => {
+  const st = new Stamp(8, 16, 23, "r");
+  st.rect(0, 0, 8, 16, "F").rect(1, 1, 6, 14, ".").rect(1, 15, 6, 1, ".");
+  st.mark(1, 3, "Z", 5, 4);
+  st.surf(1, 1, 6, 15, "d");
+  st.put(6, 9, "h").put(1, 10, "h").put(5, 12, "h").put(2, 13, "h");
+  st.rect(5, 7, 2, 1, "F");
+  return st.build({ id: "lz_canyon_ledge", kind: "lz", biome: B, zones: [] });
+})();
+var CANYON_PARCELS = [
+  CANYON_PASS,
+  CANYON_BEND,
+  CANYON_NOOK,
+  CANYON_GORGE,
+  CANYON_GORGE_CAMP,
+  CANYON_BOULDERS_A,
+  CANYON_BOULDERS_B,
+  CANYON_SCRUB,
+  CANYON_OUTCROP,
+  CANYON_BOULDER_FIELD,
+  CANYON_SCRUB_FLATS,
+  MINERS_CAMP_SMALL,
+  CANYON_BOULDER_FIELD_BIG,
+  WRECKED_LANDER,
+  MINERS_CAMP,
+  CANYON_ROCK_GARDEN,
+  DRY_WASH_STRIP,
+  DRY_WASH_WIDE,
+  MESA_KNOB,
+  MESA_SHELF,
+  MESA_SHELF_LONG,
+  MESA_SHELF_WIDE,
+  MESA_BUTTE,
+  CLIFF_WALL_A,
+  CLIFF_WALL_B,
+  CLIFF_WALL_C,
+  CLIFF_WALL_D,
+  CLIFF_WALL_E,
+  CLIFF_WALL_F,
+  LZ_CANYON_POCKET,
+  LZ_CANYON_LEDGE
+];
+
+// src/data/mapgen/parcels/crashsite.ts
+var ROWS = [
+  "................",
+  //
+  ".s..h......h....",
+  "..hh.FFFFh....s.",
+  "......FFFFFW....",
+  "......FFFFF.3...",
+  "..hh.FFFFh......",
+  ".h.........h.sC.",
+  "................"
+];
+function furrow(mark) {
+  return [
+    "................",
+    ".." + mark.repeat(4) + "..........",
+    "." + mark.repeat(8) + ".......",
+    mark.repeat(12) + "....",
+    mark.repeat(12) + "....",
+    "." + mark.repeat(8) + ".......",
+    ".." + mark.repeat(4) + "..........",
+    "................"
+  ];
+}
+function site3(biome, opts) {
+  const def2 = parcel({
+    id: `crash_site_${biome}`,
+    kind: opts.kind,
+    entrances: "nesw",
+    biomes: [biome],
+    ...opts.zones ? { zones: opts.zones } : {},
+    weight: opts.weight,
+    surfaces: furrow(opts.mark),
+    rows: ROWS
+  });
+  return { ...def2, onlyForPoi: "wreck" };
+}
+var CRASH_SITES = [
+  site3("outskirts", { kind: "yard", weight: 14, mark: "d" }),
+  site3("canyon", { kind: "wilds", zones: ["floor", "wash"], weight: 14, mark: "d" }),
+  site3("farmland", { kind: "wilds", zones: ["field", "farm"], weight: 5, mark: "d" }),
+  site3("vael_site", { kind: "yard", zones: ["field", "camp"], weight: 6, mark: "x" })
+];
+
+// src/data/mapgen/parcels/farmland.ts
+var B2 = "farmland";
+var FARM = ["farm"];
+var FIELD = ["field"];
+function hedge(st, x, y, len, vertical, gaps) {
+  for (let i = 0; i < len; i++) {
+    if (gaps.includes(i)) continue;
+    if (vertical) st.put(x, y + i, "F");
+    else st.put(x + i, y, "F");
+  }
+  return st;
+}
+function fence(st, x, y, len, vertical, gaps) {
+  for (let i = 0; i < len; i++) {
+    if (gaps.includes(i)) continue;
+    if (vertical) st.put(x, y + i, "h");
+    else st.put(x + i, y, "h");
+  }
+  return st;
+}
+function farm(id, w2, h, seed, draw2, opts = {}) {
+  const st = new Stamp(w2, h, seed, "g");
+  draw2(st);
+  return st.build({
+    id,
+    kind: opts.kind ?? "yard",
+    biome: B2,
+    zones: opts.zones ?? FARM,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var FARMHOUSE = farm(
+  "farmhouse",
+  16,
+  16,
+  101,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g").surf(1, 8, 14, 7, "p");
+    st.building(
+      2,
+      2,
+      11,
+      7,
+      [
+        [7, 8],
+        [12, 5]
+      ],
+      {
+        windows: [
+          [4, 2],
+          [7, 2],
+          [10, 2],
+          [2, 5]
+        ]
+      }
+    );
+    st.rect(7, 3, 1, 3, "F").rect(7, 7, 1, 1, "F").rect(10, 4, 1, 4, "F");
+    st.put(10, 5, ".").put(7, 6, ".");
+    st.mark(4, 5, "T");
+    st.mark(8, 4, "1", 2, 2);
+    st.rect(1, 12, 5, 1, "F");
+    hedge(st, 9, 13, 6, false, [2, 3]);
+    st.mark(13, 11, "C");
+    st.pod(14, 1, "3");
+    st.pod(7, 12, "3");
+    st.mark(0, 9, "s", 2, 2);
+    st.clearEdge();
+  },
+  { kind: "building", weight: 1.2 }
+);
+var BARN_YARD = farm(
+  "barn_yard",
+  16,
+  16,
+  102,
+  (st) => {
+    st.surf(0, 0, 16, 16, "d").surf(2, 3, 12, 9, "p");
+    st.building(
+      2,
+      3,
+      12,
+      9,
+      [
+        [7, 11],
+        [8, 11],
+        [7, 3],
+        [8, 3]
+      ],
+      {
+        windows: [
+          [4, 3],
+          [11, 3],
+          [4, 11],
+          [11, 11]
+        ]
+      }
+    );
+    st.rect(4, 5, 2, 1, "h").rect(10, 5, 2, 1, "h").rect(4, 8, 2, 1, "h").rect(10, 8, 2, 1, "h");
+    st.mark(12, 6, "C");
+    st.mark(6, 6, "1", 3, 2);
+    st.mark(5, 14, "T");
+    st.put(1, 13, "h").put(14, 14, "h").rect(11, 13, 2, 1, "h");
+    st.pod(11, 10, "3");
+    st.pod(2, 14, "3");
+    st.mark(1, 4, "s", 1, 4);
+    st.clearEdge();
+  },
+  { kind: "building", weight: 1.2 }
+);
+var SILO_YARD = farm(
+  "silo_yard",
+  16,
+  16,
+  103,
+  (st) => {
+    st.surf(0, 0, 16, 16, "d").surf(3, 3, 10, 10, "p");
+    st.rect(7, 5, 3, 3, "F").put(6, 6, "F").put(10, 6, "F");
+    st.mark(8, 8, "L");
+    st.rect(3, 4, 2, 2, "F").rect(12, 10, 3, 2, "F");
+    st.rect(2, 10, 3, 1, "h").put(11, 3, "h").put(5, 12, "h").rect(10, 13, 3, 1, "h").put(13, 6, "h");
+    st.pod(12, 1, "3");
+    st.pod(12, 14, "3");
+    st.mark(13, 7, "T");
+    st.mark(1, 8, "s", 2, 3);
+    st.clearEdge();
+  },
+  { weight: 1.2 }
+);
+var FARMYARD = farm(
+  "farmyard",
+  16,
+  16,
+  104,
+  (st) => {
+    st.surf(0, 0, 16, 16, "p");
+    st.building(10, 1, 5, 5, [[12, 5]], {});
+    st.rect(2, 4, 4, 2, "F");
+    st.rect(2, 11, 3, 2, "F").rect(11, 9, 3, 1, "h").rect(6, 2, 2, 1, "h");
+    st.mark(6, 7, "E", 4, 3);
+    st.mark(6, 13, "X", 3, 2);
+    st.rect(5, 6, 1, 1, "h").put(10, 8, "h").put(5, 11, "h").put(12, 12, "h");
+    st.mark(2, 8, "C");
+    st.pod(13, 12, "3");
+    st.pod(4, 1, "3");
+    st.mark(0, 13, "s", 2, 2);
+    st.clearEdge();
+  },
+  { weight: 1.2 }
+);
+var FARM_SHED = farm(
+  "farm_shed",
+  8,
+  16,
+  105,
+  (st) => {
+    st.surf(0, 0, 8, 16, "d").surf(1, 2, 6, 5, "p");
+    st.building(1, 2, 6, 5, [[3, 6]], { windows: [[4, 2]] });
+    st.put(2, 3, "h").put(5, 4, "h");
+    st.mark(3, 4, "T");
+    st.rect(1, 10, 3, 1, "h").rect(5, 12, 2, 1, "h");
+    st.mark(5, 9, "C");
+    st.pod(4, 12, "3");
+    st.mark(0, 8, "s", 2, 1);
+    st.clearEdge();
+  },
+  { kind: "building", weight: 1 }
+);
+var HAY_YARD = farm(
+  "hay_yard",
+  8,
+  8,
+  106,
+  (st) => {
+    st.surf(0, 0, 8, 8, "d");
+    st.rect(1, 1, 2, 1, "h").rect(4, 2, 2, 1, "h").rect(2, 5, 3, 1, "h").put(6, 5, "h").put(6, 1, "F");
+    st.rect(1, 3, 1, 1, "h");
+    st.clearEdge();
+  },
+  { weight: 1 }
+);
+var WELL_YARD = farm(
+  "well_yard",
+  8,
+  8,
+  107,
+  (st) => {
+    st.surf(0, 0, 8, 8, "p").surf(1, 1, 6, 6, "p");
+    st.rect(3, 3, 2, 2, "F");
+    st.put(1, 5, "h").put(6, 2, "h").put(5, 6, "h");
+    st.clearEdge();
+  },
+  { weight: 0.8 }
+);
+function crops(id, w2, h, seed, draw2, opts = {}) {
+  const st = new Stamp(w2, h, seed, "f");
+  draw2(st);
+  return st.build({
+    id,
+    kind: opts.kind ?? "wilds",
+    biome: B2,
+    zones: opts.zones ?? FIELD,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+var CROP_FIELD_A = crops("crop_field_a", 16, 16, 111, (st) => {
+  st.surf(0, 6, 16, 3, "d");
+  hedge(st, 0, 5, 13, false, [2, 3, 4, 9]);
+  hedge(st, 12, 5, 11, true, [2, 3, 4, 8]);
+  st.pod(4, 9, "3");
+  st.pod(10, 5, "3");
+  st.mark(2, 1, "T");
+  st.scatter("h", 6, { gap: 1 });
+  st.mark(12, 1, "s", 3, 2);
+  st.clearEdge();
+  st.hedgeRing();
+});
+var CROP_FIELD_B = crops("crop_field_b", 16, 16, 112, (st) => {
+  hedge(st, 6, 0, 16, true, [1, 2, 3, 9, 10]);
+  hedge(st, 0, 10, 6, false, [1, 2]);
+  st.rect(10, 11, 2, 2, "h");
+  st.pod(3, 3, "3");
+  st.pod(12, 6, "3");
+  st.mark(3, 13, "C");
+  st.mark(11, 13, "X", 3, 2);
+  st.scatter("h", 6, { gap: 1 });
+  st.clearEdge();
+  st.hedgeRing();
+});
+var ORCHARD = crops(
+  "orchard",
+  16,
+  16,
+  113,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g");
+    for (let y = 2; y < 15; y += 3)
+      for (let x = 2; x < 15; x += 3) if ((x + y) % 2 === 0 || y === 8) st.put(x + y % 2, y, "F");
+    st.pod(6, 6, "3");
+    st.pod(12, 12, "3");
+    st.mark(13, 3, "C");
+    st.mark(1, 8, "s", 1, 3);
+    st.clearEdge();
+    st.hedgeRing();
+  },
+  { kind: "park", weight: 1.1 }
+);
+var PADDOCK = crops(
+  "paddock",
+  16,
+  16,
+  114,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g").surf(3, 3, 10, 10, "d");
+    fence(st, 3, 3, 10, false, [4, 5]);
+    fence(st, 3, 12, 10, false, [7, 8]);
+    fence(st, 3, 3, 10, true, [6, 7]);
+    fence(st, 12, 3, 10, true, [2, 3]);
+    st.rect(6, 6, 3, 1, "F");
+    st.mark(7, 8, "E", 3, 2);
+    st.pod(1, 1, "3");
+    st.pod(14, 14, "3");
+    st.mark(13, 8, "C");
+    st.mark(1, 6, "X", 2, 2);
+    st.clearEdge();
+    st.hedgeRing();
+  },
+  { kind: "yard", weight: 1 }
+);
+var CROP_STRIP = crops("crop_strip", 8, 16, 115, (st) => {
+  hedge(st, 0, 5, 8, false, [2, 3]);
+  st.pod(4, 8, "3");
+  st.scatter("h", 3, { gap: 1 });
+  st.mark(1, 1, "T");
+  st.clearEdge();
+  st.hedgeRing();
+});
+var HEDGEROW_STRIP = crops("hedgerow_strip", 8, 16, 116, (st) => {
+  st.surf(0, 0, 8, 16, "g");
+  hedge(st, 3, 0, 16, true, [3, 4, 9, 10]);
+  hedge(st, 4, 7, 4, false, [1]);
+  st.pod(6, 12, "3");
+  st.mark(1, 6, "L");
+  st.clearEdge();
+  st.hedgeRing();
+});
+var PADDOCK_STRIP = crops(
+  "paddock_strip",
+  8,
+  16,
+  117,
+  (st) => {
+    st.surf(0, 0, 8, 16, "g").surf(1, 2, 6, 12, "d");
+    fence(st, 1, 2, 6, false, [2, 3]);
+    fence(st, 1, 13, 6, false, [3, 4]);
+    fence(st, 1, 2, 12, true, [5, 6]);
+    fence(st, 6, 2, 12, true, [8, 9]);
+    st.mark(3, 6, "E", 2, 3);
+    st.put(3, 4, "F");
+    st.clearEdge();
+  },
+  { kind: "yard" }
+);
+var CROP_PLOT = crops("crop_plot", 8, 8, 118, (st) => {
+  st.put(3, 3, "h").put(6, 5, "h").put(1, 6, "h");
+  st.clearEdge();
+  st.hedgeRing();
+});
+var HEDGE_PLOT = crops("hedge_plot", 8, 8, 119, (st) => {
+  st.surf(0, 0, 8, 8, "g");
+  hedge(st, 1, 2, 6, false, [2, 3]);
+  hedge(st, 5, 3, 4, true, [1]);
+  st.clearEdge();
+  st.hedgeRing();
+});
+var HAYSTACK_PLOT = crops("haystack_plot", 8, 8, 120, (st) => {
+  st.surf(0, 0, 8, 8, "d");
+  st.rect(2, 2, 2, 2, "F").put(5, 5, "h").put(5, 2, "h").put(2, 6, "h");
+  st.clearEdge();
+});
+var PUMP_STATION = farm(
+  "pump_station",
+  8,
+  16,
+  121,
+  (st) => {
+    st.surf(0, 0, 8, 16, "g").surf(1, 3, 6, 6, "p");
+    st.building(1, 3, 6, 5, [[3, 7]], { windows: [[4, 3]] });
+    st.mark(3, 5, "T");
+    st.rect(1, 11, 2, 2, "F").put(5, 12, "h").put(6, 10, "h");
+    st.pod(4, 13, "3");
+    st.mark(6, 1, "L");
+    st.clearEdge();
+  },
+  { zones: ["bank"], kind: "building", weight: 2.5 }
+);
+var PUMP_HOUSE = farm(
+  "pump_house",
+  16,
+  16,
+  122,
+  (st) => {
+    st.surf(0, 0, 16, 16, "g").surf(2, 2, 12, 8, "p");
+    st.building(
+      2,
+      2,
+      8,
+      6,
+      [
+        [5, 7],
+        [9, 4]
+      ],
+      {
+        windows: [
+          [4, 2],
+          [7, 2]
+        ]
+      }
+    );
+    st.rect(5, 3, 1, 2, "F");
+    st.mark(7, 4, "T");
+    st.mark(3, 4, "1", 2, 2);
+    st.rect(11, 3, 3, 3, "F");
+    st.mark(12, 7, "C");
+    st.rect(2, 11, 3, 1, "h").rect(8, 12, 3, 1, "h").put(13, 11, "h");
+    st.pod(4, 10, "3");
+    st.pod(12, 9, "3");
+    st.clearEdge();
+  },
+  { zones: ["bank"], kind: "building", weight: 2 }
+);
+var LZ_FIELD_CORNER = (() => {
+  const st = new Stamp(16, 16, 131, "g");
+  st.rect(0, 0, 16, 16, "F").rect(1, 1, 14, 14, ".").rect(1, 15, 14, 1, ".");
+  st.surf(1, 1, 14, 15, "d");
+  st.mark(3, 3, "Z", 8, 5);
+  st.rect(3, 12, 3, 1, "h").rect(10, 11, 3, 1, "h").put(13, 4, "h").put(2, 9, "h");
+  st.rect(1, 13, 2, 2, "F").rect(13, 13, 2, 2, "F");
+  return st.build({ id: "lz_field_corner", kind: "lz", biome: B2, zones: [] });
+})();
+var LZ_FARM_LANE = (() => {
+  const st = new Stamp(8, 16, 132, "g");
+  st.rect(0, 0, 8, 16, "F").rect(1, 1, 6, 14, ".").rect(1, 15, 6, 1, ".");
+  st.surf(1, 1, 6, 15, "d");
+  st.mark(1, 3, "Z", 5, 4);
+  st.put(6, 9, "h").put(1, 10, "h").put(4, 12, "h").put(2, 13, "h");
+  return st.build({ id: "lz_farm_lane", kind: "lz", biome: B2, zones: [] });
+})();
+var FARMLAND_PARCELS = [
+  FARMHOUSE,
+  BARN_YARD,
+  SILO_YARD,
+  FARMYARD,
+  FARM_SHED,
+  HAY_YARD,
+  WELL_YARD,
+  CROP_FIELD_A,
+  CROP_FIELD_B,
+  ORCHARD,
+  PADDOCK,
+  CROP_STRIP,
+  HEDGEROW_STRIP,
+  PADDOCK_STRIP,
+  CROP_PLOT,
+  HEDGE_PLOT,
+  HAYSTACK_PLOT,
+  PUMP_STATION,
+  PUMP_HOUSE,
+  LZ_FIELD_CORNER,
+  LZ_FARM_LANE
+];
+
+// src/data/mapgen/parcels/groundwar.ts
+var CORE_ROWS = [
+  "................",
+  //
+  ".33.h...C..h.33.",
+  "..hh..F..F..hh..",
+  ".33..F.PP.F.....",
+  ".....F.PP.F..33.",
+  "..hh..F..F..hh..",
+  ".33.h......h..L.",
+  "................"
+];
+var PEN_ROWS = [
+  "................",
+  //
+  ".33.h...C..h.33.",
+  "..hh.FFFFFF.hh..",
+  ".33..F.RR.F.....",
+  ".....F.RR.F..33.",
+  "..hh.FF..FF.hh..",
+  ".33.h......h..L.",
+  "................"
+];
+function scorch(mark) {
+  return [
+    "................",
+    "................",
+    "....." + mark.repeat(6) + ".....",
+    "...." + mark.repeat(8) + "....",
+    "...." + mark.repeat(8) + "....",
+    "....." + mark.repeat(6) + ".....",
+    "................",
+    "................"
+  ];
+}
+function stamp(id, rows, poi, biome, opts) {
+  const def2 = parcel({
+    id: `${id}_${biome}`,
+    kind: opts.kind,
+    entrances: "nesw",
+    biomes: [biome],
+    ...opts.zones ? { zones: opts.zones } : {},
+    weight: opts.weight,
+    surfaces: scorch(opts.mark),
+    rows
+  });
+  return { ...def2, onlyForPoi: poi };
+}
+var PLACES = [
+  ["outskirts", { kind: "yard", weight: 14, mark: "d" }],
+  ["canyon", { kind: "wilds", zones: ["floor", "wash"], weight: 14, mark: "d" }],
+  ["farmland", { kind: "wilds", zones: ["field", "farm"], weight: 6, mark: "d" }],
+  ["vael_site", { kind: "yard", zones: ["field", "camp"], weight: 6, mark: "x" }]
+];
+var SABOTAGE_CORES = PLACES.map(
+  ([b, o]) => stamp("aegis_core", CORE_ROWS, "pylon", b, o)
+);
+var RESCUE_PENS = PLACES.map(
+  ([b, o]) => stamp("holding_pen", PEN_ROWS, "captive", b, o)
+);
+
+// src/data/mapgen/parcels/open.ts
+var YARD_SCRAP = parcel({
+  id: "yard_scrap",
+  kind: "yard",
+  entrances: "nesw",
+  rows: [
+    "h.......",
+    //
+    "..ss..h.",
+    "..ss....",
+    "....3...",
+    ".h......",
+    "...hh...",
+    "......s.",
+    "........"
+  ]
+});
+var YARD_GARDEN = parcel({
+  id: "yard_garden",
+  kind: "yard",
+  entrances: "nes",
+  weight: 0.8,
+  rows: [
+    "hhh..hhh",
+    //
+    "h.......",
+    "h.hh..h.",
+    "h.......",
+    "h.hh..h.",
+    "h...3...",
+    "h.......",
+    "hhh..hhh"
+  ],
+  surfaces: [
+    "dddddddd",
+    //
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "gggggggg",
+    "dddddddd"
+  ]
+});
+var YARD_CONTAINERS = parcel({
+  id: "yard_containers",
+  kind: "yard",
+  entrances: "nesw",
+  rows: [
+    "....s...........",
+    //
+    ".FFFF...FFFF.FF.",
+    ".FFFF...FFFF.FF.",
+    ".....XXX..h.....",
+    "..3..XXX........",
+    ".FFFF.FFFF..h...",
+    ".FFFF.FFFF......",
+    "................"
+  ]
+});
+var YARD_SANDBAG = parcel({
+  id: "yard_sandbag",
+  kind: "yard",
+  entrances: "nesw",
+  weight: 0.8,
+  rows: [
+    "................",
+    //
+    "................",
+    "..hhhh....hhhh..",
+    "..h..........h..",
+    "..h...EEE....h..",
+    "..h...EEE....h..",
+    "..h...EEE....h..",
+    "..h..........h..",
+    "..hhhh....hhhh..",
+    "................",
+    "....3.......3...",
+    "...h..hh..h.....",
+    "......C.........",
+    "..s.........s...",
+    "................",
+    "................"
+  ]
+});
+var CARPARK_SMALL = parcel({
+  id: "carpark_small",
+  kind: "carpark",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    ".hh..hh..hh..hh.",
+    "......XXXX......",
+    "..3...XXXX......",
+    "......XXXX......",
+    ".hh..hh..hh..hh.",
+    "................",
+    "...s........s..."
+  ]
+});
+var CARPARK_BIG = parcel({
+  id: "carpark_big",
+  kind: "carpark",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    ".hh.hh.hh.hh.hh.",
+    "................",
+    ".hh.hh.hh.hh.hh.",
+    "................",
+    "..3.............",
+    "......XXXX......",
+    "......XXXX......",
+    "......XXXX....F.",
+    "................",
+    ".hh.hh.hh.hh.hh.",
+    "................",
+    ".hh.hh.FF.hh.hh.",
+    "................",
+    "..s.........s...",
+    "................"
+  ]
+});
+var PLAZA_FOUNTAIN = parcel({
+  id: "plaza_fountain",
+  kind: "plaza",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    "..hh........hh..",
+    "................",
+    ".............2..",
+    "................",
+    ".......L........",
+    "......hhhh......",
+    "......hFFh......",
+    "..2...hFFh......",
+    "......hhhh......",
+    "..........EEE...",
+    "..........EEE...",
+    "..........EEE...",
+    "................",
+    "..hh........hh..",
+    "................"
+  ]
+});
+var PLAZA_MARKET = parcel({
+  id: "plaza_market",
+  kind: "plaza",
+  entrances: "nesw",
+  rows: [
+    "................",
+    //
+    ".hhh..hhh..hhh..",
+    "................",
+    "...2............",
+    ".FF..........FF.",
+    ".FF..........FF.",
+    "................",
+    "......EEE.......",
+    "......EEE.......",
+    "......EEE.......",
+    "................",
+    ".FF..........FF.",
+    ".FF....L.....FF.",
+    "............2...",
+    ".hhh..hhh..hhh..",
+    "................"
+  ]
+});
+var RUIN_SMALL = parcel({
+  id: "ruin_small",
+  kind: "ruin",
+  entrances: "nesw",
+  rows: [
+    ".FFFh...",
+    //
+    ".F......",
+    ".F...hh.",
+    ".h......",
+    "....ss..",
+    ".hh.ss..",
+    "......F.",
+    "...3..F."
+  ]
+});
+var RUIN_WAREHOUSE = parcel({
+  id: "ruin_warehouse",
+  kind: "ruin",
+  entrances: "nesw",
+  rows: [
+    "FFFF..hFFF..hFFF",
+    //
+    "F..............F",
+    "F..hh....ss...hF",
+    "h......FF.ss....",
+    ".......F....hh..",
+    "F..3..........hF",
+    "F..hh....FF....F",
+    "FFF...hFFFF..FFF"
+  ]
+});
+var RUIN_COURT = parcel({
+  id: "ruin_court",
+  kind: "ruin",
+  entrances: "nesw",
+  weight: 0.9,
+  rows: [
+    "FFFFhFF...FFFhFF",
+    //
+    "F..............F",
+    "F..FFFF....hh..h",
+    "h..F.......s...F",
+    "...F....ss.....F",
+    "F..F.......3...F",
+    "F..............F",
+    "F....hh.....FF.F",
+    "h........C.....F",
+    "F..FF...........",
+    "F....EEE.......F",
+    "F....EEE.hhh..hF",
+    "F....EEE.......F",
+    "F..3..........FF",
+    "F..............F",
+    "FFF..hFFFF...FFF"
+  ]
+});
+var GRAVEYARD_BIG = parcel({
+  id: "graveyard_big",
+  kind: "graveyard",
+  entrances: "nesw",
+  buildings: [[0, 0, 8, 8]],
+  rows: [
+    "FFFhhFFF........",
+    //
+    "F...F..F...h.h..",
+    "F.C.F..F........",
+    "F...F..F...h.h..",
+    "F......F........",
+    "F......F...h.h..",
+    "F......F........",
+    "FFF..FFF...h.h..",
+    "................",
+    ".h.h.h.h..h.h.h.",
+    "................",
+    ".h.h.h.h..h.h.h.",
+    ".3...EEE....~~..",
+    ".h.h.EEE..h.h...",
+    ".....EEE........",
+    "..s......s......"
+  ]
+});
+var GRAVEYARD_STRIP = parcel({
+  id: "graveyard_strip",
+  kind: "graveyard",
+  entrances: "nesw",
+  rows: [
+    "FF..hhFF",
+    //
+    "........",
+    ".h.h.h..",
+    "........",
+    ".h.h.h..",
+    "..3.....",
+    ".h.h.h..",
+    "........",
+    ".h.h.h..",
+    "......~~",
+    ".h.h.h..",
+    "........",
+    ".h.h.h..",
+    "..s.....",
+    ".h.h.h..",
+    "........"
+  ]
+});
+var PARK_SMALL = parcel({
+  id: "park_small",
+  kind: "park",
+  entrances: "nesw",
+  rows: [
+    "..F.....",
+    //
+    ".....h..",
+    ".F.EEE.F",
+    "...EEE..",
+    ".h.EEE..",
+    "..ss.3..",
+    "..F...h.",
+    ".......F"
+  ]
+});
+var PARK_LONG = parcel({
+  id: "park_long",
+  kind: "park",
+  entrances: "nesw",
+  rows: [
+    "..F.......F.....",
+    //
+    ".......hh.......",
+    ".h..ss..XXX.F...",
+    ".....ss.XXX.3...",
+    ".F..........h...",
+    "...hh....ss.....",
+    ".......F...ss..F",
+    "..F............."
+  ]
+});
+
+// src/data/mapgen/parcels/special.ts
+var WATER_TOWER = parcel({
+  id: "water_tower",
+  kind: "yard",
+  entrances: "nesw",
+  weight: 0.7,
+  rows: [
+    "hhh..hhh",
+    //
+    "h.F..F.h",
+    "h..3...h",
+    "...L....",
+    "........",
+    "h......h",
+    "h.F..F.h",
+    "hhh..hhh"
+  ]
+});
+var CRASHED_SHIP = parcel({
+  id: "crashed_ship",
+  kind: "wilds",
+  entrances: "nesw",
+  buildings: [[3, 3, 10, 7]],
+  weight: 0.7,
+  rows: [
+    "................",
+    //
+    "..s..........h..",
+    ".....h..........",
+    "...FFhFFFFhFF...",
+    "...F........F...",
+    "...F..T.....F...",
+    "...F..hh.......L",
+    "...F...1..C..F..",
+    "...F........F...",
+    "...FFhF..FhFF...",
+    "................",
+    ".h...~~.........",
+    ".....~~..3..hh..",
+    "..s.............",
+    "...........s....",
+    "................"
+  ]
+});
+var VAEL_PYLON = parcel({
+  id: "vael_pylon",
+  kind: "vael",
+  entrances: "nesw",
+  weight: 0.6,
+  rows: [
+    "................",
+    //
+    "..F..........F..",
+    ".....h....h.....",
+    "................",
+    ".....^^^^^^.....",
+    ".....^^^^^^.....",
+    ".F...^^PP^^...F.",
+    ".....^^PP^^.....",
+    ".....^^^^^^.....",
+    ".....^^^^^^.....",
+    "................",
+    "..F..h....h..F..",
+    ".......3........",
+    "...s........s...",
+    "................",
+    "................"
+  ]
+});
+var LZ_BIG = parcel({
+  id: "lz_big",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFFFFFFFFFF",
+    //
+    "F..............F",
+    "F..............F",
+    "F..ZZZZZZZ....hF",
+    "F..ZZZZZZZ.....F",
+    "F..ZZZZZZZ......",
+    "F..ZZZZZZZ......",
+    "F..ZZZZZZZ....h.",
+    "F...............",
+    "F..............F",
+    "F..............F",
+    "F..............F",
+    "F..hhh....hhh...",
+    "F...............",
+    "F..............h",
+    "F..............."
+  ]
+});
+var LZ_WIDE = parcel({
+  id: "lz_wide",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFFFFFFFFFF",
+    //
+    "F..............F",
+    "F.ZZZZZZZ.....hF",
+    "F.ZZZZZZZ.......",
+    "F.ZZZZZZZ.......",
+    "F.ZZZZZZZ.....hF",
+    "F..............F",
+    "F..hh.hh...hh..."
+  ]
+});
+var LZ_SMALL = parcel({
+  id: "lz_small",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFF",
+    //
+    "F......F",
+    "F.ZZZZ..",
+    "F.ZZZZ..",
+    "F.ZZZZ.F",
+    "F......F",
+    "Fhh..hh.",
+    "F......."
+  ]
+});
+var LZ_TALL = parcel({
+  id: "lz_tall",
+  kind: "lz",
+  entrances: "es",
+  rows: [
+    "FFFFFFFF",
+    //
+    "F......F",
+    "F.ZZZZ.F",
+    "F.ZZZZ.F",
+    "F.ZZZZ..",
+    "F.ZZZZ..",
+    "F.ZZZZ.F",
+    "F......F",
+    "Fh....hF",
+    "F.......",
+    "F...hh..",
+    "F.......",
+    "F..h....",
+    "F.......",
+    "Fh....h.",
+    "F......."
+  ]
+});
+
+// src/shared/mapgen/blueprint.ts
+var DEFAULT_SURFACE = {
+  building: "p",
+  yard: "d",
+  plaza: "p",
+  carpark: "p",
+  ruin: "d",
+  graveyard: "g",
+  park: "g",
+  vael: "d",
+  wilds: "d",
+  lz: "p"
+};
+function createBlueprint(params, width, height, mood) {
+  return {
+    params,
+    width,
+    height,
+    terrain: Array.from({ length: height }, () => Array(width).fill(".")),
+    surfaces: Array.from({ length: height }, () => Array(width).fill(".")),
+    buildings: [],
+    zones: [],
+    parcels: [],
+    sockets: [],
+    landingZone: [],
+    soldierSpawns: [],
+    pois: [],
+    pods: [],
+    mood,
+    log: []
+  };
+}
+function inBp(bp, x, y) {
+  return x >= 0 && y >= 0 && x < bp.width && y < bp.height;
+}
+function isSolidChar(ch) {
+  return ch === "h" || ch === "F" || ch === "D" || ch === void 0;
+}
+var SIDE_CW = { n: "e", e: "s", s: "w", w: "n" };
+var SIDE_MIRROR = { n: "n", s: "s", e: "w", w: "e" };
+function rotateSide(side, rotation) {
+  let s = side;
+  for (let i = 0; i < (rotation % 4 + 4) % 4; i++) s = SIDE_CW[s];
+  return s;
+}
+function mirrorSide(side) {
+  return SIDE_MIRROR[side];
+}
+function mirrorRect(r, w2) {
+  return { ...r, x: w2 - r.x - r.w };
+}
+function rotateRect(r, h) {
+  return { x: h - r.y - r.h, y: r.x, w: r.h, h: r.w };
+}
+function rotateGrid(rows) {
+  const h = rows.length;
+  const w2 = rows[0]?.length ?? 0;
+  const out = [];
+  for (let y = 0; y < w2; y++) {
+    let line = "";
+    for (let x = 0; x < h; x++) line += rows[h - 1 - x]?.[y] ?? ".";
+    out.push(line);
+  }
+  return out;
+}
+function mirrorGrid(rows) {
+  return rows.map((r) => [...r].reverse().join(""));
+}
+function transformParcel(def2, rotation, mirrored) {
+  let rows = [...def2.rows];
+  let surfaces = def2.surfaces ? [...def2.surfaces] : void 0;
+  let w2 = rows[0]?.length ?? 0;
+  let h = rows.length;
+  let buildings = (def2.buildings ?? []).map((b) => ({ ...b }));
+  let sockets = def2.sockets.map((s) => ({ ...s, tags: [...s.tags] }));
+  let entrances = [...def2.entrances];
+  if (mirrored) {
+    rows = mirrorGrid(rows);
+    if (surfaces) surfaces = mirrorGrid(surfaces);
+    buildings = buildings.map((b) => mirrorRect(b, w2));
+    sockets = sockets.map((s) => ({ ...s, ...mirrorRect(s, w2) }));
+    entrances = entrances.map(mirrorSide);
+  }
+  for (let i = 0; i < rotation; i++) {
+    rows = rotateGrid(rows);
+    if (surfaces) surfaces = rotateGrid(surfaces);
+    buildings = buildings.map((b) => rotateRect(b, h));
+    sockets = sockets.map((s) => ({ ...s, ...rotateRect(s, h) }));
+    entrances = entrances.map((s) => SIDE_CW[s]);
+    [w2, h] = [h, w2];
+  }
+  return {
+    w: w2,
+    h,
+    rows,
+    ...surfaces ? { surfaces } : {},
+    buildings,
+    entrances,
+    sockets
+  };
+}
+function setTile(bp, x, y, ch) {
+  const row = bp.terrain[y];
+  if (row && x >= 0 && x < bp.width) row[x] = ch;
+}
+function setSurface(bp, x, y, ch) {
+  const row = bp.surfaces[y];
+  if (row && x >= 0 && x < bp.width) row[x] = ch;
+}
+function fillSurface(bp, r, ch) {
+  for (let y = r.y; y < r.y + r.h; y++)
+    for (let x = r.x; x < r.x + r.w; x++) setSurface(bp, x, y, ch);
+}
+function stampParcel(bp, def2, zone, x, y, rotation, mirrored) {
+  const v = transformParcel(def2, rotation, mirrored);
+  if (x < 0 || y < 0 || x + v.w > bp.width || y + v.h > bp.height)
+    throw new Error(`parcel ${def2.id} does not fit at ${x},${y}`);
+  const fallback = DEFAULT_SURFACE[def2.kind];
+  for (let j = 0; j < v.h; j++) {
+    for (let i = 0; i < v.w; i++) {
+      setTile(bp, x + i, y + j, v.rows[j]?.[i] ?? ".");
+      setSurface(bp, x + i, y + j, v.surfaces?.[j]?.[i] ?? fallback);
+    }
+  }
+  for (const b of v.buildings) bp.buildings.push({ x: x + b.x, y: y + b.y, w: b.w, h: b.h });
+  const sockets = v.sockets.map((s, i) => ({
+    ...s,
+    id: `${zone.id}:${s.kind}${i}`,
+    x: x + s.x,
+    y: y + s.y,
+    parcelId: def2.id
+  }));
+  bp.sockets.push(...sockets);
+  const placed = {
+    parcelId: def2.id,
+    zoneId: zone.id,
+    x,
+    y,
+    w: v.w,
+    h: v.h,
+    rotation,
+    mirrored,
+    sockets
+  };
+  bp.parcels.push(placed);
+  return placed;
+}
+function socketTiles(s) {
+  const out = [];
+  for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) out.push({ x, y });
+  return out;
+}
+function socketCentre(s) {
+  return { x: s.x + Math.floor((s.w - 1) / 2), y: s.y + Math.floor((s.h - 1) / 2) };
+}
+function walkDistances(bp, starts) {
+  const { width, height, terrain } = bp;
+  const dist = new Int16Array(width * height).fill(-1);
+  const open = (x, y) => inBp(bp, x, y) && !isSolidChar(terrain[y]?.[x]);
+  const queue = [];
+  for (const s of starts) {
+    if (!open(s.x, s.y)) continue;
+    const i = s.y * width + s.x;
+    if (dist[i] === -1) {
+      dist[i] = 0;
+      queue.push(i);
+    }
+  }
+  for (let q = 0; q < queue.length; q++) {
+    const cur = queue[q];
+    const cx = cur % width;
+    const cy = (cur - cx) / width;
+    const d = dist[cur];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!open(nx, ny)) continue;
+        if (dx !== 0 && dy !== 0 && (!open(cx + dx, cy) || !open(cx, cy + dy))) continue;
+        const ni = ny * width + nx;
+        if (dist[ni] !== -1) continue;
+        dist[ni] = d + 1;
+        queue.push(ni);
+      }
+    }
+  }
+  return dist;
+}
+
+// src/data/mapgen/parcels/vael.ts
+var B3 = "vael_site";
+function vael2(id, w2, h, seed, draw2, opts) {
+  const st = new Stamp(w2, h, seed, "x");
+  draw2(st);
+  return st.build({
+    id,
+    kind: opts.kind ?? "vael",
+    biome: B3,
+    zones: opts.zones,
+    ...opts.weight ? { weight: opts.weight } : {}
+  });
+}
+function around(def2, rot, id, zone) {
+  const v = transformParcel(def2, rot, false);
+  return {
+    ...def2,
+    id,
+    rows: v.rows,
+    ...v.surfaces ? { surfaces: v.surfaces } : {},
+    entrances: v.entrances,
+    sockets: v.sockets,
+    zones: [zone],
+    fixedOrientation: true
+  };
+}
+var SIDES = ["n", "e", "s", "w"];
+function fourWays(def2, prefix, ids = def2.id) {
+  return SIDES.map((s, i) => around(def2, i, `${ids}_${s}`, `${prefix}_${s}`));
+}
+var CORNERS = ["nw", "ne", "se", "sw"];
+function fourCorners(def2, prefix) {
+  return CORNERS.map((c2, i) => around(def2, i, `${def2.id}_${c2}`, `${prefix}_${c2}`));
+}
+function quad(st, x, y, w2, h, ch) {
+  const X = st.w - x - w2;
+  const Y = st.h - y - h;
+  st.rect(x, y, w2, h, ch).rect(X, y, w2, h, ch).rect(x, Y, w2, h, ch).rect(X, Y, w2, h, ch);
+}
+function plus(st, cx, cy) {
+  st.put(cx, cy, "h").put(cx - 1, cy, "h").put(cx + 1, cy, "h").put(cx, cy - 1, "h");
+  st.put(cx, cy + 1, "h");
+}
+function slant(st, x, y, dx = 1) {
+  st.put(x, y, "h").put(x + dx, y + 1, "h");
+}
+function pylonPair(st, x, y, gap, len, along = "y") {
+  if (along === "y") st.rect(x, y, 1, len, "F").rect(x + gap + 1, y, 1, len, "F");
+  else st.rect(x, y, len, 1, "F").rect(x, y + gap + 1, len, 1, "F");
+}
+var VAEL_NODE = vael2(
+  "vael_node",
+  16,
+  16,
+  231,
+  (st) => {
+    st.surf(6, 0, 4, 16, "p").surf(0, 6, 16, 4, "p").surfEllipse(7.5, 7.5, 6.5, 6.5, "p");
+    st.pod(4, 4, "2").pod(11, 11, "2");
+    st.rect(6, 6, 4, 4, "F").rect(7, 7, 2, 2, ".").rect(7, 9, 2, 1, ".");
+    st.mark(7, 7, "L", 2, 2).mark(7, 11, "T").mark(12, 8, "C");
+    quad(st, 1, 1, 2, 2, "F");
+    pylonPair(st, 5, 1, 4, 2);
+    st.rect(5, 13, 1, 2, "F").rect(10, 13, 1, 2, "F");
+    st.rect(1, 5, 2, 1, "F").rect(1, 10, 2, 1, "F").rect(13, 5, 2, 1, "F").rect(13, 10, 2, 1, "F");
+    st.blob(12.2, 3.6, 1.7, 1.7, "~", 0.05).blob(3.4, 11.8, 1.7, 1.7, "~", 0.05);
+    st.surfEllipse(12.2, 3.6, 3, 3, "d").surfEllipse(3.4, 11.8, 3, 3, "d");
+    st.surfEllipse(12.2, 3.6, 2.2, 2.2, "x").surfEllipse(3.4, 11.8, 2.2, 2.2, "x");
+    st.clearEdge();
+    st.rect(1, 6, 1, 1, ".");
+  },
+  { zones: ["core"] }
+);
+var VAEL_NODE_DAIS = vael2(
+  "vael_node_dais",
+  16,
+  16,
+  232,
+  (st) => {
+    st.surf(6, 0, 4, 16, "p").surf(0, 6, 16, 4, "p").surfEllipse(7.5, 7.5, 6.5, 6.5, "p");
+    st.pod(3, 3, "2").pod(12, 12, "2");
+    st.rect(5, 5, 6, 6, "^").rect(6, 6, 4, 4, "F").rect(7, 7, 2, 2, ".").rect(7, 9, 2, 1, ".");
+    st.mark(7, 7, "L", 2, 2).mark(7, 11, "T").mark(12, 7, "C");
+    plus(st, 12, 3);
+    plus(st, 3, 12);
+    st.rect(4, 2, 1, 2, "F").rect(11, 2, 1, 2, "F").rect(4, 12, 1, 2, "F").rect(11, 12, 1, 2, "F");
+    st.rect(2, 4, 2, 1, "F").rect(2, 11, 2, 1, "F").rect(12, 4, 2, 1, "F").rect(12, 11, 2, 1, "F");
+    st.clearEdge();
+  },
+  { zones: ["core"] }
+);
+function wallBand(id, variant) {
+  return vael2(
+    id,
+    16,
+    8,
+    300 + variant,
+    (st) => {
+      st.surf(6, 0, 4, 8, "p");
+      const wall = variant === 0 ? "FhhF....FhhF" : "FhhF....FhhF";
+      const start = 2;
+      st.put(0, 3, "F").put(1, 3, "h").put(14, 3, "h").put(15, 3, "F");
+      [...wall].forEach((c2, i) => {
+        if (c2 !== ".") st.put(start + i, 3, c2);
+      });
+      st.rect(5, 0, 1, 2, "F").rect(10, 0, 1, 2, "F");
+      if (variant === 0) {
+        plus(st, 2, 5);
+        plus(st, 13, 5);
+      } else {
+        st.put(3, 5, "h").put(2, 6, "h").put(1, 5, "h").put(12, 5, "h").put(13, 6, "h");
+        st.put(14, 5, "h");
+        st.rect(1, 1, 2, 1, "F").rect(13, 1, 2, 1, "F");
+      }
+      st.clearEdge();
+      st.put(5, 0, "F").put(5, 1, "F").put(10, 0, "F").put(10, 1, "F");
+      st.put(0, 3, "F").put(15, 3, "F");
+    },
+    { zones: ["in_band"], weight: 1 }
+  );
+}
+var WALL_BAND_A = wallBand("wall_band_a", 0);
+var WALL_BAND_B = wallBand("wall_band_b", 1);
+var WALL_CORNER = vael2(
+  "wall_corner",
+  8,
+  8,
+  310,
+  (st) => {
+    st.rect(2, 2, 2, 2, "F");
+    st.put(4, 3, "F");
+    st.put(3, 4, "F");
+    st.mark(5, 5, "L");
+    st.put(6, 5, "h").put(5, 6, "h");
+    st.clearEdge();
+    st.put(7, 3, "F").put(3, 7, "F");
+  },
+  { zones: ["in_corner"] }
+);
+var OUTER_GATE = vael2(
+  "outer_gate",
+  8,
+  8,
+  320,
+  (st) => {
+    st.surf(2, 0, 4, 8, "p");
+    pylonPair(st, 1, 1, 4, 3);
+    st.put(0, 6, "h").put(7, 6, "h").put(0, 5, "h").put(7, 5, "h");
+    st.rect(1, 6, 1, 1, "h").rect(6, 6, 1, 1, "h");
+    st.clearEdge();
+  },
+  { zones: ["axo"] }
+);
+var OUTER_GATE_B = vael2(
+  "outer_gate_b",
+  8,
+  8,
+  321,
+  (st) => {
+    st.surf(2, 0, 4, 8, "p");
+    st.rect(1, 0, 1, 2, "F").rect(6, 0, 1, 2, "F");
+    st.rect(1, 3, 1, 2, "F").rect(6, 3, 1, 2, "F");
+    st.put(0, 7, "h").put(7, 7, "h");
+    st.clearEdge();
+    st.put(1, 0, "F").put(6, 0, "F");
+  },
+  { zones: ["axo"] }
+);
+var OBELISK = vael2(
+  "obelisk",
+  8,
+  8,
+  321,
+  (st) => {
+    st.rect(3, 3, 2, 2, "F").put(2, 2, "h").put(5, 2, "h").put(2, 5, "h").put(5, 5, "h");
+    st.mark(3, 5, "L");
+    st.clearEdge();
+  },
+  { zones: ["outc"], weight: 1 }
+);
+var CORNER_CLEARING = vael2(
+  "corner_clearing",
+  8,
+  8,
+  322,
+  (st) => {
+    st.pod(4, 4, "2");
+    quad(st, 1, 1, 1, 2, "F");
+    st.clearEdge();
+  },
+  { zones: ["outc"], weight: 1.2 }
+);
+var COLONNADE = vael2(
+  "colonnade",
+  16,
+  8,
+  330,
+  (st) => {
+    for (const x of [1, 5, 9, 13]) st.rect(x, 1, 2, 1, "F");
+    for (const x of [3, 7, 11]) st.rect(x, 6, 2, 1, "F");
+    st.surf(0, 3, 16, 2, "p");
+    plus(st, 8, 4);
+    st.mark(2, 3, "C");
+    st.clearEdge();
+  },
+  { zones: ["field"] }
+);
+var AVENUE = vael2(
+  "avenue",
+  16,
+  8,
+  331,
+  (st) => {
+    st.surf(0, 3, 16, 2, "p").surf(6, 2, 4, 4, "p");
+    st.pod(8, 4, "2");
+    for (const x of [2, 5, 10, 13]) st.rect(x, 1, 1, 2, "F").rect(x, 5, 1, 2, "F");
+    st.clearEdge();
+  },
+  { zones: ["field"], weight: 1.2 }
+);
+var SHARD_GARDEN = vael2(
+  "shard_garden",
+  16,
+  8,
+  332,
+  (st) => {
+    plus(st, 3, 2);
+    plus(st, 12, 2);
+    plus(st, 8, 5);
+    slant(st, 6, 1);
+    slant(st, 10, 1, -1);
+    st.rect(1, 5, 1, 2, "F").rect(14, 5, 1, 2, "F");
+    st.mark(7, 3, "E", 2, 1);
+    st.clearEdge();
+  },
+  { zones: ["field"] }
+);
+var POOL_PLAZA = vael2(
+  "pool_plaza",
+  16,
+  8,
+  333,
+  (st) => {
+    st.surf(3, 1, 10, 6, "p");
+    st.blob(7.5, 3.5, 3.2, 1.6, "~", 0.05);
+    st.surfEllipse(7.5, 3.5, 4.6, 2.6, "d");
+    st.rect(2, 2, 1, 4, "F").rect(13, 2, 1, 4, "F");
+    st.put(5, 0, "h").put(6, 0, "h").put(9, 7, "h").put(10, 7, "h");
+    st.put(5, 7, "h").put(6, 7, "h").put(9, 0, "h").put(10, 0, "h");
+    st.mark(7, 6, "E", 2, 1);
+    st.clearEdge();
+  },
+  { zones: ["field"] }
+);
+var DAIS_FIELD = vael2(
+  "dais_field",
+  16,
+  8,
+  334,
+  (st) => {
+    st.rect(4, 2, 8, 4, "^").surf(4, 2, 8, 4, "p");
+    st.rect(4, 1, 1, 1, "F").rect(11, 1, 1, 1, "F").rect(4, 6, 1, 1, "F").rect(11, 6, 1, 1, "F");
+    for (const x of [6, 7, 8, 9]) st.put(x, 1, "h").put(x, 6, "h");
+    st.mark(7, 3, "T", 2, 1);
+    st.pod(2, 4, "2").pod(13, 4, "2");
+    st.clearEdge();
+  },
+  { zones: ["field"], weight: 1.1 }
+);
+var MONOLITH_CIRCLE = vael2(
+  "monolith_circle",
+  16,
+  16,
+  340,
+  (st) => {
+    st.surfEllipse(7.5, 7.5, 6.5, 6.5, "p");
+    st.pod(2, 2, "2").pod(13, 13, "2");
+    quad(st, 10, 1, 2, 2, "F");
+    quad(st, 13, 4, 2, 2, "F");
+    st.rect(6, 6, 4, 4, ".");
+    st.blob(7.5, 7.5, 1.9, 1.9, "~", 0.05);
+    st.mark(7, 4, "C");
+    st.mark(8, 12, "T");
+    st.clearEdge();
+  },
+  { zones: ["plaza"], weight: 1.2 }
+);
+var POOL_COURT = vael2(
+  "pool_court",
+  16,
+  16,
+  341,
+  (st) => {
+    st.surfEllipse(7.5, 7.5, 7, 7, "p");
+    st.blob(7.5, 7.5, 3.6, 3.6, "~", 0.08);
+    st.surfEllipse(7.5, 7.5, 5, 5, "d");
+    st.surfEllipse(7.5, 7.5, 3.4, 3.4, "x");
+    st.pod(3, 3, "2").pod(12, 12, "2");
+    for (const y of [2, 12]) pylonPair(st, 5, y, 4, 2);
+    for (const x of [2, 12]) pylonPair(st, x, 5, 4, 2, "x");
+    plus(st, 13, 3);
+    plus(st, 2, 13);
+    st.mark(7, 1, "E", 2, 1);
+    st.mark(12, 8, "T");
+    st.clearEdge();
+  },
+  { zones: ["plaza"], weight: 1.1 }
+);
+var DAIS_PLAZA = vael2(
+  "dais_plaza",
+  16,
+  16,
+  342,
+  (st) => {
+    st.surfEllipse(7.5, 7.5, 7, 7, "p");
+    st.pod(2, 2, "2").pod(13, 13, "2");
+    st.rect(4, 4, 8, 8, "^");
+    for (const [x, y] of [
+      [4, 4],
+      [11, 4],
+      [4, 11],
+      [11, 11]
+    ])
+      st.put(x, y, "F");
+    for (const x of [6, 7, 8, 9]) st.put(x, 4, "h").put(x, 11, "h");
+    st.mark(7, 7, "T", 2, 2);
+    st.mark(7, 9, "L");
+    plus(st, 13, 2);
+    plus(st, 2, 13);
+    st.clearEdge();
+  },
+  { zones: ["plaza"] }
+);
+function run(id, seed, raised, crossing) {
+  return vael2(
+    id,
+    16,
+    8,
+    seed,
+    (st) => {
+      st.surf(0, 2, 16, 4, "p");
+      if (raised) st.rect(0, 2, 16, 4, "^");
+      for (let x = 0; x < 16; x++) {
+        const post = x % 4 === 1;
+        st.put(x, 1, post ? "F" : "h").put(x, 6, post ? "F" : "h");
+      }
+      if (crossing) {
+        for (let x = 6; x <= 9; x++) st.put(x, 1, ".").put(x, 6, ".");
+        st.rect(5, 0, 1, 2, "F").rect(10, 0, 1, 2, "F").rect(5, 6, 1, 2, "F").rect(10, 6, 1, 2, "F");
+        st.surf(6, 0, 4, 8, "p");
+      }
+      if (raised) for (let y = 2; y < 6; y++) st.put(0, y, ".").put(15, y, ".");
+      st.clearEdge();
+      if (!crossing) {
+        st.put(0, 1, "F").put(0, 6, "F");
+      }
+    },
+    { zones: ["cw_run"] }
+  );
+}
+var CAUSEWAY_FLAT = run("causeway_flat", 350, false, false);
+var CAUSEWAY_GATE = run("causeway_gate", 351, false, true);
+var CAUSEWAY_RAISED = run("causeway_raised", 352, true, false);
+var CAUSEWAY_RAISED_GATE = run("causeway_raised_gate", 353, true, true);
+var CAUSEWAY_HUB = vael2(
+  "causeway_hub",
+  8,
+  8,
+  355,
+  (st) => {
+    st.surf(0, 2, 8, 4, "p").surf(2, 0, 4, 8, "p");
+    st.rect(2, 2, 4, 4, "^");
+    st.rect(2, 2, 1, 1, "F").rect(5, 2, 1, 1, "F").rect(2, 5, 1, 1, "F").rect(5, 5, 1, 1, "F");
+    st.mark(3, 3, "L", 2, 2);
+    st.rect(0, 0, 2, 2, "F").rect(6, 0, 2, 2, "F").rect(0, 6, 2, 2, "F").rect(6, 6, 2, 2, "F");
+    st.clearEdge();
+  },
+  { zones: ["cw_hub"] }
+);
+var CAUSEWAY_HEAD = vael2(
+  "causeway_head",
+  8,
+  8,
+  356,
+  (st) => {
+    st.surf(0, 2, 8, 4, "p");
+    st.rect(1, 1, 1, 1, "F").rect(1, 6, 1, 1, "F").rect(5, 1, 1, 1, "F").rect(5, 6, 1, 1, "F");
+    st.rect(2, 1, 2, 1, "h").rect(2, 6, 2, 1, "h").rect(6, 1, 1, 1, "h").rect(6, 6, 1, 1, "h");
+    st.rect(0, 0, 1, 2, "F").rect(0, 6, 1, 2, "F");
+    st.clearEdge();
+    st.put(0, 0, "F").put(0, 1, "F").put(0, 6, "F").put(0, 7, "F");
+  },
+  { zones: ["cw_head"] }
+);
+function camp(id, w2, h, seed, draw2, weight = 1) {
+  return vael2(
+    id,
+    w2,
+    h,
+    seed,
+    (st) => {
+      st.surf(0, 0, w2, h, "d");
+      draw2(st);
+      st.clearEdge();
+    },
+    { zones: ["camp"], kind: "yard", weight }
+  );
+}
+var SALVAGE_CAMP = camp(
+  "salvage_camp",
+  16,
+  16,
+  251,
+  (st) => {
+    st.building(
+      1,
+      1,
+      7,
+      5,
+      [
+        [4, 5],
+        [7, 3]
+      ],
+      { windows: [[3, 1]], floor: "d" }
+    );
+    st.put(4, 3, "F");
+    st.mark(2, 3, "T");
+    st.mark(5, 2, "1", 2, 1);
+    st.rect(11, 2, 3, 2, "F").rect(11, 5, 2, 1, "h");
+    st.rect(2, 10, 4, 2, "F").rect(2, 13, 2, 1, "h");
+    st.mark(8, 8, "E", 3, 3);
+    st.mark(13, 12, "X", 2, 2);
+    st.mark(7, 13, "C");
+    st.rect(6, 7, 1, 1, "h").put(11, 8, "h").put(5, 9, "h");
+    st.pod(12, 8, "3");
+    st.pod(4, 8, "3");
+  },
+  1.3
+);
+var SALVAGE_STRIP = camp(
+  "salvage_strip",
+  8,
+  16,
+  252,
+  (st) => {
+    st.building(1, 2, 6, 5, [[3, 6]], { windows: [[4, 2]], floor: "d" });
+    st.mark(3, 4, "T");
+    st.rect(1, 10, 3, 2, "F").put(5, 11, "h").put(5, 9, "h");
+    st.mark(5, 13, "X", 2, 2);
+    st.pod(4, 9, "3");
+  },
+  1.1
+);
+var SALVAGE_STACK = camp("salvage_stack", 8, 8, 253, (st) => {
+  st.rect(1, 1, 3, 2, "F").rect(5, 4, 2, 3, "F").put(2, 5, "h").put(6, 1, "h");
+  st.mark(2, 3, "C");
+});
+var LZ_SALVAGE = (() => {
+  const st = new Stamp(16, 16, 261, "d");
+  st.rect(0, 0, 16, 16, "F").rect(1, 1, 14, 14, ".").rect(1, 15, 14, 1, ".");
+  st.surf(1, 1, 14, 15, "d");
+  st.mark(3, 3, "Z", 8, 5);
+  st.rect(1, 13, 3, 2, "F").rect(12, 13, 3, 2, "F").rect(11, 2, 3, 2, "F");
+  st.put(2, 9, "h").put(13, 8, "h").put(7, 11, "h").put(5, 12, "h");
+  return st.build({ id: "lz_salvage", kind: "lz", biome: B3, zones: [] });
+})();
+var LZ_SALVAGE_WIDE = (() => {
+  const st = new Stamp(8, 16, 262, "d");
+  st.rect(0, 0, 8, 16, "F").rect(1, 1, 6, 14, ".").rect(1, 15, 6, 1, ".");
+  st.surf(1, 1, 6, 15, "d");
+  st.mark(1, 3, "Z", 5, 4);
+  st.put(6, 9, "h").put(1, 10, "h").put(5, 12, "h").put(2, 13, "h").rect(5, 7, 2, 1, "F");
+  return st.build({ id: "lz_salvage_wide", kind: "lz", biome: B3, zones: [] });
+})();
+var VAEL_PARCELS = [
+  VAEL_NODE,
+  VAEL_NODE_DAIS,
+  ...[WALL_BAND_A, WALL_BAND_B].flatMap((d) => fourWays(d, "in")),
+  ...fourCorners(WALL_CORNER, "inc"),
+  ...fourWays(OUTER_GATE, "axo"),
+  ...fourWays(OUTER_GATE_B, "axo"),
+  OBELISK,
+  CORNER_CLEARING,
+  COLONNADE,
+  AVENUE,
+  SHARD_GARDEN,
+  POOL_PLAZA,
+  DAIS_FIELD,
+  MONOLITH_CIRCLE,
+  POOL_COURT,
+  DAIS_PLAZA,
+  CAUSEWAY_FLAT,
+  CAUSEWAY_GATE,
+  CAUSEWAY_RAISED,
+  CAUSEWAY_RAISED_GATE,
+  CAUSEWAY_HUB,
+  CAUSEWAY_HEAD,
+  SALVAGE_CAMP,
+  SALVAGE_STRIP,
+  SALVAGE_STACK,
+  LZ_SALVAGE,
+  LZ_SALVAGE_WIDE
+];
+
+// src/data/mapgen/parcels/index.ts
+var PARCELS = [
+  B_APARTMENTS,
+  B_CLINIC,
+  B_DEPOT,
+  B_HALL,
+  B_HOUSE_YARD,
+  B_OFFICE,
+  B_RELAY,
+  B_SHOP,
+  B_WAREHOUSE_A,
+  B_WAREHOUSE_B,
+  B_WORKSHOP,
+  SOLID_ALLEY,
+  SOLID_ARCADE,
+  SOLID_DOCK,
+  CARPARK_BIG,
+  CARPARK_SMALL,
+  GRAVEYARD_BIG,
+  GRAVEYARD_STRIP,
+  PARK_LONG,
+  PARK_SMALL,
+  PLAZA_FOUNTAIN,
+  PLAZA_MARKET,
+  RUIN_COURT,
+  RUIN_SMALL,
+  RUIN_WAREHOUSE,
+  YARD_CONTAINERS,
+  YARD_GARDEN,
+  YARD_SANDBAG,
+  YARD_SCRAP,
+  CRASHED_SHIP,
+  LZ_BIG,
+  LZ_SMALL,
+  LZ_TALL,
+  LZ_WIDE,
+  VAEL_PYLON,
+  WATER_TOWER,
+  ...CANYON_PARCELS,
+  ...FARMLAND_PARCELS,
+  ...VAEL_PARCELS,
+  ...CRASH_SITES,
+  ...SABOTAGE_CORES,
+  ...RESCUE_PENS
+];
+
+// src/shared/mapgen/plot.ts
+var PlotCanvas = class {
+  constructor(bp, rng, symmetry = true) {
+    this.bp = bp;
+    this.rng = rng;
+    this.road_ = new Uint8Array(bp.width * bp.height);
+    const square = bp.width === bp.height;
+    this.transpose = symmetry && square && rng.chance(50);
+    this.flipX = symmetry && rng.chance(50);
+    this.flipY = symmetry && rng.chance(50);
+  }
+  bp;
+  rng;
+  road_;
+  zones_ = [];
+  transpose;
+  flipX;
+  flipY;
+  /** Canonical rect -> map rect. */
+  map(r) {
+    let { x, y, w: w2, h } = r;
+    if (this.transpose) [x, y, w2, h] = [y, x, h, w2];
+    if (this.flipX) x = this.bp.width - x - w2;
+    if (this.flipY) y = this.bp.height - y - h;
+    return { x, y, w: w2, h };
+  }
+  /** Lay a road / path strip (open ground with the road surface). */
+  road(r, surface = "=") {
+    const m = this.map(r);
+    fillSurface(this.bp, m, surface);
+    for (let y = m.y; y < m.y + m.h; y++)
+      for (let x = m.x; x < m.x + m.w; x++) this.road_[y * this.bp.width + x] = 1;
+  }
+  /** Set the terrain character of a rect (plots that cut passages out of solid rock, flood channels...). */
+  terrain(r, ch) {
+    const m = this.map(r);
+    for (let y = m.y; y < m.y + m.h; y++)
+      for (let x = m.x; x < m.x + m.w; x++) setTile(this.bp, x, y, ch);
+  }
+  /** Paint a non-road surface (fringe dust etc.) without making it count as road. */
+  surface(r, ch) {
+    fillSurface(this.bp, this.map(r), ch);
+  }
+  zone(id, r, tags = []) {
+    const m = this.map(r);
+    const z = { id, ...m, roadSides: [], tags: [...tags] };
+    this.zones_.push(z);
+    return z;
+  }
+  isRoad(x, y) {
+    return x >= 0 && y >= 0 && x < this.bp.width && y < this.bp.height ? this.road_[y * this.bp.width + x] === 1 : false;
+  }
+  /** Resolve road sides (and edge tags) once all roads are laid. */
+  finish() {
+    const { width, height } = this.bp;
+    return this.zones_.map((z) => {
+      const sides = [];
+      const frac = (cells) => cells.filter(([x, y]) => this.isRoad(x, y)).length / cells.length;
+      const row = (y) => Array.from({ length: z.w }, (_, i) => [z.x + i, y]);
+      const col = (x) => Array.from({ length: z.h }, (_, i) => [x, z.y + i]);
+      if (frac(row(z.y - 1)) >= 0.5) sides.push("n");
+      if (frac(col(z.x + z.w)) >= 0.5) sides.push("e");
+      if (frac(row(z.y + z.h)) >= 0.5) sides.push("s");
+      if (frac(col(z.x - 1)) >= 0.5) sides.push("w");
+      const tags = [...z.tags];
+      if (z.x === 0) tags.push("edge:w");
+      if (z.y === 0) tags.push("edge:n");
+      if (z.x + z.w === width) tags.push("edge:e");
+      if (z.y + z.h === height) tags.push("edge:s");
+      return { ...z, roadSides: sides, tags };
+    });
+  }
+};
+function tileBlock(rng, uw, uh, ok9) {
+  const shapes = [
+    [2, 2, 5],
+    [2, 1, 3],
+    [1, 2, 3],
+    [1, 1, 2]
+  ];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const used = Array.from({ length: uh }, () => Array(uw).fill(false));
+    const out2 = [];
+    let good = true;
+    for (let cy = 0; cy < uh && good; cy++) {
+      for (let cx = 0; cx < uw && good; cx++) {
+        if (used[cy]?.[cx]) continue;
+        const fits = shapes.filter(([w2, h]) => {
+          for (let j = 0; j < h; j++)
+            for (let i = 0; i < w2; i++)
+              if (cx + i >= uw || cy + j >= uh || used[cy + j]?.[cx + i]) return false;
+          return true;
+        });
+        const total = fits.reduce((s, f) => s + f[2], 0);
+        let roll = rng.int(1, total);
+        let pick = fits[0];
+        for (const f of fits) {
+          roll -= f[2];
+          if (roll <= 0) {
+            pick = f;
+            break;
+          }
+        }
+        for (let j = 0; j < pick[1]; j++)
+          for (let i = 0; i < pick[0]; i++) used[cy + j][cx + i] = true;
+        const r = { x: cx, y: cy, w: pick[0], h: pick[1] };
+        if (!ok9(r)) good = false;
+        out2.push(r);
+      }
+    }
+    if (good) return out2;
+  }
+  const out = [];
+  if (uh <= uw) {
+    for (let cx = 0; cx < uw; ) {
+      const w2 = Math.min(2, uw - cx);
+      out.push({ x: cx, y: 0, w: w2, h: uh });
+      cx += w2;
+    }
+  } else {
+    for (let cy = 0; cy < uh; ) {
+      const h = Math.min(2, uh - cy);
+      out.push({ x: 0, y: cy, w: uw, h });
+      cy += h;
+    }
+  }
+  return out;
+}
+function designateLz(zones, lzSides, rng) {
+  const onSide = (z) => lzSides.some((s) => z.tags.includes(`edge:${s}`));
+  let cands = zones.filter((z) => onSide(z) && z.w * z.h >= 128 && z.roadSides.length > 0);
+  const preferred = cands.filter((z) => z.tags.includes("lz-ok"));
+  if (preferred.length > 0) cands = preferred;
+  if (cands.length === 0)
+    cands = zones.filter((z) => onSide(z) && z.w * z.h >= 64 && z.roadSides.length > 0);
+  if (cands.length === 0) throw new Error("plot has no zone for the landing zone");
+  const pick = rng.pick(cands);
+  return zones.map((z) => z === pick ? { ...z, tags: [...z.tags, "lz"] } : z);
+}
+function runPlot(plot, params, seed, mood) {
+  const bp = createBlueprint(params, plot.width, plot.height, mood);
+  const zones = plot.layout(bp, seed);
+  const rng = new Rng(seed ^ 1374496523);
+  bp.zones = designateLz(zones, plot.lzSides, rng);
+  return bp;
+}
+function fillBlock(c2, id, rect, roads, tags = []) {
+  const uw = rect.w / 8;
+  const uh = rect.h / 8;
+  const touches2 = (r) => roads.n && r.y === 0 || roads.w && r.x === 0 || roads.e && r.x + r.w === uw || roads.s && r.y + r.h === uh;
+  const units = tileBlock(c2.rng, uw, uh, touches2);
+  return units.map(
+    (u, i) => c2.zone(`${id}${i}`, { x: rect.x + u.x * 8, y: rect.y + u.y * 8, w: u.w * 8, h: u.h * 8 }, tags)
+  );
+}
+
+// src/data/mapgen/plots/cells.ts
+var GRID = 7;
+function newGrid(fill) {
+  return Array.from({ length: GRID }, () => Array(GRID).fill(fill));
+}
+var inGrid = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
+var NEIGHBOURS4 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1]
+];
+function touches(grid, x, y, classes) {
+  return NEIGHBOURS4.some(([dx, dy]) => classes.includes(grid[y + dy]?.[x + dx] ?? ""));
+}
+function tileClass(rng, grid, cls2, shapes, taken = Array.from({ length: GRID }, () => Array(GRID).fill(false))) {
+  const out = [];
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) {
+      if (grid[y]?.[x] !== cls2 || taken[y]?.[x]) continue;
+      const fits = shapes.filter(([w2, h]) => {
+        for (let j = 0; j < h; j++)
+          for (let i = 0; i < w2; i++)
+            if (!inGrid(x + i, y + j) || grid[y + j]?.[x + i] !== cls2 || taken[y + j]?.[x + i])
+              return false;
+        return true;
+      });
+      let pick = [1, 1, 1];
+      if (fits.length > 0) {
+        let roll = rng.next() * fits.reduce((s, f) => s + f[2], 0);
+        pick = fits[fits.length - 1];
+        for (const f of fits) {
+          roll -= f[2];
+          if (roll < 0) {
+            pick = f;
+            break;
+          }
+        }
+      }
+      for (let j = 0; j < pick[1]; j++)
+        for (let i = 0; i < pick[0]; i++) taken[y + j][x + i] = true;
+      out.push({ x: x * 8, y: y * 8, w: pick[0] * 8, h: pick[1] * 8 });
+    }
+  return out;
+}
+function linkZones(zones, opensTo) {
+  const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+  return zones.map((z) => {
+    const sides = [];
+    for (const [side, len] of [
+      ["n", z.w],
+      ["e", z.h],
+      ["s", z.w],
+      ["w", z.h]
+    ]) {
+      let faced = 0;
+      for (const o of zones) {
+        if (o === z || !opensTo(z, o)) continue;
+        if (side === "n" && o.y + o.h === z.y) faced += overlap(z.x, z.x + z.w, o.x, o.x + o.w);
+        if (side === "s" && o.y === z.y + z.h) faced += overlap(z.x, z.x + z.w, o.x, o.x + o.w);
+        if (side === "w" && o.x + o.w === z.x) faced += overlap(z.y, z.y + z.h, o.y, o.y + o.h);
+        if (side === "e" && o.x === z.x + z.w) faced += overlap(z.y, z.y + z.h, o.y, o.y + o.h);
+      }
+      if (faced * 2 >= len) sides.push(side);
+    }
+    return { ...z, roadSides: sides };
+  });
+}
+function zoneClass(z) {
+  return z.tags.find((t) => t.startsWith("zone:"))?.slice(5) ?? "";
+}
+function fillRock(c2) {
+  const all = { x: 0, y: 0, w: c2.bp.width, h: c2.bp.height };
+  c2.terrain(all, "F");
+  c2.surface(all, "r");
+}
+
+// src/data/mapgen/plots/canyon.ts
+var FLOOR_SHAPES = [
+  [2, 2, 6],
+  [2, 1, 3],
+  [1, 2, 3],
+  [1, 1, 1]
+];
+var MESA_SHAPES = [
+  [2, 2, 3],
+  [2, 1, 3],
+  [1, 2, 3],
+  [1, 1, 1]
+];
+var CLIFF_SHAPES = [
+  [2, 1, 3],
+  [1, 2, 3],
+  [1, 1, 2]
+];
+var PASSABLE = ["floor", "wash"];
+function zonesFromGrid(c2, rng, grid, lz) {
+  const taken = Array.from({ length: GRID }, () => Array(GRID).fill(false));
+  for (let j = 0; j < lz.h; j++)
+    for (let i = 0; i < lz.w; i++) {
+      taken[lz.y + j][lz.x + i] = true;
+      grid[lz.y + j][lz.x + i] = "lz";
+    }
+  c2.zone("lz", { x: lz.x * 8, y: lz.y * 8, w: lz.w * 8, h: lz.h * 8 }, ["zone:floor", "lz-ok"]);
+  const shapes = {
+    floor: FLOOR_SHAPES,
+    wash: FLOOR_SHAPES,
+    mesa: MESA_SHAPES,
+    cliff: CLIFF_SHAPES
+  };
+  for (const cls2 of ["floor", "wash", "mesa", "cliff"])
+    tileClass(rng, grid, cls2, shapes[cls2], taken).forEach(
+      (r, i) => c2.zone(`${cls2}${i}`, r, [`zone:${cls2}`])
+    );
+  const linked2 = linkZones(c2.finish(), (z, o) => {
+    const mine = zoneClass(z);
+    const toFloor = PASSABLE.includes(zoneClass(o)) && !o.tags.includes("lz-ok");
+    if (z.tags.includes("lz-ok")) return toFloor;
+    return PASSABLE.includes(mine) ? true : toFloor;
+  });
+  return linked2.filter((z) => PASSABLE.includes(zoneClass(z)) || z.roadSides.length > 0);
+}
+function addChambers(rng, g, count, cls2) {
+  const spots = [];
+  for (let y = 0; y < GRID - 1; y++) for (let x = 0; x < GRID - 1; x++) spots.push([x, y]);
+  for (const [x, y] of rng.shuffle(spots)) {
+    if (count <= 0) break;
+    const cells = [
+      [x, y],
+      [x + 1, y],
+      [x, y + 1],
+      [x + 1, y + 1]
+    ];
+    if (!cells.every(([cx, cy]) => g[cy]?.[cx] === "rock")) continue;
+    if (!cells.some(([cx, cy]) => touches(g, cx, cy, PASSABLE))) continue;
+    for (const [cx, cy] of cells) g[cy][cx] = cls2;
+    count--;
+  }
+}
+function addPockets(rng, g, count) {
+  const spots = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) spots.push([x, y]);
+  for (const [x, y] of rng.shuffle(spots)) {
+    if (count <= 0) break;
+    if (g[y]?.[x] === "rock" && touches(g, x, y, PASSABLE)) {
+      g[y][x] = "floor";
+      count--;
+    }
+  }
+}
+function addRelief(rng, g, mesaPct, cliffPct) {
+  const next = g.map((r) => [...r]);
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) {
+      if (g[y]?.[x] !== "rock" || !touches(g, x, y, PASSABLE)) continue;
+      const roll = rng.int(1, 100);
+      if (roll <= mesaPct) next[y][x] = "mesa";
+      else if (roll <= mesaPct + cliffPct) next[y][x] = "cliff";
+    }
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) g[y][x] = next[y]?.[x];
+}
+function addDepth(rng, g, pct) {
+  const next = g.map((r) => [...r]);
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++)
+      if (g[y]?.[x] === "rock" && touches(g, x, y, ["mesa"]) && rng.chance(pct))
+        next[y][x] = "mesa";
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) g[y][x] = next[y]?.[x];
+}
+var CANYON_FLOOR = {
+  id: "canyon_floor",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    fillRock(c2);
+    const g = newGrid("rock");
+    let row = rng.int(1, 5);
+    const startRow = row;
+    for (let col = 0; col < GRID; col++) {
+      g[row][col] = "floor";
+      if (col === GRID - 1) break;
+      if (col >= 2) {
+        const target = Math.max(
+          0,
+          Math.min(GRID - 1, row + rng.pick([-3, -2, -1, -1, 0, 1, 1, 2, 3]))
+        );
+        const [a2, b] = [Math.min(row, target), Math.max(row, target)];
+        for (let r = a2; r <= b; r++) g[r][col] = "floor";
+        row = target;
+      }
+    }
+    const hold = [
+      [0, startRow - 1],
+      [1, startRow - 1],
+      [0, startRow + 1],
+      [1, startRow + 1]
+    ];
+    for (const [x, y] of hold) if (inGrid(x, y)) g[y][x] = "hold";
+    addChambers(rng, g, 2, "floor");
+    addPockets(rng, g, 2);
+    for (const [x, y] of hold) if (inGrid(x, y)) g[y][x] = "rock";
+    addRelief(rng, g, 55, 35);
+    addDepth(rng, g, 60);
+    return zonesFromGrid(c2, rng, g, { x: 0, y: startRow, w: 2, h: 1 });
+  }
+};
+var DRY_WASH = {
+  id: "dry_wash",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    fillRock(c2);
+    const g = newGrid("rock");
+    let a2 = rng.int(2, 3);
+    const startA = a2;
+    for (let col = 0; col < GRID; col++) {
+      if (col >= 2 && rng.chance(35)) a2 = Math.max(1, Math.min(4, a2 + rng.pick([-1, 1])));
+      g[a2][col] = "wash";
+      g[a2 + 1][col] = "wash";
+    }
+    const ring2 = [];
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++)
+        if (g[y]?.[x] === "rock" && touches(g, x, y, ["wash"])) ring2.push([x, y]);
+    for (const [x, y] of ring2) {
+      const roll = rng.int(1, 100);
+      g[y][x] = roll <= 60 ? "mesa" : roll <= 82 && x >= 2 ? "floor" : "cliff";
+    }
+    addChambers(rng, g, 1, "floor");
+    const ring22 = [];
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++)
+        if (g[y]?.[x] === "rock" && touches(g, x, y, ["floor"])) ring22.push([x, y]);
+    for (const [x, y] of ring22) {
+      const roll = rng.int(1, 100);
+      if (roll <= 45) g[y][x] = "mesa";
+      else if (roll <= 80) g[y][x] = "cliff";
+    }
+    addDepth(rng, g, 80);
+    return zonesFromGrid(c2, rng, g, { x: 0, y: startA, w: 2, h: 2 });
+  }
+};
+
+// src/data/mapgen/plots/farmland.ts
+var flags = (n, s, w2, e2) => ({
+  n,
+  s,
+  w: w2,
+  e: e2
+});
+var COUNTRY_ROAD = {
+  id: "country_road",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.road({ x: 0, y: 0, w: 4, h: 56 }, "d");
+    c2.road({ x: 28, y: 0, w: 4, h: 36 });
+    c2.road({ x: 28, y: 36, w: 4, h: 20 }, "d");
+    c2.road({ x: 4, y: 16, w: 52, h: 4 });
+    c2.road({ x: 4, y: 36, w: 52, h: 4 }, "d");
+    const farmAndField = rng.chance(50);
+    fillBlock(c2, "fw", { x: 4, y: 0, w: 24, h: 16 }, flags(false, true, true, true), ["zone:farm"]);
+    fillBlock(
+      c2,
+      "fe",
+      { x: 32, y: 0, w: 24, h: 16 },
+      flags(false, true, true, false),
+      farmAndField ? ["zone:farm", "zone:field"] : ["zone:farm"]
+    );
+    fillBlock(c2, "mw", { x: 4, y: 20, w: 24, h: 16 }, flags(true, true, true, true), [
+      "zone:field"
+    ]);
+    fillBlock(c2, "me", { x: 32, y: 20, w: 24, h: 16 }, flags(true, true, true, false), [
+      "zone:field"
+    ]);
+    fillBlock(c2, "sw", { x: 4, y: 40, w: 24, h: 16 }, flags(true, false, true, true), [
+      "zone:field",
+      "lz-ok"
+    ]);
+    fillBlock(c2, "se", { x: 32, y: 40, w: 24, h: 16 }, flags(true, false, true, false), [
+      "zone:field",
+      "lz-ok"
+    ]);
+    return c2.finish();
+  }
+};
+var FIELD_GRID = {
+  id: "field_grid",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.road({ x: 0, y: 0, w: 4, h: 56 }, "d");
+    c2.road({ x: 28, y: 0, w: 4, h: 56 });
+    c2.road({ x: 4, y: 16, w: 52, h: 4 }, "d");
+    c2.road({ x: 4, y: 36, w: 52, h: 4 }, "g");
+    c2.terrain({ x: 0, y: 37, w: 56, h: 2 }, "~");
+    c2.surface({ x: 0, y: 37, w: 56, h: 2 }, "g");
+    const spare = rng.chance(50) ? rng.int(7, 21) : rng.int(35, 49);
+    for (const bx of [28, spare]) {
+      c2.terrain({ x: bx, y: 37, w: bx === 28 ? 4 : 3, h: 2 }, ".");
+      c2.surface({ x: bx, y: 36, w: bx === 28 ? 4 : 3, h: 4 }, "p");
+    }
+    const farmBlock = rng.int(0, 5);
+    let k = 0;
+    for (const [row, y] of [
+      [0, 0],
+      [1, 20],
+      [2, 40]
+    ]) {
+      for (const [col, x] of [
+        [0, 4],
+        [1, 32]
+      ]) {
+        const tags = k === farmBlock ? ["zone:farm", "zone:field"] : ["zone:field"];
+        if (row >= 1) tags.push("zone:bank");
+        if (row === 2) tags.push("lz-ok");
+        fillBlock(
+          c2,
+          `g${row}${col}`,
+          { x, y, w: 24, h: 16 },
+          flags(row > 0 || row === 0 ? row > 0 : false, row < 2, true, col === 0),
+          tags
+        );
+        k++;
+      }
+    }
+    return c2.finish();
+  }
+};
+
+// src/data/mapgen/plots/cityGrid.ts
+var PATTERNS = [
+  [2, 2, 2],
+  [2, 2, 2],
+  [1, 2, 3],
+  [1, 3, 2],
+  [2, 1, 3],
+  [2, 3, 1],
+  [3, 1, 2],
+  [3, 2, 1]
+];
+var ROAD_WIDTHS = [
+  [4, 4],
+  [4, 4],
+  [3, 5],
+  [5, 3]
+];
+var CITY_GRID = {
+  id: "city_grid",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    const colsPat = rng.pick(PATTERNS);
+    let rows = rng.pick(PATTERNS);
+    if (colsPat.includes(3) && rows.includes(3)) rows = [2, 2, 2];
+    const cw = ROAD_WIDTHS[rng.int(0, ROAD_WIDTHS.length - 1)];
+    const rw = ROAD_WIDTHS[rng.int(0, ROAD_WIDTHS.length - 1)];
+    const xs = [];
+    const ys = [];
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < 3; i++) {
+      xs.push(x);
+      x += colsPat[i] * 8 + (cw[i] ?? 0);
+      ys.push(y);
+      y += rows[i] * 8 + (rw[i] ?? 0);
+    }
+    for (let i = 0; i < 2; i++) {
+      c2.road({ x: xs[i + 1] - cw[i], y: 0, w: cw[i], h: 56 });
+      c2.road({ x: 0, y: ys[i + 1] - rw[i], w: 56, h: rw[i] });
+    }
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 3; i++) {
+        const roads = { n: j > 0, s: j < 2, w: i > 0, e: i < 2 };
+        fillBlock(
+          c2,
+          `b${i}${j}_`,
+          {
+            x: xs[i],
+            y: ys[j],
+            w: colsPat[i] * 8,
+            h: rows[j] * 8
+          },
+          roads,
+          i === 1 && j === 1 ? ["centre"] : []
+        );
+      }
+    }
+    return c2.finish();
+  }
+};
+
+// src/data/mapgen/plots/mainRoad.ts
+var MAIN_ROAD = {
+  id: "main_road",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.road({ x: 0, y: 0, w: 4, h: 56 }, "d");
+    c2.road({ x: 28, y: 0, w: 4, h: 56 });
+    c2.road({ x: 4, y: 16, w: 52, h: 4 });
+    c2.road({ x: 4, y: 36, w: 52, h: 4 });
+    const flags2 = (n, s, w2, e2) => ({
+      n,
+      s,
+      w: w2,
+      e: e2
+    });
+    fillBlock(c2, "tw", { x: 4, y: 0, w: 24, h: 16 }, flags2(false, true, true, true), ["town"]);
+    fillBlock(c2, "te", { x: 32, y: 0, w: 24, h: 16 }, flags2(false, true, true, false), ["town"]);
+    c2.zone("plaza", { x: 12, y: 20, w: 16, h: 16 }, ["plaza", "centre"]);
+    fillBlock(c2, "cw", { x: 4, y: 20, w: 8, h: 16 }, flags2(true, true, true, false), ["town"]);
+    fillBlock(c2, "ce", { x: 32, y: 20, w: 24, h: 16 }, flags2(true, true, true, false), ["town"]);
+    fillBlock(c2, "yw", { x: 4, y: 40, w: 24, h: 16 }, flags2(true, false, true, true), [
+      "yard",
+      "lz-ok"
+    ]);
+    fillBlock(c2, "ye", { x: 32, y: 40, w: 24, h: 16 }, flags2(true, false, true, false), [
+      "yard",
+      "lz-ok"
+    ]);
+    return c2.finish();
+  }
+};
+
+// src/data/mapgen/plots/vael.ts
+function openAll(c2) {
+  const finished = c2.finish();
+  const linked2 = linkZones(finished, () => true);
+  return finished.map((z, i) => ({
+    ...z,
+    roadSides: [.../* @__PURE__ */ new Set([...z.roadSides, ...linked2[i].roadSides ?? []])]
+  }));
+}
+var GLASS_RINGS = {
+  id: "glass_rings",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng, false);
+    c2.surface({ x: 0, y: 0, w: 56, h: 56 }, "x");
+    c2.road({ x: 8, y: 8, w: 40, h: 4 }, "p");
+    c2.road({ x: 8, y: 44, w: 40, h: 4 }, "p");
+    c2.road({ x: 8, y: 12, w: 4, h: 32 }, "p");
+    c2.road({ x: 44, y: 12, w: 4, h: 32 }, "p");
+    c2.zone("core", { x: 20, y: 20, w: 16, h: 16 }, ["zone:core", "centre"]);
+    c2.zone("in_n", { x: 20, y: 12, w: 16, h: 8 }, ["zone:in_n"]);
+    c2.zone("in_s", { x: 20, y: 36, w: 16, h: 8 }, ["zone:in_s"]);
+    c2.zone("in_w", { x: 12, y: 20, w: 8, h: 16 }, ["zone:in_w"]);
+    c2.zone("in_e", { x: 36, y: 20, w: 8, h: 16 }, ["zone:in_e"]);
+    c2.zone("inc_nw", { x: 12, y: 12, w: 8, h: 8 }, ["zone:inc_nw"]);
+    c2.zone("inc_ne", { x: 36, y: 12, w: 8, h: 8 }, ["zone:inc_ne"]);
+    c2.zone("inc_se", { x: 36, y: 36, w: 8, h: 8 }, ["zone:inc_se"]);
+    c2.zone("inc_sw", { x: 12, y: 36, w: 8, h: 8 }, ["zone:inc_sw"]);
+    for (const [id, x, y] of [
+      ["nw", 0, 0],
+      ["ne", 48, 0],
+      ["se", 48, 48],
+      ["sw", 0, 48]
+    ])
+      c2.zone(`outc_${id}`, { x, y, w: 8, h: 8 }, ["zone:outc"]);
+    for (const [id, x, y] of [
+      ["n", 24, 0],
+      ["e", 48, 24],
+      ["s", 24, 48],
+      ["w", 0, 24]
+    ])
+      c2.zone(`axo_${id}`, { x, y, w: 8, h: 8 }, [`zone:axo_${id}`]);
+    const fields = [
+      [8, 0, 16, 8],
+      [32, 0, 16, 8],
+      [8, 48, 16, 8],
+      [32, 48, 16, 8],
+      [0, 8, 8, 16],
+      [0, 32, 8, 16],
+      [48, 8, 8, 16],
+      [48, 32, 8, 16]
+    ];
+    const order = rng.shuffle(fields.map((_, i) => i));
+    const lz = order[0];
+    const camps = /* @__PURE__ */ new Set([order[1], order[2]]);
+    fields.forEach(([x, y, w2, h], i) => {
+      const tags = camps.has(i) ? ["zone:camp"] : ["zone:field"];
+      c2.zone(`out${i}`, { x, y, w: w2, h }, i === lz ? ["zone:field", "lz-ok"] : tags);
+    });
+    return openAll(c2);
+  }
+};
+var GLASS_CAUSEWAY = {
+  id: "glass_causeway",
+  width: 56,
+  height: 56,
+  lzSides: ["n", "e", "s", "w"],
+  layout(bp, seed) {
+    const rng = new Rng(seed);
+    const c2 = new PlotCanvas(bp, rng);
+    c2.surface({ x: 0, y: 0, w: 56, h: 56 }, "x");
+    c2.zone("head_w", { x: 0, y: 24, w: 8, h: 8 }, ["zone:cw_head"]);
+    c2.zone("run_w", { x: 8, y: 24, w: 16, h: 8 }, ["zone:cw_run"]);
+    c2.zone("hub", { x: 24, y: 24, w: 8, h: 8 }, ["zone:cw_hub"]);
+    c2.zone("run_e", { x: 32, y: 24, w: 16, h: 8 }, ["zone:cw_run"]);
+    c2.zone("head_e", { x: 48, y: 24, w: 8, h: 8 }, ["zone:cw_head"]);
+    const lzNorth = rng.chance(50);
+    for (const north of [true, false]) {
+      const tag = north ? "n" : "s";
+      const row = (k) => north ? k * 8 : 32 + k * 8;
+      const end = north === lzNorth ? "lz" : "camp";
+      c2.zone(`${tag}_w`, { x: 0, y: row(1), w: 8, h: 16 }, [
+        `zone:${end === "lz" ? "field" : "camp"}`,
+        ...end === "lz" ? ["lz-ok"] : []
+      ]);
+      c2.zone(`${tag}_wc`, { x: 0, y: row(0), w: 8, h: 8 }, ["zone:outc"]);
+      for (let col = 0; col < 3; col++) {
+        const x = 8 + col * 16;
+        const mode = rng.int(0, 2);
+        if (mode === 0)
+          for (let k = 0; k < 3; k++)
+            c2.zone(`${tag}_f${col}${k}`, { x, y: row(k), w: 16, h: 8 }, ["zone:field"]);
+        else {
+          const plazaRow = mode === 1 ? 1 : 0;
+          const stripeRow = mode === 1 ? 0 : 2;
+          c2.zone(`${tag}_p${col}`, { x, y: row(plazaRow), w: 16, h: 16 }, [
+            col === 2 && north !== lzNorth && rng.chance(60) ? "zone:camp" : "zone:plaza"
+          ]);
+          c2.zone(`${tag}_f${col}`, { x, y: row(stripeRow), w: 16, h: 8 }, ["zone:field"]);
+        }
+      }
+    }
+    return openAll(c2);
+  }
+};
+
+// src/data/mapgen/plots/index.ts
+var PLOTS = [
+  CITY_GRID,
+  MAIN_ROAD,
+  CANYON_FLOOR,
+  DRY_WASH,
+  COUNTRY_ROAD,
+  FIELD_GRID,
+  GLASS_RINGS,
+  GLASS_CAUSEWAY
+];
+
+// src/data/mapgen/index.ts
+var MAPGEN_REGISTRY = {
+  biomes: BIOMES2,
+  plots: PLOTS,
+  parcels: PARCELS,
+  maps: MAPS
+};
+
+// src/data/mapgen/missions.ts
+function need(pois, tag) {
+  const p = pois.find((q) => q.tag === tag);
+  if (!p) throw new Error(`mission layer left no '${tag}' POI`);
+  return p;
+}
+var ELIMINATE = {
+  id: "eliminate",
+  nameKey: "mission.eliminate.name",
+  objectiveKey: "battle.objective",
+  pois: [{ tag: "extraction", count: 1, atLz: true }],
+  pods: { budgetScale: 1, minPods: 5, maxPods: 8, patrolShare: 0.25 },
+  objective: () => ({ kind: "eliminate" })
+};
+var HACK_RELAY = {
+  id: "hack_relay",
+  nameKey: "mission.hack_relay.name",
+  objectiveKey: "mission.hack_relay.objective",
+  pois: [
+    { tag: "terminal", count: 1, minDistFromLz: 26, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  pods: { budgetScale: 1.4, minPods: 5, maxPods: 8, patrolShare: 0.5 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "terminal").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id
+  })
+};
+var CAPTURE_NODE = {
+  id: "capture_node",
+  nameKey: "mission.capture_node.name",
+  objectiveKey: "mission.capture_node.objective",
+  pois: [
+    { tag: "terminal", count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.4 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "terminal").id,
+    thenExtract: false,
+    extractionPoiId: need(pois, "extraction").id
+  })
+};
+var MAX_SURVIVORS = 4;
+var KINDLING_RECOVERY = {
+  id: "kindling_recovery",
+  nameKey: "mission.kindling_recovery.name",
+  objectiveKey: "mission.kindling_recovery.objective",
+  pois: [
+    { tag: "wreck", count: 1, minDistFromLz: 24, guards: 1, guardRadius: 7 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  poisFor: (params) => {
+    const n = Math.max(0, Math.min(MAX_SURVIVORS, Math.round(params.survivors ?? 0)));
+    return [
+      { tag: "wreck", count: 1, minDistFromLz: 24, guards: 1, guardRadius: 7 },
+      ...n > 0 ? [{ tag: "survivor", count: n, near: "wreck" }] : [],
+      { tag: "extraction", count: 1, atLz: true }
+    ];
+  },
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.25 },
+  reinforce: { every: 4, maxWaves: 6, defId: "mote", count: 3 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "wreck").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id,
+    wakesPods: true
+  })
+};
+var captives = (n, fallback) => Math.max(0, Math.min(MAX_SURVIVORS, Math.round(n ?? fallback)));
+var SABOTAGE = {
+  id: "sabotage",
+  nameKey: "mission.sabotage.name",
+  objectiveKey: "mission.sabotage.objective",
+  pois: [
+    { tag: "pylon", count: 1, minDistFromLz: 24, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  poisFor: (params) => {
+    const n = captives(params.survivors, 0);
+    return [
+      { tag: "pylon", count: 1, minDistFromLz: 24, guards: 2, guardRadius: 9 },
+      ...n > 0 ? [{ tag: "survivor", count: n, near: "pylon" }] : [],
+      { tag: "extraction", count: 1, atLz: true }
+    ];
+  },
+  pods: { budgetScale: 1.3, minPods: 5, maxPods: 8, patrolShare: 0.4 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "pylon").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id,
+    wakesPods: true
+  })
+};
+var RESCUE = {
+  id: "rescue",
+  nameKey: "mission.rescue.name",
+  objectiveKey: "mission.rescue.objective",
+  pois: [
+    { tag: "captive", count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  poisFor: (params) => [
+    { tag: "captive", count: 1, minDistFromLz: 22, guards: 2, guardRadius: 9 },
+    { tag: "survivor", count: Math.max(1, captives(params.survivors, 3)), near: "captive" },
+    { tag: "extraction", count: 1, atLz: true }
+  ],
+  pods: { budgetScale: 1.2, minPods: 5, maxPods: 8, patrolShare: 0.3 },
+  objective: (pois) => ({
+    kind: "interact",
+    poiId: need(pois, "captive").id,
+    thenExtract: true,
+    extractionPoiId: need(pois, "extraction").id
+  })
+};
+var MISSIONS = [
+  ELIMINATE,
+  HACK_RELAY,
+  CAPTURE_NODE,
+  KINDLING_RECOVERY,
+  SABOTAGE,
+  RESCUE
+];
+
+// src/data/mapgen/podTemplates.ts
+var POD_TEMPLATES = [
+  { id: "mote_swarm", units: ["mote", "mote", "mote"], cost: 3, minDifficulty: 1, weight: 3 },
+  {
+    id: "mote_swarm_large",
+    units: ["mote", "mote", "mote", "mote", "mote"],
+    cost: 5,
+    minDifficulty: 3,
+    weight: 1.5
+  },
+  { id: "skitter_pair", units: ["skitter", "skitter"], cost: 4, minDifficulty: 1, weight: 2 },
+  {
+    id: "skitter_mote_pack",
+    units: ["skitter", "skitter", "mote", "mote"],
+    cost: 6,
+    minDifficulty: 1,
+    weight: 1.5
+  },
+  {
+    id: "warden_skitter",
+    units: ["warden", "skitter"],
+    cost: 6,
+    minDifficulty: 1,
+    weight: 2
+  },
+  {
+    id: "warden_mote_trio",
+    units: ["warden", "mote", "mote", "mote"],
+    cost: 7,
+    minDifficulty: 1,
+    weight: 1.5
+  },
+  {
+    id: "warden_pair",
+    units: ["warden", "warden"],
+    cost: 8,
+    minDifficulty: 3,
+    weight: 1.5
+  },
+  {
+    id: "mixed",
+    units: ["warden", "skitter", "mote", "mote"],
+    cost: 9,
+    minDifficulty: 3,
+    weight: 1.5
+  },
+  {
+    id: "warden_pair_skitters",
+    units: ["warden", "warden", "skitter", "skitter"],
+    cost: 12,
+    minDifficulty: 4,
+    weight: 1
+  }
+];
+
+// src/shared/mapgen/dressing.ts
+var REGION = 8;
+var MIN_REGION_COVER = 2;
+var MIN_OUTDOOR_OPEN = 36;
+var PIECES = [
+  { weight: 58, cells: [[0, 0]], ch: "h" },
+  {
+    weight: 14,
+    cells: [
+      [0, 0],
+      [1, 0]
+    ],
+    ch: "h"
+  },
+  {
+    weight: 10,
+    cells: [
+      [0, 0],
+      [0, 1]
+    ],
+    ch: "h"
+  },
+  { weight: 12, cells: [[0, 0]], ch: "F" },
+  {
+    weight: 6,
+    cells: [
+      [0, 0],
+      [1, 0]
+    ],
+    ch: "F"
+  }
+];
+function pickPiece(rng) {
+  const total = PIECES.reduce((s, p) => s + p.weight, 0);
+  let roll = rng.int(1, total);
+  for (const p of PIECES) {
+    roll -= p.weight;
+    if (roll <= 0) return p;
+  }
+  return PIECES[0];
+}
+function poiTiles(pois) {
+  return pois.flatMap((p) => [p.pos, ...p.area]);
+}
+function buildingMasks(bp) {
+  const { width, height } = bp;
+  const inside = new Uint8Array(width * height);
+  const nearDoor = new Uint8Array(width * height);
+  for (const b of bp.buildings) {
+    for (let y = b.y; y < b.y + b.h; y++) {
+      for (let x = b.x; x < b.x + b.w; x++) {
+        inside[y * width + x] = 1;
+        const edge = x === b.x || y === b.y || x === b.x + b.w - 1 || y === b.y + b.h - 1;
+        if (edge && !isSolidChar(bp.terrain[y]?.[x])) {
+          for (let dy = -2; dy <= 2; dy++)
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx >= 0 && ny >= 0 && nx < width && ny < height) nearDoor[ny * width + nx] = 1;
+            }
+        }
+      }
+    }
+  }
+  return { inside, nearDoor };
+}
+function dress(bp, seed) {
+  const rng = new Rng(seed);
+  const { width, height, terrain } = bp;
+  const idx = (x, y) => y * width + x;
+  const { inside, nearDoor } = buildingMasks(bp);
+  const keep = new Uint8Array(width * height);
+  const mark = (x, y, r = 0) => {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < width && ny < height) keep[idx(nx, ny)] = 1;
+      }
+  };
+  for (const p of bp.landingZone) mark(p.x, p.y, 1);
+  for (const p of poiTiles(bp.pois)) mark(p.x, p.y, 1);
+  for (const pod of bp.pods) {
+    for (const u of pod.units) mark(u.pos.x, u.pos.y, 1);
+    for (const w2 of pod.patrol ?? []) mark(w2.x, w2.y);
+  }
+  for (const s of bp.sockets) {
+    if (s.kind === "scatter") continue;
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++) mark(x, y, s.kind === "poi" ? 1 : 0);
+  }
+  const solidAt = (x, y) => isSolidChar(terrain[y]?.[x]);
+  const place = (x, y, piece) => {
+    const cells = piece.cells.map(([dx, dy]) => [x + dx, y + dy]);
+    for (const [cx, cy] of cells) {
+      if (cx < 0 || cy < 0 || cx >= width || cy >= height) return false;
+      if (terrain[cy]?.[cx] !== "." || keep[idx(cx, cy)] || nearDoor[idx(cx, cy)]) return false;
+    }
+    for (const [cx, cy] of cells)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (cells.some(([qx, qy]) => qx === nx && qy === ny)) continue;
+          if (solidAt(nx, ny)) return false;
+        }
+    for (const [cx, cy] of cells) terrain[cy][cx] = piece.ch;
+    return true;
+  };
+  for (const s of bp.sockets) {
+    if (s.kind !== "scatter") continue;
+    const target = Math.max(1, Math.round(s.w * s.h * 0.4));
+    let placed = 0;
+    for (let tries = 0; tries < target * 10 && placed < target; tries++) {
+      const x = s.x + rng.int(0, s.w - 1);
+      const y = s.y + rng.int(0, s.h - 1);
+      if (place(x, y, pickPiece(rng))) placed++;
+    }
+  }
+  const road = (x, y) => bp.surfaces[y]?.[x] === "=";
+  const streetTiles = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (!road(x, y) || terrain[y]?.[x] !== ".") continue;
+      const horiz = road(x - 2, y) && road(x + 2, y);
+      const vert = road(x, y - 2) && road(x, y + 2);
+      if (!(horiz && vert)) streetTiles.push([x, y]);
+    }
+  const streetTarget = Math.round(streetTiles.length * 0.05);
+  let streetPlaced = 0;
+  for (const [x, y] of rng.shuffle(streetTiles)) {
+    if (streetPlaced >= streetTarget) break;
+    if (place(x, y, pickPiece(rng))) streetPlaced++;
+  }
+  for (let ry = 0; ry < height; ry += REGION) {
+    for (let rx = 0; rx < width; rx += REGION) {
+      const open = [];
+      let cover = 0;
+      let lz = false;
+      for (let y = ry; y < Math.min(height, ry + REGION); y++)
+        for (let x = rx; x < Math.min(width, rx + REGION); x++) {
+          const ch = terrain[y]?.[x];
+          if (ch === "h" || ch === "F" || ch === "D") cover++;
+          else if (!inside[idx(x, y)]) open.push([x, y]);
+          if (keep[idx(x, y)] && bp.landingZone.some((p) => p.x === x && p.y === y)) lz = true;
+        }
+      if (lz || open.length < MIN_OUTDOOR_OPEN) continue;
+      for (const [x, y] of rng.shuffle(open)) {
+        if (cover >= MIN_REGION_COVER + 1) break;
+        if (place(x, y, pickPiece(rng))) cover++;
+      }
+    }
+  }
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (bp.surfaces[y]?.[x] === ".") bp.surfaces[y][x] = "d";
+  sealPockets(bp);
+}
+function sealPockets(bp) {
+  const dist = walkDistances(bp, bp.soldierSpawns.slice(0, 1));
+  const { width, height } = bp;
+  const seen = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (seen[i] || dist[i] !== -1 || isSolidChar(bp.terrain[y]?.[x])) continue;
+      const comp = [i];
+      seen[i] = 1;
+      for (let q = 0; q < comp.length; q++) {
+        const cur = comp[q];
+        const cx = cur % width;
+        const cy = (cur - cx) / width;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const ni = ny * width + nx;
+          if (seen[ni] || isSolidChar(bp.terrain[ny]?.[nx])) continue;
+          seen[ni] = 1;
+          comp.push(ni);
+        }
+      }
+      if (comp.length <= 8)
+        for (const c2 of comp) bp.terrain[Math.floor(c2 / width)][c2 % width] = "F";
+    }
+  }
+}
+
+// src/shared/mapgen/stage-util.ts
+var StageError = class extends Error {
+  stage;
+  constructor(stage, message) {
+    super(`${stage} stage: ${message}`);
+    this.name = "StageError";
+    this.stage = stage;
+  }
+};
+var TILE = {
+  ".": "open",
+  h: "half",
+  F: "full",
+  "^": "high",
+  "~": "hazard",
+  D: "destructible"
+};
+function blueprintGrid(bp) {
+  return {
+    width: bp.width,
+    height: bp.height,
+    tiles: bp.terrain.map((row) => row.map((ch) => TILE[ch] ?? "open"))
+  };
+}
+function probeState(grid) {
+  return { grid, units: [] };
+}
+function walkDistances2(grid, from) {
+  const field = grid.tiles.map((row) => row.map(() => Infinity));
+  const queue = [];
+  for (const p of from) {
+    const row = field[p.y];
+    if (!row || row[p.x] !== Infinity) continue;
+    row[p.x] = 0;
+    queue.push({ x: p.x, y: p.y });
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i];
+    const d = field[cur.y][cur.x];
+    for (const n of stepNeighbors(grid, cur)) {
+      const row = field[n.y];
+      if (row[n.x] !== Infinity) continue;
+      row[n.x] = d + 1;
+      queue.push(n);
+    }
+  }
+  return field;
+}
+function lzSightMask(grid, lz) {
+  const mask = grid.tiles.map((row) => row.map(() => false));
+  const probe = probeState(grid);
+  for (const l of lz) {
+    for (let y = Math.max(0, l.y - VISION_RANGE); y <= Math.min(grid.height - 1, l.y + VISION_RANGE); y++) {
+      const row = mask[y];
+      for (let x = Math.max(0, l.x - VISION_RANGE); x <= Math.min(grid.width - 1, l.x + VISION_RANGE); x++) {
+        if (row[x]) continue;
+        const p = { x, y };
+        if (canSeeFrom(probe, l, p, VISION_RANGE) || canSeeFrom(probe, p, l, VISION_RANGE))
+          row[x] = true;
+      }
+    }
+  }
+  return mask;
+}
+var euclid = (a2, b) => Math.hypot(a2.x - b.x, a2.y - b.y);
+function isStandable(grid, p) {
+  const t = grid.tiles[p.y]?.[p.x];
+  return t === "open" || t === "high";
+}
+
+// src/shared/mapgen/mission.ts
+var POI_SPACING = 10;
+var DEFAULT_GUARD_RADIUS = 8;
+var NEAR_RADIUS = 4;
+var POI_CLEARANCE_FROM_LZ = 6;
+function missionStage(bp, seed, def2) {
+  const fail17 = (msg) => {
+    const full = `mission ${def2.id}: ${msg}`;
+    bp.log.push(full);
+    throw new StageError("mission", full);
+  };
+  const rng = new Rng(seed);
+  const grid = blueprintGrid(bp);
+  if (bp.landingZone.length === 0) fail17("the blueprint has no landing zone");
+  const dist = walkDistances2(grid, bp.landingZone);
+  const sight = lzSightMask(grid, bp.landingZone);
+  for (const s of bp.sockets) if (bp.pois.some((p) => p.id === s.usedBy)) delete s.usedBy;
+  const pois = [];
+  const taken = /* @__PURE__ */ new Set();
+  const guardSocketsNear = (pos, radius) => bp.sockets.filter((s) => {
+    if (s.kind !== "pod" || s.usedBy) return false;
+    const c2 = socketTiles2(s).find(
+      (p) => isStandable(grid, p) && Number.isFinite(dist[p.y]?.[p.x]) && !sight[p.y]?.[p.x]
+    );
+    return !!c2 && euclid(c2, pos) <= radius;
+  }).length;
+  function socketTiles2(s) {
+    const cx = s.x + (s.w - 1) / 2;
+    const cy = s.y + (s.h - 1) / 2;
+    const out = [];
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++)
+        if (x >= 0 && y >= 0 && x < bp.width && y < bp.height) out.push({ x, y });
+    return out.sort(
+      (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a2.y - b.y || a2.x - b.x
+    );
+  }
+  function lzPoi(req, n) {
+    const lz = [...bp.landingZone];
+    const cx = lz.reduce((a2, p) => a2 + p.x, 0) / lz.length;
+    const cy = lz.reduce((a2, p) => a2 + p.y, 0) / lz.length;
+    const pos = [...lz].sort(
+      (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy)
+    )[0];
+    return {
+      id: `${req.tag}${n}`,
+      tag: req.tag,
+      pos: { ...pos },
+      area: lz.map((p) => ({ ...p })),
+      socketId: "lz",
+      labelKey: `poi.${req.tag}`
+    };
+  }
+  function nearPoi(req, n) {
+    const anchor = pois.find((p) => p.tag === req.near);
+    if (!anchor) return fail17(`no '${req.near}' POI to place '${req.tag}' beside`);
+    const used = new Set(pois.flatMap((p) => [p.pos, ...p.area]).map((p) => `${p.x},${p.y}`));
+    const around2 = [];
+    for (let y = anchor.pos.y - NEAR_RADIUS; y <= anchor.pos.y + NEAR_RADIUS; y++)
+      for (let x = anchor.pos.x - NEAR_RADIUS; x <= anchor.pos.x + NEAR_RADIUS; x++) {
+        const p = { x, y };
+        if (euclid(p, anchor.pos) > NEAR_RADIUS || used.has(`${x},${y}`)) continue;
+        if (isStandable(grid, p) && Number.isFinite(dist[y]?.[x])) around2.push(p);
+      }
+    around2.sort((a2, b) => a2.y - b.y || a2.x - b.x);
+    if (around2.length === 0) return fail17(`no open tile for '${req.tag}' beside '${req.near}'`);
+    const pos = rng.pick(around2);
+    return {
+      id: `${req.tag}${n}`,
+      tag: req.tag,
+      pos,
+      area: [{ ...pos }],
+      socketId: "near",
+      labelKey: `poi.${req.tag}`
+    };
+  }
+  for (const req of def2.poisFor?.(bp.params) ?? def2.pois) {
+    for (let n = 1; n <= req.count; n++) {
+      if (req.atLz) {
+        pois.push(lzPoi(req, n));
+        continue;
+      }
+      if (req.near) {
+        pois.push(nearPoi(req, n));
+        continue;
+      }
+      const radius = req.guardRadius ?? DEFAULT_GUARD_RADIUS;
+      const stats = { sockets: 0, standable: 0, band: 0, guarded: 0 };
+      const all = [];
+      for (const s of bp.sockets) {
+        if (s.kind !== "poi" || s.usedBy || taken.has(s.id) || !s.tags.includes(req.tag)) continue;
+        stats.sockets++;
+        const tiles = socketTiles2(s).filter(
+          (p) => isStandable(grid, p) && Number.isFinite(dist[p.y]?.[p.x])
+        );
+        const pos = tiles[0];
+        if (!pos) continue;
+        stats.standable++;
+        const d = dist[pos.y]?.[pos.x];
+        const lo = req.minDistFromLz ?? POI_CLEARANCE_FROM_LZ;
+        if (d < lo || d > (req.maxDistFromLz ?? Infinity)) continue;
+        stats.band++;
+        if (req.guards && guardSocketsNear(pos, radius) < req.guards) continue;
+        stats.guarded++;
+        const area = tiles.filter(
+          (p) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= 2
+        );
+        all.push({ socket: s, pos, area, dist: d });
+      }
+      if (all.length === 0) {
+        const band = `${req.minDistFromLz ?? POI_CLEARANCE_FROM_LZ}..${req.maxDistFromLz ?? "any"}`;
+        fail17(
+          `no '${req.tag}' socket fits (#${n}: ${stats.sockets} sockets, ${stats.standable} reachable, ${stats.band} within ${band} tiles of the LZ, ${stats.guarded} with ${req.guards ?? 0} guard socket(s) within ${radius})`
+        );
+      }
+      let cands = all.filter((c2) => pois.every((p) => euclid(p.pos, c2.pos) >= POI_SPACING));
+      if (cands.length === 0) cands = all;
+      if (req.minDistFromLz !== void 0 && cands.length > 2) {
+        cands = [...cands].sort(
+          (a2, b) => b.dist - a2.dist || a2.socket.id.localeCompare(b.socket.id)
+        );
+        cands = cands.slice(0, Math.ceil(cands.length / 2));
+      } else {
+        cands = [...cands].sort((a2, b) => a2.socket.id.localeCompare(b.socket.id));
+      }
+      const pick = rng.pick(cands);
+      taken.add(pick.socket.id);
+      pois.push({
+        id: `${req.tag}${n}`,
+        tag: req.tag,
+        pos: pick.pos,
+        area: pick.area,
+        socketId: pick.socket.id,
+        ...req.guards ? { guards: req.guards, guardRadius: radius } : {},
+        labelKey: `poi.${req.tag}`
+      });
+    }
+  }
+  for (const p of pois) {
+    const s = bp.sockets.find((q) => q.id === p.socketId);
+    if (s) s.usedBy = p.id;
+  }
+  bp.pois = pois;
+  bp.mission = {
+    type: def2.id,
+    objective: def2.objective(pois),
+    objectiveKey: def2.objectiveKey,
+    ...def2.turnLimit !== void 0 ? { turnLimit: def2.turnLimit } : {},
+    ...def2.pods ? { pods: def2.pods } : {},
+    ...def2.reinforce ? { reinforce: { ...def2.reinforce } } : {}
+  };
+}
+var EDGE_BAND = 3;
+function reinforcementSpawns(bp, count) {
+  const grid = blueprintGrid(bp);
+  const dist = walkDistances2(grid, bp.landingZone);
+  const taken = /* @__PURE__ */ new Set();
+  for (const p of bp.landingZone) taken.add(`${p.x},${p.y}`);
+  for (const p of bp.soldierSpawns) taken.add(`${p.x},${p.y}`);
+  for (const poi of bp.pois) for (const p of [poi.pos, ...poi.area]) taken.add(`${p.x},${p.y}`);
+  for (const pod of bp.pods) for (const u of pod.units) taken.add(`${u.pos.x},${u.pos.y}`);
+  const cands = [];
+  for (let y = 0; y < bp.height; y++)
+    for (let x = 0; x < bp.width; x++) {
+      const onEdge = Math.min(x, y, bp.width - 1 - x, bp.height - 1 - y) < EDGE_BAND;
+      const p = { x, y };
+      const d = dist[y]?.[x];
+      if (!onEdge || d === void 0 || !Number.isFinite(d) || !isStandable(grid, p)) continue;
+      if (taken.has(`${x},${y}`)) continue;
+      cands.push({ p, d });
+    }
+  cands.sort((a2, b) => b.d - a2.d || a2.p.y - b.p.y || a2.p.x - b.p.x);
+  const out = [];
+  for (const c2 of cands) {
+    if (out.every((q) => euclid(q, c2.p) >= 2)) out.push(c2.p);
+    if (out.length >= count) break;
+  }
+  return out;
+}
+
+// src/shared/mapgen/parcels.ts
+var POI_SUPPLY_TARGETS = {
+  terminal: 3,
+  cache: 2,
+  extraction: 2,
+  defend: 2,
+  landmark: 2,
+  captive: 1
+};
+var LANDMARK_SPACING = 22;
+var NEIGHBOUR_GAP = 6;
+function parcelSize(def2) {
+  return { w: def2.rows[0]?.length ?? 0, h: def2.rows.length };
+}
+function orientedEntrances(def2, rotation, mirrored) {
+  return def2.entrances.map((s) => rotateSide(mirrored ? mirrorSide(s) : s, rotation));
+}
+function rectsNear(a2, b, gap) {
+  return a2.x < b.x + b.w + gap && b.x < a2.x + a2.w + gap && a2.y < b.y + b.h + gap && b.y < a2.y + a2.h + gap;
+}
+function providedTags(def2) {
+  return def2.sockets.filter((s) => s.kind === "poi").map((s) => s.tags[0]);
+}
+function fillParcels(bp, biome, library, seed, needs = {}) {
+  const rng = new Rng(seed);
+  const lib = library.filter(
+    (p) => p.biomes.includes(biome.id) && (!p.onlyForPoi || (needs[p.onlyForPoi] ?? 0) > 0)
+  );
+  const priority = (z) => z.tags.includes("plaza") ? 0 : z.tags.includes("lz") ? 1 : 2;
+  const order = [...rng.shuffle(bp.zones)].sort((a2, b) => priority(a2) - priority(b));
+  const placedZones = [];
+  const used = /* @__PURE__ */ new Map();
+  const supply = /* @__PURE__ */ new Map();
+  const landmarks = [];
+  for (const zone of order) {
+    const wantLz = zone.tags.includes("lz");
+    const wantPlaza = zone.tags.includes("plaza");
+    const centre = zone.tags.includes("centre");
+    const wantClasses = zone.tags.filter((t) => t.startsWith("zone:")).map((t) => t.slice(5));
+    const cands = [];
+    for (const def2 of lib) {
+      if (wantLz !== (def2.kind === "lz")) continue;
+      if (wantPlaza && def2.kind !== "plaza") continue;
+      if (!wantLz) {
+        const classes = def2.zones ?? [];
+        if (wantClasses.length > 0 ? !classes.some((c2) => wantClasses.includes(c2)) : classes.length > 0)
+          continue;
+      }
+      let w2 = (def2.weight ?? 1) * (biome.parcelWeights[def2.kind] ?? 0);
+      if (def2.kind === "plaza" && !wantPlaza) w2 *= centre ? 6 : 0.4;
+      if (zone.tags.includes("yard") && ["yard", "carpark", "park", "ruin", "graveyard", "wilds"].includes(def2.kind))
+        w2 *= 2.5;
+      if (zone.tags.includes("town") && def2.kind === "building") w2 *= 1.5;
+      if (w2 <= 0) continue;
+      let neighbourSame = false;
+      let neighbourKind = false;
+      for (const o of placedZones) {
+        if (!rectsNear(zone, o.zone, NEIGHBOUR_GAP)) continue;
+        if (o.def.id === def2.id) neighbourSame = true;
+        if (o.def.kind === def2.kind && def2.kind !== "building") neighbourKind = true;
+      }
+      if (neighbourSame) w2 *= 0.02;
+      if (neighbourKind) w2 *= 0.35;
+      const n = used.get(def2.id) ?? 0;
+      if (n >= 1) w2 *= 0.45;
+      if (n >= 2) w2 *= 0.15;
+      const tags = providedTags(def2);
+      if (tags.includes("landmark")) {
+        const zc = { cx: zone.x + zone.w / 2, cy: zone.y + zone.h / 2 };
+        const tooClose = landmarks.some(
+          (l) => Math.hypot(l.cx - zc.cx, l.cy - zc.cy) < LANDMARK_SPACING
+        );
+        if (tooClose) w2 *= 0.04;
+        else if (landmarks.length < 2) w2 *= 2.5;
+        if (centre && landmarks.length === 0) w2 *= 2;
+      }
+      for (const t of new Set(tags)) {
+        const target = Math.max(POI_SUPPLY_TARGETS[t] ?? 0, needs[t] ?? 0) || void 0;
+        const have = supply.get(t) ?? 0;
+        if (target !== void 0 && have < target) w2 *= have < Math.ceil(target / 2) ? 3.5 : 1.8;
+      }
+      const size = parcelSize(def2);
+      const orients = [];
+      for (const m of def2.fixedOrientation ? [false] : [false, true])
+        for (const r of def2.fixedOrientation ? [0] : [0, 1, 2, 3]) {
+          const fit2 = r % 2 === 0 ? size.w === zone.w && size.h === zone.h : size.h === zone.w && size.w === zone.h;
+          if (fit2) orients.push([r, m]);
+        }
+      for (const [r, m] of orients) {
+        const ent = orientedEntrances(def2, r, m);
+        const facing2 = ent.filter((s) => zone.roadSides.includes(s)).length;
+        if (zone.roadSides.length > 0 && ent.length > 0 && facing2 === 0) continue;
+        if (def2.strict && !zone.roadSides.every((s) => ent.includes(s))) continue;
+        const outward = ent.filter((s) => zone.tags.includes(`edge:${s}`)).length;
+        cands.push({
+          def: def2,
+          rotation: r,
+          mirrored: m,
+          weight: w2 * (1 + facing2) / (1 + 2 * outward) / (orients.length || 1)
+        });
+      }
+    }
+    if (cands.length === 0) throw new Error(`no parcel fits zone ${zone.id} (${zone.w}x${zone.h})`);
+    const total = cands.reduce((s, c2) => s + c2.weight, 0);
+    let roll = rng.next() * total;
+    let pick = cands[cands.length - 1];
+    for (const c2 of cands) {
+      roll -= c2.weight;
+      if (roll < 0) {
+        pick = c2;
+        break;
+      }
+    }
+    stampParcel(bp, pick.def, zone, zone.x, zone.y, pick.rotation, pick.mirrored);
+    placedZones.push({ zone, def: pick.def });
+    used.set(pick.def.id, (used.get(pick.def.id) ?? 0) + 1);
+    for (const t of providedTags(pick.def)) supply.set(t, (supply.get(t) ?? 0) + 1);
+    if (providedTags(pick.def).includes("landmark"))
+      landmarks.push({ cx: zone.x + zone.w / 2, cy: zone.y + zone.h / 2 });
+  }
+  bp.log.push(`parcels: ${bp.parcels.map((p) => p.parcelId).join(",")}`);
+}
+function placeLandingZone(bp) {
+  const sock = bp.sockets.find((s) => s.kind === "lz");
+  if (!sock) throw new Error("no lz socket placed");
+  const tiles = socketTiles(sock).filter((p) => !isSolidChar(bp.terrain[p.y]?.[p.x]));
+  const c2 = socketCentre(sock);
+  const byCentre = [...tiles].sort(
+    (a2, b) => (a2.x - c2.x) ** 2 + (a2.y - c2.y) ** 2 - ((b.x - c2.x) ** 2 + (b.y - c2.y) ** 2) || a2.y - b.y || a2.x - b.x
+  );
+  bp.landingZone = tiles;
+  bp.soldierSpawns = byCentre.slice(0, Math.min(8, byCentre.length));
+}
+
+// src/shared/mapgen/types.ts
+function subSeed(seed, stage, attempt = 0) {
+  let h = (seed ^ 2654435769) >>> 0;
+  const key5 = `${stage}#${attempt}`;
+  for (let i = 0; i < key5.length; i++) {
+    h = Math.imul(h ^ key5.charCodeAt(i), 2246822507) >>> 0;
+    h ^= h >>> 13;
+  }
+  return h >>> 0;
+}
+
+// src/shared/mapgen/validate.ts
+var MIN_LZ_TILES = 12;
+var MIN_SPAWNS = 6;
+var OPEN_SHARE_BAND = [0.45, 0.85];
+var REQUIRED_POI_SOCKETS = {
+  terminal: 2,
+  extraction: 1,
+  cache: 1,
+  defend: 1,
+  landmark: 2
+};
+var FAR_TERMINAL_DIST = 28;
+var MAX_PARCEL_COVER_SHARE = 0.4;
+var STREET_COVER_BAND = [0.02, 0.15];
+function validateBlueprint(bp, opts = {}) {
+  const band = opts.openShareBand ?? OPEN_SHARE_BAND;
+  const fail17 = [];
+  const { width, height, terrain } = bp;
+  const solid = (x, y) => isSolidChar(terrain[y]?.[x]);
+  if (terrain.length !== height || terrain.some((r) => r.length !== width))
+    fail17.push("terrain grid has the wrong size");
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (!".hF^~D".includes(terrain[y]?.[x] ?? "?")) fail17.push(`bad terrain char at ${x},${y}`);
+  for (const z of bp.zones)
+    if (!bp.parcels.some((p) => p.zoneId === z.id)) fail17.push(`zone ${z.id} has no parcel`);
+  for (let i = 0; i < bp.parcels.length; i++) {
+    const a2 = bp.parcels[i];
+    if (!a2) continue;
+    if (a2.x < 0 || a2.y < 0 || a2.x + a2.w > width || a2.y + a2.h > height)
+      fail17.push(`parcel ${a2.parcelId} leaves the map`);
+    for (let j = i + 1; j < bp.parcels.length; j++) {
+      const b = bp.parcels[j];
+      if (b && a2.x < b.x + b.w && b.x < a2.x + a2.w && a2.y < b.y + b.h && b.y < a2.y + a2.h)
+        fail17.push(`parcels ${a2.parcelId} and ${b.parcelId} overlap`);
+    }
+  }
+  for (let i = 0; i < bp.buildings.length; i++) {
+    const a2 = bp.buildings[i];
+    if (!a2) continue;
+    for (let j = i + 1; j < bp.buildings.length; j++) {
+      const b = bp.buildings[j];
+      if (b && a2.x < b.x + b.w && b.x < a2.x + a2.w && a2.y < b.y + b.h && b.y < a2.y + a2.h)
+        fail17.push(`buildings ${i} and ${j} overlap`);
+    }
+  }
+  if (bp.landingZone.length < MIN_LZ_TILES)
+    fail17.push(`landing zone has ${bp.landingZone.length} tiles, needs ${MIN_LZ_TILES}`);
+  if (bp.soldierSpawns.length < MIN_SPAWNS)
+    fail17.push(`only ${bp.soldierSpawns.length} soldier spawns, needs ${MIN_SPAWNS}`);
+  for (const s of bp.soldierSpawns) {
+    if (solid(s.x, s.y)) fail17.push(`spawn ${s.x},${s.y} is not walkable`);
+    if (!bp.landingZone.some((p) => p.x === s.x && p.y === s.y))
+      fail17.push(`spawn ${s.x},${s.y} is outside the landing zone`);
+  }
+  let walkable = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (!solid(x, y)) walkable++;
+  const share = walkable / (width * height);
+  if (share < band[0] || share > band[1])
+    fail17.push(`walkable share ${share.toFixed(2)} outside ${band.join("-")}`);
+  const dist = walkDistances(bp, bp.soldierSpawns.slice(0, 1));
+  const reach = (x, y) => dist[y * width + x] !== -1;
+  let unreachable = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) if (!solid(x, y) && !reach(x, y)) unreachable++;
+  if (unreachable > 0)
+    fail17.push(`${unreachable} walkable tiles cannot be reached from the landing zone`);
+  for (const s of bp.sockets) {
+    if (s.kind !== "poi" && s.kind !== "pod") continue;
+    const c2 = socketCentre(s);
+    if (solid(c2.x, c2.y) || !reach(c2.x, c2.y))
+      fail17.push(`socket ${s.id} (${s.tags[0]}) is unreachable`);
+  }
+  for (const p of bp.pois) {
+    if (!reach(p.pos.x, p.pos.y)) fail17.push(`poi ${p.id} is unreachable`);
+    for (const a2 of p.area)
+      if (solid(a2.x, a2.y) || !reach(a2.x, a2.y))
+        fail17.push(`poi ${p.id} area tile ${a2.x},${a2.y} is unreachable`);
+  }
+  for (const [tag, need2] of Object.entries(REQUIRED_POI_SOCKETS)) {
+    const have = bp.sockets.filter((s) => s.kind === "poi" && s.tags[0] === tag).length;
+    if (have < need2) fail17.push(`only ${have} ${tag} sockets, needs ${need2}`);
+  }
+  const terminals = bp.sockets.filter((s) => s.kind === "poi" && s.tags[0] === "terminal");
+  if (terminals.length > 0 && !terminals.some((s) => {
+    const c2 = socketCentre(s);
+    return (dist[c2.y * width + c2.x] ?? -1) >= FAR_TERMINAL_DIST;
+  }))
+    fail17.push(`no terminal socket is ${FAR_TERMINAL_DIST}+ steps from the landing zone`);
+  const inside = new Uint8Array(width * height);
+  for (const b of bp.buildings)
+    for (let y = b.y; y < b.y + b.h; y++)
+      for (let x = b.x; x < b.x + b.w; x++) inside[y * width + x] = 1;
+  for (let ry = 0; ry < height; ry += REGION) {
+    for (let rx = 0; rx < width; rx += REGION) {
+      let cover = 0;
+      let outdoorOpen = 0;
+      let lz = false;
+      for (let y = ry; y < Math.min(height, ry + REGION); y++)
+        for (let x = rx; x < Math.min(width, rx + REGION); x++) {
+          const ch = terrain[y]?.[x];
+          if (ch === "h" || ch === "F" || ch === "D") cover++;
+          else if (!inside[y * width + x]) outdoorOpen++;
+          if (bp.landingZone.some((p) => p.x === x && p.y === y)) lz = true;
+        }
+      const label = `region ${rx / REGION},${ry / REGION}`;
+      if (!lz && outdoorOpen >= MIN_OUTDOOR_OPEN && cover < MIN_REGION_COVER)
+        fail17.push(`${label} has too little cover (${cover})`);
+    }
+  }
+  for (const p of bp.parcels) {
+    if (p.parcelId.startsWith("lz_") || bp.buildings.some((b) => b.x >= p.x && b.y >= p.y && b.x < p.x + p.w && b.y < p.y + p.h))
+      continue;
+    let cover = 0;
+    let open = 0;
+    for (let y = p.y; y < p.y + p.h; y++)
+      for (let x = p.x; x < p.x + p.w; x++) {
+        const ch = terrain[y]?.[x];
+        if (!isSolidChar(ch)) open++;
+        else if (ch === "h") cover++;
+        else {
+          const around2 = [solid(x + 1, y), solid(x - 1, y), solid(x, y + 1), solid(x, y - 1)];
+          if (around2.filter(Boolean).length <= 2) cover++;
+        }
+      }
+    if (open >= 8 && cover / (cover + open) > MAX_PARCEL_COVER_SHARE)
+      fail17.push(`parcel ${p.parcelId} at ${p.x},${p.y} is over-covered (${cover}/${cover + open})`);
+  }
+  let streetTiles = 0;
+  let streetCover = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (bp.surfaces[y]?.[x] === "=") {
+        streetTiles++;
+        const ch = terrain[y]?.[x];
+        if (ch === "h" || ch === "F" || ch === "D") streetCover++;
+      }
+  if (streetTiles > 0) {
+    const share2 = streetCover / streetTiles;
+    if (share2 < STREET_COVER_BAND[0] || share2 > STREET_COVER_BAND[1])
+      fail17.push(`street cover share ${share2.toFixed(3)} outside ${STREET_COVER_BAND.join("-")}`);
+  }
+  return fail17;
+}
+
+// src/shared/mapgen/generate.ts
+var GENERATOR_VERSION = 3;
+var DEFAULT_ATTEMPTS = 8;
+function moodFor(params, biome) {
+  const mods = (params.modifiers ?? []).map((m) => m.toLowerCase());
+  if (mods.includes("night")) return "night";
+  if (mods.includes("dusk")) return "dusk";
+  return biome.defaultMood;
+}
+function poiNeeds(mission, params) {
+  const needs = {};
+  for (const req of mission.poisFor?.(params) ?? mission.pois)
+    if (!req.atLz && !req.near) needs[req.tag] = Math.max(needs[req.tag] ?? 0, req.count + 1);
+  return needs;
+}
+function findMission(deps, id) {
+  const m = deps.missions;
+  return Array.isArray(m) ? m.find((d) => d.id === id) : m[id];
+}
+function blueprintToMap(bp, id, nameKey) {
+  return {
+    id,
+    nameKey,
+    mood: bp.mood,
+    biome: bp.params.biome,
+    width: bp.width,
+    height: bp.height,
+    rows: bp.terrain.map((r) => r.join("")),
+    surfaces: bp.surfaces.map((r) => r.join("")),
+    buildings: bp.buildings.map((b) => ({ ...b })),
+    soldierSpawns: bp.soldierSpawns.map((p) => ({ ...p })),
+    landingZone: bp.landingZone.map((p) => ({ ...p })),
+    pods: bp.pods
+  };
+}
+function generateMapReport(params, deps) {
+  const biome = deps.registry.biomes.find((b) => b.id === params.biome);
+  if (!biome) throw new Error(`unknown biome "${params.biome}"`);
+  const mission = findMission(deps, params.missionType);
+  if (!mission) throw new Error(`unknown mission type "${params.missionType}"`);
+  const mood = moodFor(params, biome);
+  let plots = deps.registry.plots.filter((p) => biome.plots.includes(p.id));
+  if (deps.plotId) plots = plots.filter((p) => p.id === deps.plotId);
+  if (params.size) {
+    const sized = plots.filter(
+      (p) => p.width === params.size?.width && p.height === params.size?.height
+    );
+    if (sized.length > 0) plots = sized;
+  }
+  if (plots.length === 0) throw new Error(`biome "${biome.id}" has no usable plot`);
+  const attempts = deps.maxAttempts ?? DEFAULT_ATTEMPTS;
+  const failures = [];
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const stage = (name) => subSeed(params.seed, name, attempt);
+    const plot = new Rng(stage("plot")).pick(plots);
+    let bp;
+    let step = "plot";
+    try {
+      bp = runPlot(plot, params, stage("plot"), mood);
+      step = "parcels";
+      fillParcels(bp, biome, deps.registry.parcels, stage("parcels"), poiNeeds(mission, params));
+      step = "lz";
+      placeLandingZone(bp);
+      step = "mission";
+      deps.missionStage(bp, stage("mission"), mission);
+      if (!bp.mission) throw new Error("mission stage set no mission");
+      step = "pods";
+      deps.podStage(bp, stage("pods"), deps.podTemplates);
+      step = "dressing";
+      dress(bp, stage("dressing"));
+      step = "validation";
+      const problems = validateBlueprint(
+        bp,
+        biome.openShareBand ? { openShareBand: biome.openShareBand } : {}
+      );
+      if (problems.length === 0) {
+        const def2 = blueprintToMap(bp, `gen_${biome.id}_${params.seed}`, biome.nameKey);
+        problems.push(...validateMap(def2));
+        if (problems.length === 0) {
+          const wave = bp.mission?.reinforce;
+          const spawns = wave ? reinforcementSpawns(bp, wave.count + 3) : [];
+          if (wave && spawns.length < wave.count) {
+            failures.push([`[${plot.id}] reinforcements: only ${spawns.length} drop tiles`]);
+            continue;
+          }
+          const map = {
+            ...def2,
+            ...wave ? {
+              reinforcements: {
+                firstTurn: wave.every,
+                every: wave.every,
+                maxWaves: wave.maxWaves,
+                defId: wave.defId,
+                count: wave.count,
+                spawns
+              }
+            } : {},
+            pois: bp.pois,
+            mission: bp.mission,
+            gen: {
+              seed: params.seed,
+              attempts: attempt + 1,
+              fallback: false,
+              version: GENERATOR_VERSION
+            }
+          };
+          return { map, failures, blueprint: bp, plotId: plot.id };
+        }
+      }
+      failures.push(problems.map((p) => `[${plot.id}] ${p}`));
+    } catch (e2) {
+      failures.push([`[${plot.id}] ${step}: ${e2.message}`]);
+    }
+  }
+  return { map: fallbackMap(params, deps, biome, attempts), failures };
+}
+function fallbackMap(params, deps, biome, attempts) {
+  const base = deps.registry.maps.find((m) => m.id === biome.fallbackMapId);
+  if (!base) throw new Error(`fallback map "${biome.fallbackMapId}" is not registered`);
+  const elim = findMission(deps, "eliminate") ?? findMission(deps, params.missionType);
+  return {
+    ...base,
+    pois: [],
+    mission: {
+      type: "eliminate",
+      objective: { kind: "eliminate" },
+      objectiveKey: elim?.objectiveKey ?? "mission.eliminate.objective"
+    },
+    gen: { seed: params.seed, attempts, fallback: true, version: GENERATOR_VERSION }
+  };
+}
+
+// src/shared/mapgen/pods.ts
+var BASE_BUDGET = 28;
+var BUDGET_PER_DIFFICULTY = 6;
+var EARLY_BUDGET = [BASE_BUDGET - 6, BASE_BUDGET - 3];
+var REFERENCE_AREA = 56 * 56;
+var MIN_LZ_DIST = 14;
+var HARD_MIN_SPACING = 10;
+var IDEAL_SPACING = { min: 12, max: 20 };
+var GUARD_SPACING = 5;
+var REFINE_SWEEPS = 5;
+var MAX_UNITS = 5;
+var DEFAULT_MIN_PODS = 5;
+var DEFAULT_MAX_PODS = 8;
+var TARGET_POD_COST = { min: 5.5, max: 7.5 };
+var DEFAULT_PATROL_SHARE = 0.25;
+function podBudget(bp, scale = 1) {
+  const d = Math.max(1, bp.params.difficulty);
+  const area = Math.min(1.5, Math.max(0.5, bp.width * bp.height / REFERENCE_AREA));
+  const base = EARLY_BUDGET[d - 1] ?? BASE_BUDGET + BUDGET_PER_DIFFICULTY * (d - 1);
+  return Math.round(base * area * scale);
+}
+function podStage(bp, seed, templates) {
+  const fail17 = (msg) => {
+    bp.log.push(`pods: ${msg}`);
+    throw new StageError("pods", msg);
+  };
+  const rng = new Rng(seed);
+  const grid = blueprintGrid(bp);
+  const lzDist = walkDistances2(grid, bp.landingZone);
+  const sight = lzSightMask(grid, bp.landingZone);
+  const rules = bp.mission?.pods ?? {};
+  const guarded = bp.pois.filter((p) => (p.guards ?? 0) > 0);
+  const guardCount = guarded.reduce((n, p) => n + (p.guards ?? 0), 0);
+  const d = Math.max(1, bp.params.difficulty);
+  const pool = templates.filter(
+    (t) => t.minDifficulty <= d && (t.maxDifficulty === void 0 || d <= t.maxDifficulty)
+  );
+  if (pool.length === 0) fail17(`no pod template is allowed at difficulty ${d}`);
+  const maxPods = Math.max(rules.maxPods ?? DEFAULT_MAX_PODS, guardCount);
+  const minPods = Math.max(rules.minPods ?? DEFAULT_MIN_PODS, guardCount);
+  const budget = podBudget(bp, rules.budgetScale ?? 1);
+  const cheapest = [...pool].sort(
+    (a2, b) => a2.cost - b.cost || a2.id.localeCompare(b.id)
+  )[0];
+  const podCount = Math.min(
+    maxPods,
+    Math.max(
+      minPods,
+      Math.round(
+        budget / (TARGET_POD_COST.min + rng.next() * (TARGET_POD_COST.max - TARGET_POD_COST.min))
+      )
+    )
+  );
+  let picked = [];
+  let left = budget;
+  for (let slot = 0; slot < podCount; slot++) {
+    const slotsAfter = podCount - slot - 1;
+    const ceiling = left - cheapest.cost * slotsAfter;
+    const affordable = pool.filter((t) => t.cost <= ceiling);
+    if (affordable.length === 0) {
+      picked.push(cheapest);
+      left -= cheapest.cost;
+      continue;
+    }
+    const fair = left / (slotsAfter + 1);
+    const w2 = (t) => (t.weight ?? 1) * Math.exp(-Math.abs(t.cost - fair) / 2.5);
+    const total = affordable.reduce((a2, t) => a2 + w2(t), 0);
+    let r = rng.next() * total;
+    let choice2 = affordable[affordable.length - 1];
+    for (const t of affordable) {
+      r -= w2(t);
+      if (r < 0) {
+        choice2 = t;
+        break;
+      }
+    }
+    picked.push(choice2);
+    left -= choice2.cost;
+  }
+  const maxUnits = Math.min(MAX_UNITS, Math.max(...picked.map((t) => t.units.length)));
+  const reserved2 = /* @__PURE__ */ new Set();
+  const key5 = (p) => `${p.x},${p.y}`;
+  for (const p of bp.landingZone) reserved2.add(key5(p));
+  for (const p of bp.soldierSpawns) reserved2.add(key5(p));
+  for (const poi of bp.pois) {
+    reserved2.add(key5(poi.pos));
+    if (poi.tag !== "extraction") for (const a2 of poi.area) reserved2.add(key5(a2));
+  }
+  const lzDistEuclid = (p) => Math.min(...bp.landingZone.map((l) => euclid(l, p)));
+  const usable = (p) => isStandable(grid, p) && Number.isFinite(lzDist[p.y]?.[p.x]) && !sight[p.y]?.[p.x] && !reserved2.has(key5(p)) && lzDistEuclid(p) >= MIN_LZ_DIST;
+  const socketTiles2 = (s) => {
+    const cx = s.x + (s.w - 1) / 2;
+    const cy = s.y + (s.h - 1) / 2;
+    const out = [];
+    for (let y = s.y; y < s.y + s.h; y++)
+      for (let x = s.x; x < s.x + s.w; x++)
+        if (x >= 0 && y >= 0 && x < bp.width && y < bp.height) out.push({ x, y });
+    return out.sort(
+      (a2, b) => Math.hypot(a2.x - cx, a2.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a2.y - b.y || a2.x - b.x
+    );
+  };
+  const gatherSlots = (from, n, ok9, taken2) => {
+    if (!ok9(from) || taken2.has(key5(from))) return [];
+    const depth = /* @__PURE__ */ new Map([[key5(from), 0]]);
+    const order2 = [];
+    const queue = [from];
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i];
+      const dc = depth.get(key5(cur));
+      if (dc >= 3) continue;
+      for (const nb of stepNeighbors(grid, cur)) {
+        if (depth.has(key5(nb))) continue;
+        depth.set(key5(nb), dc + 1);
+        queue.push(nb);
+        if (ok9(nb) && !taken2.has(key5(nb))) order2.push({ p: nb, d: dc + 1, r: rng.next() });
+      }
+    }
+    order2.sort((a2, b) => a2.d - b.d || a2.r - b.r);
+    return [from, ...order2.slice(0, n - 1).map((o) => o.p)];
+  };
+  const podSockets = bp.sockets.filter((s) => s.kind === "pod" && !s.usedBy);
+  const anchors = [];
+  for (const s of podSockets) {
+    const pos = socketTiles2(s).find(usable);
+    if (pos) anchors.push({ socket: s, pos, lzDist: lzDist[pos.y]?.[pos.x] });
+  }
+  anchors.sort((a2, b) => a2.socket.id.localeCompare(b.socket.id));
+  const chosen = [];
+  const taken = /* @__PURE__ */ new Set();
+  const tryCommit = (a2, ok9, guard) => {
+    const slots = gatherSlots(a2.pos, maxUnits, ok9, taken);
+    if (slots.length < maxUnits) return false;
+    for (const s of slots) taken.add(key5(s));
+    chosen.push({ anchor: a2, slots, ...guard ? { guard } : {} });
+    return true;
+  };
+  const spacingOk = (a2, minD) => chosen.every((c2) => euclid(c2.anchor.pos, a2.pos) >= minD);
+  for (const poi of guarded) {
+    const radius = poi.guardRadius ?? 8;
+    const inRadius = (p) => usable(p) && euclid(p, poi.pos) <= radius;
+    for (let g = 0; g < (poi.guards ?? 0); g++) {
+      const near = anchors.filter(
+        (a2) => !chosen.some((c2) => c2.anchor === a2) && euclid(a2.pos, poi.pos) <= radius && chosen.every(
+          (c2) => euclid(c2.anchor.pos, a2.pos) >= (c2.guard?.poiId === poi.id ? GUARD_SPACING : HARD_MIN_SPACING)
+        )
+      ).map((a2) => ({
+        a: a2,
+        score: -Math.abs(euclid(a2.pos, poi.pos) - radius * 0.55) + (a2.socket.tags.includes("objective") ? 2 : 0) + rng.next() * 2
+      })).sort((x, y) => y.score - x.score);
+      const hit = near.find(
+        (c2) => tryCommit(c2.a, inRadius, { poiId: poi.id, radius, pos: poi.pos })
+      );
+      if (!hit)
+        fail17(
+          `no pod socket can guard ${poi.id} (${near.length} candidates within ${radius} tiles)`
+        );
+    }
+  }
+  const free = (a2) => !chosen.some((c2) => c2.anchor === a2);
+  const wanted = picked.length;
+  while (chosen.length < wanted) {
+    const cands = anchors.filter((a2) => free(a2) && spacingOk(a2, HARD_MIN_SPACING));
+    if (cands.length === 0) break;
+    const scored = cands.map((a2) => {
+      let score;
+      if (chosen.length === 0) score = -Math.abs(a2.lzDist - 24);
+      else {
+        const nd = Math.min(...chosen.map((c2) => euclid(c2.anchor.pos, a2.pos)));
+        score = nd < IDEAL_SPACING.min ? -(IDEAL_SPACING.min - nd) * 3 : nd > IDEAL_SPACING.max ? -(nd - IDEAL_SPACING.max) * 1.5 : 0;
+        score += a2.lzDist * 0.05;
+      }
+      return { a: a2, score: score + rng.next() * 3 };
+    }).sort((x, y) => y.score - x.score);
+    const hit = scored.find((c2) => tryCommit(c2.a, usable));
+    if (!hit) break;
+  }
+  const spacingPenalty = () => {
+    let sum2 = 0;
+    for (const c2 of chosen) {
+      let nd = Infinity;
+      for (const o of chosen)
+        if (o !== c2 && !(c2.guard && o.guard && c2.guard.poiId === o.guard.poiId))
+          nd = Math.min(nd, euclid(c2.anchor.pos, o.anchor.pos));
+      if (nd === Infinity) continue;
+      sum2 += nd < IDEAL_SPACING.min ? (IDEAL_SPACING.min - nd) * 2 : Math.max(0, nd - IDEAL_SPACING.max);
+    }
+    return sum2;
+  };
+  for (let sweep = 0; sweep < REFINE_SWEEPS; sweep++) {
+    let moved = false;
+    for (const c2 of rng.shuffle(chosen.filter((x) => !x.guard))) {
+      const current = spacingPenalty();
+      const old = c2.anchor;
+      const oldSlots = c2.slots;
+      for (const s of oldSlots) taken.delete(key5(s));
+      const options = anchors.filter(
+        (a2) => a2 !== old && free(a2) && chosen.every((o) => o === c2 || euclid(o.anchor.pos, a2.pos) >= HARD_MIN_SPACING)
+      ).map((a2) => {
+        c2.anchor = a2;
+        const pen = spacingPenalty();
+        c2.anchor = old;
+        return { a: a2, pen };
+      }).filter((o) => o.pen < current - 0.01).sort((x, y) => x.pen - y.pen);
+      let done2 = false;
+      for (const o of options) {
+        const slots = gatherSlots(o.a.pos, maxUnits, usable, taken);
+        if (slots.length < maxUnits) continue;
+        c2.anchor = o.a;
+        c2.slots = slots;
+        for (const s of slots) taken.add(key5(s));
+        done2 = true;
+        moved = true;
+        break;
+      }
+      if (!done2) for (const s of oldSlots) taken.add(key5(s));
+    }
+    if (!moved) break;
+  }
+  if (chosen.length < Math.min(minPods, wanted))
+    fail17(
+      `only ${chosen.length} of ${minPods} pods fit (${anchors.length} usable pod sockets, ${podSockets.length} pod sockets)`
+    );
+  picked.sort((a2, b) => a2.cost - b.cost || a2.id.localeCompare(b.id));
+  if (picked.length > chosen.length) picked = picked.slice(picked.length - chosen.length);
+  const guards = chosen.filter((c2) => c2.guard);
+  const rest = chosen.filter((c2) => !c2.guard).sort(
+    (a2, b) => a2.anchor.lzDist - b.anchor.lzDist || a2.anchor.socket.id.localeCompare(b.anchor.socket.id)
+  );
+  const strongest = [...picked].reverse();
+  const assignment = /* @__PURE__ */ new Map();
+  guards.forEach((c2, i) => assignment.set(c2, strongest[i]));
+  const remaining = picked.slice(0, picked.length - guards.length);
+  rest.forEach((c2, i) => assignment.set(c2, remaining[i]));
+  const patrolShare = rules.patrolShare ?? DEFAULT_PATROL_SHARE;
+  const eligible = rest.slice(1);
+  const patrolling = new Set(
+    rng.shuffle(eligible).slice(0, Math.min(eligible.length, Math.round(patrolShare * chosen.length)))
+  );
+  const waypointPool = [];
+  for (const s of bp.sockets) {
+    if (s.kind !== "poi") continue;
+    const p = socketTiles2(s).find(usable);
+    if (p) waypointPool.push(p);
+  }
+  for (const a2 of anchors) if (free(a2)) waypointPool.push(a2.pos);
+  const patrolFor = (c2) => {
+    const start = c2.anchor.pos;
+    const field = walkDistances2(grid, [start]);
+    const reach = (p, lo, hi) => {
+      const w2 = field[p.y]?.[p.x];
+      return w2 >= lo && w2 <= hi;
+    };
+    const first = rng.shuffle(waypointPool.filter((p) => reach(p, 8, 26)));
+    const a2 = first[0];
+    if (!a2) return null;
+    const out = [start, a2];
+    const back = walkDistances2(grid, [a2]);
+    const second = rng.shuffle(
+      waypointPool.filter((p) => reach(p, 8, 26) && back[p.y]?.[p.x] >= 8)
+    )[0];
+    if (second && rng.chance(50)) out.push(second);
+    return out;
+  };
+  const order = [...chosen].sort(
+    (a2, b) => a2.anchor.lzDist - b.anchor.lzDist || a2.anchor.socket.id.localeCompare(b.anchor.socket.id)
+  );
+  const pods = [];
+  order.forEach((c2, i) => {
+    const tpl = assignment.get(c2);
+    const id = `pod${i + 1}`;
+    const patrol = patrolling.has(c2) ? patrolFor(c2) : null;
+    pods.push({
+      id,
+      units: tpl.units.map((defId, k) => ({
+        defId,
+        pos: { ...c2.slots[k] },
+        ...k === 0 ? { leader: true } : {}
+      })),
+      ...patrol ? { patrol: patrol.map((p) => ({ ...p })) } : {},
+      ...c2.guard ? { guard: { poiId: c2.guard.poiId, radius: c2.guard.radius } } : {}
+    });
+    c2.anchor.socket.usedBy = id;
+  });
+  bp.pods = pods;
+  bp.log.push(
+    `pods: ${pods.length} pods, budget ${budget}, ${pods.filter((p) => p.patrol).length} patrolling, ${guards.length} guarding`
+  );
+}
+
+// src/shared/battle/ground.ts
+var key3 = (p) => `${p.x},${p.y}`;
+function walkFrom(state, from) {
+  const seen = /* @__PURE__ */ new Set([key3(from)]);
+  const out = [from];
+  for (let i = 0; i < out.length; i++) {
+    for (const p of stepNeighbors(state.grid, out[i], (q) => isWalkable(state.grid, q))) {
+      if (seen.has(key3(p))) continue;
+      seen.add(key3(p));
+      out.push(p);
+    }
+  }
+  return out;
+}
+function gunner(id, pos, nameKey, hp, armor2, damage) {
+  const u = createTurret(id, pos);
+  u.nameKey = nameKey;
+  u.hp = hp;
+  u.maxHp = hp;
+  u.armor = armor2;
+  u.weapon = { ...u.weapon, damage };
+  return u;
+}
+function applySupportUnit(state, supportId) {
+  if (!supportId) return;
+  const soldiers = activeSoldiers(state);
+  const anchor = soldiers[0]?.pos;
+  if (!anchor) return;
+  const place = (n) => walkFrom(state, anchor).filter((p) => !unitAt(state, p)).slice(0, n);
+  if (supportId === "drone") {
+    state.recon = DRONE_RANGE;
+    refreshKnowledge(state);
+  } else if (supportId === "turret_kit") {
+    place(TURRET_KIT_TURRETS).forEach(
+      (p, i) => state.units.push(gunner(`k${i + 1}`, p, "battle.unit.turret", 6, 0, TURRET_KIT_DAMAGE))
+    );
+  } else if (supportId === "mule") {
+    for (const p of place(1))
+      state.units.push(gunner("v1", p, "battle.unit.mule", MULE_HP, MULE_ARMOR, MULE_DAMAGE));
+  } else if (supportId === "bulldog") {
+    for (const p of place(1))
+      state.units.push(
+        gunner("v1", p, "battle.unit.bulldog", BULLDOG_HP, BULLDOG_ARMOR, BULLDOG_DAMAGE)
+      );
+  }
+}
+function applyDrop(state) {
+  const soldiers = state.units.filter((u) => u.team === "player" && u.classId !== null);
+  const centre = { x: Math.floor(state.grid.width / 2), y: Math.floor(state.grid.height / 2) };
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  const clear = (p) => enemies.every((e2) => (e2.pos.x - p.x) ** 2 + (e2.pos.y - p.y) ** 2 > 25);
+  const start = soldiers[0]?.pos;
+  if (!start) return;
+  const open = walkFrom(state, start).filter((p) => {
+    const u = unitAt(state, p);
+    return !u || soldiers.includes(u);
+  });
+  const d = (p) => (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+  open.sort((a2, b) => d(a2) - d(b) || a2.y - b.y || a2.x - b.x);
+  const roomy = (p) => stepNeighbors(state.grid, p).length === 8;
+  const first = open.find((p) => clear(p) && roomy(p)) ?? open.find(clear) ?? open[0];
+  if (!first) return;
+  const free = new Set(open.map(key3));
+  const around2 = walkFrom(state, first).filter((p) => free.has(key3(p)));
+  const zone = around2.filter(clear);
+  const near = zone.length >= soldiers.length ? zone : around2;
+  soldiers.forEach((u, i) => {
+    const at = near[i];
+    if (at) u.pos = { ...at };
+    u.cinder = true;
+    u.ap += DROP_LANDING_AP;
+    if (u.ammo !== null && u.maxAmmo !== null) u.ammo = Math.max(1, u.ammo - DROP_AMMO_PENALTY);
+  });
+  if (state.pois) {
+    state.pois = state.pois.filter((p) => p.tag !== "extraction");
+    if (state.pois.length === 0) delete state.pois;
+  }
+  for (const u of soldiers) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+var ROOM_ENEMY_DIST = 6;
+function makeRoom(state, landingZone = []) {
+  const soldiers = state.units.filter((u) => u.team === "player" && u.classId !== null);
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  const enemyDist = (p) => Math.min(
+    ...enemies.map((e2) => Math.max(Math.abs(e2.pos.x - p.x), Math.abs(e2.pos.y - p.y))),
+    Infinity
+  );
+  const nearest = Math.min(ROOM_ENEMY_DIST, ...soldiers.map((u) => enemyDist(u.pos)));
+  const boxed = () => soldiers.filter((u) => getReachableTiles(state, u.id, 1).length === 0);
+  const zone = new Set(landingZone.map(key3));
+  const moved = [];
+  let stuck = boxed();
+  while (stuck.length > 0) {
+    const u = stuck[0];
+    const from = u.pos;
+    const open = walkFrom(state, from).filter((p) => !unitAt(state, p) && enemyDist(p) >= nearest);
+    open.sort((a2, b) => Number(zone.has(key3(b))) - Number(zone.has(key3(a2))));
+    const to = open.find((p) => {
+      u.pos = { ...p };
+      return boxed().length < stuck.length && getReachableTiles(state, u.id, 1).length > 0;
+    });
+    if (!to) {
+      u.pos = from;
+      break;
+    }
+    moved.push(u);
+    stuck = boxed();
+  }
+  if (moved.length === 0) return;
+  for (const u of moved) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+function applyOrbitalStrike(state) {
+  const unitsOf = (ids) => state.units.filter((u) => ids.includes(u.id));
+  const weight = (ids) => unitsOf(ids).reduce((n, u) => n + u.maxHp + u.maxShield, 0);
+  let target = state.pods[0];
+  for (const pod of state.pods) {
+    if (target && weight(pod.unitIds) > weight(target.unitIds)) target = pod;
+  }
+  for (const u of unitsOf(target?.unitIds ?? [])) {
+    if (isShielded(state, u)) continue;
+    const soaked = Math.min(u.shield, ORBITAL_STRIKE_DAMAGE);
+    u.shield -= soaked;
+    u.hp = Math.max(1, u.hp - (ORBITAL_STRIKE_DAMAGE - soaked));
+  }
+}
+
+// src/shared/battle/twists.ts
+var key4 = (p) => `${p.x},${p.y}`;
+function walk(state, from) {
+  const seen = /* @__PURE__ */ new Set([key4(from)]);
+  const out = [{ at: from, d: 0 }];
+  for (let i = 0; i < out.length; i++) {
+    const { at, d } = out[i];
+    for (const p of stepNeighbors(state.grid, at, (q) => isWalkable(state.grid, q))) {
+      if (seen.has(key4(p))) continue;
+      seen.add(key4(p));
+      out.push({ at: p, d: d + 1 });
+    }
+  }
+  return out;
+}
+var interactPos = (state) => interactPoi(state)?.pos;
+var soldiersOf = (state) => state.units.filter((u) => u.team === "player" && u.classId !== null);
+var enemyGap = (state, p) => Math.min(
+  Infinity,
+  ...state.units.filter((u) => u.team === "enemy").map((e2) => chebyshev(e2.pos, p))
+);
+var SCATTER_WALK = [12, 22];
+var SCATTER_CLEAR = 9;
+function applyScattered(state) {
+  const soldiers = soldiersOf(state);
+  const start = soldiers[0]?.pos;
+  if (!start || soldiers.length < 2) return;
+  const open = walk(state, start).filter((t) => !unitAt(state, t.at));
+  const roomy = (p) => stepNeighbors(state.grid, p).length === 8;
+  const far = open.filter(
+    (t) => t.d >= SCATTER_WALK[0] && t.d <= SCATTER_WALK[1] && enemyGap(state, t.at) >= SCATTER_CLEAR
+  );
+  const first = far.find((t) => roomy(t.at)) ?? far[0];
+  if (!first) return;
+  const free = new Set(
+    open.filter((t) => enemyGap(state, t.at) >= SCATTER_CLEAR).map((t) => key4(t.at))
+  );
+  const near = walk(state, first.at).filter((t) => free.has(key4(t.at)));
+  const second = soldiers.filter((_, i) => i % 2 === 1);
+  second.forEach((u, i) => {
+    const spot = near[i * 2]?.at ?? near[i]?.at;
+    if (spot && !unitAt(state, spot)) u.pos = { ...spot };
+  });
+  for (const u of second) markExploredFrom(state, u.pos, 0);
+  refreshKnowledge(state);
+}
+function applyWalkOut(state) {
+  const zone = state.pois?.find((p) => p.tag === "extraction");
+  const start = soldiersOf(state)[0]?.pos;
+  if (!zone || !start) return;
+  const { width, height } = state.grid;
+  const reach = walk(state, start);
+  const edge = reach.filter(
+    (t) => Math.min(t.at.x, t.at.y, width - 1 - t.at.x, height - 1 - t.at.y) <= 2
+  );
+  const goal = edge[edge.length - 1];
+  if (!goal) return;
+  const area = walk(state, goal.at).slice(0, 9).map((t) => ({ ...t.at }));
+  zone.pos = { ...goal.at };
+  zone.area = area;
+}
+var LIGHT_CLEAR = 6;
+var LIGHT_DETOUR = 4;
+function applyHardLight(state, shield) {
+  const start = soldiersOf(state)[0]?.pos;
+  if (!start) return;
+  const from = walk(state, start);
+  const reach = from.filter((t) => !unitAt(state, t.at) && t.d >= 12);
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  if (enemies.length === 0) return;
+  const mid = {
+    x: enemies.reduce((n, e2) => n + e2.pos.x, 0) / enemies.length,
+    y: enemies.reduce((n, e2) => n + e2.pos.y, 0) / enemies.length
+  };
+  const gap = (p) => (p.x - mid.x) ** 2 + (p.y - mid.y) ** 2;
+  const pylons = (state.pois ?? []).filter((p) => p.tag === "pylon");
+  const narrow = (list, keep) => {
+    const out = list.filter(keep);
+    return out.length > 0 ? out : list;
+  };
+  let pool = narrow(reach, (t) => enemyGap(state, t.at) >= 3);
+  pool = narrow(pool, (t) => pylons.every((p) => chebyshev(p.pos, t.at) >= LIGHT_CLEAR));
+  const goal = interactPos(state) ?? [...from].sort((a2, b) => gap(a2.at) - gap(b.at) || a2.at.y - b.at.y || a2.at.x - b.at.x)[0].at;
+  const back = new Map(walk(state, goal).map((t) => [key4(t.at), t.d]));
+  const whole = back.get(key4(start));
+  if (whole !== void 0) {
+    pool = narrow(pool, (t) => t.d + (back.get(key4(t.at)) ?? Infinity) <= whole + LIGHT_DETOUR);
+  }
+  const best = [...pool].sort(
+    (a2, b) => gap(a2.at) - gap(b.at) || a2.at.y - b.at.y || a2.at.x - b.at.x
+  )[0];
+  if (!best) return;
+  const poi = {
+    id: "hardlight1",
+    tag: "pylon",
+    pos: { ...best.at },
+    area: [{ ...best.at }],
+    labelKey: "call.poi.hard_light"
+  };
+  state.pois = [...state.pois ?? [], poi];
+  for (const u of enemies) {
+    u.shield += shield;
+    u.maxShield += shield;
+  }
+  state.hardLight = { poiId: poi.id, shield };
+}
+function applyWave(state, turn2, units) {
+  const start = soldiersOf(state)[0]?.pos;
+  if (!start || units.length === 0) return;
+  const { width, height } = state.grid;
+  const reach = walk(state, start);
+  const spawns = [];
+  for (let i = reach.length - 1; i >= 0 && spawns.length < units.length + 3; i--) {
+    const p = reach[i].at;
+    if (Math.min(p.x, p.y, width - 1 - p.x, height - 1 - p.y) > 2 || unitAt(state, p)) continue;
+    if (spawns.every((q) => chebyshev(p, q) >= 2)) spawns.push({ ...p });
+  }
+  if (spawns.length === 0) return;
+  state.wave = { turn: turn2, units: [...units], spawns, done: false };
+}
+function applyClock(state, turns) {
+  if (state.mission) state.mission.turnLimit = turns;
+}
+
+// src/shared/missions/handBattle.ts
+var GEN_DIFFICULTY = 5;
+var POD_RADIUS2 = 4;
+var MIN_LZ_DIST2 = 14;
+var mapCache = null;
+var mapKey = (spec, night) => JSON.stringify([spec, night]);
+function buildMissionMap(spec, night = false) {
+  const key5 = mapKey(spec, night);
+  if (mapCache?.key === key5) return mapCache.map;
+  const report = generateMapReport(
+    {
+      seed: spec.battleSeed,
+      biome: spec.biome,
+      missionType: spec.missionType,
+      difficulty: GEN_DIFFICULTY,
+      size: spec.mapSize,
+      ...spec.survivors !== void 0 ? { survivors: spec.survivors } : {},
+      ...spec.modifiers ? { modifiers: spec.modifiers } : {}
+    },
+    {
+      registry: MAPGEN_REGISTRY,
+      missions: MISSIONS,
+      podTemplates: POD_TEMPLATES,
+      missionStage,
+      podStage
+    }
+  );
+  const generated = report.map;
+  const open = placeGarrison(generated, spec.pods, spec.call?.courier !== void 0);
+  const ambush2 = spec.call?.ambush;
+  const garrison = ambush2 ? [...open, placeAmbush(generated, open, ambush2)] : open;
+  const placed = {
+    ...generated,
+    // Unique per mission and seed: the saved battle and the 3D bake cache are keyed by map id.
+    id: `${generated.id}_${spec.missionType}_${spec.missionId}`,
+    pods: garrison
+  };
+  const map = spec.kind === "defense" ? defenseFortify(placed, spec.defense ?? { turrets: 0, walls: 0 }) : placed;
+  const roomy = withSpawns(map, spec.squad.length);
+  const lit = night ? { ...roomy, id: `${roomy.id}_night`, mood: "night" } : roomy;
+  mapCache = { key: key5, map: lit };
+  return lit;
+}
+function withSpawns(map, count) {
+  const have = map.soldierSpawns;
+  const start = have[0];
+  if (count <= have.length || !start) return map;
+  const grid = parseMap(map);
+  const taken = new Set(have.map(posKey));
+  for (const p of map.turrets ?? []) taken.add(posKey(p));
+  for (const pod of map.pods) for (const u of pod.units) taken.add(posKey(u.pos));
+  const inZone = new Set((map.landingZone ?? []).map(posKey));
+  const reach = [start];
+  const seen = /* @__PURE__ */ new Set([posKey(start)]);
+  for (let i = 0; i < reach.length && reach.length < count * 8; i++) {
+    for (const p of stepNeighbors(grid, reach[i], (q) => isWalkable(grid, q))) {
+      if (seen.has(posKey(p))) continue;
+      seen.add(posKey(p));
+      reach.push(p);
+    }
+  }
+  const free = reach.filter((p) => !taken.has(posKey(p)));
+  const ordered = [
+    ...free.filter((p) => inZone.has(posKey(p))),
+    ...free.filter((p) => !inZone.has(posKey(p)))
+  ];
+  return { ...map, soldierSpawns: [...have, ...ordered.slice(0, count - have.length)] };
+}
+function placeGarrison(map, garrison, near = false) {
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = /* @__PURE__ */ new Set();
+  for (const pod of map.pods) for (const u of pod.units) taken.add(posKey(u.pos));
+  for (const p of map.soldierSpawns) taken.add(posKey(p));
+  for (const p of lz) taken.add(posKey(p));
+  const value = (p) => p.reduce((n, id) => n + (UNIT_VALUE[id] ?? 0), 0);
+  const strongest = [...garrison].sort((a2, b) => value(b) - value(a2));
+  const guards = map.pods.filter((p) => p.guard);
+  const rest = map.pods.filter((p) => !p.guard);
+  const wantGuards = Math.min(guards.length, strongest.length);
+  const keptGuards = guards.slice(0, wantGuards);
+  const roomForRest = Math.max(0, Math.min(rest.length, strongest.length - wantGuards));
+  const keptRest = near ? rest.slice(0, roomForRest) : spread(rest, roomForRest);
+  const chosen = [...keptGuards, ...keptRest];
+  if (chosen.length === 0 && map.pods[0]) chosen.push(map.pods[0]);
+  const forGuards = strongest.slice(0, keptGuards.length);
+  const forRest = strongest.slice(keptGuards.length, keptGuards.length + keptRest.length).reverse();
+  const spill = strongest.slice(keptGuards.length + keptRest.length);
+  const assigned = [
+    ...keptGuards.map((def2, i) => ({ def: def2, units: [...forGuards[i] ?? []] })),
+    ...keptRest.map((def2, i) => ({ def: def2, units: [...forRest[i] ?? []] }))
+  ];
+  for (const pod of spill) {
+    const host = assigned[assigned.length - 1 - spill.indexOf(pod) % assigned.length];
+    if (host) host.units.push(...pod);
+  }
+  const out = assigned.map((a2, i) => {
+    const leader = a2.def.units[0]?.pos ?? map.soldierSpawns[0] ?? { x: 0, y: 0 };
+    const stand = a2.def.units.map((u) => ({ ...u.pos }));
+    for (const p of stand) taken.add(posKey(p));
+    while (stand.length < a2.units.length) {
+      const next = freeTileNear(grid, leader, taken, lz);
+      if (!next) break;
+      taken.add(posKey(next));
+      stand.push(next);
+    }
+    const units = a2.units.slice(0, stand.length).map((id, k) => ({
+      defId: id,
+      pos: { ...stand[k] },
+      ...k === 0 ? { leader: true } : {}
+    }));
+    return {
+      id: `pod${i + 1}`,
+      units,
+      ...a2.def.patrol ? { patrol: a2.def.patrol.map((p) => ({ ...p })) } : {},
+      ...a2.def.guard ? { guard: { ...a2.def.guard } } : {}
+    };
+  });
+  return out;
+}
+var AMBUSH_POD = "ambush";
+function placeAmbush(map, placed, ids) {
+  const grid = parseMap(map);
+  const lz = map.landingZone ?? map.soldierSpawns;
+  const taken = new Set(map.soldierSpawns.map(posKey));
+  for (const p of lz) taken.add(posKey(p));
+  for (const pod of placed) for (const u of pod.units) taken.add(posKey(u.pos));
+  const leaders = placed.map((p) => p.units[0].pos);
+  const mid = {
+    x: leaders.reduce((n, p) => n + p.x, 0) / leaders.length,
+    y: leaders.reduce((n, p) => n + p.y, 0) / leaders.length
+  };
+  const gap = (p) => (p.x - mid.x) ** 2 + (p.y - mid.y) ** 2;
+  const unused = map.pods.flatMap((p) => p.units[0] && !taken.has(posKey(p.units[0].pos)) ? [p.units[0].pos] : []).sort((a2, b) => gap(a2) - gap(b) || a2.y - b.y || a2.x - b.x);
+  const at = unused[0] ?? freeTileNear(grid, leaders[leaders.length - 1], taken, lz);
+  const stand = [{ ...at }];
+  taken.add(posKey(at));
+  while (stand.length < ids.length) {
+    const next = freeTileNear(grid, at, taken, lz);
+    if (!next) break;
+    taken.add(posKey(next));
+    stand.push(next);
+  }
+  return {
+    id: AMBUSH_POD,
+    units: stand.map((p, k) => ({
+      defId: ids[k],
+      pos: { ...p },
+      ...k === 0 ? { leader: true } : {}
+    }))
+  };
+}
+var UNIT_VALUE = {
+  mote: 8,
+  skitter: 10,
+  sentry: 18,
+  warden: 20,
+  stalker: 22,
+  skiff: 35,
+  colossus: 22.5,
+  walker: 50,
+  hierarch: 60,
+  kel_vas: 100,
+  plough_core: 120,
+  plough_leg: 30
+};
+var posKey = (p) => `${p.x},${p.y}`;
+function spread(items, n) {
+  if (n >= items.length) return [...items];
+  if (n <= 0) return [];
+  if (n === 1) return [items[0]];
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(items[Math.round(i * (items.length - 1) / (n - 1))]);
+  return out;
+}
+function freeTileNear(grid, from, taken, lz) {
+  for (let r = 1; r <= POD_RADIUS2 + 3; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const p = { x: from.x + dx, y: from.y + dy };
+        if (!grid.tiles[p.y]?.[p.x] || !isWalkable(grid, p) || taken.has(posKey(p))) continue;
+        if (lz.some((l) => Math.max(Math.abs(l.x - p.x), Math.abs(l.y - p.y)) < MIN_LZ_DIST2))
+          continue;
+        return p;
+      }
+    }
+  }
+  return null;
+}
+function squadFromSpec(spec, names) {
+  return spec.squad.map((s) => {
+    return {
+      id: s.id,
+      callsign: names[s.id] ?? s.id,
+      classId: s.classId,
+      rank: RANKS.findIndex((r) => r.id === s.rank) + 1,
+      weaponMark: s.weaponMark,
+      armorMark: s.armorMark,
+      ...s.picks ? { picks: s.picks } : {},
+      ...s.weaponId ? { weaponId: s.weaponId } : {},
+      ...s.attachments ? { attachments: s.attachments } : {},
+      ...s.utility ? { utility: s.utility } : {}
+    };
+  });
+}
+function applyAlertTier(state, tier) {
+  for (const u of state.units) {
+    if (u.team !== "enemy" || u.boss) continue;
+    if (u.defId === "warden" && tier >= TIER_WARDEN_SHIELD_FROM) {
+      u.shield += TIER_WARDEN_SHIELD;
+      u.maxShield += TIER_WARDEN_SHIELD;
+    }
+    if (u.defId === "sentry" && tier >= TIER_LANCER_CLOAK_FROM) u.cloaked = true;
+    if (tier >= TIER_HP_FROM) {
+      u.maxHp = Math.ceil(u.maxHp * TIER_HP_MULT);
+      u.hp = u.maxHp;
+    }
+  }
+}
+function applyCall(state, spec) {
+  const c2 = spec.call;
+  if (!c2) return;
+  if (c2.objectiveKey && state.mission) state.mission.objectiveKey = c2.objectiveKey;
+  if (c2.twist === "scattered") applyScattered(state);
+  if (c2.twist === "no_dropship") applyWalkOut(state);
+  if (c2.hardLight !== void 0) applyHardLight(state, c2.hardLight);
+  if (c2.wave) applyWave(state, c2.wave.turn, c2.wave.units);
+  if (c2.turnLimit !== void 0) applyClock(state, c2.turnLimit);
+  if (c2.twist === "scattered") makeRoom(state, []);
+  const runner = c2.courier && state.units.find((u) => u.team === "enemy" && u.defId === c2.courier);
+  if (runner) state.courierId = runner.id;
+}
+function buildMissionBattle(spec, names) {
+  const map = buildMissionMap(spec);
+  const state = createBattle({ seed: spec.battleSeed, map, squad: squadFromSpec(spec, names) });
+  applyAlertTier(state, spec.alertTier ?? 1);
+  if (spec.drop) applyDrop(state);
+  const grounded = spec.supportId === "drone" && spec.modifiers?.includes("storm") === true;
+  if (!grounded) applySupportUnit(state, spec.supportId);
+  if (spec.strike) applyOrbitalStrike(state);
+  makeRoom(state, spec.drop ? [] : map.landingZone);
+  applyCall(state, spec);
+  for (const s of spec.squad) {
+    const unit = state.units.find((u) => u.id === s.id);
+    if (!unit) continue;
+    const cls2 = CLASSES.find((c2) => c2.id === s.classId);
+    if (cls2) unit.nameKey = cls2.nameKey;
+    if (spec.cinders?.includes(s.id)) unit.cinder = true;
+    if (s.wounded) unit.hp = Math.max(1, Math.ceil(unit.maxHp / 2));
+    unit.aim += spec.bonuses?.aim ?? 0;
+    unit.will += spec.bonuses?.will ?? 0;
+  }
+  if (spec.boss) {
+    for (const u of state.units) {
+      if (u.boss) u.weapon = { ...u.weapon, damage: [...spec.boss.damage] };
+    }
+    state.bossMotes = spec.boss.motes;
+  }
+  if (spec.elite) {
+    for (const u of state.units) {
+      if (u.defId === ELITE_UNIT) u.weapon = { ...u.weapon, damage: [...spec.elite.damage] };
+    }
+  }
+  if (state.mission && spec.bonuses?.hackTurns !== void 0) {
+    state.mission.hackTurns = spec.bonuses.hackTurns;
+  }
+  return state;
+}
+function creditKills(events, kills, enemyIds) {
+  let shooter = null;
+  const killer = /* @__PURE__ */ new Map();
+  let burstOf = null;
+  const give = (unitId, to) => {
+    killer.set(unitId, to);
+    kills[to] = (kills[to] ?? 0) + 1;
+  };
+  for (const e2 of events) {
+    if (e2.type === "shot") {
+      shooter = { attackerId: e2.attackerId, targetId: e2.targetId };
+    } else if (e2.type === "burst") {
+      burstOf = killer.get(e2.unitId) ?? null;
+    } else if (e2.type === "unit_died" && enemyIds.has(e2.unitId)) {
+      if (e2.cause === "damage" && shooter && shooter.targetId === e2.unitId) {
+        give(e2.unitId, shooter.attackerId);
+      } else if (e2.cause === "burst" && burstOf) {
+        give(e2.unitId, burstOf);
+      }
+    }
+  }
+}
+var battleDigest = (state) => String(
+  seedFromString(
+    JSON.stringify([
+      state.outcome,
+      state.turn,
+      state.rngState,
+      state.units.map((u) => [u.id, u.status, u.hp, u.pos.x, u.pos.y])
+    ])
+  )
+);
+function battleResultFrom(state, spec, kills) {
+  const won = state.outcome === "victory";
+  const enemies = state.units.filter((u) => u.team === "enemy");
+  const down = enemies.filter((u) => u.status === "dead").length;
+  const outcome = won ? "success" : state.outcome === "aborted" && enemies.length > 0 && down * 2 >= enemies.length ? "partial" : "failure";
+  const soldiers = spec.squad.map((s) => {
+    const u = state.units.find((x) => x.id === s.id);
+    if (!u) return { id: s.id, hp: 0, maxHp: 1, wounded: false, dead: true, kills: 0 };
+    const dead = u.status === "dead" || u.status === "downed" && !won;
+    const hp = dead ? 0 : u.status === "downed" ? 1 : u.hp;
+    return {
+      id: s.id,
+      hp,
+      maxHp: u.maxHp,
+      wounded: !dead && (u.status === "downed" || hp * 2 <= u.maxHp || s.wounded && hp <= Math.ceil(u.maxHp / 2)),
+      dead,
+      kills: kills[s.id] ?? 0
+    };
+  });
+  const log = state.actionLog.map((l) => l.action);
+  const fits = log.length <= MAX_LOG_ACTIONS && JSON.stringify(log).length <= MAX_LOG_BYTES;
+  return {
+    // The server replays this and takes its own result (see `verify.ts`).
+    ...fits ? { log, digest: battleDigest(state) } : {},
+    battleSeed: spec.battleSeed,
+    outcome,
+    soldiers,
+    ...state.survivors ? { survivors: survivorsSaved(state) } : {},
+    ...spec.bonusTurns !== void 0 ? { beatClock: won && state.turn <= spec.bonusTurns } : {}
+  };
+}
+
+// src/shared/missions/verify.ts
+var canonical = (v) => JSON.stringify(
+  v,
+  (_, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a2], [b]) => a2 < b ? -1 : 1)) : x
+);
+function bare(r) {
+  const out = { ...r };
+  delete out.log;
+  delete out.digest;
+  delete out.unproven;
+  return out;
+}
+function checkReport(s, id, report, budget = MAX_LOG_ACTIONS, outOfTime = () => false) {
+  const m = s.missions.find((x) => x.id === id) ?? s.aegis.attacks.find((x) => x.id === id);
+  if (!m || m.status !== "in_battle" || m.pendingResult) return null;
+  if (report.battleSeed !== m.battleSeed) return null;
+  const claim = bare(report);
+  const { log, digest } = report;
+  const unproven = (flag) => ({
+    result: { ...claim, unproven: true },
+    flag
+  });
+  if (!Array.isArray(log) || typeof digest !== "string") return unproven("no_log");
+  if (log.length > Math.min(MAX_LOG_ACTIONS, budget) || JSON.stringify(log).length > MAX_LOG_BYTES) {
+    return unproven("log_too_big");
+  }
+  const setup = m.battle;
+  if (!setup) return unproven("no_setup");
+  if (outOfTime()) return unproven("out_of_time");
+  try {
+    const initial = buildMissionBattle(setup, {});
+    const enemies = new Set(initial.units.filter((u) => u.team === "enemy").map((u) => u.id));
+    const kills = {};
+    let state = initial;
+    for (const action of log) {
+      if (outOfTime()) return unproven("out_of_time");
+      const r = applyAction2(state, action);
+      if (!r.ok) return unproven("replay_mismatch");
+      state = r.state;
+      creditKills(r.events, kills, enemies);
+    }
+    if (state.outcome === "ongoing" || battleDigest(state) !== digest) {
+      return unproven("replay_mismatch");
+    }
+    const result = bare(battleResultFrom(state, setup, kills));
+    return canonical(result) === canonical(claim) ? { result } : { result, flag: "claim_overruled" };
+  } catch {
+    return unproven("replay_mismatch");
+  }
 }
 
 // src/shared/colony/sync.ts
@@ -7734,24 +23279,51 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "sendCrew",
   "repairRoom",
   "overclock",
-  "beginStory",
+  "armCrew",
+  "upgradeShip",
+  "assignPilot",
+  "freeWake",
+  "wake",
+  "restore",
+  "tightBeam",
+  "goQuiet",
+  "tellSignal",
+  "setPriorities",
+  "answerMissionEvent",
+  "callSupport",
+  "extractSquad",
+  "trainCinder",
+  "setRelaxedTimers",
+  "dropToDefend",
+  "beginPrologue",
+  "engage",
+  "playLiveFire",
   "answerEvent",
   "chooseWake",
   "startHold",
-  "holdSacrifice"
+  "holdSacrifice",
+  "beginActTwo",
+  "chooseWreck",
+  "startConvoy",
+  "abortConvoy",
+  "letGoCall",
+  "speedUp"
 ]);
+var SYNC_ACTION_TYPES = [...ACTION_TYPES];
 var SLOT_NAMES = ["weapon", "armor", "gadget", "utility", "attachment"];
 var MAX_IDS = 100;
 var MAX_ORDER = 8;
 var isString = (v) => typeof v === "string" && v.length > 0 && v.length <= 64;
 var isStringList = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_IDS && v.every(isString);
 var isInt2 = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
-var isOwn = (table, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(table, key);
+var isOwn = (table, key5) => typeof key5 === "string" && Object.prototype.hasOwnProperty.call(table, key5);
 function validBattleResult(r) {
   if (!isObject2(r)) return false;
   if (!isInt2(r.battleSeed, 0, 4294967295)) return false;
   if (r.outcome !== "success" && r.outcome !== "partial" && r.outcome !== "failure") return false;
-  if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD) return false;
+  if (!Array.isArray(r.soldiers) || r.soldiers.length > MAX_SQUAD + DEFENSE_DROP_MAX) return false;
+  if (r.survivors !== void 0 && !isInt2(r.survivors, 0, 4)) return false;
+  if (r.beatClock !== void 0 && typeof r.beatClock !== "boolean") return false;
   return r.soldiers.every(
     (e2) => isObject2(e2) && isString(e2.id) && isInt2(e2.maxHp, 1, MAX_REPORT_HP) && isInt2(e2.hp, 0, MAX_REPORT_HP) && typeof e2.wounded === "boolean" && typeof e2.dead === "boolean" && isInt2(e2.kills, 0, MAX_REPORT_KILLS)
   );
@@ -7763,7 +23335,23 @@ function validEdenShape(a2) {
     case "standDown":
       return isString(a2.colonistId);
     case "launchMission":
-      return MISSION_KINDS.includes(a2.kind) && isString(a2.hex) && Array.isArray(a2.soldierIds) && a2.soldierIds.length <= MAX_SQUAD && a2.soldierIds.every(isString) && (a2.supportId === void 0 || isOwn(SUPPORT_STRENGTH, a2.supportId)) && (a2.mode === "auto" || a2.mode === "manual") && (a2.doctrine === void 0 || isOwn(DOCTRINES, a2.doctrine));
+      return MISSION_KINDS.includes(a2.kind) && isString(a2.hex) && Array.isArray(a2.soldierIds) && a2.soldierIds.length <= MAX_SQUAD && a2.soldierIds.every(isString) && (a2.supportId === void 0 || isOwn(SUPPORT_STRENGTH, a2.supportId)) && (a2.mode === "auto" || a2.mode === "manual") && (a2.doctrine === void 0 || isOwn(DOCTRINES, a2.doctrine)) && (a2.drop === void 0 || typeof a2.drop === "boolean") && (a2.callId === void 0 || isString(a2.callId));
+    case "letGoCall":
+      return isString(a2.callId);
+    case "speedUp":
+      return isString(a2.timer) && isInt2(a2.cryo, 1, SPEED_MAX_CRYO);
+    case "answerMissionEvent":
+      return isString(a2.missionId) && (a2.choice === "command" || typeof a2.choice === "number" && isInt2(a2.choice, 0, 9));
+    case "callSupport":
+      return isString(a2.missionId) && (a2.option === "orbital" || a2.option === "reinforce" || a2.option === "medevac") && (a2.soldierIds === void 0 || Array.isArray(a2.soldierIds) && a2.soldierIds.length <= 5 && a2.soldierIds.every(isString));
+    case "extractSquad":
+      return isString(a2.missionId);
+    case "trainCinder":
+      return isString(a2.colonistId);
+    case "setRelaxedTimers":
+      return a2.mode === "standard" || a2.mode === "doubled" || a2.mode === "off";
+    case "dropToDefend":
+      return isString(a2.attackId) && Array.isArray(a2.soldierIds) && a2.soldierIds.length <= 5 && a2.soldierIds.every(isString);
     case "openBattle":
       return isString(a2.missionId);
     case "reportBattle":
@@ -7815,9 +23403,38 @@ function validEdenShape(a2) {
       return isString(a2.roomId) && (a2.builderId === void 0 || isString(a2.builderId));
     case "overclock":
       return isString(a2.roomId);
-    case "beginStory":
-    case "startHold":
+    case "armCrew":
+      return Array.isArray(a2.colonistIds) && a2.colonistIds.length <= 24 && a2.colonistIds.every(isString);
+    case "upgradeShip":
+      return a2.upgrade === "pressure_doors";
+    case "assignPilot":
+      return a2.colonistId === null || isString(a2.colonistId);
+    case "restore":
+      return isString(a2.hex);
+    case "wake":
+    case "freeWake":
       return true;
+    case "tightBeam":
+      return isString(a2.roomId) && typeof a2.on === "boolean";
+    case "goQuiet":
+      return isString(a2.kindlingId) && typeof a2.on === "boolean";
+    case "tellSignal":
+      return true;
+    case "setPriorities":
+      return Array.isArray(a2.priorities) && a2.priorities.length <= MAX_PRIORITIES && a2.priorities.every((p) => isOwn(PRIORITY_ROOMS, p));
+    case "beginPrologue":
+    case "startHold":
+    case "beginActTwo":
+    case "abortConvoy":
+      return true;
+    case "chooseWreck":
+      return a2.choice === "strip" || a2.choice === "bury";
+    case "startConvoy":
+      return (a2.route === "river" || a2.route === "highway") && Array.isArray(a2.soldierIds) && a2.soldierIds.length <= MAX_SQUAD && a2.soldierIds.every(isString);
+    case "engage":
+      return (a2.card === void 0 || a2.card === "dawnbreaker" || a2.card === "brace" || a2.card === "kindlings") && (a2.target === void 0 || isInt2(a2.target, 0, 3));
+    case "playLiveFire":
+      return a2.mode === "auto" || a2.mode === "skip";
     case "answerEvent":
       return isString(a2.eventId) && isInt2(a2.choice, 0, 3);
     case "chooseWake":
@@ -7862,11 +23479,16 @@ function parseSyncRequest(body) {
   return { slot, op: "actions", baseSeq, actions };
 }
 var minuteOf = (ms) => Math.floor(ms / MS_PER_MINUTE);
-function processSync(row, request, serverMs, seed) {
+function processSync(row, request, serverMs, seed, store, clock) {
   const serverMinute = minuteOf(serverMs);
   let state = row ? migrateColony(row.state) : createColony(seed, serverMinute);
   let seq = row?.seq ?? 0;
   const rejected = [];
+  const battleFlags = [];
+  let replayed = 0;
+  const startedMs = clock?.() ?? 0;
+  const outOfTime = () => clock !== void 0 && clock() - startedMs > MAX_REPLAY_MS;
+  setStore(state, store, serverMinute);
   if (request.op === "actions") {
     for (const a2 of request.actions) {
       if (a2.seq <= seq) continue;
@@ -7875,27 +23497,57 @@ function processSync(row, request, serverMs, seed) {
         rejected.push({ seq: a2.seq, error: "colony.error.unknown_action" });
         continue;
       }
+      if (a2.action.type === "speedUp" && !(a2.minute >= serverMinute - SPEED_MAX_AGE_MINUTES)) {
+        rejected.push({ seq: a2.seq, error: "colony.error.speed_stale" });
+        continue;
+      }
       const lo = state.minute;
       const hi = Math.max(serverMinute, lo);
       const wanted = Number.isFinite(a2.minute) ? Math.floor(a2.minute) : hi;
       const minute = Math.min(Math.max(wanted, lo), hi);
       try {
-        const res2 = applyAction(state, a2.action, minute);
-        state = res2.state;
-        if (!res2.ok) rejected.push({ seq: a2.seq, error: String(res2.error) });
+        let action = a2.action;
+        if (action.type === "reportBattle" && action.missionId !== "live_fire") {
+          const length = Array.isArray(action.result.log) ? action.result.log.length : 0;
+          const checked = checkReport(
+            state,
+            action.missionId,
+            action.result,
+            MAX_REPLAY_ACTIONS - replayed,
+            outOfTime
+          );
+          if (checked) {
+            replayed += length <= MAX_LOG_ACTIONS ? length : 0;
+            action = { ...action, result: checked.result };
+            if (checked.flag) battleFlags.push({ seq: a2.seq, flag: checked.flag });
+          }
+        }
+        const res3 = applyAction(state, action, minute);
+        state = res3.state;
+        if (!res3.ok) rejected.push({ seq: a2.seq, error: String(res3.error) });
       } catch {
         rejected.push({ seq: a2.seq, error: "bad_action" });
       }
     }
   }
   state = markSeen(simulate(state, serverMinute).state, serverMinute);
+  if (store?.grants) applyGrants(state, store.grants, store.marked);
   const out = {
     state: serializeColony(state),
     minute: state.minute,
     seq,
     version: COLONY_VERSION
   };
-  return { row: out, response: { state, serverMs, seq, rejected } };
+  return {
+    row: out,
+    response: {
+      state,
+      serverMs,
+      seq,
+      rejected,
+      ...battleFlags.length > 0 ? { battleFlags } : {}
+    }
+  };
 }
 function reconcile(server, pending, minute) {
   let state = server;
@@ -7903,46 +23555,6 @@ function reconcile(server, pending, minute) {
     state = applyAction(state, p.action, Math.max(state.minute, p.minute)).state;
   }
   return simulate(state, minute).state;
-}
-
-// src/shared/aegis/battle.ts
-function defenseBattleSpec(state, attackId) {
-  const a2 = state.aegis.attacks.find((x) => x.id === attackId);
-  if (!a2 || a2.status !== "awaiting_battle" || a2.hex === null) return null;
-  const index = edenIndex(state.eden);
-  const h = index.get(a2.hex);
-  const at = parseHexKey(a2.hex);
-  const owner = at ? ownerOf(state.eden, at.q, at.r) : void 0;
-  const crewed = owner ? crewOf(state, owner) : /* @__PURE__ */ new Set();
-  const biome = h && h.feature !== void 0 && AEGIS_SITE_FEATURES.includes(h.feature) ? AEGIS_SITE_BIOME : BIOME_BY_TERRAIN[h?.terrain ?? "canyon"];
-  return {
-    missionId: a2.id,
-    kind: "defense",
-    battleSeed: a2.battleSeed,
-    biome,
-    missionType: "eliminate",
-    mapSize: { width: BATTLE_MAP_SIZE, height: BATTLE_MAP_SIZE },
-    pods: attackPods(a2.tier),
-    squad: battleSquad(state, a2.soldierIds),
-    alertTier: a2.tier,
-    bonuses: battleBonuses(state, a2.soldierIds),
-    turrets: h?.improvement === "turret_nest" && crewed.has(a2.hex) ? 1 : 0,
-    walls: h?.improvement === "wall" ? 1 : 0
-  };
-}
-function defenseOdds(state, a2) {
-  if (a2.hex === null) return null;
-  const strength = a2.garrison !== void 0 && a2.garrison > 0 ? a2.garrison : hexGarrison(state, a2.hex, state.minute).total;
-  const force = attackStrength(state, a2);
-  const odds = missionOdds({
-    strength,
-    garrison: force,
-    intel: DEFENSE_INTEL,
-    doctrine: "standard",
-    alertTier: a2.tier,
-    bonus: autoPoints(state)
-  });
-  return { ...odds, strength, force };
 }
 
 // src/shared/aegis/summary.ts
@@ -7978,9 +23590,9 @@ function trayTotals(state) {
 }
 function averageMorale(state) {
   if (state.colonists.length === 0) return 0;
-  let sum = 0;
-  for (const c2 of state.colonists) sum += c2.morale;
-  return Math.round(sum / state.colonists.length);
+  let sum2 = 0;
+  for (const c2 of state.colonists) sum2 += c2.morale;
+  return Math.round(sum2 / state.colonists.length);
 }
 function buildColonyReport(before, after, events) {
   const awayMinutes = after.minute - before.minute;
@@ -8001,9 +23613,14 @@ function buildColonyReport(before, after, events) {
   const missionEntries = /* @__PURE__ */ new Map();
   const shuttle = { runs: 0, delivered: {}, down: 0, up: 0 };
   let salvage = 0;
+  let spikeTotal = 0;
+  let sweeps = 0;
   const openStrike = /* @__PURE__ */ new Map();
   const stillStriking = /* @__PURE__ */ new Map();
   let lastStrike = null;
+  const unseenCalls = new Set(
+    events.flatMap((e2) => e2.type === "call_closed" && e2.unseen ? [e2.callId] : [])
+  );
   for (const e2 of events) {
     switch (e2.type) {
       case "tray_full": {
@@ -8017,12 +23634,11 @@ function buildColonyReport(before, after, events) {
       case "upgrade_done": {
         const roomType = typeOf(e2.roomId);
         if (roomType === void 0) break;
-        entries.push({
-          kind: e2.type === "build_done" ? "build_done" : "upgrade_done",
-          minute: e2.minute,
-          roomId: e2.roomId,
-          roomType
-        });
+        if (e2.type === "build_done") {
+          entries.push({ kind: "build_done", minute: e2.minute, roomId: e2.roomId, roomType });
+        } else {
+          entries.push({ kind: "upgrade_done", minute: e2.minute, roomId: e2.roomId, roomType });
+        }
         break;
       }
       case "dig_done":
@@ -8080,6 +23696,45 @@ function buildColonyReport(before, after, events) {
         break;
       case "collected":
         break;
+      case "wake_done":
+        entries.push({ kind: "wake", minute: e2.minute, n: e2.n });
+        break;
+      case "hex_restored":
+        entries.push({ kind: "restored", minute: e2.minute, hex: e2.hex });
+        break;
+      case "call_opened":
+        if (unseenCalls.has(e2.callId)) break;
+        entries.push({
+          kind: "call",
+          minute: e2.minute,
+          callId: e2.callId,
+          archetype: e2.archetype,
+          hex: e2.hex,
+          what: e2.lead ? "lead" : "opened",
+          away: false,
+          colonists: 0,
+          closesAt: e2.closesAt,
+          lead: false
+        });
+        break;
+      case "call_closed":
+        if (e2.unseen) break;
+        entries.push({
+          kind: "call",
+          minute: e2.minute,
+          callId: e2.callId,
+          archetype: e2.archetype,
+          hex: e2.hex,
+          what: e2.result,
+          away: e2.away,
+          colonists: e2.colonists,
+          closesAt: null,
+          lead: e2.lead
+        });
+        break;
+      case "vigil_silenced":
+        entries.push({ kind: "vigil_silenced", minute: e2.minute, region: e2.region });
+        break;
       case "improve_done":
         entries.push({
           kind: "improve_done",
@@ -8113,9 +23768,11 @@ function buildColonyReport(before, after, events) {
           minute: e2.minute,
           missionId: e2.missionId,
           missionKind: e2.kind,
+          ...e2.callKind ? { callKind: e2.callKind } : {},
           hex: e2.hex,
           outcome: e2.outcome,
           auto: e2.auto,
+          ...e2.extracted ? { extracted: true } : {},
           held: false,
           dead: e2.dead.length,
           injured: e2.injured.length,
@@ -8137,9 +23794,11 @@ function buildColonyReport(before, after, events) {
             minute: e2.minute,
             missionId: e2.missionId,
             missionKind: e2.kind,
+            ...e2.callKind ? { callKind: e2.callKind } : {},
             hex: e2.hex,
             outcome: e2.outcome,
             auto: e2.auto,
+            ...e2.extracted ? { extracted: true } : {},
             held: e2.held,
             dead: e2.dead,
             injured: e2.injured,
@@ -8261,6 +23920,32 @@ function buildColonyReport(before, after, events) {
         }
         break;
       }
+      case "boarding_launched":
+        entries.push({
+          kind: "boarding",
+          minute: e2.minute,
+          stopped: e2.stopped,
+          roomType: e2.roomId === null ? null : typeOf(e2.roomId) ?? null
+        });
+        break;
+      case "crew_died": {
+        const who = after.vault.fallen.find((f) => f.id === e2.colonistId);
+        const c2 = before.colonists.find((x) => x.id === e2.colonistId);
+        entries.push({
+          kind: "fallen",
+          minute: e2.minute,
+          colonistId: e2.colonistId,
+          givenKey: who?.givenKey ?? c2?.givenKey ?? "",
+          familyKey: who?.familyKey ?? c2?.familyKey ?? "",
+          roomType: typeOf(e2.roomId) ?? null
+        });
+        break;
+      }
+      case "covering_fire":
+        entries.push({ kind: "covering", minute: e2.minute, until: e2.until });
+        break;
+      case "boarders_advanced":
+        break;
       case "room_repaired": {
         const roomType = typeOf(e2.roomId);
         if (roomType !== void 0) {
@@ -8292,6 +23977,28 @@ function buildColonyReport(before, after, events) {
       case "salvage_found":
         salvage += e2.amount;
         break;
+      case "signal_spike":
+        spikeTotal += e2.added;
+        entries.push({
+          kind: "spike",
+          minute: e2.minute,
+          source: e2.source,
+          added: e2.added,
+          doubled: e2.doubled
+        });
+        break;
+      case "sweep_started":
+        sweeps++;
+        entries.push({ kind: "sweep", minute: e2.minute, until: e2.endsAt });
+        break;
+      case "sweep_ended":
+        break;
+      case "aegis_riled":
+        entries.push({ kind: "riled", minute: e2.minute, region: e2.region, until: e2.until });
+        break;
+      case "signal_noticed":
+        entries.push({ kind: "noticed", minute: e2.minute, missionId: e2.missionId });
+        break;
       case "research_started":
       case "craft_done":
       case "hull_upgraded":
@@ -8314,6 +24021,15 @@ function buildColonyReport(before, after, events) {
         break;
     }
   }
+  if (actOfState(after) >= 2) {
+    for (const change of linkChanges(before.eden, after.eden)) {
+      const cause = events.filter(
+        (e2) => change.formed ? e2.type === "improve_done" && e2.improvement === "road" || e2.type === "hex_contest_ended" : e2.type === "counterattack_resolved" || e2.type === "hex_contest_ended"
+      );
+      const minute = cause[cause.length - 1]?.minute ?? after.minute;
+      entries.push({ kind: "link", minute, ...change });
+    }
+  }
   entries.sort((x, y) => x.minute - y.minute);
   return {
     fromMinute: before.minute,
@@ -8326,7 +24042,15 @@ function buildColonyReport(before, after, events) {
     shuttle,
     moraleBefore: averageMorale(before),
     moraleAfter: averageMorale(after),
-    entries
+    entries,
+    ...signalOn(after) ? {
+      signal: {
+        detectionBefore: before.signal?.detection ?? 0,
+        detectionAfter: after.signal?.detection ?? 0,
+        spikes: spikeTotal,
+        sweeps
+      }
+    } : {}
   };
 }
 function shouldReport(report) {
@@ -8372,17 +24096,143 @@ function listSlots(rows, serverMs) {
   };
 }
 
+// src/shared/vault/view.ts
+var DEFENSIVE_ROOMS = [
+  "command_bunker",
+  "point_defense",
+  "shield_array",
+  "armory",
+  "sensor_suite",
+  "medbay",
+  "chapel"
+];
+function readinessOf(s, r) {
+  if (r.construction) return "building";
+  if (r.down) return "offline";
+  if (!r.powered) return "unpowered";
+  if (r.type === "point_defense" && coveringCooling(s, s.minute)) return "cooling";
+  const slots = slotsOf(getRoomDef(r.type), r.cells);
+  if (slots > 0 && crewIn(s, r.id, s.minute).length === 0) return "unstaffed";
+  if (r.type === "armory" && armoryCapacity(s) === 0) return "unstaffed";
+  return "ready";
+}
+function defensiveRooms(s) {
+  const out = [];
+  for (const type of DEFENSIVE_ROOMS) {
+    for (const r of s.rooms) {
+      if (r.type !== type) continue;
+      out.push({
+        roomId: r.id,
+        type,
+        tier: r.tier,
+        readiness: readinessOf(s, r),
+        crew: crewIn(s, r.id, s.minute).length,
+        slots: slotsOf(getRoomDef(type), r.cells),
+        staffing: staffing(s, r, s.minute)
+      });
+    }
+  }
+  return out;
+}
+function shieldView(s) {
+  const capacity = shieldCapacity(s);
+  const full = s.vault.shield.charges >= capacity;
+  let built = 0;
+  for (const r of s.rooms) {
+    if (r.type === "shield_array" && !r.construction) built += SHIELD_CHARGES[r.tier - 1];
+  }
+  return {
+    charges: s.vault.shield.charges,
+    capacity,
+    progress: s.vault.shield.progress,
+    rechargeMinutes: SHIELD_RECHARGE_MINUTES,
+    minutesToNext: capacity === 0 || full ? null : SHIELD_RECHARGE_MINUTES - s.vault.shield.progress,
+    built
+  };
+}
+function vigilSchedule(s) {
+  const lead = sensorLead(s);
+  return s.vault.vigils.map((v) => {
+    const at = passMinute(s.seed, v.id, v.nextPass);
+    const pending = s.vault.pending.filter((p) => p.vigilId === v.id).sort((a2, b) => a2.strikeAt - b.strikeAt)[0];
+    return {
+      id: v.id,
+      region: v.region,
+      active: v.active,
+      nextPassAt: at,
+      windowStart: Math.floor(at / PASS_MINUTES) * PASS_MINUTES,
+      windowEnd: (Math.floor(at / PASS_MINUTES) + 1) * PASS_MINUTES,
+      warnAt: at - lead,
+      pending: pending ? { roomId: pending.roomId, strikeAt: pending.strikeAt } : null,
+      overLanding: v.active && v.region === landingRegion(s)
+    };
+  });
+}
+function coveringFireView(s) {
+  return {
+    ready: coveringReady(s),
+    cooldownUntil: coveringCooling(s, s.minute) ? s.vault.coveringUntil : null,
+    chosen: s.eden.shuttle.order === "covering",
+    chance: -8
+  };
+}
+function shipStatus(s) {
+  const doors = SHIP_UPGRADES.pressure_doors;
+  return {
+    rooms: defensiveRooms(s),
+    shield: shieldView(s),
+    warningMinutes: sensorLead(s),
+    vigils: vigilSchedule(s),
+    pointDefenseStop: pointDefenseStop(s),
+    covering: coveringFireView(s),
+    armory: { capacity: armoryCapacity(s), armed: armedIds(s).size },
+    boardings: {
+      open: boardingsOpen(s),
+      sharePercent: boardingShare(s),
+      active: s.vault.incidents.filter((i) => i.kind === "boarding").length
+    },
+    pressureDoors: {
+      owned: s.vault.pressureDoors,
+      cost: doors.cost,
+      unlocked: hasNode(s, doors.node)
+    },
+    memorial: { available: hasChapel(s), fallen: s.vault.fallen.length }
+  };
+}
+function boardersInRoom(s, roomId) {
+  const armed = armedIds(s);
+  const here = /* @__PURE__ */ new Set();
+  for (const c2 of crewIn(s, roomId, s.minute)) here.add(c2.id);
+  for (const r of s.vault.responders) if (r.roomId === roomId) here.add(r.id);
+  const ids = [...here].sort((a2, b) => Number(a2.slice(1)) - Number(b.slice(1)));
+  const wait = unfoughtMinutes(s);
+  const here0 = s.rooms.find((r) => r.id === roomId);
+  return boardersIn(s, roomId).map((i) => ({
+    incidentId: i.id,
+    roomId,
+    strength: i.strength,
+    max: i.max,
+    armed: ids.filter((id) => armed.has(id)),
+    unarmed: ids.filter((id) => !armed.has(id)),
+    cutsThroughAt: here0 && nextTowardBridge(s, here0) ? (i.fought ?? i.startedAt) + wait : null
+  }));
+}
+function memorialWall(s) {
+  return { available: hasChapel(s), entries: [...s.vault.fallen].reverse() };
+}
+
 // src/shared/campaign/selectors.ts
+var roadContested = (s) => s.eden.hexes.some((h) => h.contested !== void 0 && hasRoad(h));
 function objectives(s) {
   const c2 = s.campaign;
-  const def = c2.phase === "chapter" ? getChapter(c2.chapter) : void 0;
-  if (c2.mode !== "story" || !def) return [];
-  return def.goals.map((goal) => {
+  const def2 = c2.phase === "chapter" ? getChapter(c2.chapter, c2.act) : void 0;
+  if (c2.mode !== "story" || !def2) return [];
+  return def2.goals.map((goal) => {
     const p = goalProgress(s, goal);
     return {
       id: goal.id,
       nameKey: `campaign.goal.${goal.id}`,
-      hintKey: `campaign.goal.${goal.id}.hint`,
+      hintKey: goal.kind === "linked" && roadContested(s) ? "campaign.goal.linked.hint_contested" : `campaign.goal.${goal.id}.hint`,
       have: p.have,
       need: p.need,
       done: c2.done.includes(goal.id) || p.done,
@@ -8392,19 +24242,19 @@ function objectives(s) {
 }
 function pendingEvent(s) {
   const p = s.campaign.events.pending;
-  const def = p ? getEvent(p.id) : void 0;
-  if (!p || !def) return null;
+  const def2 = p ? getEvent(p.id) : void 0;
+  if (!p || !def2) return null;
   return {
-    id: def.id,
-    titleKey: def.titleKey,
-    textKey: def.textKey,
+    id: def2.id,
+    titleKey: def2.titleKey,
+    textKey: def2.textKey,
     since: p.since,
-    choices: def.choices.map((ch, i) => ({
+    choices: def2.choices.map((ch, i) => ({
       index: i,
-      labelKey: `campaign.event.${def.id}.choice.${i}`,
-      resultKey: `campaign.event.${def.id}.result.${i}`,
+      labelKey: `campaign.event.${def2.id}.choice.${i}`,
+      resultKey: `campaign.event.${def2.id}.result.${i}`,
       affordable: canAfford(s, ch),
-      safe: i === def.safe
+      safe: i === def2.safe
     }))
   };
 }
@@ -8412,19 +24262,21 @@ function storySites(s) {
   const c2 = s.campaign;
   if (c2.mode !== "story") return [];
   const out = [];
-  for (const def of SITES) {
-    const hex2 = c2.sites[def.id];
+  for (const def2 of c2.act >= 2 ? ACT_TWO_SITES : SITES) {
+    const hex2 = c2.sites[def2.id];
     if (hex2 === void 0) continue;
     out.push({
-      id: def.id,
+      id: def2.id,
       hex: hex2,
-      kind: def.kind,
-      boss: def.boss === true,
-      open: siteOpen(c2, def),
-      won: c2.won.includes(def.id),
-      nameKey: def.nameKey,
-      briefKey: def.briefKey,
-      winKey: def.winKey
+      kind: siteKind(c2, def2),
+      boss: def2.boss === true,
+      drop: def2.drop === true,
+      open: siteOpen(c2, def2),
+      won: c2.won.includes(def2.id),
+      nameKey: def2.nameKey,
+      briefKey: def2.briefKey,
+      winKey: def2.winKey,
+      counterKeys: def2.counterKeys ?? []
     });
   }
   return out;
@@ -8461,25 +24313,161 @@ function holdView(s) {
 }
 function campaignView(s) {
   const c2 = s.campaign;
-  const def = getChapter(c2.chapter);
-  const finale = c2.phase === "hold" || c2.phase === "boss";
+  const def2 = getChapter(c2.chapter, c2.act);
+  const second = c2.act >= 2;
+  const finale = second ? c2.phase === "convoy" || c2.phase === "plough" : c2.phase === "hold" || c2.phase === "boss";
+  const finaleKey = second ? "campaign.chapter.act2.9" : "campaign.chapter.5";
   return {
     mode: c2.mode,
     act: c2.act,
     chapter: c2.chapter,
     phase: c2.phase,
-    nameKey: def ? def.nameKey : finale ? "campaign.chapter.5.name" : null,
-    introKey: def ? def.introKey : finale ? `campaign.chapter.5.intro.${c2.phase}` : null,
-    outroKey: def ? def.outroKey : null,
-    complete: c2.mode === "story" && c2.phase === "complete" && c2.act < 2
+    nameKey: def2 ? def2.nameKey : finale ? `${finaleKey}.name` : null,
+    introKey: def2 ? def2.introKey : finale ? `${finaleKey}.intro.${c2.phase}` : null,
+    outroKey: def2 ? def2.outroKey : null,
+    complete: c2.mode === "story" && c2.phase === "complete" && c2.act < 2,
+    canBeginActTwo: canStartActTwo(s),
+    actTwoComplete: c2.mode === "story" && c2.phase === "complete" && c2.act === 2
+  };
+}
+function wreckView(s) {
+  const c2 = s.campaign;
+  if (c2.mode !== "story" || c2.act !== 2 || c2.chapter < 6) return null;
+  const reached = hasFlag(c2, "wreck_reached");
+  const skiff = hasFlag(c2, "wreck_skiff");
+  return {
+    reached,
+    skiff,
+    skiffAt: !reached && !skiff ? c2.chapterStartedAt + WRECK_RACE_MINUTES : null,
+    choiceOpen: wreckChoiceOpen(s),
+    choice: c2.choices.wreck ?? null,
+    hex: c2.sites.probe_wreck ?? null,
+    salvage: WRECK_SALVAGE,
+    detection: WRECK_DETECTION,
+    trust: TRUST_STORY_CHOICE
+  };
+}
+function convoyView(s) {
+  const c2 = s.campaign;
+  const v = c2.act2?.convoy;
+  if (c2.mode !== "story" || !v) return null;
+  let routes;
+  const plan = () => v.status !== "ready" ? [] : ["river", "highway"].map((route) => {
+    const p = planConvoy(s, route);
+    const def2 = CONVOY_ROUTES[route];
+    return {
+      route,
+      minutes: p.total,
+      ambushes: def2.ambushes,
+      spike: def2.spike,
+      path: p.path
+    };
+  });
+  const next = v.ambushAt[v.passed];
+  return {
+    status: v.status,
+    get routes() {
+      return routes ??= plan();
+    },
+    route: v.route,
+    path: [...v.path],
+    hex: v.status === "moving" ? convoyHex(v) : null,
+    total: v.total,
+    progress: v.progress,
+    ambushes: v.ambushAt.length,
+    passed: v.passed,
+    attackId: v.attackId,
+    waiting: v.status === "moving" && v.attackId === null && next !== void 0 && v.progress >= next,
+    settlers: v.status === "ready" ? CONVOY_SETTLERS : v.settlerIds.length,
+    escort: [...v.soldierIds],
+    signature: CONVOY_SIGNATURE
+  };
+}
+
+// src/shared/engagement/view.ts
+function engagementView(s) {
+  const op = s.campaign.opening;
+  const e2 = op?.engagement;
+  if (!op || !e2) return null;
+  const script = SCRIPTS[e2.id];
+  return {
+    id: e2.id,
+    exchange: e2.exchange,
+    maxExchanges: script.maxExchanges,
+    contacts: script.contacts.map((c2, i) => ({
+      id: c2.id,
+      hull: e2.hull[i] ?? 0,
+      maxHull: c2.hull,
+      hostile: c2.hostile
+    })),
+    intent: nextVolleyRooms(s, e2),
+    cards: [...script.cards],
+    playable: playableCards(e2),
+    charge: e2.charge,
+    chargeNeeded: DAWNBREAKER_FIRES_AT,
+    brace: e2.brace,
+    launched: e2.launched,
+    wing: e2.wing,
+    wingSize: WING_SIZE2,
+    spool: e2.spool,
+    last: e2.last
+  };
+}
+
+// src/shared/kindlings/log.ts
+var MINUTES_PER_DAY2 = 1440;
+function rowOf(k, now, signal) {
+  const pilot = k.officers.find((o) => o.role === "pilot");
+  const located = k.status === "located";
+  const known = k.status === "located" || k.status === "recovered" || k.status === "lost" || k.status === "taken";
+  return {
+    id: k.id,
+    no: k.no,
+    nameKey: kindlingNameKey(k.no),
+    place: k.place,
+    status: k.status,
+    pilot: pilot ? {
+      givenKey: pilot.givenKey,
+      familyKey: pilot.familyKey,
+      rating: pilot.rating ?? 0,
+      alive: pilot.alive
+    } : null,
+    load: known ? k.load : null,
+    daysLocated: located && k.locatedAt !== null ? Math.max(0, Math.floor((now - k.locatedAt) / MINUTES_PER_DAY2)) : null,
+    survivorsHome: crewHome(k),
+    officersHome: officersHome(k),
+    podsFound: k.pods.filter((c2) => c2.found || c2.home).length,
+    podsHome: k.pods.filter((c2) => c2.home).length,
+    podsTotal: k.pods.length,
+    fix: k.status === "heard" ? k.fix : null,
+    hex: located ? k.hex : null,
+    canLaunch: located && k.hex !== null,
+    ...signal ? { quiet: k.quiet === true, canGoQuiet: located } : {}
+  };
+}
+function kindlingLog(s) {
+  const wing = s.kindlings.wing;
+  const signal = s.aegis !== void 0 && signalOn({ aegis: s.aegis });
+  return {
+    shown: wing.length > 0,
+    home: wing.reduce((n, k) => n + crewHome(k), 0),
+    of: TOTAL_CREW,
+    officersHome: wing.reduce((n, k) => n + officersHome(k), 0),
+    officersOf: TOTAL_OFFICERS,
+    swarmPoints: swarmPoints(s.kindlings),
+    boxes: boxesHome(s.kindlings),
+    freeWakes: bankedWakes(s.kindlings),
+    rows: wing.map((k) => rowOf(k, s.minute, signal))
   };
 }
 export {
   CAMPAIGN_ACTION_TYPES,
   HEX_DIRECTIONS,
+  KINDLING_ACTION_TYPES,
   MAX_BATCH,
   MIGRATIONS,
   MISSION_KINDS,
+  OPENING_ACTION_TYPES,
   REPORT_MIN_MINUTES,
   RESEARCH_ACTION_TYPES,
   RESOURCE_IDS,
@@ -8487,6 +24475,7 @@ export {
   SLOT_COUNT,
   SOLDIER_ACTION_TYPES,
   STOCK_IDS,
+  SYNC_ACTION_TYPES,
   SyncError,
   VAULT_ACTION_TYPES,
   abilitiesFor,
@@ -8499,15 +24488,22 @@ export {
   alertTierOf,
   answerPerMinute,
   applyAction,
+  applyGrants,
   applyPick,
+  armedIds,
   armorIdOf,
   armoryCount,
   attachmentSlots,
   attackPods,
   autoXp,
+  bankedWakes,
   baseWeaponId,
   battleBonuses,
   bedCount,
+  boardersInRoom,
+  boardingShare,
+  boardingsOpen,
+  boxesHome,
   branchOf,
   bridgeBonus,
   bridgeTier,
@@ -8521,22 +24517,30 @@ export {
   canPayNode,
   canPerform,
   canRepair,
+  canStartActTwo,
+  carryCap,
   casualtyRisk,
   choicesFor,
   classifyRoll,
   cloneMilitary,
   cloneResearch,
   cloneState,
+  convoyView,
+  coveringFireView,
+  coveringReady,
   craftRefusal,
   createColony,
+  crewHome,
   crewOf,
   crewPriority,
   crewSummary,
   crewedHexes,
+  cryoBayView,
   dayOf,
   deckOpen,
   defenseBattleSpec,
   defenseOdds,
+  defensiveRooms,
   departureFor,
   deserializeColony,
   digSiteFinds,
@@ -8544,28 +24548,42 @@ export {
   edenIndex,
   effectiveOrder,
   emberRationsShort,
+  emptyKindlings,
+  engagementView,
   equipRefusal,
   farmsFirst,
   fatigueMinutes,
   fieldOdds,
   finishedTier2,
   fixedUpgrade,
+  flightRating,
   footprintBreakdown,
   footprintOf,
   fortressFactor,
+  foundCost,
+  freeTakenAt,
   frontier,
   fullRatePerHour,
   garrisonOf,
   generateColonists,
   generateEden,
+  generateKindlings,
   groundMinutes,
   groundRoute,
+  groupCap,
+  groupOf,
+  growBoard,
   hackTurns,
+  handleAdView,
+  handleReceipt,
   hasAbility,
+  hasActTwoBoard,
   hasLeader,
   hasNode,
   healMinutes,
   healSpeedBonus,
+  hearDueKindlings,
+  hearKindlings,
   heldKeys,
   hexAt,
   hexDistance,
@@ -8585,8 +24603,10 @@ export {
   isCrew,
   isEdgeOf,
   isFatigued,
+  isKindlingAction,
   isLeader,
   isOnline,
+  isOpeningAction,
   isResearchAction,
   isResting,
   isRunning,
@@ -8598,12 +24618,24 @@ export {
   isWrecked,
   jobCost,
   killableImprovement,
+  kindlingAtHex,
+  kindlingById,
+  kindlingLog,
+  kindlingLoot,
   lanceChance,
+  linkView,
+  linkedGroups,
   listSlots,
+  liveFireOutcome,
+  liveFireSeed,
+  liveFireSetup,
+  liveFireSquad,
   localPressure,
+  locateRevealed,
   lootFor,
   markSeen,
   medbayStatus,
+  memorialWall,
   migrateColony,
   minuteOf,
   missionBattleSpec,
@@ -8624,6 +24656,7 @@ export {
   notReady,
   objectives,
   oddsFor,
+  officersHome,
   openSiteAt,
   ownerOf,
   paidFor,
@@ -8635,6 +24668,10 @@ export {
   performResearch,
   performSoldier,
   pickRefusal,
+  pilotIntercept,
+  placeKindlings,
+  podsAt,
+  pointDefenseStop,
   powerStatus,
   presetSquad,
   processSync,
@@ -8648,11 +24685,15 @@ export {
   rationsMult,
   recommendedNode,
   reconcile,
+  recoveryTarget,
+  regionsView,
   repairCost,
   repairFactor,
   researchSlots,
   researchView,
   respecCost,
+  restoreRefusal,
+  restoreView,
   returnGear,
   ring,
   rollMission,
@@ -8663,10 +24704,17 @@ export {
   rosterCap,
   sensorLead,
   serializeColony,
+  setStore,
+  settlementCap,
   settlementPops,
   settlementYield,
   shieldCapacity,
+  shieldView,
+  shipStatus,
   shouldReport,
+  shuttleBayView,
+  shuttlePeriod,
+  shuttlePilot,
   silenceVigil,
   simulate,
   soldierStrength,
@@ -8683,6 +24731,7 @@ export {
   storySites,
   strikePrologue,
   summarizeRow,
+  swarmPoints,
   terrainYield,
   tier3Cost,
   tier3Lock,
@@ -8693,8 +24742,12 @@ export {
   upgradeCost,
   upgradeNode,
   upgradeUnlocked,
+  vigilSchedule,
+  wakeRefusal,
+  wakeSize,
   wakeView,
   warningMinutes,
   weakestHexes,
-  workerContribution
+  workerContribution,
+  wreckView
 };

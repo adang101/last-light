@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ServerClock } from '../../src/game/colony/clock';
-import { FunctionCallError } from '../../src/services/backend';
+import { COLONY_VERSION } from '../../src/data/colony/balance';
+import { FunctionCallError, LocalBackend } from '../../src/services/backend';
 import { ColonySession, BACKOFF_BASE_MS } from '../../src/services/colonySession';
-import type { ColonySync } from '../../src/services/colonySync';
+import { type ColonySync, LocalColonySync, NewerGameError } from '../../src/services/colonySync';
 import {
   applyAction,
   buildColonyReport,
@@ -390,5 +391,142 @@ describe('ColonySession.lastSeen and the colony report', () => {
     const report = buildColonyReport(seen!, sim.state, sim.events);
     expect(report.awayMinutes).toBeGreaterThanOrEqual(1);
     expect(shouldReport(report)).toBe(true);
+  });
+});
+
+describe('offline, spending is shut (the server would refuse a stale speed-up)', () => {
+  it('drops the cached store switch on an offline start and when a flush fails', async () => {
+    const t = setup();
+    const open: ColonySync = {
+      ...t.sync,
+      async request(req) {
+        const res = await t.sync.request(req);
+        return { ...res, state: { ...res.state, store: { on: true } } };
+      },
+    };
+    const make = () =>
+      new ColonySession({ sync: open, slot: 0, storage: t.storage, mono: () => 1_000 });
+    const session = make();
+    const state = await session.open();
+    expect(state.store?.on).toBe(true);
+    t.srv.down = true;
+    await session.flush(() => state, true);
+    expect(state.store).toBeUndefined();
+    expect((await make().open()).store).toBeUndefined();
+  });
+});
+
+describe('an answer from a newer game', () => {
+  /** The same server, a save version later. */
+  const newer = (res: SyncResponse): SyncResponse => ({
+    ...res,
+    state: { ...res.state, version: COLONY_VERSION + 1 },
+  });
+  const rig = () => {
+    const base = setup();
+    let updated = false;
+    const inner = base.sync.request.bind(base.sync);
+    base.sync.request = async (req) => {
+      const res = await inner(req);
+      return updated ? newer(res) : res;
+    };
+    return { ...base, update: () => (updated = true) };
+  };
+  const act = async (session: ColonySession, state: ColonyState) => {
+    const minute = Math.max(state.minute, session.clock.nowMinute());
+    session.record({ type: 'autoAssign' }, minute);
+  };
+
+  it('stops the session: what the server took leaves the outbox, the rest is kept, nothing more is sent', async () => {
+    const { make, srv, storage, update } = rig();
+    const session = make();
+    const state = await session.open();
+    await act(session, state);
+    update();
+    const sent = await session.flush(() => state, true);
+    expect(sent).toMatchObject({ newer: true, adopted: null, offline: false });
+    expect(storage.getItem('lastlight.colonysync.0.outbox')).toBeNull();
+    const calls = srv.calls.length;
+    await act(session, state);
+    const kept = storage.getItem('lastlight.colonysync.0.outbox');
+    expect(kept).toContain('"seq":2');
+    expect(await session.flush(() => state, true)).toMatchObject({ newer: true });
+    expect(srv.calls).toHaveLength(calls);
+    expect(storage.getItem('lastlight.colonysync.0.outbox')).toBe(kept);
+  });
+
+  it('refuses to start on a load, touching neither outbox nor cache, online or offline after', async () => {
+    const { make, srv, storage, update } = rig();
+    const first = make();
+    const state = await first.open();
+    await act(first, state); // never sent
+    const before = [...storage.m].filter(([k]) => !k.endsWith('.owner'));
+    update();
+    await expect(make().open()).rejects.toThrow(NewerGameError);
+    expect([...storage.m].filter(([k]) => !/\.(owner|newer)$/.test(k))).toEqual(before);
+    // the cache is behind that server now: no offline play on it, whose numbers may be used up
+    srv.down = true;
+    await expect(make().open()).rejects.toThrow(NewerGameError);
+  });
+
+  it('is what the local backend says of a newer save, which it leaves as it was', async () => {
+    const storage = memoryStorage();
+    const backend = new LocalBackend(storage);
+    const state = JSON.stringify({ version: COLONY_VERSION + 1 });
+    await backend.writeSave(0, { colony: state });
+    const before = storage.getItem('lastlight.save.0');
+    const sync = new LocalColonySync(backend);
+    await expect(sync.request({ slot: 0, op: 'load' })).rejects.toThrow(NewerGameError);
+    expect(storage.getItem('lastlight.save.0')).toBe(before);
+  });
+});
+
+describe('a save the local backend cannot read', () => {
+  it('is kept under its own key before a new colony starts, and the session says so', async () => {
+    const storage = memoryStorage();
+    const backend = new LocalBackend(storage);
+    const colony = '{"version":6,"rooms":"broken"';
+    await backend.writeSave(0, { colony, other: 1 });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const open = async () => {
+      const session = new ColonySession({
+        sync: new LocalColonySync(backend),
+        slot: 0,
+        storage,
+        mono: () => 0,
+      });
+      await session.open();
+      return session;
+    };
+    const kept = async () => (await backend.loadSave(0))!.data as Record<string, unknown>;
+    expect((await open()).setAside).toBe(true);
+    expect(await kept()).toMatchObject({ colonyUnreadable: [colony], other: 1 });
+    // the new colony reads; a second bad save does not push the first one out, nor does emptying the slot
+    expect((await open()).setAside).toBe(false);
+    await backend.writeSave(0, { ...(await kept()), colony: 'junk' });
+    await open();
+    await new LocalColonySync(backend).remove(0);
+    expect((await kept()).colonyUnreadable).toEqual([colony, 'junk']);
+    warn.mockRestore();
+  });
+});
+
+describe('an offline start with nothing to send', () => {
+  it('reconnects once the backoff is over, not at the next heartbeat', async () => {
+    const { make, srv, advance } = setup();
+    await make().open();
+    srv.down = true;
+    const session = make();
+    const state = await session.open();
+    expect([session.offline, session.pending]).toEqual([true, 0]);
+    const calls = srv.calls.length;
+    expect((await session.flush(() => state)).attempted).toBe(false); // still backing off
+    srv.down = false;
+    advance(BACKOFF_BASE_MS);
+    expect(await session.flush(() => state)).toMatchObject({ attempted: true, offline: false });
+    expect(srv.calls).toHaveLength(calls + 1);
+    // and back online it is the heartbeat again
+    advance(BACKOFF_BASE_MS);
+    expect((await session.flush(() => state)).attempted).toBe(false);
   });
 });

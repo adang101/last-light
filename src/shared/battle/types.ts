@@ -46,6 +46,8 @@ export interface BattleUnit {
   defId: string;
   /** Soldiers only: ClassId (also in defId). */
   classId: ClassId | null;
+  /** A soldier who came down in a Cinder drop (M4e): drawn in drop armour. */
+  cinder?: boolean;
   nameKey: StringKey;
   /** Soldiers only (user-entered name, not a string key). */
   callsign: string | null;
@@ -84,7 +86,7 @@ export interface BattleUnit {
   /** Enemies only. */
   podId: string | null;
   fleeing: boolean;
-  /** Kel-Vas (M3e): the boss has an overshield only energy or explosives break, and a second phase at half health. */
+  /** Kel-Vas (M3e): the boss has an overshield that kinetic fire only wears at half strength, and a second phase at half health. */
   boss?: boolean;
   /** Phase 2 of the boss: hidden from soldiers farther than the cloak sight range. */
   cloaked?: boolean;
@@ -221,16 +223,28 @@ export interface BattleState {
   reinforce?: { def: ReinforcementDef; waves: number };
   /** Cover tiles destroyed this battle (Repair Cover rebuilds them). */
   ruins?: { pos: Pos; tile: TileType }[];
+  /** A call's hard light (M4k): the shield on the guards until the pylon at this POI is broken. */
+  hardLight?: { poiId: string; shield: number; broken?: boolean };
+  /** A call's second wave (M4k): these arrive at the far edge at the end of turn `turn`. */
+  wave?: { turn: number; units: string[]; spawns: Pos[]; done: boolean };
   /** An Engineer's hack in progress: `left` turns to go, last worked on in round `turn`. */
   hack?: { poiId: string; unitId: string; left: number; turn: number };
   /** Points of interest of a mission map. Absent on plain maps. */
   pois?: BattlePoi[];
   /** Mission objective. Absent = eliminate every enemy (the original rule). */
   mission?: BattleMission;
+  /** Kindling recovery: the wreck's survivors (absent on every other map). */
+  survivors?: Survivor[];
+  /** A courier hunt (M4k): the unit that is the courier. */
+  courierId?: string;
+  /** A recon drone's reach (M4e): pods this many tiles from any soldier are revealed. Absent: no drone. */
+  recon?: number;
   /** True once the `interact` objective has been completed (then evacuating the squad, or clearing the map, wins). */
   objectiveDone?: boolean;
   /** Every accepted action, in order. Replaying it on a fresh battle with the same seed reproduces the state. */
   actionLog: LoggedAction[];
+  /** The Motes a boss calls at half health (absent: `KEL_VAS_MOTES`). */
+  bossMotes?: number;
 }
 
 // ---------- Map data ----------
@@ -267,7 +281,25 @@ export interface BattlePoi {
 /** What the battle checks to decide victory. `eliminate` = every enemy dead. */
 export type BattleObjective =
   | { kind: 'eliminate' }
-  | { kind: 'interact'; poiId: string; thenExtract: boolean; extractionPoiId?: string };
+  | {
+      kind: 'interact';
+      poiId: string;
+      thenExtract: boolean;
+      extractionPoiId?: string;
+      /** Completing it wakes every dormant pod (a Kindling's black box beacon). */
+      wakesPods?: boolean;
+    };
+
+/**
+ * A crew member alive at a Kindling's wreck (a `survivor` POI of the map). Waiting until a soldier comes near, then
+ * following the nearest soldier toward the evac zone; out of the battle once standing in it. Never harmed: the
+ * Aegis's scavengers are after the wreck, not the people.
+ */
+export interface Survivor {
+  id: string;
+  pos: Pos;
+  status: 'waiting' | 'following' | 'out';
+}
 
 export interface BattleMission {
   type: string;
@@ -433,6 +465,9 @@ export type BattleEvent =
   | { type: 'revived'; unitId: string; targetId: string; hp: number }
   | { type: 'hazard_damage'; unitId: string; amount: number }
   | { type: 'burst'; unitId: string; targetIds: string[] }
+  | { type: 'survivor_following'; survivorId: string }
+  | { type: 'survivor_moved'; survivorId: string; from: Pos; to: Pos }
+  | { type: 'survivor_out'; survivorId: string }
   | { type: 'unit_downed'; unitId: string }
   | { type: 'unit_died'; unitId: string; cause: 'damage' | 'bleed_out' | 'hazard' | 'burst' }
   | { type: 'bleed_tick'; unitId: string; remaining: number }

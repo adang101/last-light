@@ -12,6 +12,9 @@ import type { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
 import { pieceArt } from '../pixel/eden/pieces';
 import { ART } from '../pixel/eden/inks';
+import { edenSwap, SWAPPED_KEYS } from '../pixel/eden/swap';
+import { putCanvas } from '../ui/repaint';
+import { THEME } from '../ui/theme';
 import { pixelFactor } from '../pixel/icons/index';
 
 /** Phaser.Textures.FilterMode.NEAREST (a literal so the module stays light). */
@@ -36,10 +39,17 @@ function register(
   frame: string,
   dpr: number,
 ): void {
-  if (scene.textures.exists(key)) scene.textures.remove(key);
   const f = FRAMES[frame as keyof typeof FRAMES];
   const scale = UI_FRAMES.has(frame) ? pixelFactor(b.w, f.w, dpr) : 1;
-  scene.textures.addCanvas(key, toCanvas(b, scale))?.setFilter(NEAREST);
+  putCanvas(scene, key, toCanvas(b, scale, undefined, edenSwap(key, THEME)))?.setFilter(NEAREST);
+}
+
+/** The palette option changed (M4h): paint the overlays that carry a semantic colour again, and nothing else. */
+export function refreshEdenOverlays(scene: Phaser.Scene, dpr: number): void {
+  for (const t of edenTextures()) {
+    const b = SWAPPED_KEYS.test(t.key) ? pieceArt(t.key) : null;
+    if (b) register(scene, t.key, b, t.frame, dpr);
+  }
 }
 
 export const pixelEdenArt: EdenArtSource = {

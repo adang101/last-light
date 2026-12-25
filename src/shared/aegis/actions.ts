@@ -19,6 +19,7 @@ import { applyDefenseResult, autoDefend, defenseMinMinutes, leaveHex } from './c
 import { ownerOf } from '../eden/rules';
 import { parseHexKey } from '../eden/hex';
 import { strikeAt } from './garrison';
+import { battleSetupOf } from '../missions/setup';
 
 export type AegisAction = Extract<ColonyAction, { type: 'station' | 'relieve' | 'respond' }>;
 
@@ -51,6 +52,8 @@ function station(s: ColonyState, a: Extract<AegisAction, { type: 'station' }>): 
   for (const c of named) {
     // Soldiers waiting in the Shuttle Bay are not soldiers any more (enlisting needs them aboard); this cannot happen.
     if (c.settlementId !== null) return fail('colony.error.eden_away');
+    // A Cinder still riding home from a drop is not anywhere to be posted from.
+    if (c.soldier?.homeAt !== undefined) return fail('colony.error.mission_busy');
   }
   // The garrison is fixed from the warning until the strike is over, at the post they go to and the one they leave.
   if (strikeAt(s, home.id)) return fail('colony.error.station_strike');
@@ -98,7 +101,7 @@ function respond(s: ColonyState, a: Extract<AegisAction, { type: 'respond' }>): 
     case 'defend': {
       const at = parseHexKey(atk.hex);
       const owner = at ? ownerOf(s.eden, at.q, at.r) : undefined;
-      if (!owner || atk.soldierIds.length === 0) {
+      if ((!owner && atk.story !== 'convoy') || atk.soldierIds.length === 0) {
         return fail('colony.error.aegis_no_garrison');
       }
       atk.choice = 'defend'; // the force lands at its time and the battle waits at contact
@@ -134,8 +137,10 @@ export function openDefense(s: ColonyState, id: unknown): AegisOutcome {
   const atk = attackNamed(s, id);
   if (!atk) return fail('colony.error.mission_unknown');
   if (atk.status !== 'awaiting_battle') return fail('colony.error.mission_not_awaiting');
+  const setup = battleSetupOf(s, atk.id);
   atk.status = 'in_battle';
   atk.openedAt = s.minute;
+  if (setup) atk.battle = setup;
   return ok();
 }
 
@@ -165,6 +170,7 @@ export function reportDefense(s: ColonyState, id: unknown, result: BattleResult)
       dead: e.dead,
       kills: e.kills,
     })),
+    ...(result.unproven ? { unproven: true as const } : {}),
   };
   if (s.minute < atk.openedAt + defenseMinMinutes(atk.garrisonSize)) {
     atk.pendingResult = clean;

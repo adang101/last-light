@@ -69,9 +69,15 @@ export const isResting = (r: Pick<SoldierRecord, 'respecUntil'>, minute: number)
 
 /** Why a soldier cannot be sent now, as an error key; null when they can go (a wounded soldier can, at half strength). */
 export function notReady(
-  r: Pick<SoldierRecord, 'fatigueUntil' | 'respecUntil'>,
+  r: Pick<SoldierRecord, 'fatigueUntil' | 'respecUntil'> &
+    Partial<Pick<SoldierRecord, 'cinderUntil'>>,
   minute: number,
-): 'colony.error.soldier_fatigued' | 'colony.error.soldier_resting' | null {
+):
+  | 'colony.error.soldier_fatigued'
+  | 'colony.error.soldier_resting'
+  | 'colony.error.cinder_course'
+  | null {
+  if ((r.cinderUntil ?? 0) > minute) return 'colony.error.cinder_course'; // in the Drop Bay's course (M4e)
   if (isResting(r, minute)) return 'colony.error.soldier_resting';
   if (isFatigued(r, minute)) return 'colony.error.soldier_fatigued';
   return null;
@@ -102,6 +108,7 @@ export function presetSquad(s: ColonyState, slot: number): Colonist[] {
     const c = s.colonists.find((x) => x.id === id);
     const r = c?.soldier;
     if (!c || !r?.active || r.missionId !== null || (r.stationedAt ?? null) !== null) return [];
+    if (r.homeAt !== undefined) return [];
     if (c.settlementId !== null || notReady(r, s.minute)) return [];
     return [c];
   });

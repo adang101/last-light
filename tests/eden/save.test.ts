@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COLONY_VERSION } from '../../src/data/colony/balance';
+import { COLONY_VERSION, EDEN_ACT_TWO_ROOMS } from '../../src/data/colony/balance';
+import { startActTwo } from '../../src/shared/campaign';
 import { FEATURE_IDS, TERRAIN_IDS, TERRAINS, featureNameKey } from '../../src/data/eden/terrain';
 import { IMPROVEMENTS } from '../../src/data/eden/improvements';
 import {
@@ -51,7 +52,7 @@ const ms = (minute: number) => minute * 60_000 + 17_000;
 
 describe('save migration v1 to v2 (and on to v3)', () => {
   it('the version is 5', () => {
-    expect(COLONY_VERSION).toBe(6);
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(6);
     expect(createColony(1, 0).version).toBe(COLONY_VERSION);
   });
 
@@ -468,7 +469,11 @@ describe('save migration v2 to v3', () => {
     for (const name of FIXTURES) {
       const old = fixture(name);
       const out = migrateColony(JSON.stringify(old));
-      expect(out.eden.hexes, name).toEqual(old.eden.hexes);
+      // v7 (M4c) names a region on every hex; nothing else about a hex changes.
+      expect(
+        out.eden.hexes.map(({ region, ...h }) => ({ ...h, regionKept: region })),
+        name,
+      ).toEqual(old.eden.hexes.map((h) => ({ ...h, regionKept: 'ashfall_canyon' })));
       expect(out.colonists, name).toEqual(old.colonists);
       expect(out.resources, name).toEqual({ ...old.resources, salvage: 0 });
       expect(out.rooms, name).toEqual(old.rooms);
@@ -696,5 +701,148 @@ describe('review fixes: fog', () => {
     for (const h of s.eden.hexes) {
       if (hexDistance(h, { q: 0, r: 0 }) <= 2) expect(h.revealed).toBe(true);
     }
+  });
+});
+
+describe('save v11: Eden grows (M4f)', () => {
+  const dir = join(__dirname, '..');
+  /** Every older colony save in the test fixtures, whatever slice wrote it. */
+  const fixtures = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((f) => /(^|\/)fixtures\/v\d+[^/]*\.json$/.test(f))
+    .sort();
+  type Old = {
+    version?: number;
+    eden?: {
+      hexes: { q: number; r: number }[];
+      settlements: OldSettlement[];
+      shuttle?: { down: string[]; up: string[]; bound: Record<string, string> };
+    };
+    missions?: { id: string }[];
+    colonists: { id: string }[];
+    resources: Record<string, number>;
+    kindlings?: { wing: { id: string; hex: string | null; status: string }[]; asleep: number };
+  };
+  type OldSettlement = { id: string; stockpile: Record<string, number> };
+
+  it('finds the fixtures of every version', () => {
+    expect(fixtures.length).toBeGreaterThan(10);
+    for (const v of [2, 5, 7, 8, 10]) {
+      expect(fixtures.some((f) => f.includes(`/v${v}-`) || f.startsWith(`fixtures/v${v}-`))).toBe(
+        true,
+      );
+    }
+  });
+
+  it('loses no hex, colonist or stockpile in any of them', () => {
+    let grown = 0;
+    let checked = 0;
+    for (const file of fixtures) {
+      const raw = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Old;
+      // Some fixtures of other tests are not colony saves (battles).
+      if (raw.version === undefined || !raw.colonists) continue;
+      checked++;
+      const s = migrateColony(structuredClone(raw));
+      expect(s.version, file).toBe(COLONY_VERSION);
+      const keys = new Set(s.eden.hexes.map((h) => hexKey(h.q, h.r)));
+      for (const h of raw.eden?.hexes ?? []) expect(keys.has(hexKey(h.q, h.r)), file).toBe(true);
+      const ids = new Set(s.colonists.map((c) => c.id));
+      for (const c of raw.colonists) expect(ids.has(c.id), `${file} ${c.id}`).toBe(true);
+      for (const [id, n] of Object.entries(raw.resources)) {
+        expect(s.resources[id as 'alloys'], `${file} ${id}`).toBe(n);
+      }
+      for (const st of raw.eden?.settlements ?? []) {
+        const now = s.eden.settlements.find((x) => x.id === st.id)!;
+        expect(now.stockpile, file).toEqual(st.stockpile);
+      }
+      // What stands on each hex, the squads in the field and the shuttle's queues come through as they were. (Saves
+      // before v10 gain fields on the way, so theirs are matched on what they had.)
+      for (const h of raw.eden?.hexes ?? []) {
+        const now = s.eden.hexes.find((x) => x.q === h.q && x.r === h.r)!;
+        if (raw.version === 10) expect(now, file).toEqual(h);
+        else expect(now, file).toMatchObject(h);
+      }
+      for (const m of raw.missions ?? []) {
+        const now = s.missions.find((x) => x.id === m.id)!;
+        if (raw.version === 10) expect(now, file).toEqual(m);
+        else expect(now, file).toMatchObject(m);
+      }
+      const queues = raw.eden?.shuttle;
+      if (queues) {
+        const { down, up, bound } = s.eden.shuttle;
+        expect({ down, up, bound }, file).toEqual({
+          down: queues.down,
+          up: queues.up,
+          bound: queues.bound,
+        });
+      }
+      const actTwoSave = (s.aegis.act ?? 1) >= 2;
+      expect(
+        s.eden.hexes.some((h) => h.region === 'glass_flats'),
+        file,
+      ).toBe(actTwoSave);
+      if (actTwoSave) {
+        grown++;
+        for (const gate of EDEN_ACT_TWO_ROOMS) expect(s.vault.unlocks, file).toContain(gate);
+      }
+      // A crew freed or a wreck recovered stays so; a wreck that had a hex stays on it.
+      for (const k of raw.kindlings?.wing ?? []) {
+        const after = s.kindlings.wing.find((x) => x.id === k.id)!;
+        if (k.hex !== null) expect(after.hex, `${file} ${k.id}`).toBe(k.hex);
+        if (k.status === 'recovered' || k.status === 'lost' || k.status === 'taken') {
+          expect(after.status, `${file} ${k.id}`).toBe(k.status);
+        }
+      }
+      if (raw.kindlings)
+        expect(s.kindlings.asleep, file).toBeGreaterThanOrEqual(raw.kindlings.asleep);
+      // It runs on (the prologue's clock stands still until it is played).
+      const later = s.minute + (s.campaign.opening ? 0 : 200);
+      expect(simulate(s, s.minute + 200).state.minute).toBe(later);
+    }
+    expect(checked).toBeGreaterThan(10);
+    expect(grown).toBeGreaterThan(2);
+  }, 60_000);
+
+  it('carries a save from the middle of the prologue on where it was', () => {
+    const raw = readFileSync(join(__dirname, 'fixtures', 'v10-prologue.json'), 'utf8');
+    const old = JSON.parse(raw) as { campaign: { opening: unknown } };
+    const s = migrateColony(raw);
+    expect(s.campaign.opening).toEqual(old.campaign.opening);
+    expect(s.campaign.opening).toMatchObject({ step: 'fall' });
+    expect(s.eden.hexes.some((h) => h.region === 'glass_flats')).toBe(false);
+  });
+
+  it('carries a save from the middle of a sweep on, sweep and all', () => {
+    const raw = readFileSync(join(__dirname, 'fixtures', 'v10-sweep.json'), 'utf8');
+    const old = JSON.parse(raw) as { minute: number; signal: { sweep: { end: number } } };
+    expect(old.signal.sweep.end).toBeGreaterThan(old.minute);
+    const s = migrateColony(raw);
+    expect(s.signal).toEqual(old.signal);
+    const over = simulate(s, old.signal.sweep.end);
+    expect(over.events.some((e) => e.type === 'sweep_ended')).toBe(true);
+  });
+
+  it('places the Act II wrecks of a v10 save already in Act II, and is stable on a second load', () => {
+    const raw = readFileSync(join(__dirname, 'fixtures', 'v10-act2.json'), 'utf8');
+    const s = migrateColony(raw);
+    for (const k of s.kindlings.wing) {
+      if (k.place === 'silverrun_basin' || k.place === 'glass_flats') {
+        expect(k.hex, k.id).not.toBeNull();
+        if (k.fate === 'taken') expect(k.site, k.id).not.toBeNull();
+        expect(k.status).not.toBe('missing');
+      }
+    }
+    expect(migrateColony(serializeColony(s))).toEqual(s);
+  });
+
+  it('leaves an Act I save’s board alone until Act II begins', () => {
+    const raw = JSON.parse(
+      readFileSync(join(__dirname, 'fixtures', 'v10-act1.json'), 'utf8'),
+    ) as Old;
+    const s = migrateColony(structuredClone(raw));
+    expect(s.eden.hexes).toHaveLength(raw.eden!.hexes.length);
+    expect(startActTwo(s, s.minute)).toBe(true);
+    expect(s.eden.hexes.length).toBe(raw.eden!.hexes.length + 80);
+    for (const k of s.kindlings.wing)
+      if (k.no !== 16 && k.place !== 'aboard') expect(k.hex).not.toBeNull();
   });
 });

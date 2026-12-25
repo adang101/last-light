@@ -40,10 +40,6 @@ import {
 
 type Ctx = CanvasRenderingContext2D;
 const TEAL = PALETTE.vaelTeal;
-const BLUE = PALETTE.squad;
-const AMBER = PALETTE.amber;
-const RED = PALETTE.vael;
-const HEAL = PALETTE.heal;
 const HOT = 0xff7a3a;
 
 /** A fixed pseudo-random value in [0, 1) for an index (no Math.random: the art is deterministic). */
@@ -64,7 +60,7 @@ function backing(g: Ctx, rim: number): void {
 
 const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
   suppressed: (g) => {
-    backing(g, AMBER);
+    backing(g, PALETTE.amber);
     for (const [i, y] of [8, 11.5, 15].entries())
       seg(
         g,
@@ -73,19 +69,19 @@ const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
           [21 - i, y],
         ],
         1.4,
-        AMBER,
+        PALETTE.amber,
       );
     chevron(g, 14, 19, 10, 1, 2.2, K.ink);
   },
   marked: (g) => {
-    backing(g, RED);
+    backing(g, PALETTE.vael);
     poly(g, [
       [14, 5],
       [23, 14],
       [14, 23],
       [5, 14],
     ]);
-    line(g, 2, RED);
+    line(g, 2, PALETTE.vael);
     for (const [x0, y0, x1, y1] of [
       [14, 2],
       [14, 26],
@@ -99,7 +95,7 @@ const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
           [x1!, y1!],
         ],
         1.6,
-        RED,
+        PALETTE.vael,
       );
     disc(g, 14, 14, 2, K.ink, 0.4);
   },
@@ -152,8 +148,8 @@ const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
     g.restore();
   },
   stim: (g) => {
-    backing(g, HEAL);
-    syringe(g, 12, 16, 14, HEAL);
+    backing(g, PALETTE.heal);
+    syringe(g, 12, 16, 14, PALETTE.heal);
     chevron(g, 21, 9, 7, -1, 1.8, K.ink);
   },
   enraged: (g) => {
@@ -245,15 +241,15 @@ const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
     line(g, 1.6, CLASS_COLOR.engineer);
   },
   kill_zone: (g) => {
-    backing(g, AMBER);
+    backing(g, PALETTE.amber);
     poly(g, [
       [6, 20],
       [22, 7],
       [22, 22],
     ]);
-    g.fillStyle = css(AMBER, 0.3);
+    g.fillStyle = css(PALETTE.amber, 0.3);
     g.fill();
-    line(g, 1.4, AMBER);
+    line(g, 1.4, PALETTE.amber);
     for (const [x, y] of [
       [17, 13],
       [19, 18],
@@ -286,6 +282,42 @@ const STATUS: Readonly<Record<StatusId, (g: Ctx) => void>> = {
       K.ink,
     );
   },
+  guest: (g) => {
+    backing(g, PALETTE.heal);
+    disc(g, 14, 9.5, 3, PALETTE.heal, 0);
+    seg(
+      g,
+      [
+        [14, 13],
+        [14, 21],
+      ],
+      5,
+      PALETTE.heal,
+    );
+    seg(
+      g,
+      [
+        [15, 15],
+        [20.5, 8],
+      ],
+      2,
+      PALETTE.heal,
+    );
+  },
+  courier: (g) => {
+    backing(g, PALETTE.amber);
+    arrow(g, 10, 14, 23, 14, 2.4, PALETTE.amber, 5);
+    for (const y of [9, 14, 19])
+      seg(
+        g,
+        [
+          [5, y],
+          [9, y],
+        ],
+        1.4,
+        PALETTE.amber,
+      );
+  },
 };
 
 // --- tile decals (64 x 32) ---------------------------------------------------------------------------------------------
@@ -317,19 +349,19 @@ function hatch(g: Ctx, col: number, a: number, step = 6): void {
 const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
   overwatch: (g) => {
     diamond(g, 1);
-    g.fillStyle = css(BLUE, 0.14);
+    g.fillStyle = css(PALETTE.squad, 0.14);
     g.fill();
-    hatch(g, BLUE, 0.35);
+    hatch(g, PALETTE.squad, 0.35);
     diamond(g, 5);
-    g.strokeStyle = css(BLUE, 0.75);
+    g.strokeStyle = css(PALETTE.squad, 0.75);
     g.lineWidth = 1.2;
     g.stroke();
   },
   kill_zone: (g) => {
     diamond(g, 1);
-    g.fillStyle = css(AMBER, 0.16);
+    g.fillStyle = css(PALETTE.amber, 0.16);
     g.fill();
-    hatch(g, AMBER, 0.45, 5);
+    hatch(g, PALETTE.amber, 0.45, 5);
     for (const [x, y, dx, dy] of [
       [32, 2, 1, 0.5],
       [62, 16, -1, 0.5],
@@ -340,14 +372,14 @@ const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
       g.moveTo(x - dx * 6, y + dy * 6 * (x === 32 ? 1 : -1));
       g.lineTo(x, y);
       g.lineTo(x + dx * 6, y + dy * 6);
-      g.strokeStyle = css(AMBER);
+      g.strokeStyle = css(PALETTE.amber);
       g.lineWidth = 1.6;
       g.stroke();
     }
   },
   suppress_cone: (g) => {
     diamond(g, 1);
-    g.fillStyle = css(AMBER, 0.12);
+    g.fillStyle = css(PALETTE.amber, 0.12);
     g.fill();
     g.save();
     diamond(g, 1);
@@ -361,7 +393,7 @@ const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
           [30 + i * 6, y - 2],
         ],
         1.4,
-        AMBER,
+        PALETTE.amber,
       );
     }
     g.restore();
@@ -406,12 +438,12 @@ const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
   },
   mortar_target: (g) => {
     diamond(g, 1);
-    g.fillStyle = css(RED, 0.16);
+    g.fillStyle = css(PALETTE.vael, 0.16);
     g.fill();
     g.save();
     g.setLineDash([5, 3]);
     diamond(g, 3);
-    g.strokeStyle = css(RED, 0.9);
+    g.strokeStyle = css(PALETTE.vael, 0.9);
     g.lineWidth = 1.6;
     g.stroke();
     g.restore();
@@ -422,7 +454,7 @@ const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
         [38, 16],
       ],
       1.6,
-      RED,
+      PALETTE.vael,
     );
     seg(
       g,
@@ -431,7 +463,7 @@ const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
         [32, 19],
       ],
       1.6,
-      RED,
+      PALETTE.vael,
     );
   },
   scorch: (g) => {
@@ -498,11 +530,11 @@ const DECAL: Readonly<Record<DecalId, (g: Ctx) => void>> = {
   field_turret: (g) => {
     g.beginPath();
     g.ellipse(32, 16, 22, 11, 0, 0, Math.PI * 2);
-    g.fillStyle = css(BLUE, 0.16);
+    g.fillStyle = css(PALETTE.squad, 0.16);
     g.fill();
     g.save();
     g.setLineDash([4, 3]);
-    g.strokeStyle = css(BLUE, 0.9);
+    g.strokeStyle = css(PALETTE.squad, 0.9);
     g.lineWidth = 1.6;
     g.stroke();
     g.restore();
@@ -649,7 +681,7 @@ function paintDome(g: Ctx): void {
   const grad = g.createLinearGradient(0, top, 0, gy + ry);
   grad.addColorStop(0, css(0xbff8f0, 0.3));
   grad.addColorStop(0.55, css(TEAL, 0.14));
-  grad.addColorStop(1, css(BLUE, 0.22));
+  grad.addColorStop(1, css(PALETTE.squad, 0.22));
   g.fillStyle = grad;
   g.fill();
   // the hex lattice, clipped to the shell

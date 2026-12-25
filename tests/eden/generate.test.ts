@@ -84,6 +84,7 @@ function checkValid(seed: number, eden: EdenState): void {
     readyAt: 0,
     destroyed: false,
     upgrades: [],
+    pilot: null,
   });
 }
 

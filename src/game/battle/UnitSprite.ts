@@ -7,11 +7,20 @@ import { fxKeys } from './fxArt';
 import type { StatusId } from './fxArt';
 import { facingIndex, getArt, type ShieldArt } from '../art/provider';
 import { frameName, type PixelUnitKind } from '../pixel/atlas';
-import { MOVE_HOLD_MS, idlePhase, isHitFlash, selectPose, type PoseInput } from './pixelPose';
+import { HULL_BOX, PLOUGH_CORE, PLOUGH_IDLE_PACE, PLOUGH_PACE, isPlough } from './ploughRig';
+import {
+  MOVE_HOLD_MS,
+  flashStart,
+  idlePhase,
+  isHitFlash,
+  selectPose,
+  type PoseInput,
+} from './pixelPose';
 import { ensurePixelNow, pixelUnitArt, type PixelUnitArt } from './pixelUnits';
 import { DPR } from '../ui/display';
 import { FONT_MONO, PALETTE } from '../ui/theme';
 import { depthOf, gridToScreen, type GridDims, type Rotation } from './iso';
+import { wave } from '../motion';
 
 /** Palette from the art direction: Corps olive and gunmetal, Vael pearl purple, silver and teal seams. */
 export const UNIT_COLORS = {
@@ -19,12 +28,22 @@ export const UNIT_COLORS = {
   vael: { main: 0x8f6fd0, dark: 0xc9cfe0, light: 0xf0ecff, ring: 0x2fe0cc },
   medicBand: PALETTE.classAccent.medic,
   teal: PALETTE.vaelTeal,
-  hpGood: PALETTE.hpGood,
-  hpMid: PALETTE.hpMid,
-  hpLow: PALETTE.hpLow,
+  get hpGood() {
+    return PALETTE.hpGood;
+  },
+  get hpMid() {
+    return PALETTE.hpMid;
+  },
+  get hpLow() {
+    return PALETTE.hpLow;
+  },
   /** Strip colours: squad blue (flag cap) vs Vael red (diamond cap), plus a pale-teal shield. */
-  stripSquad: PALETTE.squad,
-  stripVael: PALETTE.vael,
+  get stripSquad() {
+    return PALETTE.squad;
+  },
+  get stripVael() {
+    return PALETTE.vael;
+  },
   stripShield: PALETTE.shieldPale,
 } as const;
 
@@ -34,6 +53,14 @@ const OVERLAY_DEPTH = 9500;
 const STRIP_H = 5;
 const CAP_W = 5;
 const STRIP_MAX_HP_W = 38;
+/** The face of a figure, which other units' strips keep off: half its width, and how far below the head top. */
+const FACE_HALF_W = 13;
+const FACE_H = 18;
+/** How far under the feet a strip sits when over the head it would cover a face. */
+const UNDER_Y = 10;
+/** More hit points than this are one bar of STRIP_BOSS_W px, not pips. */
+const STRIP_MAX_PIPS = 19;
+const STRIP_BOSS_W = 72;
 
 /**
  * One unit on the board, drawn as a pre-rendered sprite (four screen facings) with a soft shadow, an
@@ -41,6 +68,14 @@ const STRIP_MAX_HP_W = 38;
  * by SHAPE (wide Heavy, cloaked long-rifle Marksman, packed and banded Medic; floating orb Mote, hunched
  * Skitter, tall shield-bearing Warden) and by a class letter, so nothing relies on colour alone.
  */
+/**
+ * The known-but-unseen machine: a dim teal ghost of itself, its plates still readable, over a teal ring. It reads
+ * over unexplored black and over ground, and cannot be taken for a part that is seen.
+ */
+const SILHOUETTE_SHADE = 0x4fb8c0;
+const SILHOUETTE_TINT = 0x3e8f96;
+const SILHOUETTE_ALPHA = 0.8;
+
 export class UnitSprite extends Phaser.GameObjects.Container {
   readonly unitId: string;
   readonly team: BattleUnit['team'];
@@ -72,6 +107,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private shieldArt: ShieldArt | null;
   /** Set by the event player while the unit fires (overwatch also holds the aim pose). */
   aiming = false;
+  /** Laying the mortar (the Plough's wind-up): the aim pose, no shot yet. */
+  laying = false;
+  /** Extra px down the screen (the Plough's hull coming down). */
+  fall = 0;
+  /** Part of the Plough: its wreck stays on the board, and a leg always turns to its core. */
+  readonly machine: boolean;
+  private veil = 1;
   private wasAiming = false;
   private shotAt: number | null = null;
   private hitAt: number | null = null;
@@ -97,14 +139,19 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   /** Overlay layout: class letter shown (selected / hovered), size factor and lift set by the declutter pass. */
   private labelled = false;
   private overlayDy = 0;
+  private overlayDx = 0;
   private overlayK = 1;
   bleedTurns: number | null;
+  /** Shown as a shape only: known, not seen. */
+  silhouette = false;
+  private shift = { x: 0, y: 0 };
 
   constructor(scene: Phaser.Scene, unit: BattleUnit) {
     super(scene, 0, 0);
     this.unitId = unit.id;
     this.team = unit.team;
     this.defId = unit.defId;
+    this.machine = isPlough(unit);
     this.kind = unitArtKind(unit);
     this.pixelKind = unitPixelKind(unit);
     this.phaseMs = idlePhase(unit.id);
@@ -163,8 +210,28 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   override setVisible(value: boolean): this {
     super.setVisible(value);
-    this.overlay?.setVisible(value);
+    this.overlay?.setVisible(value && !this.silhouette);
     return this;
+  }
+
+  /**
+   * Known but not seen (M4g: the Plough): a flat shape with no strip, over a ring on the ground it stands on. It
+   * cannot be tapped.
+   */
+  setSilhouette(on: boolean): void {
+    if (on === this.silhouette) return;
+    this.silhouette = on;
+    this.overlay.setVisible(this.visible && !on);
+    this.shadow.setVisible(!on);
+    this.figure.setAlpha(on ? SILHOUETTE_ALPHA : this.cloaked ? 0.55 : this.veil);
+    this.updateFrame();
+    this.redraw();
+  }
+
+  /** Screen-clear offset for the strip, in container-local px (a control is where it would be). */
+  setOverlayShift(x: number, y: number): void {
+    this.shift = { x, y };
+    this.overlay.setPosition(this.x + x, this.y + y);
   }
 
   override destroy(fromScene?: boolean): void {
@@ -178,8 +245,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   }
 
   /** Copy mutable fields from engine state (used on sync after an animation). */
-  syncFrom(u: BattleUnit, buffs: readonly StatusId[] = []): void {
-    this.setLook(unitArtKind(u), unitPixelKind(u));
+  syncFrom(u: BattleUnit, buffs: readonly StatusId[] = [], exposed = false): void {
+    this.setLook(unitArtKind(u), unitPixelKind(u, exposed));
+    this.laying = false;
+    this.fall = 0;
     this.setStatuses(statusIds(u, new Map([[u.id, [...buffs]]])));
     this.hp = u.hp;
     this.maxHp = u.maxHp;
@@ -205,15 +274,36 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   place(rot: Rotation, dims: GridDims): void {
     const p = gridToScreen(this.gx, this.gy, this.gz, rot, dims);
     // Whole world px = whole screen px at the integer zooms, so the pixels never shimmer.
-    this.setPosition(Math.round(p.x + this.fxX), Math.round(p.y));
+    this.setPosition(Math.round(p.x + this.fxX), Math.round(p.y + this.fall));
     // Slightly above blocks on the same tile so a unit never hides behind its own tile's object.
-    this.setDepth(depthOf(this.gx, this.gy, rot, dims) + 0.02);
+    // A wreck of the Plough lies flat: whoever stands on its tile is drawn over it.
+    this.setDepth(depthOf(this.gx, this.gy, rot, dims) + (this.wrecked ? -0.3 : 0.02));
     this.overlay
-      .setPosition(this.x, this.y)
+      .setPosition(this.x + this.shift.x, this.y + this.shift.y)
       .setDepth(OVERLAY_DEPTH + this.depth)
       .setAlpha(this.alpha);
     this.lastRot = rot;
     this.updateFrame();
+  }
+
+  /** A fallen part of the Plough, still on the board. */
+  get wrecked(): boolean {
+    return this.machine && this.status === 'dead';
+  }
+
+  /** The box a finger hits, px from the feet: half width, top and bottom (up is positive). */
+  get hitBox(): { half: number; top: number; bottom: number } {
+    if (this.defId === PLOUGH_CORE) return { ...HULL_BOX };
+    if (this.machine) return { half: 17, top: 84, bottom: -10 };
+    // Units are small (about half a tile wide), so the box is generous: a finger lands on the figure or just above it.
+    return { half: 19, top: this.headTop + 6, bottom: -9 };
+  }
+
+  /** See-through (0..1) while a soldier stands behind the hull. */
+  setVeil(alpha: number): void {
+    if (alpha === this.veil) return;
+    this.veil = alpha;
+    if (!this.silhouette) this.figure.setAlpha(this.cloaked ? 0.55 : alpha);
   }
 
   /** Current pose: downed units lie down, units that are shooting or on overwatch hold their weapon up. */
@@ -239,6 +329,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
    */
   private fitBubble(): void {
     if (this.shieldArt) return;
+    if (this.defId === PLOUGH_CORE) {
+      this.bubble.setScale(0.5).setPosition(0, -88); // round the open hull only
+      return;
+    }
     const h = this.headTopPx + 12;
     this.bubble.setScale(h / 228).setPosition(0, Math.round(-this.headTopPx / 2));
   }
@@ -254,12 +348,19 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   /** The unit was hit: show the hit frame and a white flash (the event player calls this). */
   playHit(): void {
-    this.hitAt = this.scene.time.now;
+    const now = this.scene.time.now;
+    this.hitAt = now;
+    // hits in quick succession pose again, but the white flash keeps to the flash limit (M4h)
+    this.flashAt = flashStart(this.flashAt, now);
   }
+
+  private flashAt: number | null = null;
 
   private poseInput(now: number): PoseInput {
     return {
-      status: this.status,
+      status: this.wrecked ? 'downed' : this.status,
+      laying: this.laying,
+      ...(this.machine ? { pace: PLOUGH_PACE, idlePace: PLOUGH_IDLE_PACE } : {}),
       aiming: this.aiming,
       overwatch: this.overwatch,
       moving: now - this.movedAt < MOVE_HOLD_MS,
@@ -290,7 +391,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       this.frame = f;
       this.figure.setFrame(f);
     }
-    if (isHitFlash(this.hitAt === null ? null : now - this.hitAt))
+    if (this.silhouette)
+      this.figure.setTint(SILHOUETTE_SHADE).setTintMode(Phaser.TintModes.MULTIPLY);
+    else if (isHitFlash(this.flashAt === null ? null : now - this.flashAt))
       this.figure.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else if (this.cloaked)
       this.figure.setTint(PALETTE.vaelTeal).setTintMode(Phaser.TintModes.MULTIPLY);
@@ -305,7 +408,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   tick(timeMs: number, reduceMotion: boolean): void {
     const anim = this.animate && !reduceMotion;
     if (this.bob && anim) {
-      const b = Math.sin(timeMs / 300 + this.gx * 3) * 2.2;
+      const b = wave(timeMs, 300, this.gx * 3) * 2.2;
       this.figure.y = Math.round(b);
       this.glow.y = -this.chestPx + b;
       if (this.shieldArt) this.bubble.y = b;
@@ -315,15 +418,15 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     }
     if (this.bubble.visible) {
       if (anim) {
-        const k = 0.5 + 0.5 * Math.sin(timeMs / 420 + this.gx * 2);
+        const k = 0.5 + 0.5 * wave(timeMs, 420, this.gx * 2);
         this.bubble.setAlpha(0.26 + k * 0.24);
-        if (!this.shieldArt) this.bubble.setAngle(Math.sin(timeMs / 1400) * 3);
+        if (!this.shieldArt) this.bubble.setAngle(wave(timeMs, 1400) * 3);
       } else {
         this.bubble.setAlpha(0.36).setAngle(0);
       }
     }
     if (this.team === 'enemy' && this.status === 'active') {
-      this.glow.setAlpha(anim ? 0.13 + 0.1 * Math.sin(timeMs / 360 + this.gy * 2) : 0.15);
+      this.glow.setAlpha(anim ? 0.13 + 0.1 * wave(timeMs, 360, this.gy * 2) : 0.15);
     }
   }
 
@@ -380,7 +483,9 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const k = this.overlayK;
     const size = 18 * k;
     const step = 15 * k;
-    const y = -(this.headTopPx + 8) - this.overlayDy - 4 * k - size / 2;
+    const bar = -(this.headTopPx + 8) - this.overlayDy;
+    // over the strip; under it when the strip is under the feet
+    const y = bar > 0 ? bar + (STRIP_H + 3) * k + size / 2 : bar - 4 * k - size / 2;
     const x0 = (-(show.length - 1) * step) / 2;
     show.forEach((id, i) => {
       const key = fxKeys.status(id);
@@ -397,7 +502,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       img
         .setTexture(key)
         .setDisplaySize(size, size)
-        .setPosition(x0 + i * step, y)
+        .setPosition(this.overlayDx + x0 + i * step, y)
         .setVisible(true);
     });
     for (let i = show.length; i < this.statusImgs.length; i++)
@@ -406,20 +511,45 @@ export class UnitSprite extends Phaser.GameObjects.Container {
 
   redraw(): void {
     const downed = this.status === 'downed';
-    this.figure.setAngle(0).setAlpha(this.cloaked ? 0.55 : 1);
+    this.figure
+      .setAngle(0)
+      .setAlpha(this.silhouette ? SILHOUETTE_ALPHA : this.cloaked ? 0.55 : this.veil);
     this.figure.x = 0;
     this.updateFrame();
-    this.glow.setVisible(this.team === 'enemy' && this.status === 'active');
-    this.bubble.setVisible(this.maxShield > 0 && this.shield > 0 && this.status === 'active');
+    this.glow.setVisible(this.team === 'enemy' && this.status === 'active' && !this.silhouette);
+    this.bubble.setVisible(
+      this.maxShield > 0 &&
+        this.shield > 0 &&
+        this.status === 'active' &&
+        // the Plough's shut carapace is its own shield
+        this.pixelKind !== 'plough_core',
+    );
     this.drawStatus();
     this.drawBars();
     this.glyph.setText(this.status === 'active' ? t(`battle.glyph.${this.defId}`) : '');
     this.bleedText.setText(downed && this.bleedTurns !== null ? String(this.bleedTurns) : '');
   }
 
+  /** Where the face is, in the same coordinates as `overlayRect`. */
+  faceBox(): { l: number; r: number; t: number; b: number } {
+    const t = this.y - this.headTopPx;
+    return { l: this.x - FACE_HALF_W, r: this.x + FACE_HALF_W, t, b: t + FACE_H };
+  }
+
+  /** The `dy` that puts the strip under the feet. */
+  get underDy(): number {
+    return -(this.headTopPx + 8) - UNDER_Y;
+  }
+
   /** Strip metrics in overlay units (before the size factor). */
   private stripMetrics(): { hpW: number; pipW: number; gap: number; shW: number; total: number } {
     const n = Math.max(1, this.maxHp);
+    if (n > STRIP_MAX_PIPS) {
+      // a boss of many hits: one long bar, quarter marks instead of pips
+      const shield = this.maxShield > 0 && this.shield > 0 ? 14 : 0;
+      const total = CAP_W + 2 + STRIP_BOSS_W + (shield > 0 ? 3 + shield : 0);
+      return { hpW: STRIP_BOSS_W, pipW: 0, gap: 0, shW: shield, total };
+    }
     const gap = 1;
     const pipW = Math.min(4.5, (STRIP_MAX_HP_W - (n - 1) * gap) / n);
     const hpW = n * pipW + (n - 1) * gap;
@@ -437,18 +567,31 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     labelled: boolean,
     k: number,
     dy: number,
+    dx = 0,
   ): { l: number; r: number; t: number; b: number } {
     const m = this.stripMetrics();
     const y = -(this.headTopPx + 8) * 1 - dy + this.y;
     const half = (m.total * k) / 2;
-    const left = this.x - half - (labelled ? 9 * k : 0);
-    const right = this.x + half + this.statusIcons() * 9 * k;
+    const left = this.x + dx - half - (labelled ? 9 * k : 0);
+    const right = this.x + dx + half + this.statusIcons() * 9 * k;
     return { l: left - 1, r: right + 1, t: y - 3 * k, b: y + (STRIP_H + 2) * k };
   }
 
-  /** Set the strip size factor, label visibility and lift (the declutter pass decides). */
-  setOverlayLayout(labelled: boolean, k: number, dy: number): void {
-    if (labelled === this.labelled && k === this.overlayK && dy === this.overlayDy) return;
+  /** Hide the strip while a control is over it (it would show through, or peep out between buttons). */
+  setOverlayCovered(covered: boolean): void {
+    this.overlay.setAlpha(covered ? 0 : this.alpha);
+  }
+
+  /** Set the strip size factor, label visibility, lift and step aside (the declutter pass decides). */
+  setOverlayLayout(labelled: boolean, k: number, dy: number, dx = 0): void {
+    if (
+      labelled === this.labelled &&
+      k === this.overlayK &&
+      dy === this.overlayDy &&
+      dx === this.overlayDx
+    )
+      return;
+    this.overlayDx = dx;
     this.labelled = labelled;
     this.overlayK = k;
     this.overlayDy = dy;
@@ -458,6 +601,10 @@ export class UnitSprite extends Phaser.GameObjects.Container {
   private drawStatus(): void {
     const g = this.statusGfx;
     g.clear();
+    if (this.silhouette) {
+      g.lineStyle(2, SILHOUETTE_TINT, 0.9).strokeEllipse(0, 0, 56, 28);
+      g.strokeEllipse(0, 0, 24, 12);
+    }
     if (this.status !== 'downed') return;
     g.lineStyle(2, UNIT_COLORS.hpLow, 1).strokeEllipse(0, 0, 44, 20);
     g.lineBetween(-6, -4, 6, 4).lineBetween(-6, 4, 6, -4);
@@ -474,7 +621,7 @@ export class UnitSprite extends Phaser.GameObjects.Container {
     const m = this.stripMetrics();
     const h = STRIP_H * k;
     const y = -(this.headTopPx + 8) - this.overlayDy;
-    const x0 = (-m.total * k) / 2;
+    const x0 = this.overlayDx + (-m.total * k) / 2;
     const side = this.team === 'player' ? UNIT_COLORS.stripSquad : UNIT_COLORS.stripVael;
     const lostCol = 0x1b2530;
     // Dark outline so the strip reads over bright ground.
@@ -500,7 +647,13 @@ export class UnitSprite extends Phaser.GameObjects.Container {
       );
     // HP pips.
     const px = x0 + (CAP_W + 2) * k;
-    for (let i = 0; i < this.maxHp; i++) {
+    if (m.pipW === 0) {
+      g.fillStyle(lostCol, 0.9).fillRect(px, y, m.hpW * k, h);
+      g.fillStyle(side, 1).fillRect(px, y, (m.hpW * k * this.hp) / this.maxHp, h);
+      g.fillStyle(PALETTE.backing, 1);
+      for (const q of [0.25, 0.5, 0.75]) g.fillRect(px + m.hpW * k * q - 0.5, y, 1, h);
+    }
+    for (let i = 0; m.pipW > 0 && i < this.maxHp; i++) {
       g.fillStyle(i < this.hp ? side : lostCol, i < this.hp ? 1 : 0.9);
       g.fillRect(px + i * (m.pipW + m.gap) * k, y, m.pipW * k, h);
     }

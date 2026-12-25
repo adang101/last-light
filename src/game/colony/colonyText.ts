@@ -15,6 +15,7 @@ import {
 } from '../../data/colony/balance';
 import { TRAITS } from '../../data/colony/traits';
 import { getImprovementDef } from '../../data/eden/improvements';
+import { regionName } from '../../data/eden/regions';
 import { t } from '../../i18n';
 import {
   RESOURCE_IDS,
@@ -27,16 +28,18 @@ import {
   storageCap,
   workerContribution,
 } from '../../shared/colony';
-import { colonistName } from '../../shared/colony/colonists';
+import { onConvoy, colonistName } from '../../shared/colony/colonists';
 import { isWrecked } from '../../shared/vault/rooms';
 import { repairMinutes } from '../../shared/vault/actions';
 import { powerDraw, trayResource } from '../../shared/colony/core';
 import { edenBedHolders } from '../../shared/eden/rules';
 import { alertChipModel } from '../aegis/alertText';
+import { signalChipModel } from '../signal/signalText';
+import type { SignalChipModel } from '../signal/signalText';
 import type { AlertChipModel } from '../aegis/alertText';
 import { colonyKeys } from './art';
 import { placeLabel, settlementNameAt } from './placeText';
-import { spanText } from '../squads/squadText';
+import { spanText, kindName } from '../squads/squadText';
 import { settlementName } from './reportText';
 import { storyVars } from './storyText';
 import type {
@@ -60,6 +63,11 @@ export interface RowArt {
   key: string;
   dim?: boolean;
   lock?: boolean;
+  /** A `card` picture's own nominal size (a call's illustration is wider than the story's cards). */
+  w?: number;
+  h?: number;
+  /** A `card` picture that heads its sheet (the store's): it starts under the Close button, the title below it. */
+  banner?: boolean;
   /** A speaker's portrait: drawn 64 x 72 at the left instead of the 32 px icon (story cards). */
   large?: boolean;
 }
@@ -73,6 +81,8 @@ export interface Row {
   /** A `bar`'s colour band: good (green), mid (amber, the default) or bad (red). */
   tone?: 'good' | 'mid' | 'bad';
   art?: RowArt;
+  /** Read before anything is pressed: it stands with the title, above buttons laid out first. */
+  top?: boolean;
 }
 
 export const fullName = (c: Colonist): string => colonistName(c, t);
@@ -108,6 +118,10 @@ export interface TopBarModel {
   alert: AlertChipModel;
   /** Precursor salvage (M4a): its chip shows once research is open or any is aboard. */
   salvage: SalvageChipModel;
+  /** The Signal's meter (M4d): Signature with Detection under it. Null in Act I, where nothing of it shows. */
+  signal: SignalChipModel | null;
+  /** The same chip with its short label, for the phone-width bar. */
+  signalCompact: SignalChipModel | null;
 }
 
 export interface SalvageChipModel {
@@ -149,6 +163,8 @@ export function topBarModel(state: ColonyState): TopBarModel {
     hungry: state.hungry,
     alert: alertChipModel(state),
     salvage: salvageChip(state),
+    signal: signalChipModel(state),
+    signalCompact: signalChipModel(state, true),
   };
 }
 
@@ -252,7 +268,13 @@ export function roomRows(state: ColonyState, roomId: string): Row[] | null {
       rows.push({
         kind: 'kv',
         text: t('ui.colony.morale_bonus'),
-        value: t('ui.colony.morale_bonus_value', { amount: def.moraleBonus[room.tier - 1]! }),
+        value: t(
+          // a room with no posts (the Rec Deck) gives its bonus without crew
+          slotsOf(def, room.cells) > 0
+            ? 'ui.colony.morale_bonus_value'
+            : 'ui.colony.morale_bonus_uncrewed',
+          { amount: def.moraleBonus[room.tier - 1]! },
+        ),
       });
     }
   }
@@ -293,6 +315,7 @@ export function jobText(state: ColonyState, c: Colonist): string {
       settlement: settlementName(c.settlementId, state.eden.settlements),
     });
   }
+  if (onConvoy(c)) return t('ui.act2.job_convoy');
   if (state.eden.shuttle.down.includes(c.id)) return t('ui.colony.job_shuttle');
   const hurt = injuredLeft(c, state.minute);
   if (hurt > 0) return t('ui.colony.job_injured', { span: spanText(hurt) });
@@ -318,7 +341,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
   if (colonist.settlementId !== null) {
     // On Eden: the settlement's hunger and housing; the ship's Mess Hall and beds do not reach.
     const home = state.eden.settlements.find((x) => x.id === colonist.settlementId);
-    const crowded = !edenBedHolders(state.eden, state.colonists).has(colonist.id);
+    const crowded = !edenBedHolders(state).has(colonist.id);
     const parts = [
       { key: 'ui.colony.people.why_base', amount: MORALE_TARGET_BASE },
       home?.hungry
@@ -332,12 +355,15 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
     return { target: Math.min(MORALE_MAX, Math.max(0, sum)), parts };
   }
   let mess = 0;
+  let rec = 0; // the Rec Deck counts on top of the Mess Hall (M4f)
   for (const rt of buildRuntime(state)) {
     const bonus = rt.def.moraleBonus;
     if (!bonus || rt.room.construction || !rt.room.powered) continue;
     const active = rt.workers.filter((w) => !isStriking(w)).length;
     if (active * 2 >= slotsOf(rt.def, rt.room.cells)) {
-      mess = Math.max(mess, bonus[rt.room.tier - 1] as number);
+      const gain = bonus[rt.room.tier - 1] as number;
+      if (rt.def.id === 'rec_deck') rec = Math.max(rec, gain);
+      else mess = Math.max(mess, gain);
     }
   }
   const shipSeat = state.colonists.slice(0, idx).filter((c) => c.settlementId === null).length;
@@ -352,6 +378,7 @@ export function moraleWhy(state: ColonyState, colonistId: string): MoraleWhy | n
       : { key: 'ui.colony.people.why_no_bed', amount: MORALE_NO_BED },
   ];
   if (mess > 0) parts.push({ key: 'ui.colony.people.why_mess', amount: mess });
+  if (rec > 0) parts.push({ key: 'ui.colony.people.why_rec', amount: rec });
   const sum = parts.reduce((n, p) => n + p.amount, 0);
   return { target: Math.min(MORALE_MAX, Math.max(0, sum)), parts };
 }
@@ -479,20 +506,27 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       });
     case 'mission_launched':
       return t('colony.event.mission_launched', {
-        kind: t(`mission.kind.${e.kind}`),
+        kind: kindName(e),
         place: placeLabel(state, e.hex),
       });
     case 'mission_contact':
       return t('colony.event.mission_contact', { place: missionPlace(state, e.missionId) });
     case 'mission_resolved':
+      if (e.extracted) {
+        return t('colony.event.mission_extracted', {
+          kind: kindName(e),
+          place: placeLabel(state, e.hex),
+        });
+      }
       return t('colony.event.mission_resolved', {
-        kind: t(`mission.kind.${e.kind}`),
+        kind: kindName(e),
         place: placeLabel(state, e.hex),
         outcome: t(`mission.outcome.${e.outcome}`),
         injured: e.injured.length,
         dead: e.dead.length,
       });
     case 'mission_returned':
+      if (e.extracted) return t('colony.event.mission_returned_extracted');
       return t('colony.event.mission_returned', {
         xp: e.xp,
         list:
@@ -554,6 +588,19 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         count: e.colonistIds.length,
         room: room(e.roomId),
       });
+    case 'boarding_launched':
+      return e.roomId === null
+        ? t('colony.event.boarding_stopped')
+        : t('colony.event.boarding_launched', { room: room(e.roomId) });
+    case 'boarders_advanced':
+      return t('colony.event.boarders_advanced', {
+        from: room(e.fromRoomId),
+        room: room(e.roomId),
+      });
+    case 'crew_died':
+      return t('colony.event.crew_died', { name: colonist(e.colonistId), room: room(e.roomId) });
+    case 'covering_fire':
+      return t('colony.event.covering_fire', { minutes: Math.max(0, e.until - e.minute) });
     case 'lance_hit':
       return t(e.blocked ? 'colony.event.lance_blocked' : 'colony.event.lance_hit', {
         room: room(e.roomId),
@@ -598,6 +645,78 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         who: t(`research.officer.${e.who}.name`),
         change: signed(e.to - e.from),
       });
+    case 'kindling_located':
+      return t('colony.event.kindling_located');
+    case 'kindling_heard':
+      return t('colony.event.kindling_heard');
+    case 'kindling_recovered':
+      return t(`colony.event.kindling_recovered.${e.fate}`, {
+        survivors: e.survivors,
+        officers: e.officers.length,
+      });
+    case 'mid_event':
+      return t('colony.event.mid_event', {
+        place: missionPlace(state, e.missionId),
+        event: t(`event.${e.kind}.name`),
+      });
+    case 'mid_event_done':
+      return t(`colony.event.mid_event_${e.how}`, {
+        place: missionPlace(state, e.missionId),
+        event: t(`event.${e.kind}.name`),
+        choice:
+          e.choice === 'command' ? t('event.command') : t(`event.${e.kind}.choice${e.choice}`),
+      });
+    case 'support_called':
+      return t('colony.event.support_called', {
+        place: missionPlace(state, e.missionId),
+        option: t(`support.option.${e.option}`),
+      });
+    case 'charge_gained':
+      return t('colony.event.charge_gained', { n: e.charge });
+    case 'cinder_trained':
+      return t('colony.event.cinder_trained', { name: colonist(e.colonistId) });
+    case 'cinder_defense':
+      return t('colony.event.cinder_defense', {
+        place: placeLabel(state, e.hex),
+        strength: e.strength,
+      });
+    case 'support_repaired':
+      return t('colony.event.support_repaired', { item: t(`support.unit.${e.item}`) });
+    case 'kindling_freed':
+      return t('colony.event.kindling_freed', { survivors: e.survivors });
+    case 'pods_found':
+      return t('colony.event.pods_found');
+    case 'pods_home':
+      return t('colony.event.pods_home', { people: e.people });
+    case 'free_wake':
+      return t('colony.event.free_wake', { n: e.n });
+    case 'wake_done':
+      return t('colony.event.wake_done', { n: e.n });
+    case 'hex_restored':
+      return t('colony.event.hex_restored');
+    case 'vigil_silenced':
+      return t('colony.event.vigil_silenced', { region: t(regionName(e.region)) });
+    case 'call_opened':
+      return t('colony.event.call_opened', { call: t(`call.${e.archetype}.name`) });
+    case 'call_closed':
+      return t(`colony.event.call_${e.result}`, { call: t(`call.${e.archetype}.name`) });
+    case 'signal_spike':
+      // At the act's cap nothing more is added: say so instead of "Detection +0".
+      if (Math.round(e.added * 10) / 10 === 0) {
+        return t('colony.event.signal_spike_capped', { source: t(`signal.spike.${e.source}`) });
+      }
+      return t('colony.event.signal_spike', {
+        added: Math.round(e.added * 10) / 10,
+        source: t(`signal.spike.${e.source}`),
+      });
+    case 'sweep_started':
+      return t('colony.event.sweep_started');
+    case 'sweep_ended':
+      return t('colony.event.sweep_ended');
+    case 'aegis_riled':
+      return t('colony.event.aegis_riled', { region: t(regionName(e.region)) });
+    case 'signal_noticed':
+      return t('colony.event.signal_noticed');
     case 'collected':
       return t('colony.event.collected', {
         amount: whole(e.amount),

@@ -3,8 +3,10 @@
  * the state now and the events `simulate` returned in between. Pure and deterministic, like the rest of the
  * rules; every number in it can be checked against the two states to the unit.
  */
+import type { ArchetypeId } from '../../data/calls';
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
+import { signalOn } from '../signal/state';
 import { trayResource } from './core';
 import { RESOURCE_IDS } from './types';
 import type {
@@ -18,8 +20,13 @@ import type {
   MissionOutcome,
   ResourceId,
   RoomTypeId,
+  SpikeSource,
+  RegionId,
   StockId,
+  CallResult,
 } from './types';
+import { linkChanges } from '../eden/roads';
+import { actOfState } from '../signal/state';
 
 /** The report is shown only after at least this long away (bible: M2e). */
 export const REPORT_MIN_MINUTES = 10;
@@ -42,6 +49,12 @@ export type ReportEntry =
       colonistIds: string[];
     }
   | { kind: 'cryo_gift'; minute: number; amount: number }
+  /** A standard wake's sleepers joined the crew, a hex of ash grew back, a Vigil was silenced (M4f). */
+  | { kind: 'wake'; minute: number; n: number }
+  | { kind: 'restored'; minute: number; hex: string }
+  | { kind: 'vigil_silenced'; minute: number; region: RegionId }
+  /** A road link between two settlements formed or broke while away (M4f, from Act II). */
+  | { kind: 'link'; minute: number; formed: boolean; a: string; b: string }
   /** An Eden improvement was finished (M3b1). */
   | {
       kind: 'improve_done';
@@ -61,9 +74,11 @@ export type ReportEntry =
       minute: number;
       missionId: string;
       missionKind: MissionKind;
+      callKind?: ArchetypeId;
       hex: string;
       outcome: MissionOutcome;
       auto: boolean;
+      extracted?: true;
       /** The target was already held when the mission resolved: no loot. */
       held: boolean;
       dead: number;
@@ -129,8 +144,46 @@ export type ReportEntry =
   /** A Vigil lance reached the ship; a Shield Array charge may have blocked it. */
   | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
   | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId }
+  /** A Skiff boarding craft came (M4c): `roomType` is the room it clamped to, null when Point Defense stopped it. */
+  | { kind: 'boarding'; minute: number; stopped: boolean; roomType: RoomTypeId | null }
+  /** A crew member was killed by boarders and is on the Memorial Wall (M4c). */
+  | {
+      kind: 'fallen';
+      minute: number;
+      colonistId: string;
+      givenKey: string;
+      familyKey: string;
+      roomType: RoomTypeId | null;
+    }
+  /** The shuttle flew with Covering fire (M4c): the Point Defense rooms are offline until `until`. */
+  | { kind: 'covering'; minute: number; until: number }
   /** A research node finished (M4a); a breakthrough carries the Detection it counts (0 in Act I). */
   | { kind: 'research'; minute: number; nodeId: string; breakthrough: boolean; detection: number }
+  /**
+   * A call (M4k): `what` is that it came (`lead` after a won one) or how it ended; `away`: it closed while the player
+   * was gone, so it cost half; `colonists` came aboard from it.
+   */
+  | {
+      kind: 'call';
+      minute: number;
+      callId: string;
+      archetype: ArchetypeId;
+      hex: string;
+      what: 'opened' | 'lead' | CallResult;
+      away: boolean;
+      colonists: number;
+      closesAt: number | null;
+      /** It left a lead. */
+      lead: boolean;
+    }
+  /** Detection rose at once (M4d, Act II only): what made the spike and what it added after the cap and a sweep's doubling. */
+  | { kind: 'spike'; minute: number; source: SpikeSource; added: number; doubled: boolean }
+  /** A Pale recon sweep passed over Harrow (M4d); the Aegis went still until `until`. */
+  | { kind: 'sweep'; minute: number; until: number }
+  /** A noisy spike riled the Aegis in a region for 24 hours (M4d). */
+  | { kind: 'riled'; minute: number; region: RegionId; until: number }
+  /** A Silent squad was noticed on landing and its mission became Standard (M4d). */
+  | { kind: 'noticed'; minute: number; missionId: string }
   /** An officer's trust moved (M4a). */
   | { kind: 'trust'; minute: number; who: string; from: number; to: number }
   /** A story beat (M3e part 2): `what` is the beat, `id` its subject (a chapter, goal, site or event), `n` a count. */
@@ -166,6 +219,8 @@ export interface ColonyReport {
   moraleAfter: number;
   /** Timeline, sorted by minute (ties keep the simulation's order). */
   entries: ReportEntry[];
+  /** Detection's part of the report (M4d): present from Act II and absent in Act I, where nothing of the Signal shows. */
+  signal?: { detectionBefore: number; detectionAfter: number; spikes: number; sweeps: number };
 }
 
 /** Sum of the trays of every room that makes `resource`, in `state`. */
@@ -233,10 +288,17 @@ export function buildColonyReport(
   const missionEntries = new Map<string, Extract<ReportEntry, { kind: 'mission' }>>();
   const shuttle: ShuttleSummary = { runs: 0, delivered: {}, down: 0, up: 0 };
   let salvage = 0;
+  let spikeTotal = 0;
+  let sweeps = 0;
   // Open strikes per colonist: the group entry it belongs to, and how many of its members still strike.
   const openStrike = new Map<string, { entry: Extract<ReportEntry, { kind: 'strike' }> }>();
   const stillStriking = new Map<ReportEntry, Set<string>>();
   let lastStrike: Extract<ReportEntry, { kind: 'strike' }> | null = null;
+
+  // Calls that came and went with nobody there: neither their coming nor their going is told.
+  const unseenCalls = new Set(
+    events.flatMap((e) => (e.type === 'call_closed' && e.unseen ? [e.callId] : [])),
+  );
 
   for (const e of events) {
     switch (e.type) {
@@ -251,12 +313,11 @@ export function buildColonyReport(
       case 'upgrade_done': {
         const roomType = typeOf(e.roomId);
         if (roomType === undefined) break;
-        entries.push({
-          kind: e.type === 'build_done' ? 'build_done' : 'upgrade_done',
-          minute: e.minute,
-          roomId: e.roomId,
-          roomType,
-        });
+        if (e.type === 'build_done') {
+          entries.push({ kind: 'build_done', minute: e.minute, roomId: e.roomId, roomType });
+        } else {
+          entries.push({ kind: 'upgrade_done', minute: e.minute, roomId: e.roomId, roomType });
+        }
         break;
       }
       case 'dig_done':
@@ -314,6 +375,45 @@ export function buildColonyReport(
         break;
       case 'collected':
         break;
+      case 'wake_done':
+        entries.push({ kind: 'wake', minute: e.minute, n: e.n });
+        break;
+      case 'hex_restored':
+        entries.push({ kind: 'restored', minute: e.minute, hex: e.hex });
+        break;
+      case 'call_opened':
+        if (unseenCalls.has(e.callId)) break;
+        entries.push({
+          kind: 'call',
+          minute: e.minute,
+          callId: e.callId,
+          archetype: e.archetype,
+          hex: e.hex,
+          what: e.lead ? 'lead' : 'opened',
+          away: false,
+          colonists: 0,
+          closesAt: e.closesAt,
+          lead: false,
+        });
+        break;
+      case 'call_closed':
+        if (e.unseen) break;
+        entries.push({
+          kind: 'call',
+          minute: e.minute,
+          callId: e.callId,
+          archetype: e.archetype,
+          hex: e.hex,
+          what: e.result,
+          away: e.away,
+          colonists: e.colonists,
+          closesAt: null,
+          lead: e.lead,
+        });
+        break;
+      case 'vigil_silenced':
+        entries.push({ kind: 'vigil_silenced', minute: e.minute, region: e.region });
+        break;
       case 'improve_done':
         entries.push({
           kind: 'improve_done',
@@ -347,9 +447,11 @@ export function buildColonyReport(
           minute: e.minute,
           missionId: e.missionId,
           missionKind: e.kind,
+          ...(e.callKind ? { callKind: e.callKind } : {}),
           hex: e.hex,
           outcome: e.outcome,
           auto: e.auto,
+          ...(e.extracted ? { extracted: true } : {}),
           held: false,
           dead: e.dead.length,
           injured: e.injured.length,
@@ -372,9 +474,11 @@ export function buildColonyReport(
             minute: e.minute,
             missionId: e.missionId,
             missionKind: e.kind,
+            ...(e.callKind ? { callKind: e.callKind } : {}),
             hex: e.hex,
             outcome: e.outcome,
             auto: e.auto,
+            ...(e.extracted ? { extracted: true } : {}),
             held: e.held,
             dead: e.dead,
             injured: e.injured,
@@ -496,6 +600,32 @@ export function buildColonyReport(
         }
         break;
       }
+      case 'boarding_launched':
+        entries.push({
+          kind: 'boarding',
+          minute: e.minute,
+          stopped: e.stopped,
+          roomType: e.roomId === null ? null : (typeOf(e.roomId) ?? null),
+        });
+        break;
+      case 'crew_died': {
+        const who = after.vault.fallen.find((f) => f.id === e.colonistId);
+        const c = before.colonists.find((x) => x.id === e.colonistId);
+        entries.push({
+          kind: 'fallen',
+          minute: e.minute,
+          colonistId: e.colonistId,
+          givenKey: who?.givenKey ?? c?.givenKey ?? '',
+          familyKey: who?.familyKey ?? c?.familyKey ?? '',
+          roomType: typeOf(e.roomId) ?? null,
+        });
+        break;
+      }
+      case 'covering_fire':
+        entries.push({ kind: 'covering', minute: e.minute, until: e.until });
+        break;
+      case 'boarders_advanced':
+        break;
       case 'room_repaired': {
         const roomType = typeOf(e.roomId);
         if (roomType !== undefined) {
@@ -527,6 +657,28 @@ export function buildColonyReport(
       case 'salvage_found':
         salvage += e.amount;
         break;
+      case 'signal_spike':
+        spikeTotal += e.added;
+        entries.push({
+          kind: 'spike',
+          minute: e.minute,
+          source: e.source,
+          added: e.added,
+          doubled: e.doubled,
+        });
+        break;
+      case 'sweep_started':
+        sweeps++;
+        entries.push({ kind: 'sweep', minute: e.minute, until: e.endsAt });
+        break;
+      case 'sweep_ended':
+        break;
+      case 'aegis_riled':
+        entries.push({ kind: 'riled', minute: e.minute, region: e.region, until: e.until });
+        break;
+      case 'signal_noticed':
+        entries.push({ kind: 'noticed', minute: e.minute, missionId: e.missionId });
+        break;
       case 'research_started':
       case 'craft_done':
       case 'hull_upgraded':
@@ -550,6 +702,20 @@ export function buildColonyReport(
     }
   }
 
+  // road links are a matter of how the board ends up (M4f): timed by the last thing that could have changed them
+  if (actOfState(after) >= 2) {
+    for (const change of linkChanges(before.eden, after.eden)) {
+      const cause = events.filter((e) =>
+        change.formed
+          ? (e.type === 'improve_done' && e.improvement === 'road') ||
+            e.type === 'hex_contest_ended'
+          : e.type === 'counterattack_resolved' || e.type === 'hex_contest_ended',
+      );
+      const minute = cause[cause.length - 1]?.minute ?? after.minute;
+      entries.push({ kind: 'link', minute, ...change });
+    }
+  }
+
   // Array.prototype.sort is stable: ties keep the simulation's order.
   entries.sort((x, y) => x.minute - y.minute);
 
@@ -565,6 +731,16 @@ export function buildColonyReport(
     moraleBefore: averageMorale(before),
     moraleAfter: averageMorale(after),
     entries,
+    ...(signalOn(after)
+      ? {
+          signal: {
+            detectionBefore: before.signal?.detection ?? 0,
+            detectionAfter: after.signal?.detection ?? 0,
+            spikes: spikeTotal,
+            sweeps,
+          },
+        }
+      : {}),
   };
 }
 

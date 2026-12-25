@@ -16,7 +16,7 @@ const FIXTURES = ['v5-act2.json', 'v5-roster.json'];
 
 describe('save version 6', () => {
   it('is version 6 and has a v5 -> v6 step', () => {
-    expect(COLONY_VERSION).toBe(6);
+    expect(COLONY_VERSION).toBeGreaterThanOrEqual(6);
     expect(MIGRATIONS[5]).toBeTypeOf('function');
   });
 
@@ -25,10 +25,46 @@ describe('save version 6', () => {
       const old = fixture(name);
       expect(old.version).toBe(5);
       const out = migrateColony(JSON.stringify(old));
-      expect(out.version).toBe(6);
-      for (const key of ['resources', 'rooms', 'colonists', 'campaign', 'eden', 'research']) {
+      expect(out.version).toBe(COLONY_VERSION);
+      for (const key of ['resources', 'rooms', 'research']) {
         expect(out[key as keyof typeof out], key).toEqual(old[key]);
       }
+      // Everyone is kept; v8 only adds K-03's officers, who came home with Hale.
+      const oldPeople = old.colonists as unknown[];
+      expect(out.colonists.slice(0, oldPeople.length)).toEqual(oldPeople);
+      expect(out.colonists.slice(oldPeople.length).every((c) => c.kindling?.id === 'K-03')).toBe(
+        true,
+      );
+      // v7 (M4c) names a region on every hex and opens Point Defense for a colony past chapter 4.
+      // v11 (M4f) adds the Act II regions after them.
+      const had = (old.eden as { hexes: unknown[] }).hexes.length;
+      expect(
+        out.eden.hexes.slice(0, had).map((h) => {
+          const { region, ...rest } = h;
+          void region;
+          return rest;
+        }),
+      ).toEqual((old.eden as { hexes: unknown[] }).hexes);
+      // v12 (M4g) gives a colony waiting in Act II its story: chapter 5 opens, with the act's sites added.
+      const story = out.campaign;
+      const was = old.campaign as typeof story;
+      const waiting = was.act >= 2;
+      if (waiting) {
+        expect(story).toMatchObject({ phase: 'chapter', chapter: 5, done: [] });
+        expect(story.sites).toMatchObject(was.sites);
+        expect(story.act2).toEqual({ boarding: 'none', boardingId: null, convoy: null });
+      }
+      const rest = { ...story, unlocks: story.unlocks.filter((u) => u !== 'point_defense') };
+      if (waiting) {
+        delete rest.act2;
+        Object.assign(rest, {
+          phase: was.phase,
+          sites: was.sites,
+          chapterStartedAt: was.chapterStartedAt,
+          events: was.events,
+        });
+      }
+      expect(rest).toEqual(old.campaign);
       expect(out.military).toEqual({
         armory: {},
         queue: [],
@@ -47,7 +83,7 @@ describe('save version 6', () => {
       const row = { state: JSON.stringify(fixture(name)), minute: 0, seq: 0, version: 5 };
       const loaded = processSync(row, { slot: 0, op: 'load' }, 0, 9);
       let s = loaded.response.state;
-      expect(s.version).toBe(6);
+      expect(s.version).toBe(COLONY_VERSION);
       s = simulate(s, s.minute + 120).state;
       const r = act(s, { type: 'setPreset', slot: 0, soldierIds: [] });
       expect(r.ok).toBe(true);

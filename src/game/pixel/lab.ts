@@ -56,7 +56,7 @@ function colours(bs: PixelBuffer[]): number {
 
 function sheet(scale: number): void {
   const s = section(
-    `UTSC Marine, rifleman  ${scale}x  (64x64 cells, feet at 32,55)`,
+    `UTSC Marine, rifleman  ${scale}x  (80x80 cells, feet at 40,66)`,
     `sheet${scale}`,
   );
   const head = row(s, '', 64);
@@ -163,3 +163,46 @@ if (only && ['roster', 'unit', 'classes', 'enemies', 'mock', 'timing'].includes(
 
 // P4 war table (eden/lab.ts): ?only=eden[&frame=tile][&s=4]
 if (only === 'eden') void import('./eden/lab').then((m) => m.runEdenLab(out, q));
+
+// M4c ship defense art (ship/lab.ts): ?only=m4c[&s=2][&sec=chapel]
+if (only === 'm4c') void import('./ship/lab').then((m) => m.runShipLab(out, q));
+
+// P7 the Ember and the Kindlings (ember/lab.ts): ?only=ember[&s=2]
+if (only === 'ember') void import('./ember/lab').then((m) => m.runEmberLab(out, q));
+
+// P7 the prologue: Steadfast, the plot strip's ships and effects, the engagement icons (prologue/lab.ts):
+// ?only=prologue[&s=3][&sec=strip|steadfast|ships|fx|icons|title|quarter]
+if (only === 'prologue') void import('./prologue/lab').then((m) => m.runPrologueLab(out, q));
+
+// M4d the Signal (signalLab.ts): ?only=signal[&s=2][&sec=dampener_core|comms_array|pylon|pulse|sweep|icons]
+if (only === 'signal') void import('./signalLab').then((m) => m.runSignalLab(out, q));
+
+// M4e the ground war (groundwarLab.ts): ?only=groundwar[&s=2][&sec=units|pods|board|rooms|table|icons]
+if (only === 'groundwar') void import('./groundwarLab').then((m) => m.runGroundwarLab(out, q));
+
+// M4f the Act II regions (regionsSections.ts): ?only=regions[&s=2][&sec=table|rooms|bays|icons]
+if (only === 'regions')
+  void Promise.all([import('./groundwarLab'), import('./regionsSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.regionsSections),
+  );
+
+// M4g Act II's story (actTwoSections.ts): ?only=act2[&s=2][&sec=plough|table|cards|portraits|icons]
+if (only === 'act2')
+  void Promise.all([import('./groundwarLab'), import('./actTwoSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.actTwoSections),
+  );
+
+// M4k the calls from Eden (callSections.ts): ?only=calls[&s=2][&sec=table|cards|icons|battle|pieces|probe]
+if (only === 'calls')
+  void Promise.all([import('./groundwarLab'), import('./callSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.callSections),
+  );
+
+// M4h the accessibility options (accessLab.ts): ?only=access[&s=2][&sec=groups|contrast|fonts]
+if (only === 'access') void import('./accessLab').then((m) => m.runAccessLab(out, q));
+
+// M4i the Store (storeSections.ts): ?only=store[&s=2][&sec=packs|icons|header|contrast]
+if (only === 'store')
+  void Promise.all([import('./groundwarLab'), import('./storeSections')]).then(([m, r]) =>
+    m.runSections(out, q, r.storeSections),
+  );

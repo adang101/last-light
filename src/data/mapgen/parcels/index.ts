@@ -1,16 +1,95 @@
 import type { ParcelDef } from '../../../shared/mapgen/types';
-import * as buildings from './buildings';
+import {
+  B_SHOP,
+  B_RELAY,
+  B_CLINIC,
+  B_WAREHOUSE_A,
+  B_WAREHOUSE_B,
+  B_DEPOT,
+  B_APARTMENTS,
+  B_OFFICE,
+  B_WORKSHOP,
+  B_HALL,
+  B_HOUSE_YARD,
+  SOLID_DOCK,
+  SOLID_ARCADE,
+  SOLID_ALLEY,
+} from './buildings';
 import { CANYON_PARCELS } from './canyon';
+import { CRASH_SITES } from './crashsite';
 import { FARMLAND_PARCELS } from './farmland';
-import * as open from './open';
-import * as special from './special';
+import { RESCUE_PENS, SABOTAGE_CORES } from './groundwar';
+import {
+  YARD_SCRAP,
+  YARD_GARDEN,
+  YARD_CONTAINERS,
+  YARD_SANDBAG,
+  CARPARK_SMALL,
+  CARPARK_BIG,
+  PLAZA_FOUNTAIN,
+  PLAZA_MARKET,
+  RUIN_SMALL,
+  RUIN_WAREHOUSE,
+  RUIN_COURT,
+  GRAVEYARD_BIG,
+  GRAVEYARD_STRIP,
+  PARK_SMALL,
+  PARK_LONG,
+} from './open';
+import {
+  WATER_TOWER,
+  CRASHED_SHIP,
+  VAEL_PYLON,
+  LZ_BIG,
+  LZ_WIDE,
+  LZ_SMALL,
+  LZ_TALL,
+} from './special';
 import { VAEL_PARCELS } from './vael';
 
+// Named one by one, each file's in alphabetical order: the order picks the map, and the values of a module namespace
+// come out in a different order under different tools. This is the order the built game has always had.
 export const PARCELS: readonly ParcelDef[] = [
-  ...Object.values(buildings),
-  ...Object.values(open),
-  ...Object.values(special),
+  B_APARTMENTS,
+  B_CLINIC,
+  B_DEPOT,
+  B_HALL,
+  B_HOUSE_YARD,
+  B_OFFICE,
+  B_RELAY,
+  B_SHOP,
+  B_WAREHOUSE_A,
+  B_WAREHOUSE_B,
+  B_WORKSHOP,
+  SOLID_ALLEY,
+  SOLID_ARCADE,
+  SOLID_DOCK,
+  CARPARK_BIG,
+  CARPARK_SMALL,
+  GRAVEYARD_BIG,
+  GRAVEYARD_STRIP,
+  PARK_LONG,
+  PARK_SMALL,
+  PLAZA_FOUNTAIN,
+  PLAZA_MARKET,
+  RUIN_COURT,
+  RUIN_SMALL,
+  RUIN_WAREHOUSE,
+  YARD_CONTAINERS,
+  YARD_GARDEN,
+  YARD_SANDBAG,
+  YARD_SCRAP,
+  CRASHED_SHIP,
+  LZ_BIG,
+  LZ_SMALL,
+  LZ_TALL,
+  LZ_WIDE,
+  VAEL_PYLON,
+  WATER_TOWER,
   ...CANYON_PARCELS,
   ...FARMLAND_PARCELS,
   ...VAEL_PARCELS,
+  ...CRASH_SITES,
+  ...SABOTAGE_CORES,
+  ...RESCUE_PENS,
 ];

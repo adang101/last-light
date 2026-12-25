@@ -2,6 +2,7 @@
  * The numbers abilities, auras, statuses and the M4b enemy rules add to a shot or a move. Everything here reads state
  * and never writes it, so the shot preview, the AI and the engine all agree.
  */
+import { isShielded } from './plough';
 import {
   AURA_BONUS,
   BULWARK_BACK_MULT,
@@ -69,6 +70,8 @@ export function canTarget(
   target: BattleUnit,
   from: Pos = shooter.pos,
 ): boolean {
+  // The Plough's core is out of reach while its legs stand (M4g).
+  if (isShielded(state, target)) return false;
   if (canSeeFrom(state, from, target.pos, sightOf(shooter))) return true;
   return (
     hasAbility(shooter, 'spotters_eye') &&

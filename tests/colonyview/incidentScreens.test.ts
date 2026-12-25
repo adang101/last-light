@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../../src/i18n';
-import { applyAction, cloneState, createColony } from '../../src/shared/colony';
+import { cloneState, createColony } from '../../src/shared/colony';
+import { playPrologue, startedStory } from '../campaign/prologuePlayer';
 import type { ColonyAction, ColonyState } from '../../src/shared/colony';
 import {
   crewCandidates,
@@ -19,11 +20,11 @@ import { storyBriefRows } from '../../src/game/squads/briefingModel';
 import { missionKindsFor } from '../../src/game/eden/hexSheet';
 import { colonyKeys } from '../../src/game/colony/art';
 
-const prologue = (): ColonyState => {
-  const r = applyAction(createColony(11, 0), { type: 'beginStory' }, 0);
-  if (!r.ok) throw new Error('beginStory refused');
-  return r.state;
-};
+/** The ambush's last volley: three lances in flight, the crew yet to choose. */
+const prologue = (): ColonyState =>
+  playPrologue(createColony(11, 0), 0, {
+    until: (s) => s.campaign.opening?.engagement?.last === true,
+  }).state;
 const host = (s: ColonyState) => {
   const sent: ColonyAction[] = [];
   return {
@@ -144,7 +145,7 @@ describe('the grounded shuttle in the Bay', () => {
 
 describe('story sites on the war table', () => {
   const chapter2 = (): ColonyState => {
-    const s = cloneState(prologue());
+    const s = cloneState(startedStory(11, 0));
     s.campaign.phase = 'chapter';
     s.campaign.chapter = 2;
     s.campaign.unlocks.push('missions');

@@ -54,11 +54,11 @@ export function newHale(s: ColonyState): Colonist {
   };
 }
 
-/** Is this colonist a named character the act will not let die? Sgt. Hale, in Act I. */
+/** Is this colonist a named character the act will not let die? Sgt. Hale, in Acts I and II (her fate turns in III). */
 export const isSpared = (
   s: Pick<ColonyState, 'aegis'>,
   c: Pick<Colonist, 'named'> | undefined,
-): boolean => c?.named === HALE && actOf(s) <= 1;
+): boolean => c?.named === HALE && actOf(s) <= 2;
 
 /**
  * Hale would have died: she is gravely wounded instead, out for days. Returns true when she was spared (the caller
@@ -80,16 +80,21 @@ export function spareHale(
   return true;
 }
 
+/** Sgt. Hale comes aboard (once): returns her id, or null when she is already with the ship. */
+export function joinHale(s: ColonyState, now: number, events: ColonyEvent[]): string | null {
+  if (s.colonists.some((c) => c.named === HALE)) return null;
+  const hale = newHale(s);
+  s.colonists.push(hale);
+  addFlag(s.campaign, 'hale_joined');
+  events.push({ type: 'story', minute: now, what: 'hale_joined', id: hale.id });
+  return hale.id;
+}
+
 /** Hale and the pod's survivor come aboard. Returns their ids. */
 export function rescuePod(s: ColonyState, now: number, events: ColonyEvent[]): string[] {
   const ids: string[] = [];
-  if (!s.colonists.some((c) => c.named === HALE)) {
-    const hale = newHale(s);
-    s.colonists.push(hale);
-    ids.push(hale.id);
-    addFlag(s.campaign, 'hale_joined');
-    events.push({ type: 'story', minute: now, what: 'hale_joined', id: hale.id });
-  }
+  const hale = joinHale(s, now, events);
+  if (hale !== null) ids.push(hale);
   const rng = new Rng(seedFromString(`${s.seed}:pod`));
   const survivors = generateColonists(rng, 1, nextColonistNo(s));
   for (const c of survivors) {
@@ -101,9 +106,12 @@ export function rescuePod(s: ColonyState, now: number, events: ColonyEvent[]): s
   return ids;
 }
 
-/** Beds free for a thaw: the ship's beds and every settlement's housing, less everyone who lives there. */
+/**
+ * Beds free for a thaw: the ship's beds and every settlement's housing, less everyone who lives there and everyone a
+ * standard wake is still thawing.
+ */
 export function freeBeds(s: ColonyState): number {
-  return bedCountOf(s) - s.colonists.length;
+  return bedCountOf(s) - s.colonists.length - (s.military.hull.cryo_bay.thawing?.count ?? 0);
 }
 
 const topSkills = (c: Colonist): SkillId[] =>

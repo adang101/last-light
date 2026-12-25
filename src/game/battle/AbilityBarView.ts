@@ -7,14 +7,16 @@ import Phaser from 'phaser';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY } from '../ui/theme';
 import { ABILITY_FRAME, ABILITY_ICON_SLOT, COOLDOWN_PLATE, USES_PIPS } from '../soldiers/art';
-import { BAR_MAX } from './abilityBar';
+import { BAR_MAX, barFit, SLOT_GAP } from './abilityBar';
 import type { BarSlot } from './abilityBar';
+import { objectRect, speaks } from '../access/model';
+import { t } from '../../i18n';
 
 export const SLOT = ABILITY_FRAME.w;
-export const SLOT_GAP = 6;
+export { barFit, SLOT_GAP };
 
 /** Width of a bar with `n` slots. */
-export const barWidth = (n: number): number => n * SLOT + Math.max(0, n - 1) * SLOT_GAP;
+export const barWidth = (n: number, gap = SLOT_GAP): number => n * SLOT + Math.max(0, n - 1) * gap;
 
 class SlotView extends Phaser.GameObjects.Container {
   private readonly frame: Phaser.GameObjects.Image;
@@ -24,6 +26,7 @@ class SlotView extends Phaser.GameObjects.Container {
   private readonly cost: Phaser.GameObjects.Text;
   private readonly hit: Phaser.GameObjects.Rectangle;
   private readonly pick: () => void;
+  private slotNow: BarSlot | null = null;
 
   constructor(scene: Phaser.Scene, onTap: () => void) {
     super(scene, 0, 0);
@@ -57,10 +60,23 @@ class SlotView extends Phaser.GameObjects.Container {
     this.setSize(SLOT, SLOT);
     this.hit.setInteractive({ useHandCursor: true });
     this.hit.on('pointerup', () => this.pick());
+    speaks(this.hit, () => {
+      const s = this.slotNow;
+      if (!s) return null;
+      return {
+        id: this.hit,
+        label: t('ui.access.ability', { name: t(`ability.${s.abilityId}.name`), ap: s.ap }),
+        enabled: s.available,
+        ...(s.reasonKey ? { reason: t(s.reasonKey) } : {}),
+        press: () => this.pick(),
+        rect: () => objectRect(this.hit),
+      };
+    });
     scene.add.existing(this);
   }
 
   show(s: BarSlot, dim: boolean): void {
+    this.slotNow = s;
     const scene = this.scene;
     const ok = scene.textures.exists(s.frameKey) && scene.textures.exists(s.iconKey);
     this.frame.setVisible(ok);
@@ -106,6 +122,8 @@ export class AbilityBarView {
   private shown: BarSlot[] = [];
   private x = 0;
   private y = 0;
+  private gap = SLOT_GAP;
+  private on = true;
 
   constructor(scene: Phaser.Scene, root: Phaser.GameObjects.Container, hooks: BarHooks) {
     for (let i = 0; i < BAR_MAX; i++) {
@@ -117,15 +135,17 @@ export class AbilityBarView {
   }
 
   /** The bar's top-left corner on screen. */
-  place(x: number, y: number): void {
+  place(x: number, y: number, gap = SLOT_GAP): void {
     this.x = x;
     this.y = y;
-    this.slots.forEach((s, i) => s.setPosition(x + i * (SLOT + SLOT_GAP), y));
+    this.gap = gap;
+    this.slots.forEach((s, i) => s.setPosition(x + i * (SLOT + gap), y));
   }
 
   /** Screen rectangle taken by the slots that are shown (zero width when none). */
   rect(): { x: number; y: number; w: number; h: number } {
-    return { x: this.x, y: this.y, w: barWidth(this.shown.length), h: SLOT };
+    const n = this.on ? this.shown.length : 0;
+    return { x: this.x, y: this.y, w: barWidth(n, this.gap), h: SLOT };
   }
 
   /** Show these slots; `off` dims the whole bar (the enemy's phase, an action playing). */
@@ -133,15 +153,21 @@ export class AbilityBarView {
     this.shown = slots;
     this.slots.forEach((v, i) => {
       const s = slots[i];
-      v.setVisible(s !== undefined);
+      v.setVisible(this.on && s !== undefined);
       if (s) v.show(s, off || (!s.available && s.frame === 'ready'));
     });
+  }
+
+  /** Put the whole bar away, or bring it back (the folded HUD's tray). */
+  setShown(on: boolean): void {
+    this.on = on;
+    this.slots.forEach((v, i) => v.setVisible(on && this.shown[i] !== undefined));
   }
 
   /** Centre of slot `i` (dev hook and tests). */
   point(i: number): { x: number; y: number } | null {
     return i < this.shown.length
-      ? { x: this.x + i * (SLOT + SLOT_GAP) + SLOT / 2, y: this.y + SLOT / 2 }
+      ? { x: this.x + i * (SLOT + this.gap) + SLOT / 2, y: this.y + SLOT / 2 }
       : null;
   }
 }

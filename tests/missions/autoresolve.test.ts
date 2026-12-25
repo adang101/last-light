@@ -3,6 +3,7 @@
  * times from seeded generators and its success rate (clean, success and hard together) must land within 3 points
  * of the bible's target.
  */
+import { MODIFIERS_FOR } from '../../src/data/missions/modifiers';
 import { describe, expect, it } from 'vitest';
 import {
   AUTO_RESOLVE_DEATHS,
@@ -20,6 +21,9 @@ import {
 import type { OddsInput } from '../../src/shared/missions';
 import type { MissionOutcome } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
+import { MISSION_XP } from '../../src/data/missions/balance';
+import { oddsFor } from '../../src/shared/missions/plan';
+import { baseWithSquad, target } from './helpers';
 import { soldierStrength } from '../../src/shared/missions/squad';
 
 const ROLLS = 20_000;
@@ -251,6 +255,143 @@ describe('the bands still hold with gear marks (M4b)', () => {
       expect(
         rollMission(missionOdds(at(0.4, {})), MK3, false, new Rng(seed), AUTO_RESOLVE_DEATHS).dead,
       ).toEqual([]);
+    }
+  });
+});
+
+describe('Kindling recovery (M4j) uses the same bands', () => {
+  it('rolls within 3 points of its chance at Alert 1 to 3, and pays 40 Mission XP', () => {
+    for (const tier of [1, 2, 3]) {
+      const { s: base, ids } = baseWithSquad(1);
+      base.aegis.tier = tier;
+      const hex = '0,-3';
+      const odds = oddsFor(
+        base,
+        { kind: 'recovery', hex, soldierIds: ids, supportId: null, doctrine: 'standard' },
+        'none',
+        base.minute,
+      );
+      expect(odds.chance).toBeGreaterThanOrEqual(CHANCE_MIN);
+      expect(odds.chance).toBeLessThanOrEqual(CHANCE_MAX);
+      const input = { ...at(odds.margin, {}), alertTier: tier };
+      const rate = successRate({ ...input, strength: odds.strength, garrison: odds.garrison });
+      expect(Math.abs(rate - odds.chance), `tier ${tier}`).toBeLessThanOrEqual(3);
+    }
+    expect(MISSION_XP.recovery).toBe(40);
+  });
+
+  it('is easier than an eliminate on the same ground (scavengers, never a heavy)', () => {
+    const { s, ids } = baseWithSquad(1);
+    const a = oddsFor(
+      s,
+      { kind: 'recovery', hex: '0,-3', soldierIds: ids, supportId: null, doctrine: 'standard' },
+      'none',
+      s.minute,
+    );
+    const b = oddsFor(
+      s,
+      { kind: 'assault', hex: '0,-3', soldierIds: ids, supportId: null, doctrine: 'standard' },
+      'none',
+      s.minute,
+    );
+    expect(a.garrison).toBeLessThan(b.garrison);
+  });
+});
+
+describe('the bands hold with modifiers and support (M4e)', () => {
+  it('a modifier or a support call moves the chance by exactly its points, and the rate follows', () => {
+    // Elite presence (+25% garrison) at M 1.25 is M 1.0; an orbital strike and Cinder reinforcements add 10 each.
+    const elite = missionOdds(at(1.25 / 1.25, {}));
+    expect(elite.chance).toBe(50);
+    const struck = missionOdds({ ...at(1, {}), bonus: 10 });
+    const both = missionOdds({ ...at(1, {}), bonus: 20 });
+    expect(struck.chance).toBe(60);
+    expect(both.chance).toBe(70);
+    const target = (chance: number) => chance;
+    for (const [input, expected] of [
+      [{ ...at(1, {}), bonus: 10 }, 60],
+      [{ ...at(1, {}), bonus: 20 }, 70],
+      [{ ...at(1, { intel: 'partial' }), bonus: -5 }, 55], // Timed
+      [{ ...at(1, {}), bonus: 10 + 5 }, 65], // a strike and the leader's Dig in
+    ] as [OddsInput, number][]) {
+      expect(Math.abs(successRate(input) - target(expected))).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('a squad with a support unit and a modifier still lands in the bands the formula gives', () => {
+    const { s, ids } = baseWithSquad(1);
+    const hex = '2,0';
+    const base = {
+      kind: 'gather',
+      hex,
+      soldierIds: ids.slice(0, 3),
+      supportId: null,
+      doctrine: 'standard',
+    } as const;
+    const plain = oddsFor(s, base, 'none', 0);
+    const withBulldog = oddsFor(s, { ...base, supportId: 'bulldog' }, 'none', 0);
+    expect(withBulldog.strength - plain.strength).toBe(30);
+    expect(withBulldog.chance).toBeGreaterThanOrEqual(plain.chance);
+    const elite = oddsFor(s, { ...base, modifiers: ['elite', 'night'] }, 'none', 0);
+    expect(elite.garrison).toBeCloseTo(plain.garrison * 1.35, 5);
+    expect(elite.chance).toBeLessThanOrEqual(plain.chance);
+    // and the clamps hold with everything stacked
+    const stacked = oddsFor(
+      s,
+      { ...base, supportId: 'bulldog', support: { orbital: true, reinforce: ['x'] } },
+      'none',
+      0,
+    );
+    expect(stacked.chance).toBeLessThanOrEqual(CHANCE_MAX);
+    expect(stacked.chance).toBeGreaterThanOrEqual(CHANCE_MIN);
+  });
+});
+
+describe('hard missions with real modifiers and support (M4e)', () => {
+  /** A five of this rank and gear at Alert 2: the squad each hard target is a real fight for. */
+  function squadOf(rank: 'corporal' | 'sergeant', mark: 1 | 2) {
+    const { s, ids } = baseWithSquad(1);
+    s.aegis.act = 2;
+    s.aegis.tier = 2;
+    for (const id of ids) {
+      const rec = s.colonists.find((c) => c.id === id)!.soldier!;
+      rec.rank = rank;
+      rec.weaponMark = mark;
+      rec.armorMark = mark;
+    }
+    return { s, ids };
+  }
+
+  it('no modifier or pair of them, with any support, sits the chance on a flat cap', () => {
+    for (const [kind, feature, rank, mark] of [
+      ['assault', 'stronghold', 'sergeant', 2],
+      ['sabotage', 'foundry', 'corporal', 1],
+    ] as const) {
+      const { s, ids } = squadOf(rank, mark);
+      const hex = target(s, 2, 0, 'canyon', feature);
+      const pool = MODIFIERS_FOR[kind];
+      const sets = [
+        ...pool.map((a) => [a]),
+        ...pool.flatMap((a, i) => pool.slice(i + 1).map((b) => [a, b])),
+      ];
+      const chances = new Set<number>();
+      for (const modifiers of sets) {
+        for (const support of [{}, { orbital: true }, { orbital: true, reinforce: ['x'] }]) {
+          for (const supportId of [null, 'bulldog']) {
+            const odds = oddsFor(
+              s,
+              { kind, hex, soldierIds: ids, supportId, doctrine: 'standard', modifiers, support },
+              'partial',
+              0,
+            );
+            const what = `${kind} ${modifiers.join('+')} ${JSON.stringify(support)} ${supportId}`;
+            expect(odds.chance, what).toBeGreaterThan(CHANCE_MIN);
+            expect(odds.chance, what).toBeLessThan(CHANCE_MAX);
+            chances.add(odds.chance);
+          }
+        }
+      }
+      expect(chances.size).toBeGreaterThan(10);
     }
   });
 });
