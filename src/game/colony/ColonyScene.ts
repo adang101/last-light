@@ -231,6 +231,8 @@ import {
 import type { Rect, View, Viewport } from './layout';
 import { TRAY_SIZE, colonistFrameNames } from './placeholderArt';
 import { mute } from '../access/model';
+import { setCursor, step, type BoardCursor, type CursorSpot } from '../access/cursor';
+import { HULL_BAYS } from './art';
 
 const SYNC_MS = 1000;
 /** The Eden art starts baking this long after the colony opens, so the Map tab is ready when tapped. */
@@ -3200,7 +3202,57 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
   }
 
+  /** The arrow keys (M4h): from room to room on the cutaway, from hex to hex on the war table. WASD still pans. */
+  private keyCursor(): BoardCursor {
+    let at: string | null = null;
+    const rooms = (): { id: string; kind: 'room' | 'bay'; box: Rect; name: string }[] => [
+      ...this.state.rooms.map((r) => ({
+        id: r.id,
+        kind: 'room' as const,
+        box: roomRect(r),
+        name: roomName(r),
+      })),
+      ...(Object.keys(HULL_BAYS) as HullBayId[]).map((id) => ({
+        id,
+        kind: 'bay' as const,
+        box: hullBayRect(id),
+        name: t(`ui.access.bay_${id}`),
+      })),
+    ];
+    const roomSpot = (): CursorSpot | null => {
+      const item = rooms().find((r) => r.id === at);
+      if (!item) return null;
+      const from = worldToScreen(this.view, this.viewport, item.box.x, item.box.y);
+      const z = this.view.zoom;
+      return { label: item.name, rect: { ...from, w: item.box.w * z, h: item.box.h * z } };
+    };
+    return {
+      move: (dx, dy) => {
+        if (this.starting || this.otherSheetKey() !== '' || this.story.isOpen) return null;
+        if (this.tab === 'map') return this.eden?.cursorMove(dx, dy) ?? null;
+        if (this.tab !== 'colony' || this.mode.kind !== 'browse') return null;
+        const list = rooms();
+        const centre = (r: (typeof list)[number]) => ({
+          x: r.box.x + r.box.w / 2,
+          y: r.box.y + r.box.h / 2,
+        });
+        const from = list.find((r) => r.id === (this.selection?.id ?? at)) ?? null;
+        const vp = this.viewport;
+        const home = screenToWorld(this.view, vp, vp.x + vp.w / 2, vp.y + vp.h / 2);
+        const next = step(list, from, centre, dx, dy, home) ?? from;
+        if (!next) return null;
+        at = next.id;
+        this.select({ kind: next.kind, id: next.id } as Selection);
+        return roomSpot();
+      },
+      press: () => false,
+      spot: () => (this.tab === 'map' ? (this.eden?.cursorSpot() ?? null) : roomSpot()),
+      clear: () => (at = null),
+    };
+  }
+
   private bindInput(): void {
+    setCursor(this, this.keyCursor());
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<

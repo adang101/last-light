@@ -14,7 +14,17 @@ import {
 } from '../settings';
 
 export interface SettingRow {
-  id: 'textSize' | 'font' | 'palette' | 'contrast' | 'motion' | 'speed' | 'timers' | 'overlay';
+  id:
+    | 'textSize'
+    | 'font'
+    | 'palette'
+    | 'contrast'
+    | 'motion'
+    | 'speed'
+    | 'timers'
+    | 'overlay'
+    | 'keys'
+    | `key:${(typeof KEY_ROWS)[number]}`;
   /** The scene draws itself again to show the new value. */
   restart?: boolean;
   label: string;
@@ -30,7 +40,13 @@ export interface SettingsContext {
   timers?: { mode: RelaxedTimers; set: (mode: RelaxedTimers) => void };
   /** The war table draws the Signature overlay (Act II). */
   signal?: boolean;
+  /** The device has a keyboard: a row that lists the keys. */
+  keyboard?: boolean;
 }
+
+/** The keyboard list, shown under its row on a device with a keyboard (M4h). */
+const KEY_ROWS = ['focus', 'press', 'arrows', 'back', 'battle', 'pan'] as const;
+let keysShown = false;
 
 export const after = <T>(list: readonly T[], value: T): T =>
   list[(list.indexOf(value) + 1) % list.length]!;
@@ -107,6 +123,26 @@ export function settingsRows(ctx: SettingsContext = {}): SettingRow[] {
       value: onOff(s.signalOverlay),
       next: () => writeSetting('signalOverlay', !s.signalOverlay),
     });
+  }
+  if (ctx.keyboard) {
+    rows.push({
+      id: 'keys',
+      label: t('ui.settings.keys'),
+      detail: t('ui.settings.keys_detail'),
+      value: t(keysShown ? 'ui.settings.keys_hide' : 'ui.settings.keys_show'),
+      next: () => {
+        keysShown = !keysShown;
+      },
+    });
+    for (const key of keysShown ? KEY_ROWS : []) {
+      rows.push({
+        id: `key:${key}`,
+        label: t(`ui.settings.key_${key}`),
+        detail: t(`ui.settings.key_${key}_detail`),
+        value: '',
+        next: () => {},
+      });
+    }
   }
   return rows;
 }

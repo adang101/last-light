@@ -14,6 +14,7 @@ import { COLORS, FONT_DISPLAY, FONT_MONO, lineAlpha, fontPx, textPx } from '../u
 import { HUD_DEPTH } from '../colony/ColonyHud';
 import type { StrikeActionId, StrikeLine } from './strikeText';
 import { mute, objectRect, speaks } from '../access/model';
+import { announce } from '../access/announce';
 
 const MAX_CARDS = 2;
 const PAD = 10;
@@ -171,6 +172,11 @@ export class StrikeUi {
         )
         .join('\n');
     const changed = sig(lines) !== sig(this.lines);
+    // a warning is said when it arrives and when it moves on, not as its clock counts down
+    for (const l of lines) {
+      if (!this.lines.some((o) => o.attackId === l.attackId && o.status === l.status))
+        announce(l.text, 'assertive');
+    }
     this.lines = lines;
     if (lines.length === 0) this.hideAll();
     return changed;

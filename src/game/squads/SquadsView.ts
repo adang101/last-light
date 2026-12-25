@@ -964,7 +964,8 @@ export class SquadsView {
           press: () => this.tapRow(i),
           rect: () => {
             const top = this.list.y + this.lead + i * (rowH() + ROW_GAP) - this.scroll;
-            const inside = top >= this.list.y - 0.5 && top + rowH() <= this.list.y + this.list.h + 0.5;
+            const inside =
+              top >= this.list.y - 0.5 && top + rowH() <= this.list.y + this.list.h + 0.5;
             return inside ? { x: this.list.x, y: top, w: this.list.w, h: rowH() } : null;
           },
         };

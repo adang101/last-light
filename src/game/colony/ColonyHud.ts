@@ -32,7 +32,15 @@ import { AEGIS_INK, edenKeys } from '../eden/art';
 import { STOCK_ICON } from './art';
 import { resourceName } from './colonyText';
 import type { Row, TopBarModel } from './colonyText';
-import { mute, objectRect, speaks, speaksSheet, spokenText, type SpokenSheet } from '../access/model';
+import {
+  mute,
+  objectRect,
+  speaks,
+  speaksSheet,
+  spokenText,
+  type SpokenSheet,
+} from '../access/model';
+import { announce } from '../access/announce';
 
 export const HUD_DEPTH = 100;
 const GAP = 4;
@@ -972,7 +980,12 @@ export class DetailPanel {
         rect: () => {
           const btn = this.buttons[i]?.btn;
           if (!btn?.visible) return null;
-          return { x: btn.x - btn.width / 2, y: btn.y - btn.height / 2, w: btn.width, h: btn.height };
+          return {
+            x: btn.x - btn.width / 2,
+            y: btn.y - btn.height / 2,
+            w: btn.width,
+            h: btn.height,
+          };
         },
       })),
       owns: [
@@ -1371,6 +1384,7 @@ export class EventLine {
   }
 
   show(line: string, now: number): void {
+    announce(line);
     this.label.setText(line);
     this.shownAt = now;
   }

@@ -135,6 +135,7 @@ import type { SheetAction, SheetModel } from './sheetModel';
 import { lastShuttleRun, stripModel } from './shuttleStrip';
 import { loopFrame, motionTween, reducedMotion, wave } from '../motion';
 import { mute } from '../access/model';
+import { step, type CursorSpot } from '../access/cursor';
 
 /** What the sheet on the table shows: the selected hex, a mission in the field, or a mission briefing in the making. */
 type SheetMode =
@@ -2098,6 +2099,34 @@ export class EdenView {
     const key = edenKeys.covering(frame);
     if (this.covering.texture.key !== key) this.covering.setTexture(key);
     this.covering.setPosition(this.shuttle.x, this.shuttle.y);
+  }
+
+  // --- the keyboard (M4h) -------------------------------------------------------------------------------
+  /** Step the selection to the next hex that way, and keep it in view. */
+  cursorMove(dx: number, dy: number): CursorSpot | null {
+    const at = (key: string) => {
+      const [q, r] = key.split(',').map(Number) as [number, number];
+      return hexToScreen(q, r);
+    };
+    const next =
+      step([...this.known], this.selected, at, dx, dy, hexToScreen(0, 0)) ?? this.selected;
+    if (next === null) return null;
+    this.select(next);
+    return this.cursorSpot();
+  }
+
+  cursorSpot(): CursorSpot | null {
+    const key = this.selected;
+    const p = key === null ? null : this.hexPoint(key);
+    if (key === null || !p) return null;
+    const title = hexSheetModel(
+      this.host.state,
+      key,
+      checkMinute(this.host.state, this.host.nowMinute()),
+      this.host.nowMs(),
+    )?.rows.find((r) => r.kind === 'title');
+    const s = 24 * this.view.zoom;
+    return { label: title?.text ?? key, rect: { x: p.x - s, y: p.y - s, w: s * 2, h: s * 2 } };
   }
 
   // --- dev hook -----------------------------------------------------------------------------------------

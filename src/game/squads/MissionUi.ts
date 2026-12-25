@@ -15,6 +15,7 @@ import type { AfterAction } from './afterAction';
 import type { StripLine } from './missionSheet';
 import type { Tone } from './rosterText';
 import { objectRect, speaks, spokenText } from '../access/model';
+import { announce as say } from '../access/announce';
 
 const BANNER_H = 36;
 const OPEN_W = 96;
@@ -166,6 +167,8 @@ export class MissionUi {
 
   /** Set (or clear) the banner's line. Returns true when its words changed. */
   setLine(line: StripLine | null): boolean {
+    // a squad that needs the player: said once (the count in it moving does not say it again)
+    if (line && line.missionId !== this.line?.missionId) say(line.text, 'assertive');
     const changed =
       (line?.text ?? '') !== (this.line?.text ?? '') ||
       line?.missionId !== this.line?.missionId ||
@@ -233,6 +236,7 @@ export class MissionUi {
     this.toastSig = '';
     this.toastBox.setStrokeStyle(2, toneColour(after.tone), 0.95);
     this.setToast(true);
+    say(this.toastText.text);
     this.placeToast();
   }
 

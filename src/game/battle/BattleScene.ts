@@ -122,6 +122,8 @@ import { MIN_BATTLE_MINUTES } from '../../data/missions/balance';
 import { stepRotation, zoomScale, type Rotation } from './iso';
 import { motionCounter, reducedMotion } from '../motion';
 import { mute } from '../access/model';
+import { setCursor, type BoardCursor, type CursorSpot } from '../access/cursor';
+import { announce } from '../access/announce';
 
 /** How often a mission battle tells the server the player is here (well inside the 30-minute online window). */
 const HEARTBEAT_MS = 4 * 60_000;
@@ -645,10 +647,108 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /**
+   * The arrow keys (M4h): a cursor over the tiles, one grid step at a time (up is up and to the right on screen, and so
+   * on round). Enter does what a tap on that tile would, and a second Enter confirms.
+   */
+  private keyCursor(): BoardCursor {
+    let at: Pos | null = null;
+    /** Enter has been used on this spot: the next one confirms what it set up. */
+    let used = false;
+    const live = (): boolean =>
+      !this.busy &&
+      !this.hud.resultShown &&
+      !this.debriefPanel.shown &&
+      !this.leaveAsk?.shown &&
+      this.state.phase === 'player';
+    const unitOn = (p: Pos): BattleUnit | undefined => {
+      const seen = new Set(getVisibleEnemies(this.state).map((e) => e.id));
+      return this.state.units.find(
+        (u) => u.status !== 'dead' && samePos(u.pos, p) && (u.team === 'player' || seen.has(u.id)),
+      );
+    };
+    const screen = (x: number, y: number) =>
+      this.iso.toCanvas(x + 0.5, y + 0.5, standHeight(this.state.grid.tiles[y]?.[x] ?? 'open'));
+    const describe = (p: Pos): string => {
+      const u = unitOn(p);
+      const where = { x: p.x + 1, y: p.y + 1 };
+      if (u) {
+        const name = u.team === 'player' ? (u.callsign ?? t(u.nameKey)) : t(u.nameKey);
+        const vars = { ...where, name, hp: u.hp, max: u.maxHp };
+        return t(u.team === 'player' ? 'ui.access.tile_ally' : 'ui.access.tile_enemy', vars);
+      }
+      const reach = this.reachable().some((r) => r.x === p.x && r.y === p.y);
+      return t(reach ? 'ui.access.tile_reach' : 'ui.access.tile', where);
+    };
+    const spot = (): CursorSpot | null => {
+      if (!at) return null;
+      const p = screen(at.x, at.y);
+      const s = 22 * this.iso.scale;
+      return { label: describe(at), rect: { x: p.x - s, y: p.y - s / 2, w: s * 2, h: s } };
+    };
+    return {
+      move: (dx, dy) => {
+        if (!live()) return null;
+        this.intro?.skip();
+        this.hud.closeTrays();
+        const from = at ?? this.selected()?.pos;
+        if (!from) return null;
+        if (at) {
+          // the neighbour whose place on screen is that quarter round from the arrow (whatever the board's turn)
+          const here = screen(from.x, from.y);
+          const want = { x: dx !== 0 ? dx : -dy, y: dy !== 0 ? dy : dx };
+          const next = [
+            { x: from.x + 1, y: from.y },
+            { x: from.x - 1, y: from.y },
+            { x: from.x, y: from.y + 1 },
+            { x: from.x, y: from.y - 1 },
+          ].find((n) => {
+            const p = screen(n.x, n.y);
+            return Math.sign(p.x - here.x) === want.x && Math.sign(p.y - here.y) === want.y;
+          });
+          if (next && this.state.grid.tiles[next.y]?.[next.x] !== undefined) at = next;
+        } else at = { x: from.x, y: from.y };
+        used = false;
+        const p = screen(at.x, at.y);
+        const area = this.hud.boardArea;
+        const inside =
+          p.x > area.x + 30 &&
+          p.x < area.x + area.w - 30 &&
+          p.y > area.y + 30 &&
+          p.y < area.y + area.h - 30;
+        if (!inside && !this.iso.wholeBoard) {
+          this.iso.panTo(this.iso.worldOfTile(at.x + 0.5, at.y + 0.5));
+          this.refresh();
+        }
+        this.setHover(at, unitOn(at)?.id ?? null);
+        return spot();
+      },
+      press: () => {
+        if (!at || !live()) return false;
+        if (used && this.pending) void this.confirm();
+        else {
+          this.hud.disarmEndTurn();
+          const u = unitOn(at);
+          if (u) this.tapUnit(u);
+          else this.tapTile(at);
+          used = true;
+        }
+        return true;
+      },
+      spot,
+      clear: () => {
+        if (at) this.setHover(null, null);
+        at = null;
+        used = false;
+      },
+    };
+  }
+
   private bindInput(): void {
+    setCursor(this, this.keyCursor());
     const kb = this.input.keyboard;
     if (kb) {
-      kb.addCapture('TAB,SPACE');
+      kb.addCapture('SPACE'); // Tab is the browser's: it moves the focus (M4h)
       this.keys = kb.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
       kb.on('keydown', (e: KeyboardEvent) => this.onKey(e));
       kb.on('keyup', (e: KeyboardEvent) => {
@@ -687,7 +787,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (e.repeat && e.code !== 'Tab') return;
+    if (e.repeat && e.code !== 'KeyN') return;
     if (this.intro?.skip() && e.code === 'Escape') return;
     if (this.debriefPanel.shown) {
       if (e.code === 'Escape' || e.code === 'Enter') this.leaveToColony();
@@ -726,7 +826,7 @@ export class BattleScene extends Phaser.Scene {
       case 'KeyL':
         this.toggleLog();
         return;
-      case 'Tab':
+      case 'KeyN':
         this.selectNext();
         return;
       case 'Space':
@@ -1579,6 +1679,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private pushLog(line: string): void {
+    announce(line);
     this.logLines.push(line);
     this.hud?.appendLog(line);
   }

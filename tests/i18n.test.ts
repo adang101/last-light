@@ -80,6 +80,8 @@ describe('i18n', () => {
     const VARS = {
       // the screen reader mirror (M4h)
       reason: 'Reason',
+      x: 1,
+      y: 1,
       count: 1,
       survivors: 1,
       officers: 1,

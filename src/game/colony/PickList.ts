@@ -316,7 +316,12 @@ export class PickList {
           return inside ? { x: this.sheet.x + 4, y: top, w: this.sheet.w - 8, h } : null;
         },
       })),
-      owns: [this.title, this.noticeText, this.empty, ...this.slots.flatMap((s) => [s.label, s.detail, s.tag])],
+      owns: [
+        this.title,
+        this.noticeText,
+        this.empty,
+        ...this.slots.flatMap((s) => [s.label, s.detail, s.tag]),
+      ],
     };
   }
 

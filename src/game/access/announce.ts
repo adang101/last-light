@@ -27,6 +27,8 @@ export function forgetAnnouncements(): void {
   said.clear();
   queue.polite = [];
   queue.assertive = [];
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
 }
 
 function region(urgency: Urgency): HTMLElement | null {

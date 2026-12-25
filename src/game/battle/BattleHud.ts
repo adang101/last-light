@@ -14,6 +14,7 @@ import type { BarSlot } from './abilityBar';
 import { UNIT_COLORS } from './UnitSprite';
 import { motionTween } from '../motion';
 import { isModal, mute } from '../access/model';
+import { announce } from '../access/announce';
 
 export type SpeedMode = 'x1' | 'x2' | 'skip';
 
@@ -197,6 +198,7 @@ export class BattleHud {
   /** The soldier card has a row for states (compact only). */
   private flagRow = false;
 
+  private chosenId: string | null = null;
   private readonly endTurn = new EndTurnControl();
   private readonly bar: AbilityBarView;
   /** The battle has soldiers with special abilities: the bar's row is reserved. */
@@ -298,6 +300,10 @@ export class BattleHud {
       btn.disabledClick = () => {
         const opt = this.model?.options?.find((o) => o.type === type);
         cb.onDisabledAction(opt?.reasonKey ?? 'battle.hint.select');
+      };
+      btn.reason = () => {
+        const opt = this.model?.options?.find((o) => o.type === type);
+        return t(opt?.reasonKey ?? 'battle.hint.select');
       };
       this.abilityBtns.set(type, btn);
     }
@@ -667,9 +673,7 @@ export class BattleHud {
     const camera = !this.compact || this.viewOpen;
     for (const b of [this.rotateBtn, this.zoomBtn, this.mapBtn]) b.setVisible(camera);
     const landmark = !!this.model?.landmark;
-    this.notesBtn
-      .setVisible(this.compact && landmark && !this.viewOpen)
-      .setOn(this.notesOpen);
+    this.notesBtn.setVisible(this.compact && landmark && !this.viewOpen).setOn(this.notesOpen);
     this.landmarkText.setVisible(
       landmark &&
         (this.wide || !this.logOpen) &&
@@ -844,6 +848,20 @@ export class BattleHud {
   // ---------------------------------------------------------------- update
 
   update(m: HudModel): void {
+    // a preview (what a move or a shot would do) is read out, and so is who is now chosen
+    if (m.hasPending && m.detail && m.detail !== this.model?.detail) announce(m.detail);
+    const chosen = m.unitIsSelected ? m.unit : null;
+    if (chosen && chosen.id !== this.chosenId) {
+      this.chosenId = chosen.id;
+      announce(
+        t('ui.access.chosen', {
+          name: chosen.callsign ?? t(chosen.nameKey),
+          hp: chosen.hp,
+          max: chosen.maxHp,
+          ap: chosen.ap,
+        }),
+      );
+    }
     this.model = m;
     const slots = this.barOn ? (m.bar ?? []) : [];
     const flagRow = !!m.unit && unitFlags(m.unit).length > 0;
@@ -1077,6 +1095,7 @@ export class BattleHud {
 
   private showArmed(): void {
     const armed = this.endTurn.armed;
+    if (armed) announce(t('ui.access.end_armed'));
     this.endBtn.setLabel(armed ? 'battle.hud.end_turn_confirm' : 'battle.hud.end_turn');
     this.endBtn.setSub(
       t(
@@ -1149,12 +1168,14 @@ export class BattleHud {
   }
 
   toast(text: string, ms = 2400): void {
+    announce(text);
     this.toastText.setText(text).setVisible(true).setAlpha(1);
     this.toastTimer?.remove();
     this.toastTimer = this.scene.time.delayedCall(ms, () => this.toastText.setVisible(false));
   }
 
   banner(text: string, reduceMotion: boolean): void {
+    announce(text, 'assertive');
     // long lines wrap inside the screen instead of running off both edges
     this.bannerText.setText(text).setVisible(true).setAlpha(1);
     this.scene.tweens.killTweensOf(this.bannerText);

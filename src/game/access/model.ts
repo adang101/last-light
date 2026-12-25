@@ -140,10 +140,9 @@ export function collect(roots: readonly unknown[]): Reading {
   const reach = <T extends Found>(list: T[]): T[] =>
     list.filter((f) => f.depth >= modal && !owned.has(f.node)).sort(reading);
   const open = sheets.filter((s) => s.depth >= modal).sort((a, b) => b.depth - a.depth);
-  const rows = [
-    ...open.flatMap((s) => s.sheet.rows),
-    ...reach(words).map((w) => w.text),
-  ].filter(Boolean);
+  const rows = [...open.flatMap((s) => s.sheet.rows), ...reach(words).map((w) => w.text)].filter(
+    Boolean,
+  );
   return {
     heading: open[0]?.sheet.heading ?? rows[0] ?? '',
     rows,

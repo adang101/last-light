@@ -77,11 +77,7 @@ export class Mirror {
     if (document.hidden) return;
     const started = performance.now();
     const reading = this.read();
-    const sig = JSON.stringify([
-      reading.heading,
-      reading.rows,
-      reading.actions.map(mirrorLabel),
-    ]);
+    const sig = JSON.stringify([reading.heading, reading.rows, reading.actions.map(mirrorLabel)]);
     // the handlers are taken fresh each time: a button reused for something else keeps its words but not its deed
     const next = new Map<HTMLButtonElement, Spoken>();
     const seen = new Map<unknown, number>();

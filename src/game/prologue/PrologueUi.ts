@@ -687,7 +687,12 @@ export class PrologueUi {
           this.target = i;
           this.sig = '';
         },
-        rect: () => ({ x: sx + sp.x * scale, y: y + sp.y * scale, w: sp.w * scale, h: sp.h * scale }),
+        rect: () => ({
+          x: sx + sp.x * scale,
+          y: y + sp.y * scale,
+          w: sp.w * scale,
+          h: sp.h * scale,
+        }),
       }));
     }
     for (const sp of layout.sprites) {
