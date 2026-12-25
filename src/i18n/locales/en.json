@@ -3607,5 +3607,6 @@
   "ui.calls.after.failed": "{call}: not done.",
   "ui.calls.after.nobody": "{call}: nobody was brought out. It counts as failed.",
   "battle.call.edge_out": "Way out, {count, plural, one {# tile} other {# tiles}}",
+  "battle.call.edge_courier": "Courier, {count, plural, one {# tile} other {# tiles}}",
   "battle.call.edge_group": "Others, {count, plural, one {# tile} other {# tiles}}"
 }

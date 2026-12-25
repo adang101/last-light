@@ -235,6 +235,8 @@ export interface BattleState {
   mission?: BattleMission;
   /** Kindling recovery: the wreck's survivors (absent on every other map). */
   survivors?: Survivor[];
+  /** A courier hunt (M4k): the unit that is the courier. */
+  courierId?: string;
   /** A recon drone's reach (M4e): pods this many tiles from any soldier are revealed. Absent: no drone. */
   recon?: number;
   /** True once the `interact` objective has been completed (then evacuating the squad, or clearing the map, wins). */

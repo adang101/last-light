@@ -5,7 +5,13 @@
  */
 import { getArchetype } from '../../data/calls';
 import { t } from '../../i18n';
-import { applyAction, evacZone, parseMap, survivorsSaved } from '../../shared/battle';
+import {
+  applyAction,
+  evacZone,
+  getVisibleEnemies,
+  parseMap,
+  survivorsSaved,
+} from '../../shared/battle';
 import type { Action, BattleState, MapDef, Pos } from '../../shared/battle';
 import { callOutcome, nobodyOut } from '../../shared/calls/mission';
 import { isSuccess } from '../../shared/missions/autoresolve';
@@ -96,16 +102,18 @@ export function callPieces(state: BattleState, call: CallBattle): CallPiece[] {
   return out;
 }
 
+/** The courier while it is still to be run down, and whether a soldier sees it now. */
+export function courierNow(state: BattleState): { pos: Pos; seen: boolean } | null {
+  const u = state.units.find((x) => x.id === state.courierId);
+  if (!u || u.status === 'dead') return null;
+  return { pos: u.pos, seen: getVisibleEnemies(state).some((x) => x.id === u.id) };
+}
+
 /** The units that carry a mark for this call: the guest, and a courier hunt's courier. */
 export function callMarks(state: BattleState, call: CallBattle): Map<string, StatusId> {
   const out = new Map<string, StatusId>();
   if (call.guest !== undefined) out.set(call.guest, 'guest');
-  if (call.archetype === 'courier_hunt') {
-    // The garrison table turns its Stalker into a Sentinel below a stronghold: then the first pod's leader runs.
-    const enemies = state.units.filter((u) => u.team === 'enemy');
-    const runner = enemies.find((u) => u.defId === 'stalker') ?? enemies[0];
-    if (runner) out.set(runner.id, 'courier');
-  }
+  if (state.courierId !== undefined) out.set(state.courierId, 'courier');
   return out;
 }
 

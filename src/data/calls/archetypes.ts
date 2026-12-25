@@ -77,6 +77,11 @@ export interface ArchetypeDef {
   survivors?: number;
   hex: HexRule;
   pods: readonly Pod[];
+  /**
+   * A unit that leads the first pod at every tier (the courier): added after the garrison is stood down to the tier, so
+   * it stays what it is.
+   */
+  courier?: string;
   /** How heavy its guards weigh on auto-resolve, against the act's call weight (see `CALL_GUARD_WEIGHT`). */
   weight: number;
   pay: PayDef;
@@ -231,10 +236,8 @@ export const ARCHETYPES: readonly ArchetypeDef[] = [
     chapter: 5,
     kind: 'assault',
     hex: {},
-    pods: [
-      ['stalker', 'skitter'],
-      ['mote', 'skitter'],
-    ],
+    pods: [['skitter'], ['mote', 'skitter']],
+    courier: 'stalker',
     weight: 1,
     pay: { intelRegion: true },
     cost: { id: 'region_garrisons', amount: 0.1, minutes: 2 * DAY },

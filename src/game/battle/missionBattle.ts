@@ -132,7 +132,8 @@ export function buildMissionMap(spec: BattleSpec, night = false): MapDef {
     },
   );
   const generated = report.map;
-  const open = placeGarrison(generated, spec.pods);
+  // A courier and its escort are met early: they stand on the pod positions nearest the landing.
+  const open = placeGarrison(generated, spec.pods, spec.call?.courier !== undefined);
   const ambush = spec.call?.ambush;
   const garrison = ambush ? [...open, placeAmbush(generated, open, ambush)] : open;
   const placed: MapDef = {
@@ -191,7 +192,11 @@ export function withSpawns(map: MapDef, count: number): MapDef {
  * way the pod stage does. Fewer garrison pods than positions: guards stay, the others are spread evenly across the
  * remaining positions. More pods than positions: the extra pods' units join the nearest pods.
  */
-export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): MapPodDef[] {
+export function placeGarrison(
+  map: MapDef,
+  garrison: readonly GarrisonPod[],
+  near = false,
+): MapPodDef[] {
   const grid = parseMap(map);
   const lz = map.landingZone ?? map.soldierSpawns;
   const taken = new Set<string>();
@@ -206,7 +211,8 @@ export function placeGarrison(map: MapDef, garrison: readonly GarrisonPod[]): Ma
   const wantGuards = Math.min(guards.length, strongest.length);
   const keptGuards = guards.slice(0, wantGuards);
   const roomForRest = Math.max(0, Math.min(rest.length, strongest.length - wantGuards));
-  const keptRest = spread(rest, roomForRest);
+  // (The generator lists pods nearest the landing zone first.)
+  const keptRest = near ? rest.slice(0, roomForRest) : spread(rest, roomForRest);
   const chosen = [...keptGuards, ...keptRest];
   if (chosen.length === 0 && map.pods[0]) chosen.push(map.pods[0]);
 
@@ -396,6 +402,8 @@ function applyCall(state: BattleState, spec: BattleSpec): void {
   if (c.wave) applyWave(state, c.wave.turn, c.wave.units);
   if (c.turnLimit !== undefined) applyClock(state, c.turnLimit);
   if (c.twist === 'scattered') makeRoom(state, []);
+  const runner = c.courier && state.units.find((u) => u.team === 'enemy' && u.defId === c.courier);
+  if (runner) state.courierId = runner.id;
 }
 
 /**

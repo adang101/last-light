@@ -9,7 +9,14 @@ import { buildMissionBattle, intelMarksOf } from '../../src/game/battle/missionB
 import { callCards } from '../../src/shared/calls/views';
 import { cloneState } from '../../src/shared/colony/state';
 import { missionBattleSpec } from '../../src/shared/missions';
-import { callAfterLines, callNotes, leftByLeaving } from '../../src/game/battle/callBattle';
+import {
+  callAfterLines,
+  callMarks,
+  callNotes,
+  courierNow,
+  leftByLeaving,
+} from '../../src/game/battle/callBattle';
+import { callPods } from '../../src/shared/calls/garrison';
 import type { ColonyEvent } from '../../src/shared/colony/types';
 import { fieldIds } from '../../src/shared/missions/field';
 import { contact } from './fight';
@@ -179,6 +186,33 @@ describe('the hard light', () => {
       // The button it names is the button there is.
       expect(t('battle.call.opening.hard_light')).toContain(t('battle.action.interact'));
       checked++;
+    }
+  }, 60_000);
+});
+
+describe('the courier hunt', () => {
+  it('has a Stalker for a courier at every tier, marked by its own id', () => {
+    for (const tier of [1, 2, 3, 4]) {
+      const pods = callPods({ archetype: 'courier_hunt', twist: 'borrowed_ground', tier }, false);
+      expect(pods.flat(), `tier ${tier}`).toContain('stalker');
+    }
+    const spec = contact('courier_hunt', 'borrowed_ground');
+    const state = buildMissionBattle(spec, {});
+    const runner = state.units.find((u) => u.id === state.courierId)!;
+    expect(runner.defId).toBe('stalker');
+    expect(callMarks(state, spec.call!).get(runner.id)).toBe('courier');
+    expect(courierNow(state)).toEqual({ pos: runner.pos, seen: false });
+  }, 60_000);
+
+  it('stands near enough the landing to be met within a handful of turns', () => {
+    for (const from of [1, 301, 601, 901]) {
+      const state = buildMissionBattle(contactFrom('courier_hunt', 'borrowed_ground', from), {});
+      const start = state.units.find((u) => u.team === 'player')!.pos;
+      for (const p of state.pods) {
+        const lead = state.units.find((u) => u.id === (p.leaderId ?? p.unitIds[0]))!;
+        // Straight distance; the bot meets them by turn 7 (it was up to 98 walking tiles).
+        expect(chebyshev(start, lead.pos), `seed ${from} ${p.id}`).toBeLessThanOrEqual(40);
+      }
     }
   }, 60_000);
 });

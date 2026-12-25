@@ -85,6 +85,7 @@ import {
   leftByLeaving,
   peopleOut,
   callOpening,
+  courierNow,
   callPieces,
   revealLine,
 } from './callBattle';
@@ -461,6 +462,11 @@ export class BattleScene extends Phaser.Scene {
     const from = this.selected()?.pos;
     if (!call || !from || this.state.phase !== 'player') return null;
     const gap = (p: Pos): number => Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y));
+    // The courier is tracked: the arrow gives it something to chase.
+    const courier = courierNow(this.state);
+    if (courier && !(call.twist === 'scattered' && this.state.turn <= 2)) {
+      return { pos: courier.pos, key: 'battle.call.edge_courier', dist: gap(courier.pos) };
+    }
     if (call.twist === 'no_dropship') {
       const way = this.state.pois?.find((p) => p.tag === 'extraction');
       return way ? { pos: way.pos, key: 'battle.call.edge_out', dist: gap(way.pos) } : null;
@@ -1923,6 +1929,11 @@ export class BattleScene extends Phaser.Scene {
     const podCount = this.marks?.podCount ?? null;
     const intel =
       podCount !== null && !short ? `  |  ${t('mission.intel.short', { count: podCount })}` : '';
+    // M4k: a call that names its own objective keeps it (the courier's battle is an eliminate).
+    const own = this.mission?.context.spec.call?.objectiveKey;
+    if (own && mission?.objective.kind === 'eliminate') {
+      return t(short ? `${own}_short` : own) + intel;
+    }
     if (!mission || mission.objective.kind === 'eliminate') {
       if (!intel) return null;
       const left = knownEnemyCount(state);
@@ -2009,6 +2020,12 @@ export class BattleScene extends Phaser.Scene {
           area: poi.area,
           state: phase === 'extract' ? 'active' : 'idle',
         });
+    }
+    // M4k: the courier's tracked position, marked while nobody sees it.
+    const courier = this.mission?.context.spec.call ? courierNow(state) : null;
+    if (courier && !courier.seen) {
+      const { pos } = courier;
+      out.push({ id: 'courier', kind: 'pod', pos, area: [pos], state: 'active' });
     }
     if (this.marks) {
       for (const { pos } of liveMarks(this.marks, state, (p) => this.visible[p.y]?.[p.x] ?? false))
