@@ -237,12 +237,10 @@ export class Hud {
   }
 
   private makeWeapons(weapons: readonly { id: string }[]): void {
-    const { weapons: area, columns, kind } = this.lay;
+    const { weapons: area, kind } = this.lay;
     const n = weapons.length;
     weapons.forEach((w, i) => {
-      const box = columns && kind !== 'landscape'
-        ? { x: area.x + (area.w / n) * i + 2, y: area.y + 2, w: area.w / n - 4, h: area.h - 4 }
-        : { x: area.x + 2, y: area.y + (area.h / n) * i + 1, w: area.w - 4, h: area.h / n - 2 };
+      const box = { x: area.x + (area.w / n) * i + 2, y: area.y + 2, w: area.w / n - 4, h: area.h - 4 };
       const zone = this.scene.add
         .zone(box.x, box.y, box.w, box.h)
         .setOrigin(0, 0)
@@ -254,8 +252,8 @@ export class Hud {
       const icon = this.scene.add.image(0, 0, '__DEFAULT');
       this.layer.add(icon);
       const small = kind !== 'desktop';
-      const name = this.text(`w.name.${w.id}`, small ? 12 : 17);
-      const state = this.text(`w.state.${w.id}`, small ? 11 : 14);
+      const name = this.text(`w.name.${w.id}`, small ? 11 : 17);
+      const state = this.text(`w.state.${w.id}`, small ? 10 : 14);
       const num = this.text(`w.num.${w.id}`, small ? 11 : 16, '#93a0aa');
       const slot = { zone, box, icon, name, state, num };
       this.slots.push(slot);
@@ -456,32 +454,17 @@ export class Hud {
       const full = m.charge >= 0.999;
       const color = m.tone === 'bad' ? 0x6b748a : full ? 0x7fd6a0 : COLORS.accent;
       const cx = box.x + box.w / 2;
-      if (kind !== 'landscape') {
-        const big = kind === 'desktop';
-        const iconH = big ? 48 : 36;
-        this.icon(slot.icon, m.icon, iconH / 24);
-        slot.icon.setPosition(cx, box.y + iconH / 2 + 3);
-        this.put(slot.num, `${m.number}`).setPosition(box.x + (big ? 8 : 3), box.y + 2);
-        const ny = box.y + iconH + 3;
-        this.put(slot.name, big ? m.name : m.short).setOrigin(0.5, 0).setPosition(cx, ny);
-        const y = ny + slot.name.height;
-        this.bar(box.x + (big ? 12 : 5), y, box.w - (big ? 24 : 10), big ? 9 : 7, m.charge, color);
-        slot.state.setWordWrapWidth(box.w - 4).setAlign('center').setLineSpacing(-2);
-        this.put(slot.state, m.state).setOrigin(0.5, 0).setColor(HEX[m.tone]).setPosition(cx, y + (big ? 11 : 9)); // prettier-ignore
-      } else {
-        const small = true;
-        const scale = 1;
-        this.icon(slot.icon, m.icon, scale);
-        const iw = 24 * scale;
-        slot.icon.setPosition(box.x + 6 + iw / 2, box.y + box.h / 2);
-        const x = box.x + iw + 16;
-        const w = box.w - iw - 16 - (small ? 8 : 26);
-        this.put(slot.name, small ? m.short : m.name).setPosition(x, box.y + (small ? 0 : 3));
-        const barY = box.y + (small ? 0 : 3) + slot.name.height;
-        this.bar(x, barY, w, small ? 4 : 8, m.charge, color);
-        this.put(slot.state, m.state).setColor(HEX[m.tone]).setPosition(x, barY + (small ? 4 : 10));
-        this.put(slot.num, small ? '' : `${m.number}`).setOrigin(1, 0.5).setPosition(box.x + box.w - 8, box.y + box.h / 2); // prettier-ignore
-      }
+      const big = kind === 'desktop';
+      const iconH = big ? 48 : kind === 'portrait' ? 36 : 24;
+      this.icon(slot.icon, m.icon, iconH / 24);
+      slot.icon.setPosition(cx, box.y + iconH / 2 + 3);
+      this.put(slot.num, `${m.number}`).setPosition(box.x + (big ? 8 : 3), box.y + 2);
+      const ny = box.y + iconH + 3;
+      this.put(slot.name, big ? m.name : m.short).setOrigin(0.5, 0).setPosition(cx, ny);
+      const y = ny + slot.name.height;
+      this.bar(box.x + (big ? 12 : 4), y, box.w - (big ? 24 : 8), big ? 9 : 6, m.charge, color);
+      slot.state.setWordWrapWidth(box.w - 2).setAlign('center').setLineSpacing(-2);
+      this.put(slot.state, m.state).setOrigin(0.5, 0).setColor(HEX[m.tone]).setPosition(cx, y + (big ? 11 : 7)); // prettier-ignore
     });
   }
 

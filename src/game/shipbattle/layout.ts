@@ -16,8 +16,6 @@ export interface BattleLayout {
   power: Rect;
   /** The row of orders for what is selected. */
   actions: Rect;
-  /** Compact weapon slots: icon over bar instead of a row. */
-  columns: boolean;
 }
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({
@@ -41,7 +39,7 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
     const ember = r(0, ey, w, h - low - ey);
     // in the open space above the ship, under their weapons
     const actions = r(12, top.h + 172 * s, w * 0.42 - 20, 82 * s);
-    return { kind: 'desktop', top, enemy, ember, weapons, power, actions, columns: true };
+    return { kind: 'desktop', top, enemy, ember, weapons, power, actions };
   }
   if (h >= w) {
     const top = r(0, 0, w, 94 * s);
@@ -51,15 +49,15 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
     const ey = enemy.y + enemy.h + 30 * s;
     const ember = r(0, ey, w, weapons.y - ey);
     const actions = r(6, weapons.y - 56 * s, w - 12, 52 * s);
-    return { kind: 'portrait', top, enemy, ember, weapons, power, actions, columns: true };
+    return { kind: 'portrait', top, enemy, ember, weapons, power, actions };
   }
   const top = r(0, 0, w, 44 * s);
-  const col = Math.min(250 * s, w * 0.34);
+  const col = Math.min(300 * s, w * 0.36);
   const rest = w - col;
-  const weapons = r(rest, h - 190 * s, col, 108 * s);
-  const power = r(rest, weapons.y + weapons.h, col, h - weapons.y - weapons.h);
-  const enemy = r(rest - col * 0.0, top.h, col, weapons.y - top.h - 22 * s);
+  const power = r(rest, h - 72 * s, col, 72 * s);
+  const weapons = r(rest, power.y - 88 * s, col, 88 * s);
+  const enemy = r(rest, top.h, col, weapons.y - top.h - 30 * s);
   const ember = r(0, top.h, rest, h - top.h);
   const actions = r(6, h - 52 * s - 4, rest - 12, 50 * s);
-  return { kind: 'landscape', top, enemy, ember, weapons, power, actions, columns: true };
+  return { kind: 'landscape', top, enemy, ember, weapons, power, actions };
 }
