@@ -126,9 +126,49 @@ export interface Prim {
   /** Minimum and maximum tone for lit shading (default 1 .. ramp length - 1). */
   lo?: number;
   hi?: number;
+  /**
+   * Boxes and capsules only: how much of `size` across is left at the far end (local +z), so 0.3 is a blade that runs
+   * to a point and 1.6 a flared greave. A pair tapers local x and y apart. Absent: no taper.
+   */
+  taper?: number | readonly [number, number];
+  /** Lower/right edge line: one tone darker where the part meets empty space (or a part behind) below or right. */
+  under?: boolean;
+}
+
+/** The taper of a primitive at local z `qz`: the scale of its x and y sizes there, and the slope to correct for. */
+function taperAt(p: Prim, qz: number): [number, number, number] {
+  const t = p.taper as number | readonly [number, number];
+  const [tx, ty] = typeof t === 'number' ? [t, t] : t;
+  const h = p.shape === 'cap' ? p.size[1] : p.size[2];
+  const u = h > 0 ? Math.max(0, Math.min(1, (qz + h) / (2 * h))) : 0;
+  const w = p.shape === 'cap' ? [p.size[0], p.size[0]] : [p.size[0], p.size[1]];
+  const slope = Math.max(
+    ((w[0] as number) * Math.abs(1 - tx)) / (2 * h || 1),
+    ((w[1] as number) * Math.abs(1 - ty)) / (2 * h || 1),
+  );
+  return [1 + (tx - 1) * u, 1 + (ty - 1) * u, 1 / Math.sqrt(1 + slope * slope)];
+}
+
+/** Signed distance to a tapered box or capsule (a safe under-estimate, so the ray march never oversteps). */
+function sdTaper(p: Prim, q0: number, q1: number, q2: number): number {
+  const [kx, ky, safe] = taperAt(p, q2);
+  const s = p.size;
+  if (p.shape === 'cap') {
+    const z = Math.max(-s[1], Math.min(s[1], q2));
+    return (Math.hypot(q0, q1, q2 - z) - s[0] * kx) * safe;
+  }
+  const sx = s[0] * kx;
+  const sy = s[1] * ky;
+  const r = Math.min(p.round ?? 0, sx, sy);
+  const dx = Math.abs(q0) - (sx - r);
+  const dy = Math.abs(q1) - (sy - r);
+  const dz = Math.abs(q2) - (s[2] - r);
+  const o = Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0));
+  return (o + Math.min(Math.max(dx, dy, dz), 0) - r) * safe;
 }
 
 function sdLocal(p: Prim, q: V3): number {
+  if (p.taper !== undefined && p.shape !== 'ell') return sdTaper(p, q[0], q[1], q[2]);
   const s = p.size;
   if (p.shape === 'box') {
     const r = p.round ?? 0;
@@ -147,7 +187,8 @@ function sdLocal(p: Prim, q: V3): number {
   return Math.hypot(q[0], q[1], q[2] - z) - s[0];
 }
 
-function sd(p: Prim, w: V3): number {
+/** Signed distance from a world point to a primitive. */
+export function sd(p: Prim, w: V3): number {
   return sdLocal(p, mtv(p.rot, sub(w, p.c)));
 }
 
@@ -160,6 +201,7 @@ function sdAt(p: Prim, wx: number, wy: number, wz: number): number {
   const q0 = m[0][0] * v0 + m[0][1] * v1 + m[0][2] * v2;
   const q1 = m[1][0] * v0 + m[1][1] * v1 + m[1][2] * v2;
   const q2 = m[2][0] * v0 + m[2][1] * v1 + m[2][2] * v2;
+  if (p.taper !== undefined && p.shape !== 'ell') return sdTaper(p, q0, q1, q2);
   const s = p.size;
   if (p.shape === 'box') {
     const r = p.round ?? 0;
@@ -189,6 +231,11 @@ function sdAt(p: Prim, wx: number, wy: number, wz: number): number {
 }
 
 function radius(p: Prim): number {
+  if (p.taper !== undefined) {
+    const k = Math.max(1, ...(typeof p.taper === 'number' ? [p.taper] : p.taper));
+    if (p.shape === 'cap') return p.size[0] * k + p.size[1];
+    if (p.shape === 'box') return len([p.size[0] * k, p.size[1] * k, p.size[2]]);
+  }
   if (p.shape === 'cap') return p.size[0] + p.size[1];
   return len(p.size);
 }
@@ -259,6 +306,8 @@ export interface RenderOpts {
   steps?: number;
   /** The camera (default: the battle's isometric one). */
   cam?: Cam;
+  /** Extra shading of a lit pixel: the world point, the primitive hit and its tone in, the tone to use out (shade.ts). */
+  shade?: (w: V3, prim: Prim, tone: number) => number;
 }
 
 export interface Clip {
@@ -454,6 +503,7 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
         lit += p.bias ?? 0;
         tn = Math.max(p.lo ?? 1, Math.min(p.hi ?? p.ramp.length - 1, lit));
       }
+      if (o.shade && p.glow === undefined) tn = o.shade(w, p, tn);
       hits[py * o.w + px] = clip
         ? { prim: hit, depth: t, tone: tn, w }
         : { prim: hit, depth: t, tone: tn };
@@ -488,6 +538,11 @@ export function renderPrims(prims: readonly Prim[], o: RenderOpts): PixelBuffer 
           !q || ((prims[q.prim] as Prim).part !== p.part && q.depth > h.depth + 1.6 / k);
         const open = clip && h.w ? onClip(clip, h.w) : false;
         if (!open && (edge(up) || edge(lf))) tn = Math.min(tn + 1, p.ramp.length - 1);
+        else if (p.under) {
+          const dn = y < o.h - 1 ? hits[(y + 1) * o.w + x] : null;
+          const rt = x < o.w - 1 ? hits[y * o.w + x + 1] : null;
+          if (edge(dn) || edge(rt)) tn = Math.max(p.lo ?? 1, tn - 1);
+        }
       }
       out.set(x, y, p.ramp[Math.min(tn, p.ramp.length - 1)] as number);
     }

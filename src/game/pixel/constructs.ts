@@ -21,11 +21,31 @@
  */
 import { flashGrid, swapRamp, type Model } from './model';
 import { EMBER, GHOST, PEARL, TEAL, VIOLET, type Ramp } from './palette';
-import { ARC_FLASH, blade, p, pod, sentinel, seam } from './aegis';
+import {
+  ARC_FLASH,
+  aegisLeg,
+  blade,
+  frameBox,
+  idleBob,
+  light,
+  p,
+  place,
+  plate,
+  pod,
+  pulseAt,
+  recoil,
+  seam,
+  sentinel,
+  shoulder,
+  step,
+  stepBob,
+  strut,
+} from './aegis';
 import { Z_PER_PX, add, alongZ, mul, rotX, rotY, rotZ, mm, sub, type Prim, type V3 } from './rig';
 
 export type BodyPose = 'idle' | 'walk' | 'aim' | 'shoot';
-export type Build = (pose: BodyPose, frame: number) => Model;
+/** `phase` is how far through the pose's loop the frame is (0 to 1): a walk works for any number of frames. */
+export type Build = (pose: BodyPose, frame: number, phase?: number) => Model;
 
 /** The teal bands for a frame: seams breathe between two tones, flare when firing. */
 const pulseOf = (pose: BodyPose, frame: number): number =>
@@ -196,11 +216,11 @@ export const skitter: Build = (pose, frame) => {
 };
 
 // --- Sentinel (warden) --------------------------------------------------------------------------
-export const warden: Build = (pose, frame) => sentinel(frame, pose);
+export const warden: Build = (pose, frame, phase) => sentinel(frame, pose, phase);
 
 // --- Kel-Vas, Sentinel Prime -----------------------------------------------------------------------
-export const kelVas: Build = (pose, frame) => {
-  const m = sentinel(frame, pose);
+export const kelVas: Build = (pose, frame, phase) => {
+  const m = sentinel(frame, pose, phase);
   const pulse = pulseOf(pose, frame);
   const bob = bobOf(pose, frame) * 0.5;
   const head: V3 = [1.4, 0, 56.5 - bob * 2];
@@ -250,105 +270,184 @@ export const kelVas: Build = (pose, frame) => {
 };
 
 // --- Lancer (sentry) ----------------------------------------------------------------------------
-export const sentry: Build = (pose, frame) => {
+/** A tall marksman: one great lens for a face, a rifle as long as its body, long vanes hanging down its back. */
+export const sentry: Build = (pose, frame, phase = frame / 4) => {
   const out: Prim[] = [];
-  const pulse = pulseOf(pose, frame);
-  const bob = bobOf(pose, frame);
-  const hi = (v: V3): V3 => [v[0], v[1], v[2] - bob];
+  const pulse = pulseAt(pose, frame);
   const aiming = pose === 'aim' || pose === 'shoot';
-  for (const side of [-1, 1] as const) {
-    const [dx, lift] = stride(side, pose, frame);
-    digiLeg(out, side < 0 ? 'R' : 'L', side, [-1, side * 5, 30], 0.9, pulse, dx, lift, 0.9);
-  }
-  out.push(
-    p('box', [-1, 0, 30], [4, 6.4, 3], PEARL, 'pelvis', {
-      rot: rotY(0.2),
-      round: 1,
-      bias: -1,
-      rim: true,
-    }),
-    p('box', [-1, 0, 34], [3.2, 4.4, 1.2], VIOLET, 'waist', { round: 0.8 }),
-  );
-  const chest = hi([0, 0, 43]);
-  out.push(
-    p('box', chest, [4.4, 6, 6.6], PEARL, 'l-chest', { round: 1.6, rim: true, rot: rotY(-0.08) }),
-    p('box', add(chest, [-3.6, 0, 0]), [2.6, 4.6, 6], VIOLET, 'l-spine', { round: 1.6 }),
-    seam(add(chest, [4.5, 0, -5]), add(chest, [4.5, 0, 4]), 'l-keel', pulse),
-  );
-  // Tall narrow head with a vertical eye slit and two swept-back fins.
-  const head = hi([1, 0, 55]);
-  out.push(
-    p('cap', add(head, [0, 0, -4]), [1.8, 1.4, 0], VIOLET, 'neck'),
-    p('box', head, [3.2, 2.6, 4.4], PEARL, 'l-head', { rot: rotY(0.15), round: 1.2, rim: true }),
-    p('box', add(head, [3.6, 0, 0.6]), [0.6, 0.9, 2.6], TEAL, 'l-eye', { glow: 4, round: 0.2 }),
-  );
+  const walking = pose === 'walk';
+  const bob = walking ? stepBob(phase) : pose === 'idle' ? idleBob(frame) : 2.4;
+  const kick = recoil(pose, frame) * 2.4;
+  const hi = (v: V3): V3 => [v[0] - kick * 0.6, v[1], v[2] - bob];
   for (const side of [-1, 1] as const)
     out.push(
-      blade(
-        add(head, [0, side * 2.4, 2.6]),
-        add(head, [-10, side * 4.2, 6.4]),
-        0.8,
-        2,
-        PEARL,
-        `l-fin${side}`,
-        [0, 0, 1],
-        { bias: 1 },
+      ...aegisLeg(
+        side,
+        walking
+          ? step(phase + (side < 0 ? 0 : 0.5), 6.4, 4)
+          : { dx: aiming ? side * 5 : side * 1.6, lift: 0, up: 0 },
+        { hip: [-1, side * 4, 32 - bob * 0.6], out: 5.6, k: 1.06, w: 0.8, pulse },
       ),
     );
-  // Small shoulder shells.
+  // A wasp waist under a narrow chest that leans into the shot.
+  const chest = hi([1, 0, 47]);
+  out.push(
+    frameBox(hi([-1, 0, 33]), [3, 4.6, 2.4], 'pelvis'),
+    strut(hi([-1.2, 0, 32]), hi([0, 0, 42]), 2.5, 'waist'),
+    plate(hi([2.4, 0, 36]), hi([4.4, 0, 25]), 2.5, 1.1, [0.3, 0.8], 'tasset', [1, 0, 0], {
+      bias: -1,
+    }),
+    frameBox(add(chest, [-0.6, 0, 0]), [3.4, 5, 5.6], 'drum', { round: 1.8 }),
+    light(add(chest, [3.4, 1.7, 0.4]), [0.8, 1, 4.6], 'keel', pulse + 1),
+    // one long breastplate and a short one: the keel of light runs off centre, clear of the rifle's stock
+    plate(add(chest, [2.6, -2.4, 6.4]), add(chest, [4, -1.2, -7]), 3.6, 1.7, [0.5, 0.8], 'breastR'),
+    plate(add(chest, [2.4, 4.4, 6]), add(chest, [3.4, 3.4, -2.4]), 2, 1.5, [0.7, 0.8], 'breastL'),
+    plate(
+      add(chest, [2.4, 0, 8.4]),
+      add(chest, [-3.4, 0, 7]),
+      5.4,
+      1.2,
+      [0.8, 0.8],
+      'yoke',
+      [0, 0, 1],
+    ),
+  );
+  // The vanes: four long plates down the back, split by light; they trail as it moves.
+  const trail = walking ? 3 : aiming ? -kick : 0;
   for (const side of [-1, 1] as const)
     out.push(
-      p('box', hi([-0.6, side * 9.6, 49]), [4.4, 1.2, 3], PEARL, `shell${side}`, {
-        rot: rotX(side * -0.55),
-        round: 0.6,
-        rim: true,
-      }),
+      plate(
+        add(chest, [-3.6, side * 2.6, 7]),
+        add(chest, [-8 - trail, side * 3.6, -21]),
+        2.3,
+        1,
+        [0.3, 0.8],
+        `vane${side}`,
+      ),
+      plate(
+        add(chest, [-2.6, side * 6, 6]),
+        add(chest, [-6.4 - trail * 1.3, side * 9, -14]),
+        2,
+        0.9,
+        [0.25, 0.8],
+        `vane2${side}`,
+        [1, 0, 0],
+        { bias: -1 },
+      ),
     );
-  // Beam rifle: a long pearl lance with a teal core, held at port arms or levelled.
-  const shR = hi([-1, -8.6, 46]);
-  const shL = hi([-1, 8.6, 46]);
-  const gripAt: V3 = aiming ? hi([4, -5, 45]) : hi([7, -6, 34]);
-  const dir: V3 = aiming ? [1, 0.04, 0.02] : [0.4, 0.22, 0.89];
-  const rot = alongZ(dir, [0, 0, 1]);
-  const along = (t: number): V3 => add(gripAt, mul(dir, t));
-  const kick = pose === 'shoot' ? (frame === 0 ? -1.4 : -0.6) : 0;
-  const g = (t: number): V3 => along(t + kick);
   out.push(
-    p('box', g(5), [1.5, 1.3, 11], PEARL, 'l-rifle', { rot, round: 0.6, rim: true }),
-    p('box', g(5), [0.4, 1.55, 8], TEAL, 'l-riflecore', { rot, glow: pulse, round: 0.2 }),
-    p('ell', g(17), [1.3, 1.3, 1.6], TEAL, 'l-emitter', { rot, glow: pulse + 1 }),
-    p('box', g(-6), [1, 1.6, 2], VIOLET, 'l-stock', { rot, round: 0.4 }),
+    seam(add(chest, [-4.4, 0, 4]), add(chest, [-7 - trail, 0, -13]), 'vaneglow', pulse, 0.8),
   );
-  const handR = g(0);
-  const handL = g(9);
-  for (const [sh, hand, s] of [
-    [shR, handR, 'R'],
-    [shL, handL, 'L'],
-  ] as const) {
-    const el = add(mul(add(sh, hand), 0.5), [-2, s === 'R' ? -3 : 3, -3]);
-    out.push(
-      pod(sh, el, 1.7, 1.7, VIOLET, `upper${s}`),
-      blade(el, hand, 2, 2.2, PEARL, `fore${s}`, [0, 0, 1]),
-    );
-  }
-  // The frontal shield gauntlet on the left forearm.
-  const sc = add(handL, aiming ? [-1, 3, -1] : [1.4, 3, -2]);
+  // Head: a long flat sensor block, the lens low and off centre, two antennae swept back.
+  const head = hi([3.4, 0, 60]);
   out.push(
-    p('box', sc, [3.4, 0.7, 6], PEARL, 'l-shield', {
-      rot: rotZ(aiming ? 0.25 : 0.6),
-      round: 0.5,
-      rim: true,
-    }),
-    p('box', add(sc, [0, 0.6, 0]), [2.6, 0.4, 5.2], TEAL, 'l-shieldglow', {
-      rot: rotZ(aiming ? 0.25 : 0.6),
-      glow: pulse - 1,
-      round: 0.3,
-    }),
+    strut(add(head, [-3, 0, -6]), add(head, [-1.6, 0, 0]), 1.6, 'neck'),
+    frameBox(add(head, [0.4, 0, -0.4]), [3.6, 2.6, 2.8], 'face'),
+    p('ell', add(head, [4.4, -0.4, -0.5]), [1.6, 2.6, 2.6], TEAL, 'eye', { glow: 2 }),
+    p('ell', add(head, [5.4, -0.4, -0.4]), [1.2, 1.5, 1.5], TEAL, 'eye', { glow: 4 }),
+    plate(
+      add(head, [3.6, 0, 3.2]),
+      add(head, [-6.6, 0, 2.6]),
+      2.8,
+      1.4,
+      [0.7, 0.8],
+      'helm',
+      [0, 0, 1],
+      { bias: 1 },
+    ),
+    plate(add(head, [4.2, 0, -2.6]), add(head, [-2.4, 0, -3.2]), 1.9, 1, 0.7, 'jaw', [0, 0, 1]),
+    plate(
+      add(head, [2, 2.7, 0.6]),
+      add(head, [-4.4, 2.9, 0.6]),
+      1,
+      1.8,
+      [0.7, 0.6],
+      'earL',
+      [0, 0, 1],
+    ),
+    plate(
+      add(head, [2, -2.7, 0.6]),
+      add(head, [-4.4, -2.9, 0.6]),
+      1,
+      1.8,
+      [0.7, 0.6],
+      'earR',
+      [0, 0, 1],
+    ),
+    plate(
+      add(head, [-3, 2.4, 3]),
+      add(head, [-15, 4.6, 8.4]),
+      0.8,
+      1.5,
+      [0.6, 0.3],
+      'fin1',
+      [0, 0, 1],
+      { bias: 1 },
+    ),
+    plate(
+      add(head, [-3, -2.4, 3]),
+      add(head, [-12, -4.4, 4.6]),
+      0.8,
+      1.4,
+      [0.6, 0.3],
+      'fin2',
+      [0, 0, 1],
+      { bias: 1 },
+    ),
+  );
+  // The rifle: heavy at the breech, two long rails closing on a beam channel, a ring of light at the muzzle.
+  const dir: V3 = aiming ? [1, 0.05, 0.01] : [0.3, 0.42, 0.86];
+  const grip: V3 = aiming ? hi([7 - kick, -4.4, 47.4]) : hi([8, -6, 36]);
+  const up: V3 = aiming ? [0, 0, 1] : [0.95, -0.1, -0.3];
+  const g = (t: number, u = 0): V3 => add(add(grip, mul(dir, t)), mul(up, u));
+  const rot = alongZ(dir, up);
+  out.push(
+    p('box', g(0), [2, 2.4, 6], VIOLET, 'l-breech', { rot, round: 0.6, hi: 2, rim: true }),
+    plate(g(-6, 1.4), g(9, 1.9), 2, 1.5, [0.8, 0.8], 'l-top', up),
+    plate(g(-12, -0.6), g(-5, 0), 1.6, 2.6, [0.9, 0.7], 'l-stock', up),
+    plate(g(8, 1.8), g(29, 1.4), 1.4, 1.1, [0.6, 0.7], 'l-rail', up),
+    plate(g(4, -1.8), g(24, -1.4), 1.3, 1, [0.6, 0.7], 'l-rail2', up),
+    seam(g(6), g(26), 'l-beam', pulse + (aiming ? 1 : 0), 0.9),
+    plate(g(1, 4.4), g(8, 4.4), 1.1, 1.2, 0.8, 'l-scope', up),
+  );
+  // Arms: the right one bare at the grip, the left under a shell that is its shield when it fires.
+  const handR = g(-2, -1.6);
+  const handL = g(11, -1.6);
+  const shR = hi([-0.4, -7.4, 52]);
+  const shL = hi([-0.4, 7.4, 52]);
+  const elR = add(mul(add(shR, handR), 0.5), [-3, -4, -3]);
+  const elL = add(mul(add(shL, handL), 0.5), [-1, 3.4, -4]);
+  out.push(
+    strut(shR, elR, 1.7, 'upperR'),
+    strut(elR, handR, 1.5, 'lowerR'),
+    plate(add(elR, [0, 0, 1]), add(handR, [-1, 0, 1]), 2, 1.7, [0.8, 0.8], 'foreR', [0, 0, 1]),
+    plate(
+      add(shR, [-0.6, 2, 2.6]),
+      add(shR, [-0.6, -5, -1.4]),
+      3.6,
+      1.4,
+      [0.6, 0.8],
+      'shellR',
+      [0, 0, 1],
+    ),
+    strut(shL, elL, 1.7, 'upperL'),
+    strut(elL, handL, 1.5, 'lowerL'),
+    ...place(shoulder(1, 'shellL', pulse, 0.86), rotZ(aiming ? 0.35 : 0.1), hi([0, 5, 55.4])),
+    // the gauntlet: a long narrow plate along the forearm
+    plate(
+      add(elL, [1, 1.8, 6.4]),
+      add(elL, [3.4, 2.6, -10]),
+      3.3,
+      1.1,
+      [0.35, 0.8],
+      'l-shield',
+      [0.8, 1, 0],
+    ),
   );
   return {
     prims: out,
     decals: [],
-    ...(pose === 'shoot' && frame === 0 ? { overlays: shot(g(20.5)) } : {}),
+    ...(pose === 'shoot' && frame === 0 ? { overlays: shot(g(31.4)) } : {}),
   };
 };
 

@@ -41,6 +41,7 @@ import {
 import { bulldog, bulldogWreck, kitTurret, mule, muleWreck, reconDrone } from './support';
 import { GHOST, OUTLINE, SHADOW } from './palette';
 import { I3, mm, renderPrims, rotX, rotY } from './rig';
+import { AEGIS_SHADE, BONE_BANDS, PALE_SHADE, SHELL_BANDS, shadeOf, type ShadeSpec } from './shade';
 import {
   UNIT_ANCHOR,
   UNIT_CELL,
@@ -150,6 +151,9 @@ export interface PixelUnitSpec {
   wreck?: Build;
   /** Where the strip and the hits sit, px above the feet, when the figure's own top is the wrong place (the Plough). */
   marks?: { head: number; chest: number };
+  /** Cast shadows and depth (shade.ts), and this unit's own light bands: absent for a unit drawn the plain way. */
+  shade?: ShadeSpec;
+  bands?: readonly number[];
 }
 
 const marine = (cls: SoldierClass, cinder = false): PixelUnitSpec => ({
@@ -178,6 +182,9 @@ function unit(
 const SMALL = { cell: { w: 64, h: 64 }, anchor: { x: 32, y: 55 } };
 const TALL = { cell: { w: 64, h: 80 }, anchor: { x: 32, y: 72 } };
 
+/** How the constructs are lit (shade.ts). */
+const SHELL = { shade: AEGIS_SHADE, bands: SHELL_BANDS } as const;
+const GROWN = { shade: PALE_SHADE, bands: BONE_BANDS } as const;
 const PLOUGH_CORE_SPEC = {
   cell: { w: 144, h: 192 },
   anchor: { x: 72, y: 170 },
@@ -235,6 +242,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   warden: unit('warden', 'aegis', warden, {
     ...TALL,
+    ...SHELL,
     scale: UNIT_SCALE,
     height: [51, 64],
     shadow: { rx: 12, ry: 6 },
@@ -242,7 +250,9 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
     downedLift: 10,
   }),
   sentry: unit('sentry', 'aegis', sentry, {
-    ...TALL,
+    cell: { w: 80, h: 80 },
+    anchor: { x: 40, y: 72 },
+    ...SHELL,
     scale: UNIT_SCALE,
     height: [49, 62],
     shadow: { rx: 11, ry: 5 },
@@ -344,6 +354,7 @@ export const PIXEL_UNITS: Readonly<Record<PixelUnitKind, PixelUnitSpec>> = {
   }),
   gleaner: unit('gleaner', 'pale', gleaner, {
     ...TALL,
+    ...GROWN,
     scale: 1,
     height: [42, 54],
     shadow: { rx: 11, ry: 5 },
@@ -449,7 +460,7 @@ export function unitModel(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     const knocked = pivotModel(m, rotY(-0.24), [0, 0, spec.hitPivot]);
     return xformModel(knocked, yaw, [0, 0, 0]);
   }
-  return xformModel(build(pose, frame), yaw, [0, 0, 0]);
+  return xformModel(build(pose, frame, frame / POSE_FRAMES[pose]), yaw, [0, 0, 0]);
 }
 
 /** One frame of a unit, `spec.cell` sized with the feet on `spec.anchor`. */
@@ -463,6 +474,8 @@ export function unitFrame(spec: PixelUnitSpec, f: Facing, pose: UnitPose, frame 
     oy: spec.anchor.y - (pose === 'downed' ? spec.downedLift : 0),
     scale: spec.scale,
     decals: m.decals,
+    ...(spec.bands ? { bands: spec.bands } : {}),
+    ...(spec.shade ? { shade: shadeOf(m.prims, spec.shade) } : {}),
     ...(m.overlays ? { overlays: m.overlays } : {}),
   });
   if (spec.ghost)
