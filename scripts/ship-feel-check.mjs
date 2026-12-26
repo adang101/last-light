@@ -58,6 +58,58 @@ async function readCards(page, press) {
   }
 }
 
+/** Out to all of her, by every way there is, and back to the rooms. */
+async function wholeShip(page, h, name, tapAt) {
+  await calm(page);
+  await h.home();
+  const near = await h.view();
+  await page.keyboard.press('f');
+  await h.settle();
+  const f = await h.feel();
+  const s = f.ship;
+  const hidden = f.chrome.filter(
+    (r) => r.x < s.x + s.w && r.x + r.w > s.x && r.y < s.y + s.h && r.y + r.h > s.y,
+  );
+  const vp = await h.g(() => ({ ...window.__colony.viewport }));
+  check(
+    f.whole && s.x >= vp.x && s.x + s.w <= vp.x + vp.w && s.y >= vp.y && s.y + s.h <= vp.y + vp.h,
+    `${name}: F steps out to all of the ship`,
+    `${Math.round(s.w)}x${Math.round(s.h)} at ${f.wholeZoom.toFixed(3)}x`,
+  );
+  check(hidden.length === 0, `${name}: nothing of her is under a bar or a button`, JSON.stringify(hidden)); // prettier-ignore
+  check(!f.words, `${name}: the words over the rooms are put away`);
+  await shot(page, `${name}-whole`);
+  await page.keyboard.press('f');
+  await h.settle();
+  const again = await h.view();
+  check(
+    again.zoom === near.zoom && Math.abs(again.scrollX - near.scrollX) < 1,
+    `${name}: and back to the rooms`,
+  );
+  const zoom = page.locator('#a11y-mirror button', { hasText: /zoom/i }).first();
+  await zoom.evaluate((e) => e.click());
+  await h.settle();
+  check((await h.feel()).whole, `${name}: so does the Zoom button`);
+  const room = await h.g(() => {
+    const c = window.__colony;
+    const r = c.state.rooms.find((x) => x.type === 'hydroponics');
+    return { id: r.id, ...c.roomPoint(r.id) };
+  });
+  await tapAt(room.x, room.y);
+  await h.settle();
+  const in1 = await h.g((id) => ({ at: window.__colony.roomPoint(id), sel: window.__colony.selection }), room.id); // prettier-ignore
+  check(
+    (await h.view()).zoom === near.zoom &&
+      in1.sel === null &&
+      in1.at.x > vp.x &&
+      in1.at.x < vp.x + vp.w &&
+      in1.at.y > vp.y &&
+      in1.at.y < vp.y + vp.h,
+    `${name}: a tap on a room from there goes in to it`,
+  );
+  await h.home();
+}
+
 /** Fill these rooms' trays to the brim (all of a type when a type is given). */
 const fillTrays = (page, ids, amount = 0) =>
   page.evaluate(
@@ -126,6 +178,14 @@ const helpers = (page) => {
   return {
     g,
     settle,
+    /** The view the ship opens at (F, from there, steps out to all of her). */
+    home: async () => {
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press('f');
+        await settle();
+        if (!(await page.evaluate(() => window.__colony.feel().whole))) return;
+      }
+    },
     view: () => g(() => ({ ...window.__colony.view })),
     feel: () => g(() => window.__colony.feel()),
     state: () => g(() => window.__colony.state),
@@ -302,13 +362,17 @@ const started = Date.now();
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await h.settle();
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 40), window.__colony.scene.applyView()),
   );
 
   // the edges give softly and spring back
+  const left = (await h.feel()).bounds.x;
+  await h.g(
+    (x) => ((window.__colony.scene.cam.view.scrollX = x + 40), window.__colony.scene.applyView()),
+    left,
+  );
   const edge = await h.bare();
   await page.mouse.move(edge.x, edge.y);
   await page.mouse.down();
@@ -321,14 +385,15 @@ const started = Date.now();
   await h.settle();
   const back = await h.view();
   check(
-    pulled.scrollX < -5 && pulled.scrollX > -95 / pulled.zoom && Math.abs(back.scrollX) < 1,
+    pulled.scrollX < left - 5 &&
+      pulled.scrollX > left - 95 / pulled.zoom &&
+      Math.abs(back.scrollX - left) < 1,
     'the edge gives and springs back',
     `${pulled.scrollX.toFixed(0)} then ${back.scrollX.toFixed(0)}`,
   );
 
   // wheel: continuous, towards the pointer, settling on a crisp step
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   const at = { x: 500, y: 520 };
   await page.mouse.move(at.x, at.y);
   const world = () =>
@@ -393,8 +458,7 @@ const started = Date.now();
     'a trackpad pinch zooms',
     `${t1.zoom} to ${(await h.view()).zoom}`,
   );
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
 
   // hover: the cursor and the card
   await calm(page);
@@ -428,8 +492,7 @@ const started = Date.now();
 
   // carry: picked up on the first movement, dropped to assign
   await calm(page);
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   // make one free post: somebody steps out of a room that is on screen
   const freed = await h.g(() => {
     const c = window.__colony;
@@ -563,8 +626,7 @@ const started = Date.now();
 
   // a panel lies over the ship and moves no room
   await calm(page);
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   const still = await h.roomPoints();
   const click = await h.g(() => {
     const c = window.__colony;
@@ -692,8 +754,7 @@ const started = Date.now();
   // the keys
   await calm(page);
   await page.mouse.move(5, 300);
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   const home = await h.view();
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 0), window.__colony.scene.applyView()),
@@ -727,8 +788,7 @@ const started = Date.now();
     ['q', 'e'],
     ['-', '+'],
   ]) {
-    await page.keyboard.press('f');
-    await h.settle();
+    await h.home();
     const z = (await h.view()).zoom;
     await page.keyboard.press(inn);
     await h.settle();
@@ -843,6 +903,7 @@ const started = Date.now();
       await page.mouse.up();
     }),
   );
+  await wholeShip(page, h, 'desk', (x, y) => page.mouse.click(x, y));
   await context.close();
 }
 
@@ -938,9 +999,8 @@ const started = Date.now();
   );
 
   // back to the opening view: after the pinch a room can be wider than the phone
-  await page.keyboard.press('f');
   await calm(page);
-  await h.settle();
+  await h.home();
   const room = await h.g(() => {
     const c = window.__colony;
     for (const r of c.state.rooms) {
@@ -981,6 +1041,7 @@ const started = Date.now();
       await touch('touchEnd', []);
     }),
   );
+  await wholeShip(page, h, 'phone', (x, y) => page.touchscreen.tap(x, y));
   await context.close();
 }
 

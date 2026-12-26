@@ -11,6 +11,8 @@ const MASTS = 60;
 /** Give up this much of the rooms' size to have all of her on screen for good, and never more than the second. */
 const FOR_ALL = 0.74;
 const FOR_MORE = 0.92;
+/** What a phone keeps under the rooms for a line of words, so that it does not lie on the lowest deck, px. */
+const PROMPT = 34;
 /** The least height the enemy is given over her guns, px. */
 const ENEMY = 176;
 
@@ -27,7 +29,7 @@ export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: nu
   const fit = Math.min(vp.w / (g.w + 80), vp.h / (g.h + 100));
   // the rooms whole where that stays readable, else near enough to read, and panned;
   // three decks on a short screen are seen whole rather than large
-  const floor = lay.kind === 'desktop' ? (layers > 2 ? 0.5 : 0.62) : 0.55;
+  const floor = lay.kind === 'desktop' ? (layers > 2 ? 0.5 : 0.62) : layers > 2 ? 0.48 : 0.55;
   const near = Math.min(1.5, Math.max(floor, fit));
   if (lay.kind !== 'desktop') return near;
   // her whole length; on a low screen the tower's head may stand off the top for it
@@ -85,7 +87,7 @@ export function roomsView(
     ember.y + (desktop ? 40 : 26),
     desktop ? lay.enemy.y + lay.enemy.h + (g.y - gunsTop(hull)) * zoom : 0,
   );
-  const least = desktop ? Math.min(56, (hull.doors[0]!.y + 14 - g.y - g.h) * zoom) : 20;
+  const least = desktop ? Math.min(56, (hull.doors[0]!.y + 14 - g.y - g.h) * zoom) : PROMPT;
   const under = Math.max(least, Math.min((hull.keel - g.y - g.h) * zoom + 6, foot - clear - g.h * zoom)); // prettier-ignore
   return { zoom, scrollX, scrollY: g.y + g.h - (view.h - under) / zoom };
 }

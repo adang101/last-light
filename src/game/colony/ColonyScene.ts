@@ -145,7 +145,15 @@ import {
 } from './pixelArt';
 import { ColonySky } from './ColonySky';
 import { HullView, prepareHull } from './HullView';
-import { boundsAt, hullLook, roomsBounds, sealedDecks, seesWhole, wholeView } from './shipHull';
+import {
+  boundsAt,
+  hullLook,
+  roomsBounds,
+  sealedDecks,
+  seesWhole,
+  shipBox,
+  wholeView,
+} from './shipHull';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
 import { planActors } from './colonyActors';
@@ -4126,6 +4134,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     return seesWhole(this.zoomTarget(), this.wholeNow().zoom, zoomLevels()[0]!);
   }
 
+  /** A world box on the screen. */
+  private onScreen(r: Rect): Rect {
+    const a = worldToScreen(this.view, this.viewport, r.x, r.y);
+    return { x: a.x, y: a.y, w: r.w * this.view.zoom, h: r.h * this.view.zoom };
+  }
+
   /** Close in on the rooms at a point of the ship. */
   private closeIn(x: number, y: number): void {
     const zoom = this.openZoom;
@@ -5270,6 +5284,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         bounds: scene.worldAt(scene.view.zoom),
         whole: scene.whole,
         wholeZoom: scene.wholeNow().zoom,
+        words: scene.layerNotes.visible,
+        ship: scene.onScreen(shipBox(scene.state.layersOpen)),
+        chrome: [scene.cluster.rect, ...(scene.story?.chipRects() ?? [])],
+        hullKey: scene.hull.painted,
       }),
       get viewport() {
         return scene.viewport;

@@ -150,8 +150,6 @@ export class HullView {
   private whole = 0;
   private dpr = 1;
   private live = true;
-  /** Longest a piece has held the main thread, ms (for checks). */
-  slowest = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -164,6 +162,11 @@ export class HullView {
     scene.events.once('shutdown', () => (this.live = false));
     this.build();
     this.sync(look);
+  }
+
+  /** Which outline is up (for checks). */
+  get painted(): string {
+    return this.shown;
   }
 
   /** The state changed: other wounds, or another outline. */
