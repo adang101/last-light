@@ -8,6 +8,7 @@ import { hangarTheme } from '../../src/game/pixel/boardThemes';
 import { PixelBuffer } from '../../src/game/pixel/buffer';
 import { BATTLE_ICONS, battleIcon } from '../../src/game/pixel/icons/battleIcons';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
+import { hullShape } from '../../src/game/pixel/ember/cutawayShape';
 import { PALETTE, ROCK, TRANSPARENT } from '../../src/game/pixel/palette';
 import {
   COLONIST_H,
@@ -294,6 +295,22 @@ describe('the Ember round her rooms', () => {
     expect(span(x + 200)[0]).toBeLessThan(engines[0] as number); // the tower
     expect(foot - top).toBeLessThan(((root[1] as number) - (root[0] as number)) * 0.75);
     expect(solid).toBeLessThan(foot - top - 20); // open between the jaws
+  });
+
+  it('stays long and lean however many decks she has, and closes under the sealed ones', () => {
+    for (const layers of [3, 4, 5, 7]) {
+      const l = emberBattleLayout({ cells: 10, layers });
+      expect(l.w / l.h, `${layers} decks`).toBeGreaterThan(2.4);
+    }
+    const s = hullShape(1872, 1216, 2);
+    const wide = (y: number): number => {
+      const at = s.keel.flatMap((a, i) => {
+        const b = s.keel[(i + 1) % s.keel.length] as (typeof s.keel)[number];
+        return a[1] <= y !== b[1] <= y ? [a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])] : [];
+      });
+      return Math.max(...at) - Math.min(...at);
+    };
+    expect(wide(1220)).toBeLessThan(wide(s.live + 120) * 0.75);
   });
 
   it('puts the muzzles on the hull and the doors in the gallery, for any ship', () => {

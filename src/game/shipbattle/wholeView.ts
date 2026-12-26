@@ -11,9 +11,14 @@ const MASTS = 60;
 /** Give up this much of the rooms' size to have all of her on screen for good, and never more than the second. */
 const FOR_ALL = 0.74;
 const FOR_MORE = 0.92;
+/** The least height the enemy is given over her guns, px. */
+const ENEMY = 176;
 
 export const wholeZoom = (hull: EmberBattleLayout, view: Rect): number =>
   Math.min(1.5, view.w / hull.w, view.h / (hull.h - MASTS));
+
+/** The top of the deck gun that stands highest. */
+const gunsTop = (hull: EmberBattleLayout): number => Math.min(...hull.guns.map((q) => q.y)) - 20;
 
 /** The zoom the rooms are worked at. */
 export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: number): number {
@@ -27,7 +32,11 @@ export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: nu
   if (lay.kind !== 'desktop') return near;
   // her whole length; on a low screen the tower's head may stand off the top for it
   const whole = lay.view.w / hull.w;
-  return whole >= near * FOR_ALL ? Math.min(near, whole) : near * FOR_MORE;
+  const zoom = whole >= near * FOR_ALL ? Math.min(near, whole) : near * FOR_MORE;
+  // on a low screen a little more, so that the enemy over her guns stays large enough to aim at
+  const { view, enemy } = lay;
+  const open = view.y + view.h - enemy.y - ENEMY - 50;
+  return Math.min(zoom, Math.max(0.55, open / (g.h + g.y - gunsTop(hull))));
 }
 
 /** All of her in the middle of the view. */
@@ -38,6 +47,13 @@ export function wholeView(hull: EmberBattleLayout, view: Rect): View {
     scrollX: hull.w / 2 - view.w / zoom / 2,
     scrollY: Math.max(0, hull.h - view.h / zoom) - Math.max(0, view.h / zoom - hull.h) / 2,
   };
+}
+
+/** Where the enemy is drawn: on a desktop over the Ember's deck guns, and never on them, as the rooms are seen. */
+export function enemyArea(hull: EmberBattleLayout, lay: BattleLayout, rooms: View): Rect {
+  if (lay.kind !== 'desktop') return lay.enemy;
+  const guns = lay.view.y + (gunsTop(hull) - rooms.scrollY) * rooms.zoom;
+  return { ...lay.enemy, h: Math.max(ENEMY, Math.min(lay.enemy.h, guns - lay.enemy.y)) };
 }
 
 /** The rooms, with as much of the ship round them as there is place for. `focus` is the Bridge's middle. */
@@ -61,10 +77,16 @@ export function roomsView(
     // the rooms, and the engines and the tower behind them rather than the empty flank ahead
     scrollX = Math.min(g.x - 10, Math.max(0, g.x + g.w + 24 - sees));
   }
-  // the keel shows under the rooms as far as they stay clear of what is over them
+  // the keel shows under the rooms as far as they stay clear of what is over them, and on a desktop as far as her deck guns
+  // stay clear of the enemy; the gallery is always in sight
   const foot = view.y + view.h;
-  const clear = ember.y + (lay.kind === 'desktop' ? 40 : 26);
-  const under = Math.max(20, Math.min((hull.keel - g.y - g.h) * zoom + 6, foot - clear - g.h * zoom)); // prettier-ignore
+  const desktop = lay.kind === 'desktop';
+  const clear = Math.max(
+    ember.y + (desktop ? 40 : 26),
+    desktop ? lay.enemy.y + lay.enemy.h + (g.y - gunsTop(hull)) * zoom : 0,
+  );
+  const least = desktop ? Math.min(56, (hull.doors[0]!.y + 14 - g.y - g.h) * zoom) : 20;
+  const under = Math.max(least, Math.min((hull.keel - g.y - g.h) * zoom + 6, foot - clear - g.h * zoom)); // prettier-ignore
   return { zoom, scrollX, scrollY: g.y + g.h - (view.h - under) / zoom };
 }
 

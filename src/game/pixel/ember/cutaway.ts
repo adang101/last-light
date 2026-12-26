@@ -26,6 +26,7 @@ import {
 import type { Pt } from '../shipbattle/sculpt';
 import { hash } from '../tiles';
 import { hullShape, type Bell, type HullShape } from './cutawayShape';
+import { cluster, fittings } from './fittings';
 import { stencil, stencilWidth, undyingFlame } from './marks';
 import { G, Plater, tone, Z } from './plater';
 
@@ -41,6 +42,8 @@ export interface HullPaint {
   /** The block of rooms, the lift with it, px. */
   iw: number;
   ih: number;
+  /** How many of the lowest decks are sealed: wrecked bays in her belly, which closes over their ends. */
+  sealed?: number;
   /** Half built. */
   half?: boolean;
   /** Deck guns, by where they stand along the rooms. */
@@ -75,7 +78,7 @@ export function pictureSize(s: HullShape): { w: number; h: number; x: number; y:
 
 /** How far the hole runs on past the last room on each deck. */
 function bays(s: HullShape): number[] {
-  const decks = Math.round((s.ih - ROOM) / PITCH) + 1;
+  const decks = Math.round((s.live - ROOM) / PITCH) + 1;
   const bow = s.tip - s.iw;
   return Array.from({ length: decks }, (_, l) =>
     R(bow * (l === 0 ? 0.13 : l === decks - 1 ? 0.075 : 0.17 - 0.05 * hash(l, 3, 7))),
@@ -90,7 +93,7 @@ function topCut(s: HullShape, i: number, n: number): number {
 
 /** The hole's edge, `e` px outside the cut: it steps with the plates it was cut through. */
 function opening(s: HullShape, k: number, e: number): Pt[] {
-  const { iw, ih } = s;
+  const { iw, live: ih } = s;
   const pts: Pt[] = [];
   const c = 7;
   // along the top
@@ -203,12 +206,12 @@ export function paintHull(o: HullPaint): HullPicture {
 
 /** The same in steps, so that a loading screen can draw a frame between them. */
 export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
-  const s = hullShape(o.iw, o.ih);
-  const { iw, ih } = s;
+  const s = hullShape(o.iw, o.ih, o.sealed);
+  const { iw, live: ih } = s;
   const half = o.half ?? false;
   const size = pictureSize(s);
   const p = new Plater(size.w, size.h, size.x, size.y);
-  const k = 0.55 + (0.45 * ih) / 316;
+  const { k } = s;
   const u = (v: number): number => R(v * k);
   const bow = s.tip - iw;
   const bl = (s.block[0] as Pt)[0];
@@ -391,13 +394,20 @@ export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
   const kd = (s.keel[4] as Pt)[1] - (s.keel[0] as Pt)[1];
   const [k0, k1, ky] = [(s.keel[0] as Pt)[0], (s.keel[1] as Pt)[0], (s.keel[0] as Pt)[1]];
   const bays_ = Math.max(4, R((k1 - k0) / (u(100) + 20)));
-  for (let i = 1; i < bays_; i++) {
+  for (let i = 1; i < (s.wreck ? 0 : bays_); i++) {
     const x = k0 + ((k1 - k0) * i) / bays_;
     p.seam(x, ky + 4, x, ky + kd - 5);
     p.seam(x + 1, ky + 4, x + 1, ky + kd - 5, 1);
     if (i % 2) stencilOn(p, String(10 + i), x + 8, ky + kd - u(18), G(4), k > 1.2 ? 2 : 1);
   }
-  for (let r = 0; r < 4; r++)
+  if (s.wreck) {
+    // the sleepers' lights in the foot of the belly
+    const [a, z] = [(s.keel[4] as Pt)[0] + u(16), (s.keel[3] as Pt)[0] - u(10)];
+    for (let r = 0; r < 3; r++)
+      for (let x = a; x < z; x += 6)
+        if (hash(x, r, 17) > 0.3) p.rect(x, s.ih + u(16) + r * u(8), 2, 2, tone(AMBER, 1));
+  }
+  for (let r = 0; r < (s.wreck ? 0 : 4); r++)
     for (let x = k0 + u(34); x < k1 - u(40); x += 6) {
       const y = ky + R(kd * 0.26) + r * u(9);
       const h = hash(x, r, 17);
@@ -406,6 +416,9 @@ export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
     }
 
   yield;
+  fittings(p, s, k, deckLines);
+  yield;
+
   // --- half built: the plate that is not on yet -----------------------------------------------------------------------
   if (half) unfinished(p, s, k, deckLines);
 
@@ -414,6 +427,42 @@ export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
   cutaway(p, s, k, half);
 
   yield;
+  if (s.wreck) {
+    const hole = s.wreck;
+    const mid = hole.reduce((a, q) => [a[0] + q[0] / 6, a[1] + q[1] / 6] as const, [0, 0] as const);
+    const grow = (e: number): Pt[] =>
+      hole.map((q) => [q[0] + Math.sign(q[0] - mid[0]) * e, q[1] + Math.sign(q[1] - mid[1]) * e]);
+    p.slab(grow(9), { tone: 3, c: 2 });
+    p.slab(grow(4), { tone: 1, c: 2 });
+    const lo = new Map<number, number>();
+    const hi = new Map<number, number>();
+    p.fill(hole, (x, y) => {
+      p.put(x, y, TRANSPARENT);
+      if (!lo.has(x)) lo.set(x, y);
+      hi.set(x, y);
+    });
+    // the frames that held, with the belt of plate still on them: she is torn open between them
+    for (let x = R(iw * 0.21), i = 0; x < iw; x += 440, i++) {
+      const w = 38 + R(20 * hash(i, 5, 7));
+      const [t0, t1] = [lo.get(x), lo.get(x + w)];
+      const [f0, f1] = [hi.get(x), hi.get(x + w)];
+      if (t0 === undefined || t1 === undefined || f0 === undefined || f1 === undefined) continue;
+      p.slab(
+        [
+          [x, t0 - 3],
+          [x + w, t1 - 3],
+          [x + w, f1 + 4],
+          [x, f0 + 4],
+        ],
+        { tone: 2, c: 3 },
+      );
+      const mid = (t0 + Math.min(f0, f1)) / 2;
+      const jag = 12 + R(40 * hash(i, 9, 7));
+      p.slab([[x - jag, mid - 15], [x + w + 40, mid - 15], [x + w + 26, mid], [x + w + 48, mid + 16], [x - jag + 18, mid + 16], [x - jag + 8, mid + 3]], { tone: 3, c: 3, drop: 2 }); // prettier-ignore
+      cluster(p, x + 2, mid - 10, w + 20, 12, 200 + i);
+    }
+  }
+
   // --- what stands on her ------------------------------------------------------------------------------------------------
   const gk = gunScale(k);
   for (const g of o.guns) gun(p, g.x, s.dorsal(g.x - 50 * gk) - R(23 * gk), gk);
@@ -425,7 +474,7 @@ export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
   yield;
   lights(p, s, k, bl, by0);
   outline(p);
-  // the rooms' own box is left open
+  // the rooms' own box is left open, and the wrecked bays'
   for (let y = 0; y < ih; y++) {
     const i = p.at(0, y);
     p.b.px.fill(TRANSPARENT, i, i + iw);
@@ -433,8 +482,6 @@ export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
   return { b: p.b, x: size.x, y: size.y };
 }
 
-export const gunScale = (k: number): number => Math.min(1.5, 0.35 + 0.65 * k);
-export const hullScale = (ih: number): number => 0.55 + (0.45 * ih) / 316;
 /** The Dawnbreaker's mouth: just inside the lower jaw's tip. */
 export const dawnMuzzle = (s: HullShape): number => s.gap.x1 - 24;
 
@@ -549,8 +596,8 @@ function unfinished(
   p.strip([lie(0.76, -2), [s.tip + 4, s.dorsal(s.tip) - 4], [s.tip + 4, gap.y0 + 2], [J(0.73), gap.y0 + 2]], { pitch: u(26), lean: 0.35 }); // prettier-ignore
   p.strip([lie(0.215, -2), lie(0.43, -2), lie(0.395, u(46)), lie(0.215, u(40))], { pitch: u(28), lean: 0.3 }); // prettier-ignore
   // the lower jaw is only a keelson and its frames
-  p.strip([[J(0.44), gap.y1 - 1], [s.tip, gap.y1 - 1], [s.tip, s.ih + 60], [J(0.4), s.ih + 60]], { pitch: u(26), lean: -0.3 }); // prettier-ignore
-  p.strip([[J(0.14), gap.y1 + u(62)], [J(0.3), gap.y1 + u(56)], [J(0.3), s.ih + 60], [J(0.14), s.ih + 60]], { pitch: u(26) }); // prettier-ignore
+  p.strip([[J(0.44), gap.y1 - 1], [s.tip, gap.y1 - 1], [s.tip, s.live + 60], [J(0.4), s.live + 60]], { pitch: u(26), lean: -0.3 }); // prettier-ignore
+  p.strip([[J(0.14), gap.y1 + u(62)], [J(0.3), gap.y1 + u(56)], [J(0.3), s.live + 60], [J(0.14), s.live + 60]], { pitch: u(26) }); // prettier-ignore
   // runs of the dorsal armour
   const belt = (a: number, b: number): void =>
     p.strip([[iw * a, s.dorsal(iw * a) - 3], [iw * b, s.dorsal(iw * b) - 3], [iw * b, s.dorsal(iw * b) + u(60)], [iw * a, s.dorsal(iw * a) + u(60)]], { pitch: u(27) }); // prettier-ignore
@@ -619,7 +666,7 @@ function scaffold(p: Plater, s: HullShape, k: number): void {
 
 /** The hole, its lip and what is seen in it beside the rooms. */
 function cutaway(p: Plater, s: HullShape, k: number, half: boolean): void {
-  const { iw, ih } = s;
+  const { iw, live: ih } = s;
   // the lip: plate cut back in two steps, thicker plates left standing on some runs of it
   p.slab(opening(s, k, 13), { tone: 3, c: 2 });
   const n = Math.max(3, R(iw / 190));
@@ -714,3 +761,5 @@ function outline(p: Plater): void {
   }
   for (const i of add) px[i] = OUTLINE;
 }
+
+export const gunScale = (k: number): number => Math.min(1.5, 0.35 + 0.65 * k);

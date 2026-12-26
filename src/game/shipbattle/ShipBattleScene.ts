@@ -60,7 +60,7 @@ import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
 import { ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
-import { between, roomsView, roomsZoom, wholeView } from './wholeView';
+import { between, enemyArea, roomsView, roomsZoom, wholeView } from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
 import type { WingField } from '../pixel/shipbattle/wing';
@@ -288,7 +288,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.enemy = new EnemyView(
       this,
       this.view,
-      this.lay.enemy,
+      enemyArea(this.geo.hull, this.lay, this.roomsView()),
       (i) => this.tapEnemy(i),
       (i) => this.hoverEnemy(i),
     );

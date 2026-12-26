@@ -38,7 +38,13 @@ export interface Bell {
 
 export interface HullShape {
   iw: number;
+  /** The height of all the decks, and of those that are open. */
   ih: number;
+  live: number;
+  /** How large the parts are drawn. */
+  k: number;
+  /** The hole over the sealed decks, or null: whoever shows her draws the wrecked bays behind it. */
+  wreck: Pt[] | null;
   /** Everything the ship covers, art px round the rooms' corner. */
   x0: number;
   y0: number;
@@ -82,10 +88,29 @@ export function along(line: readonly Pt[], x: number): number {
   return (line[line.length - 1] as Pt)[1];
 }
 
-export function hullShape(iw: number, ih: number, p: Proportions = PROPORTIONS): HullShape {
+/** Up to three decks she grows as she is; past that the tower, the terraces and the overhangs hardly do, and the bow does. */
+const THREE = 496;
+const PITCH = 180;
+/** How large her parts are drawn, for a hull whose open decks are `live` px high. */
+export const hullScale = (live: number): number =>
+  0.55 + (0.45 * (Math.min(live, THREE) + Math.max(0, live - THREE) * 0.3)) / 316;
+
+/**
+ * `total` is the height of all the decks; the `sealed` lowest of them lie in the belly, which runs in under them to a
+ * narrow foot and closes over their ends.
+ */
+export function hullShape(
+  iw: number,
+  total: number,
+  sealed = 0,
+  p: Proportions = PROPORTIONS,
+): HullShape {
+  const ih = total - sealed * PITCH;
   // detail grows slower than the ship: a deeper ship is a bigger ship, not a nearer one
-  const k = 0.55 + (0.45 * ih) / 316;
-  const bow = R(Math.max(p.bow * iw, p.bowDepth * ih + 130));
+  const k = hullScale(ih);
+  const tall = Math.max(0, ih - THREE);
+  const sunk = total - ih;
+  const bow = R(Math.max(p.bow * iw, p.bowDepth * Math.min(ih, THREE) + 130) + tall * 1.9 + sunk * 0.5); // prettier-ignore
   const tip = iw + bow;
   const t1 = -R(98 * k);
   const t2 = -R(66 * k);
@@ -168,7 +193,7 @@ export function hullShape(iw: number, ih: number, p: Proportions = PROPORTIONS):
   const k0 = R(iw * 0.19);
   const k1 = R(iw * 0.8);
   const kd = R(76 * k);
-  const keel: Pt[] = [
+  const box: Pt[] = [
     [k0, b2],
     [k1, b2],
     [k1 - R(kd * 0.25), b2 + R(kd * 0.5)],
@@ -176,13 +201,39 @@ export function hullShape(iw: number, ih: number, p: Proportions = PROPORTIONS):
     [k0 + R(kd * 0.55), b2 + kd],
     [k0 + R(kd * 0.1), b2 + R(kd * 0.55)],
   ];
+  // with sealed decks over it the keel is the foot of a deep belly, long at the top, swept in from both ends
+  const foot0 = total + R(44 * k);
+  const dep = foot0 - b2;
+  const [q0, q1] = [R(iw * 0.05) + (b2 - b1), iw - R(iw * 0.01)];
+  const sweep = Math.min(1.25, (iw * 0.52) / dep);
+  const keel: Pt[] = !sealed
+    ? box
+    : [
+        [q0, b2],
+        [q1, b2],
+        [q1 - R(dep * sweep * 0.3), b2 + R(dep * 0.42)],
+        [q1 - R(dep * sweep), foot0],
+        [q0 + R(dep * 0.4), foot0],
+        [q0 + R(dep * 0.12), b2 + R(dep * 0.5)],
+      ];
+  const g = R(62 * k);
+  const wreck: Pt[] | null = !sealed
+    ? null
+    : [
+        [q0 + g, b2 + R(g * 0.7)],
+        [q1 - R(g * 1.5), b2 + R(g * 0.7)],
+        [q1 - R(dep * sweep * 0.3) - R(g * 1.2), b2 + R(dep * 0.42) - 4],
+        [q1 - R(dep * sweep) + R((40 * k * sweep * 0.7) / 0.58) - R(g * 1.4), total + 3],
+        [q0 + R(dep * 0.4) - R(28 * k * 0.5) + g, total + 3],
+        [q0 + R(dep * 0.12) + g, b2 + R(dep * 0.5)],
+      ];
   // --- aft: the block, taller than the hull at both ends, a collar between them ---
-  const bw = R(p.block * ih + 84);
+  const bw = R(p.block * Math.min(ih, THREE) + tall * 0.4 + 84);
   const br = neck - 6;
   const bl = br - bw;
-  const over = R(ih * p.over + 18);
+  const over = R((Math.min(ih, THREE) + tall * 0.2) * p.over + 18);
   const by0 = t1 - over;
-  const by1 = b1 + R(over * 1.35);
+  const by1 = b1 + R(over * 1.35) + R(sunk * 0.16);
   const c = R(24 * k);
   const block: Pt[] = [
     [bl, by0 + c * 1.6],
@@ -274,11 +325,14 @@ export function hullShape(iw: number, ih: number, p: Proportions = PROPORTIONS):
   ];
   return {
     iw,
-    ih,
+    ih: total,
+    live: ih,
+    k,
+    wreck,
     x0: bl - R(44 * k) - 2,
     y0: (masts[0] as { y0: number }).y0 - 3,
     x1: tip + 2,
-    y1: Math.max(b2 + kd, pb + ph, by1 + fh) + 3,
+    y1: Math.max(b2 + kd, sealed ? foot0 : 0, pb + ph, by1 + fh) + 3,
     terraces: [
       { x: e1, y: t1 },
       { x: e2, y: t2 },

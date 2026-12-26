@@ -24,7 +24,13 @@ import {
   cellBox,
 } from '../../src/game/shipbattle/geometry';
 import { battleLayout } from '../../src/game/shipbattle/layout';
-import { between, roomsView, roomsZoom, wholeView } from '../../src/game/shipbattle/wholeView';
+import {
+  between,
+  enemyArea,
+  roomsView,
+  roomsZoom,
+  wholeView,
+} from '../../src/game/shipbattle/wholeView';
 import { emberBattleLayout } from '../../src/game/pixel/shipbattle/emberHull';
 import { BARK_GAP_MS, LINE_MS, Teach } from '../../src/game/shipbattle/teach';
 import type { Rect } from '../../src/game/colony/layout';
@@ -109,6 +115,23 @@ describe('the views of the Ember', () => {
         // the last deck stands over the foot of the view
         const foot = (hull.inner.y + hull.inner.h - v.scrollY) * zoom;
         expect(foot).toBeLessThanOrEqual(lay.view.h - 19);
+      }
+  });
+  it('keeps the enemy off her deck guns on a desktop, and large enough to aim at', () => {
+    for (const [w, h] of [
+      [1440, 900],
+      [1280, 720],
+      [1920, 1080],
+    ] as const)
+      // prettier-ignore
+      for (const g of grids.slice(0, 2)) {
+        const hull = emberBattleLayout(g);
+        const lay = battleLayout(w, h);
+        const v = roomsView(hull, lay, roomsZoom(hull, lay, g.layers), null);
+        const e = enemyArea(hull, lay, v);
+        const gun = lay.view.y + (Math.min(...hull.guns.map((q) => q.y)) - v.scrollY) * v.zoom;
+        expect(e.h).toBeGreaterThanOrEqual(176);
+        expect(e.y + e.h).toBeLessThanOrEqual(gun + 10);
       }
   });
   it('goes from one view to the other without a jump', () => {
