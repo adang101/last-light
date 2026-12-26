@@ -133,8 +133,10 @@ check((await rooms()) === before + 1, `a room is built (${before} -> ${before + 
 await shot('built');
 
 // the fire in Quarters: its sheet's buttons send the crew
+await page.keyboard.press('Escape');
+await wait(800);
 await toBoard();
-for (const key of 'Left Left Left Left Up Down Right Left Left Down Left'.split(' ')) {
+for (const key of 'Left Left Left Left Down Left Left Left Up Down Left Left Right Left'.split(' ')) {
   await page.keyboard.press(`Arrow${key}`);
   await wait(500);
   if (/quarters/i.test(await heading())) break;
