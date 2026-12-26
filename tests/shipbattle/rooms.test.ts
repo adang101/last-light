@@ -55,7 +55,7 @@ describe('ship battle: the rooms', () => {
     giveOrder(s, { type: 'power', system: 'engines', pips: 3 });
     expect(shipBattleView(s).ember.evasion).toBe(slow + 24);
     stepShipBattle(s);
-    expect(s.jump - first).toBe(first + 3);
+    expect(s.jump - first).toBe(first + 9);
   });
 
   it('Barracks: gun crews charge the deck guns faster, and nothing else', () => {
@@ -105,7 +105,7 @@ describe('ship battle: the rooms', () => {
       const s = quiet(battle());
       arrange(s);
       s.hull = 5;
-      steps(s, 1200);
+      steps(s, 1600);
       return s.hull - 5;
     };
     const crewed = mended(() => {});
@@ -153,5 +153,28 @@ describe('ship battle: the rooms', () => {
     steps(without, 30);
     steps(out, 30);
     expect(out.enemy.weapons[0]!.charge).toBeLessThan(without.enemy.weapons[0]!.charge);
+  });
+});
+
+describe('ship battle: hazards', () => {
+  it('crew in the room beat boarders, and nobody is hurt once they are gone', () => {
+    const s = quiet(battle());
+    const r = room(s, 'mine_shaft');
+    r.boarders = 800;
+    steps(s, 100);
+    expect(r.boarders).toBe(0);
+    const hurt = s.crew.filter((p) => p.roomId === r.id).map((p) => p.health);
+    expect(Math.min(...hurt)).toBeLessThan(1000);
+    steps(s, 20);
+    expect(s.crew.filter((p) => p.roomId === r.id).map((p) => p.health)).toEqual(hurt);
+  });
+
+  it('a Salvage Bay with nobody in it still mends the hull, slowly', () => {
+    const s = quiet(battle());
+    empty(s, 'mine_shaft');
+    s.hull = 5;
+    steps(s, 2000);
+    expect(s.hull).toBeGreaterThan(5);
+    expect(s.hull).toBeLessThan(10);
   });
 });

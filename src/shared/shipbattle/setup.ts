@@ -4,13 +4,12 @@ import { TRAITS } from '../../data/colony/traits';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import {
   FULL,
-  HULL_BASE,
-  HULL_MAX_ROOMS,
-  HULL_PER_ROOM,
+  HULL,
   MAX_CREW,
   MAX_ROOMS,
   ROOM_ROLE,
   SKILL_NORM,
+  SPARE_HANDS,
   WING_SIZE,
   WORTH_MAX,
   WORTH_MIN,
@@ -61,8 +60,8 @@ export interface SetupOptions {
 }
 
 /**
- * The battle this colony would fight. Crew aboard and well take part: those at a post stand in their room, soldiers in
- * the Barracks, everyone else in Quarters, and where there is no place they shelter wherever there is one.
+ * The battle this colony would fight. Of the crew aboard and well, everyone at a post stands in their room, soldiers
+ * in the Barracks, and `SPARE_HANDS` of the idle wait in Quarters as a damage party; the other idle stay below.
  */
 export function shipBattleSetup(
   colony: ColonyState,
@@ -77,10 +76,12 @@ export function shipBattleSetup(
   const count = new Map<string, number>(rooms.map((r) => [r.id, 0]));
   const hasSpace = (r: SetupRoom): boolean => (count.get(r.id) as number) < holdsOf(r);
   const posted = (c: Colonist): boolean => c.roomId !== null && count.has(c.roomId);
-  const able = colony.colonists
+  const barracks = rooms.some((r) => r.role === 'barracks');
+  const stationed = (c: Colonist): boolean => posted(c) || (barracks && c.soldier?.active === true);
+  const well = colony.colonists
     .filter((c) => isAboard(colony, c) && !isInjured(c, colony.minute))
-    .sort((a, b) => Number(posted(b)) - Number(posted(a)) || numeric(a.id) - numeric(b.id))
-    .slice(0, MAX_CREW);
+    .sort((a, b) => Number(stationed(b)) - Number(stationed(a)) || numeric(a.id) - numeric(b.id));
+  const able = well.slice(0, well.filter(stationed).length + SPARE_HANDS).slice(0, MAX_CREW);
   const crew: SetupPerson[] = [];
   for (const c of able) {
     const soldier = c.soldier?.active === true;
@@ -104,7 +105,7 @@ export function shipBattleSetup(
       worth: worthOf(c, room),
     });
   }
-  const hullMax = HULL_BASE + HULL_PER_ROOM * Math.min(HULL_MAX_ROOMS, rooms.length);
+  const hullMax = HULL;
   return {
     enemy,
     rooms,

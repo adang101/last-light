@@ -95,6 +95,8 @@ export interface WeaponState {
 export interface EnemyRoomState {
   kind: EnemyRoomKind;
   integrity: number;
+  /** At 0, and until mended part of the way: what it does is gone. */
+  wrecked: boolean;
 }
 
 export interface EnemyWeaponState {
@@ -125,6 +127,7 @@ export type BattleEvent =
   | { type: 'room_wrecked'; roomId: string }
   | { type: 'room_mended'; roomId: string }
   | { type: 'enemy_room_wrecked'; room: number }
+  | { type: 'enemy_room_mended'; room: number }
   | { type: 'crew_down'; personId: string }
   | { type: 'crew_up'; personId: string }
   | { type: 'vent'; roomId: string; open: boolean }
@@ -156,6 +159,8 @@ export interface ShipBattleState {
   wingAboard: number;
   wing: number;
   wingAt: number | null;
+  /** Wear on the craft that will be lost next (the scripted fight). */
+  wingWear: number;
   dawnShots: number;
   lancesAt: number | null;
   lanceRooms: string[];

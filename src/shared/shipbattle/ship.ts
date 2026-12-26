@@ -6,6 +6,11 @@ import {
   EVASION_MAX,
   EVASION_PER_BRIDGE_WORTH,
   EVASION_PER_ENGINE_PIP,
+  JUMP_BRIDGE_EMPTY,
+  JUMP_HANDS,
+  JUMP_PER_ENGINE_PIP,
+  JUMP_PER_HAND,
+  JUMP_REACTOR_FLOOR,
   FLAK_PIPS_PER_LAYER,
   HALF_WORKING_AT,
   PIPS_BASE,
@@ -132,7 +137,7 @@ export function weaponPowered(id: WeaponId, power: Record<PowerSystem, number>):
 export function enemyWorks(s: ShipBattleState, kind: string): number {
   const r = s.enemy.rooms.find((x) => x.kind === kind);
   if (!r) return 1;
-  if (r.integrity <= 0) return 0;
+  if (r.wrecked) return 0;
   return r.integrity <= HALF_WORKING_AT ? 0.5 : 1;
 }
 
@@ -159,3 +164,25 @@ export const sensorsLevel = (s: ShipBattleState): 0 | 1 | 2 => {
   if (labs.length === 0) return 0;
   return labs.some((r) => crewAt(s, r).length > 0) ? 2 : 1;
 };
+
+/** Points a tick the jump drive is spooling now: the Bridge's hands, the Engines and the Reactor's state. */
+export function jumpRate(s: ShipBattleState, power = livePower(s)): number {
+  if (bridgeState(s) === 'wrecked') return 0;
+  const hands = roomsOfRole(s, 'bridge').reduce(
+    (n, r) => n + (condition(r) > 0 ? crewAt(s, r).length : 0),
+    0,
+  );
+  const reactors = roomsOfRole(s, 'reactor');
+  const whole =
+    reactors.length === 0
+      ? 500
+      : reactors.reduce((n, r) => n + (r.wrecked ? 0 : r.integrity), 0) / reactors.length;
+  const percent = JUMP_REACTOR_FLOOR + ((100 - JUMP_REACTOR_FLOOR) * whole) / 1000;
+  return Math.round(
+    ((JUMP_BRIDGE_EMPTY +
+      JUMP_PER_HAND * Math.min(JUMP_HANDS, hands) +
+      JUMP_PER_ENGINE_PIP * power.engines) *
+      percent) /
+      100,
+  );
+}

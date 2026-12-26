@@ -1,5 +1,6 @@
 /** The after-action report as plain text rows (translated), built from a debrief. Free of Phaser, so tests can read it. */
 import { t } from '../../i18n';
+import { sheetText } from '../story/pages';
 import { STOCK_IDS } from '../../shared/colony/types';
 import type { Debrief } from './missionBattle';
 import { kindName } from '../squads/squadText';
@@ -19,6 +20,8 @@ export interface AfterActionModel {
   tone: Tone;
   subtitle: string;
   rows: AfterActionRow[];
+  /** What a story mission's win meant, in short paragraphs. */
+  story?: string[];
   summary: string[];
   /** Whether the report is filed, when it applies, or that the battle ran too long to apply. */
   note: string;
@@ -49,7 +52,6 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   const xpTotal = d.soldiers.reduce((n, s) => n + (s.dead ? 0 : s.xp), 0);
   const fallen = d.soldiers.filter((s) => s.dead).length;
   const summary = [
-    ...(d.winKey ? [t(d.winKey)] : []),
     t('battle.after.enemies', { down: d.enemiesDown, total: d.enemies, turns: d.turns }),
     ...(d.defense
       ? [t(d.defense.held ? 'battle.after.defense_held' : 'battle.after.defense_lost')]
@@ -85,6 +87,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
     tone: d.outcome === 'success' ? 'ok' : d.outcome === 'partial' ? 'warn' : 'bad',
     subtitle: kindName(d),
     rows,
+    ...(d.winKey ? { story: sheetText(t(d.winKey)) } : {}),
     summary,
     note: d.expired
       ? t('battle.after.expired')

@@ -12,7 +12,6 @@ import type { PanelPlace } from '../colony/ColonyHud';
 import type { PanelAction } from '../colony/interaction';
 import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
-import { pageBlocks } from '../ui/fit';
 import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 import {
@@ -50,7 +49,10 @@ import {
 import type { CardModel, ChipModel, StoryAction, StorySheet } from './storyModel';
 import type { StoryMemory } from './storyMemory';
 import type { WakeChoice, HoldSacrifice } from '../../shared/colony';
+import { announce } from '../access/announce';
 import { isModal, mute } from '../access/model';
+import { t } from '../../i18n';
+import { fitPages, writtenPages, type Page } from './pages';
 
 export interface StoryHost {
   readonly state: ColonyState;
@@ -94,8 +96,10 @@ type View =
   | { kind: 'convoy'; step: ConvoyStep };
 
 const CARD_DEPTH = HUD_DEPTH + 40;
-/** From this width (and wider than tall) a card is laid out in two columns. */
+const EDGE = 8;
+/** From this width (and wider than tall) a card is laid out in two columns, its words at one of these sizes. */
 const WIDE_CARD_W = 820;
+const WIDE_WORDS = [18, 16, 14] as const;
 
 type CardText = (
   x: number,
@@ -106,7 +110,16 @@ type CardText = (
   width: number,
   font?: string,
 ) => Phaser.GameObjects.Text;
-const EDGE = 8;
+/** The share of the screen a chapter's picture may take, and the least it is given up to for the words. */
+const ART_SHARE = 0.58;
+const ART_SHARE_MIN = 0.3;
+/** Below this the title band on the picture cannot hold a title. */
+const TITLE_MIN_W = 200;
+/** With large text, a shorter screen than this has no room for the large portrait. */
+const LARGE_PORTRAIT_H = 740;
+/** Between two paragraphs, and what the button needs at the bottom of the screen. */
+const PARA_GAP = 8;
+const FOOT = 64;
 
 export class StoryUi {
   private readonly panel: DetailPanel;
@@ -140,6 +153,10 @@ export class StoryUi {
     scene.events.once('shutdown', () => {
       this.clearCard();
       this.dropCardArt();
+    });
+    // Enter goes on, as the button does (with the button in focus, the mirror presses it and this is not heard)
+    scene.input?.keyboard?.on('keydown-ENTER', (e: KeyboardEvent) => {
+      if (this.card && !e.repeat && !this.host.busy()) this.turnCard();
     });
     this.wren = chip(() => this.toggle({ kind: 'wren' }));
     this.event = chip(() => this.toggle({ kind: 'event' }));
@@ -572,7 +589,9 @@ export class StoryUi {
   // --- cards -------------------------------------------------------------------------------------------------
   private showCard(card: CardModel): void {
     this.card = card;
+    this.pageCard = '';
     this.drawCard(card);
+    this.readPage();
   }
 
   /** Show a card again (M4h): no memory is written and nothing follows it but `after`. */
@@ -580,7 +599,6 @@ export class StoryUi {
     if (this.card) return;
     this.close();
     this.replayed = after;
-    this.pageCard = '';
     this.showCard(card);
     this.host.changed();
   }
@@ -612,9 +630,9 @@ export class StoryUi {
     this.cardObjs = [];
   }
 
-  /** With large text, which card is on screen and where its page starts. */
-  private pageCard = '';
-  private pageFrom = 0;
+  /** The page being read, and how many the card on screen has at this size. */
+  private page = 0;
+  private pages = 1;
 
   /** The card illustration that is in memory. */
   private cardArt: string | null = null;
@@ -624,15 +642,28 @@ export class StoryUi {
     this.cardArt = null;
   }
 
-  /** Start the card's objects again (the layout did not fit). */
-  private redraw(): void {
-    const veil = this.cardObjs.shift();
-    this.clearCard();
-    if (veil) this.cardObjs.push(veil);
+  /** On to the next page; after the last one, what the card's button does. */
+  private turnCard(): void {
+    if (!this.card) return;
+    if (this.page + 1 >= this.pages) return this.dismissCard();
+    this.page++;
+    this.drawCard(this.card, this.cardShare);
+    this.readPage();
   }
 
-  private drawCard(card: CardModel, artShare = 0.58): void {
+  /** A screen reader hears each page as it comes; the mirror only calls out a new heading. */
+  private readPage(): void {
+    announce([this.card?.title ?? '', ...this.pageWords].join(' '), 'polite', Date.now(), true);
+  }
+
+  /** The words of the page on screen. */
+  private pageWords: string[] = [];
+  /** How much of the screen the card's picture takes: less, where the words need the room. */
+  private cardShare = ART_SHARE;
+
+  private drawCard(card: CardModel, artShare = ART_SHARE): void {
     this.clearCard();
+    this.cardShare = artShare;
     const scene = this.scene;
     const { w, h } = viewSize(scene);
     const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
@@ -648,7 +679,13 @@ export class StoryUi {
     );
     veil.setScrollFactor(0);
     isModal(mute(veil));
-    const text = (
+    // a tap anywhere turns the page; only the button leaves the last one
+    let pressed = false; // (a press that began before the card came is not meant for it)
+    veil.on('pointerdown', () => (pressed = true));
+    veil.on('pointerup', () => {
+      if (pressed && this.page + 1 < this.pages) this.turnCard();
+    });
+    const make = (
       x: number,
       y: number,
       s: string,
@@ -657,29 +694,42 @@ export class StoryUi {
       width: number,
       font = FONT_MONO,
     ): Phaser.GameObjects.Text =>
-      add(
-        scene.add
-          .text(x, y, s, {
-            fontFamily: font,
-            fontSize: fontPx(size),
-            color,
-            wordWrap: { width },
-          })
-          .setResolution(DPR)
-          .setDepth(CARD_DEPTH + 2),
-      );
+      scene.add
+        .text(x, y, s, {
+          fontFamily: font,
+          fontSize: fontPx(size),
+          color,
+          wordWrap: { width },
+        })
+        .setResolution(DPR)
+        .setDepth(CARD_DEPTH + 2);
+    const text = (...args: Parameters<typeof make>): Phaser.GameObjects.Text => add(make(...args));
+    const large = textScale() > 1;
+    const heights = new Map<string, number>();
+    const high = (s: string, size: number, width: number, font = FONT_MONO): number => {
+      const key = `${size}|${width}|${font}|${s}`;
+      let v = heights.get(key);
+      if (v === undefined) {
+        const probe = make(0, 0, s, size, COLORS.text, width, font);
+        v = probe.height;
+        probe.destroy();
+        heights.set(key, v);
+      }
+      return v;
+    };
+    const col = Math.min(w - 24, 420);
+    const left = (w - col) / 2;
+    let y: number;
     // another card's picture goes as this one comes (a redraw of the same card keeps it)
     if (this.cardArt !== card.art) this.dropCardArt();
     ensureStoryArt(scene, card.art, DPR);
     this.cardArt = card.art;
     // a wide screen (M4k): the picture large on one side, the words beside it
-    if (w >= WIDE_CARD_W && w > h) return this.drawWideCard(card, add, text, w, h);
-    const col = Math.min(w - 24, 420);
-    const left = (w - col) / 2;
-    let y: number;
+    if (w >= WIDE_CARD_W && w > h) return this.drawWideCard(card, add, text, high, w, h);
+    let kicker: Phaser.GameObjects.Text;
     if (card.kind === 'chapter') {
       // large text: a smaller picture leaves the words their room
-      const maxH = h * (textScale() > 1 ? Math.min(artShare, 0.3) : artShare);
+      const maxH = h * (large ? Math.min(artShare, ART_SHARE_MIN) : artShare);
       const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
       const k = isPixelCard(card.art) ? pixelCardScale(fit, DPR) : fit;
       const aw = CHAPTER_CARD.w * k;
@@ -696,9 +746,9 @@ export class StoryUi {
       const bx = ax + TITLE_BAND.x * k;
       const by = TITLE_BAND.y * k;
       const bw = TITLE_BAND.w * k;
-      if (textScale() > 1) {
-        // the band on the art is too small for large words: they stand under the picture
-        const kicker = text(left, ah + 8, card.kicker, 12, COLORS.textDim, col);
+      if (large || bw < TITLE_MIN_W) {
+        // the band on the art is too small for the words: they stand under the picture
+        kicker = text(left, ah + 8, card.kicker, 12, COLORS.textDim, col);
         const title = text(
           left,
           kicker.y + kicker.height + 2,
@@ -710,7 +760,7 @@ export class StoryUi {
         );
         y = title.y + title.height + 8;
       } else {
-        text(bx, by + 4, card.kicker, 12, COLORS.textDim, bw);
+        kicker = text(bx, by + 4, card.kicker, 12, COLORS.textDim, bw);
         text(bx, by + 24, card.title, 24, COLORS.text, bw, FONT_DISPLAY);
         y = ah + 10;
       }
@@ -719,21 +769,25 @@ export class StoryUi {
       const k = 1.5;
       const pw = PORTRAIT.w * k;
       const ph = PORTRAIT.h * k;
-      y = Math.max(24, h * 0.1);
-      add(
-        scene.add
-          .image((w - pw) / 2, y, card.art)
-          .setOrigin(0, 0)
-          .setDisplaySize(pw, ph)
-          .setDepth(CARD_DEPTH + 1),
-      );
-      y += ph + 12;
-      const kicker = text(left, y, card.kicker, 12, COLORS.textDim, col);
+      y = 24;
+      // large words on a short screen need the room: the small portrait beside them is enough
+      if (!large || h >= LARGE_PORTRAIT_H) {
+        y = Math.max(24, h * 0.1);
+        add(
+          scene.add
+            .image((w - pw) / 2, y, card.art)
+            .setOrigin(0, 0)
+            .setDisplaySize(pw, ph)
+            .setDepth(CARD_DEPTH + 1),
+        );
+        y += ph + 12;
+      }
+      kicker = text(left, y, card.kicker, 12, COLORS.textDim, col);
       y += Math.max(18, kicker.height + 3);
       const title = text(left, y, card.title, 22, COLORS.text, col, FONT_DISPLAY);
       y += Math.max(34, title.height + 6);
     }
-    // who speaks, with their small portrait beside the lines
+    // whose scene it is, with their small portrait beside the words: over narration stands the place, over speech a name
     const who = card.speaker;
     const speakerKey = portraitKey(who, 'neutral', card.act);
     ensureStoryArt(scene, speakerKey, DPR);
@@ -751,76 +805,113 @@ export class StoryUi {
     const name = text(
       tx,
       y,
-      speakerName(who),
+      card.place ?? speakerName(who),
       12,
       `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`,
       tw,
     );
-    let ty = y + name.height + 4;
-    // large text: what does not fit above the button waits on the next page
-    const floor = textScale() > 1 ? h - 70 : Infinity;
-    const blocks = [
-      ...pageBlocks(card.lines).map((words) => ({ words, goal: false })),
-      ...card.goals.map((words) => ({ words: `> ${words}`, goal: true })),
-    ];
-    if (this.pageCard !== card.id) {
-      this.pageCard = card.id;
-      this.pageFrom = 0;
-    }
-    let next = this.pageFrom;
-    let goalsAt = false;
-    for (const b of blocks.slice(this.pageFrom)) {
-      if (b.goal && !goalsAt) {
-        goalsAt = true;
-        ty = Math.max(ty, y + ph) + 4;
-      }
-      const o = b.goal
-        ? text(left, ty, b.words, 12, COLORS.amberCss, col)
-        : text(tx, ty, b.words, 13, COLORS.text, tw);
-      if (next > this.pageFrom && ty + o.height > floor) {
-        o.destroy();
-        break;
-      }
-      ty += o.height + (b.goal ? 3 : 6);
-      next++;
-    }
-    const more = next < blocks.length;
-    y = goalsAt ? ty : Math.max(ty, y + ph) + 4;
-    // an Act II card whose words run past a short screen gets a smaller picture (M4g)
+    const top = y + name.height + 4;
+    const floor = h - FOOT;
+
+    // the words, in the pages they were written in; one that is too long for this screen is cut again
+    const wordsEnd = (page: readonly string[]): number =>
+      Math.max(y + ph, page.reduce((at, s) => at + high(s, 13, tw) + PARA_GAP, top) - PARA_GAP);
+    const goals = card.goals.map((g) => `> ${g}`);
+    const goalsHigh = goals.reduce((n, g) => n + high(g, 12, col) + 3, goals.length ? 6 : 0);
+    const written = writtenPages(card.lines);
+    const pages = fitPages(written, (page) => wordsEnd(page) <= floor);
+    // the goals stand under the last page, or on one of their own where that is full
+    const goalsApart =
+      goals.length > 0 && wordsEnd(pages.at(-1) ?? []) + goalsHigh > floor && pages.length > 0;
+    if (goalsApart) pages.push([]);
     if (
-      textScale() <= 1 &&
-      card.act === 2 &&
       card.kind === 'chapter' &&
-      y + 56 > h &&
-      artShare > 0.3
+      !large &&
+      pages.length > written.length &&
+      artShare > ART_SHARE_MIN
     ) {
-      this.drawCard(card, artShare - 0.07);
+      // the words come first: a smaller picture, before a page is broken where nobody meant it to be
+      this.drawCard(card, Math.max(ART_SHARE_MIN, artShare - 0.04));
       return;
     }
+    const { words, last } = this.openPage(card, pages);
+    let ty = top;
+    for (const s of words) ty += text(tx, ty, s, 13, COLORS.text, tw).height + PARA_GAP;
+    if (last && goals.length > 0) {
+      ty = wordsEnd(words) + 6;
+      for (const g of goals) ty += text(left, ty, g, 12, COLORS.amberCss, col).height + 3;
+    }
+
+    // the button keeps its place from page to page
+    const end = Math.max(
+      ...pages.map((p, i) => wordsEnd(p) + (i === pages.length - 1 ? goalsHigh : 0)),
+      y + ph,
+    );
     const btn = add(
       new Button(scene, 0, 0, {
-        labelKey: more ? 'ui.access.more_words' : card.buttonKey,
+        labelKey: last ? card.buttonKey : 'ui.story.next',
         fontSize: 15,
         minWidth: 160,
         primary: true,
-        onClick: () => {
-          if (!more) return this.dismissCard();
-          this.pageFrom = next;
-          this.drawCard(card, artShare);
-        },
+        onClick: () => this.turnCard(),
       }).setDepth(CARD_DEPTH + 3),
     );
-    btn.setPosition(w / 2, Math.min(h - Math.max(30, btn.height / 2 + 4), y + 30));
+    const by = Math.min(h - Math.max(30, btn.height / 2 + 4), end + 34);
+    btn.setPosition(w / 2, by);
+    if (this.pages === 1) return;
+    const mark = t('ui.story.page', { n: this.page + 1, of: this.pages });
+    if (large) {
+      // no room beside a large button: the mark joins the line over the title
+      kicker.setText(t('ui.story.kicker_page', { text: card.kicker, name: mark }));
+    } else {
+      const m = text(left, by, mark, 12, COLORS.textDim, col);
+      m.setY(by - m.height / 2);
+    }
+    if (last) return;
+    const skip = add(
+      new Button(scene, 0, 0, {
+        labelKey: 'ui.story.skip',
+        fontSize: 12,
+        minHeight: 44,
+        padX: 14,
+        onClick: () => this.dismissCard(),
+      }).setDepth(CARD_DEPTH + 3),
+    );
+    const room = left + col - (w / 2 + btn.width / 2);
+    if (skip.width + 8 <= room) skip.setPosition(left + col - skip.width / 2, by);
+    else {
+      // side by side in the middle, whatever the size of the words
+      const all = skip.width + 8 + btn.width;
+      btn.setPosition(w / 2 + (all - btn.width) / 2, by);
+      skip.setPosition(w / 2 - (all - skip.width) / 2, by);
+    }
   }
 
-  /** The card from 820 px up: two columns, the same words at a reading size. */
+  /** The card whose page is remembered. */
+  private pageCard = '';
+
+  /** The page of `card` to show now, of those it has on this screen. */
+  private openPage(card: CardModel, pages: readonly Page[]): { words: Page; last: boolean } {
+    if (this.pageCard !== card.id) {
+      this.pageCard = card.id;
+      this.page = 0;
+    }
+    this.pages = Math.max(1, pages.length);
+    this.page = Math.min(this.page, this.pages - 1);
+    const last = this.page === this.pages - 1;
+    const words = pages[this.page] ?? [];
+    this.pageWords = [...words, ...(last ? card.goals : [])];
+    return { words, last };
+  }
+
+  /** The card from 820 px up: two columns, the same pages at a reading size. */
   private drawWideCard(
     card: CardModel,
     add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
     text: CardText,
+    high: (s: string, size: number, width: number, font?: string) => number,
     w: number,
     h: number,
-    body = 18,
   ): void {
     const scene = this.scene;
     const gap = Math.round(Math.max(24, w * 0.035));
@@ -841,97 +932,100 @@ export class StoryUi {
     const ah = nominal.h * k;
     const col = Math.round(Math.min(560, w - aw - gap * 3));
     const ax = Math.round((w - aw - gap - col) / 2);
-    const ay = Math.round((h - ah) / 2);
-    add(
-      scene.add
-        .image(ax, ay, card.art)
-        .setOrigin(0, 0)
-        .setDisplaySize(aw, ah)
-        .setDepth(CARD_DEPTH + 1),
-    );
+    const picture = scene.add
+      .image(ax, Math.round((h - ah) / 2), card.art)
+      .setOrigin(0, 0)
+      .setDisplaySize(aw, ah)
+      .setDepth(CARD_DEPTH + 1);
+    add(picture);
     const left = ax + aw + gap;
-    const column: Phaser.GameObjects.Text[] = [];
-    let y = 0;
-    const line = (o: Phaser.GameObjects.Text, after: number): Phaser.GameObjects.Text => {
-      o.setY(y);
-      y += o.height + after;
-      column.push(o);
-      return o;
-    };
-    line(text(left, 0, card.kicker, 15, COLORS.textDim, col), 4);
-    line(text(left, 0, card.title, 34, COLORS.text, col, FONT_DISPLAY), 18);
-    const who = card.speaker;
-    const speakerKey = portraitKey(who, 'neutral', card.act);
-    ensureStoryArt(scene, speakerKey, DPR);
     const pw = chapter ? 64 : 0;
     const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
-    const speakerTop = y;
-    const face = chapter
-      ? add(
-          scene.add
-            .image(left, y, speakerKey)
-            .setOrigin(0, 0)
-            .setDisplaySize(pw, ph)
-            .setDepth(CARD_DEPTH + 1),
-        )
-      : null;
     const tx = left + (chapter ? pw + 14 : 0);
-    const tw = col - (chapter ? pw + 14 : 0);
-    const color = `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`;
-    line(text(tx, 0, speakerName(who), 15, color, tw), 6);
-    // words too long for a short screen are set a little smaller, then cut into sentences and paged
-    const lines =
-      body > 14 ? pageBlocks(card.lines) : card.lines.flatMap((l) => l.split(/(?<=[.!?:])\s+/));
-    const blocks = [
-      ...lines.map((words) => ({ words, goal: false })),
-      ...card.goals.map((words) => ({ words: `> ${words}`, goal: true })),
-    ];
-    if (this.pageCard !== card.id) {
-      this.pageCard = card.id;
-      this.pageFrom = 0;
-    }
-    const floor = h - 90;
-    let next = this.pageFrom;
-    let goalsAt = false;
-    for (const b of blocks.slice(this.pageFrom)) {
-      if (b.goal && !goalsAt) {
-        goalsAt = true;
-        y = Math.max(y, speakerTop + ph) + 8;
-      }
-      const o = b.goal
-        ? text(left, 0, b.words, 16, COLORS.amberCss, col)
-        : text(tx, 0, b.words, body, COLORS.text, tw);
-      if (next > this.pageFrom && y + o.height > floor) {
-        o.destroy();
+    const tw = left + col - tx;
+    const who = card.speaker;
+    const place = card.place ?? speakerName(who);
+
+    // how high everything stands, from the top of the column
+    const titleAt = high(card.kicker, 15, col) + 4;
+    const placeAt = titleAt + high(card.title, 34, col, FONT_DISPLAY) + 18;
+    const wordsAt = placeAt + high(place, 15, tw) + 6;
+    const button = new Button(scene, 0, 0, {
+      labelKey: 'ui.story.next',
+      fontSize: 18,
+      minWidth: 200,
+      primary: true,
+      onClick: () => this.turnCard(),
+    }).setDepth(CARD_DEPTH + 3);
+    add(button);
+    const room = h - 32 - 14 - button.height;
+    const goals = card.goals.map((g) => `> ${g}`);
+    const goalsHigh = goals.reduce((n, g) => n + high(g, 16, col) + 5, goals.length ? 8 : 0);
+    const written = writtenPages(card.lines);
+    let size: number = WIDE_WORDS[0];
+    let pages: Page[] = [];
+    const wordsEnd = (page: readonly string[]): number =>
+      Math.max(placeAt + ph, page.reduce((at, s) => at + high(s, size, tw) + 10, wordsAt) - 10);
+    // words too long for a short screen are set a little smaller, then cut again
+    for (size of WIDE_WORDS) {
+      pages = fitPages(written, (page) => wordsEnd(page) <= room);
+      if (pages.length === written.length && wordsEnd(pages.at(-1) ?? []) + goalsHigh <= room)
         break;
-      }
-      line(o, b.goal ? 5 : 10);
-      next++;
     }
-    if (body > 14 && (next < blocks.length || y > floor)) {
-      this.redraw();
-      return this.drawWideCard(card, add, text, w, h, body - 2);
-    }
-    y = Math.max(y, speakerTop + ph) + 14;
-    const more = next < blocks.length;
-    const btn = add(
-      new Button(scene, 0, 0, {
-        labelKey: more ? 'ui.access.more_words' : card.buttonKey,
-        fontSize: 18,
-        minWidth: 200,
-        primary: true,
-        onClick: () => {
-          if (!more) return this.dismissCard();
-          this.pageFrom = next;
-          this.drawCard(card);
-        },
-      }).setDepth(CARD_DEPTH + 3),
+    if (goals.length > 0 && wordsEnd(pages.at(-1) ?? []) + goalsHigh > room) pages.push([]);
+    const { words, last } = this.openPage(card, pages);
+    if (last) button.setLabel(card.buttonKey);
+
+    // the column sits level with the middle of the picture, and keeps its place from page to page
+    const end = Math.max(
+      ...pages.map((p, i) => wordsEnd(p) + (i === pages.length - 1 ? goalsHigh : 0)),
+      placeAt + ph,
     );
-    // the column sits level with the middle of the picture
-    const top = Math.round(Math.max(16, (h - y - btn.height) / 2));
-    for (const o of column) o.setY(o.y + top);
-    face?.setY(speakerTop + top);
-    btn.setPosition(left + btn.width / 2, top + y + btn.height / 2);
+    const top = Math.round(Math.max(16, (h - end - 14 - button.height) / 2));
+    const kicker = text(left, top, card.kicker, 15, COLORS.textDim, col);
+    text(left, top + titleAt, card.title, 34, COLORS.text, col, FONT_DISPLAY);
+    if (chapter) {
+      const face = portraitKey(who, 'neutral', card.act);
+      ensureStoryArt(scene, face, DPR);
+      add(
+        scene.add
+          .image(left, top + placeAt, face)
+          .setOrigin(0, 0)
+          .setDisplaySize(pw, ph)
+          .setDepth(CARD_DEPTH + 1),
+      );
+    }
+    const color = `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`;
+    text(tx, top + placeAt, place, 15, color, tw);
+    let y = top + wordsAt;
+    for (const s of words) y += text(tx, y, s, size, COLORS.text, tw).height + 10;
+    if (last && goals.length > 0) {
+      y = top + wordsEnd(words) + 8;
+      for (const g of goals) y += text(left, y, g, 16, COLORS.amberCss, col).height + 5;
+    }
+    const by = top + end + 14 + button.height / 2;
+    button.setPosition(left + button.width / 2, by);
+    if (this.pages === 1) return;
+    let x = left + button.width + 12;
+    if (!last) {
+      const skip = new Button(scene, 0, 0, {
+        labelKey: 'ui.story.skip',
+        fontSize: 14,
+        minHeight: 44,
+        padX: 16,
+        onClick: () => this.dismissCard(),
+      }).setDepth(CARD_DEPTH + 3);
+      add(skip);
+      skip.setPosition(x + skip.width / 2, by);
+      x += skip.width + 16;
+    }
+    const mark = t('ui.story.page', { n: this.page + 1, of: this.pages });
+    if (textScale() > 1)
+      kicker.setText(t('ui.story.kicker_page', { text: card.kicker, name: mark }));
+    else {
+      const m = text(x, by, mark, 14, COLORS.textDim, left + col - x);
+      m.setY(by - m.height / 2);
+    }
   }
 
   destroy(): void {

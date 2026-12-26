@@ -6,7 +6,7 @@ import {
   replayShipBattle,
 } from '../../src/shared/shipbattle';
 import type { ShipBattleState } from '../../src/shared/shipbattle';
-import { MAX_ORDERS } from '../../src/data/shipbattle/balance';
+import { MAX_ORDERS, MAX_TICKS } from '../../src/data/shipbattle/balance';
 import { hasKey } from '../../src/i18n';
 import { battle, room, setupFor, steps } from './helpers';
 
@@ -155,7 +155,7 @@ describe('ship battle: a hostile log', () => {
       index: 0,
     });
     expect(replay([[0, wing], [0, wing]])).toMatchObject({ error: 'shipbattle.error.no_change', index: 1 }); // prettier-ignore
-    expect(replay([[4800, wing]])).toMatchObject({ error: 'shipbattle.error.over' });
+    expect(replay([[MAX_TICKS, wing]])).toMatchObject({ error: 'shipbattle.error.over' });
   });
 
   it('is cheap with the longest log it will take', () => {

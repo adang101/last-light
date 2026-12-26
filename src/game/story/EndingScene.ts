@@ -6,12 +6,15 @@ import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR, setupCamera, viewSize } from '../ui/display';
-import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
 import { PULSE_RING, storyKeys } from './art';
 import { ENDING } from './art';
-import { actTwoEndingLayout, endingLayout, actOneClosingKey } from './endingLayout';
+import { actTwoEndingLayout, actOneEndingLayout, actOneClosingKey } from './endingLayout';
 import { ensureStoryArt, loadStoryArt, releaseStoryArt } from './artSource';
 import { motionTween, reducedMotion } from '../motion';
+import { announce } from '../access/announce';
+import { mute } from '../access/model';
+import { fitPages, writtenPages } from './pages';
 
 const RING_EVERY_MS = 1400;
 const RING_LIFE_MS = 4200;
@@ -30,8 +33,9 @@ export class EndingScene extends Phaser.Scene {
   private data0: EndingData = {};
   private nextRing = 0;
   private rings = new Set<Phaser.GameObjects.Image>();
-  /** Act II's page: 0 the cliffhanger, 1 to be continued. */
+  /** The page being read: the story's own, and after Act II's the one that says "to be continued". */
   private page = 0;
+  private pages = 1;
 
   constructor() {
     super('Ending');
@@ -44,12 +48,17 @@ export class EndingScene extends Phaser.Scene {
     this.ready = false;
     this.core = { x: 0, y: 0 };
     this.page = 0;
+    this.pages = 1;
+    this.readOut = -1;
   }
 
   create(): void {
     setupCamera(this);
     this.cameras.main.setBackgroundColor(COLORS.background);
     this.input.keyboard?.on('keydown-ESC', () => this.leave());
+    this.input.keyboard?.on('keydown-ENTER', (e: KeyboardEvent) => {
+      if (!e.repeat && this.ready && this.page + 1 < this.pages) this.turnPage();
+    });
     const onResize = (): void => {
       if (!this.ready) return;
       // lay the card out again for the new size
@@ -70,8 +79,9 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private turnPage(): void {
-    this.page = 1;
+    this.page += 1;
     this.tweens.killAll();
+    this.rings?.clear();
     this.children.removeAll(true);
     this.dropArt(); // the page turned: nothing draws the last one
     this.build();
@@ -90,59 +100,128 @@ export class EndingScene extends Phaser.Scene {
     this.art = null;
   }
 
-  /** Act II's two pages: the sweep over Harrow, then the Long Dark. */
+  /** The picture fills the screen, and a tap on it turns the page while there is one to turn. */
+  private picture(key: string, x: number, y: number, k: number): void {
+    this.useArt(key);
+    const image = this.add
+      .image(x, y, key)
+      .setOrigin(0, 0)
+      .setDisplaySize(ENDING.w * k, ENDING.h * k);
+    mute(image.setInteractive()).on('pointerup', () => {
+      if (this.ready && this.page + 1 < this.pages) this.turnPage();
+    });
+  }
+
+  private words(x: number, y: number, width: number, words: string): Phaser.GameObjects.Text {
+    return this.add
+      .text(x, y, words, {
+        fontFamily: FONT_MONO,
+        fontSize: fontPx(13),
+        color: COLORS.text,
+        align: 'left',
+        wordWrap: { width },
+        stroke: '#04060a',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 0)
+      .setResolution(DPR);
+  }
+
+  /** The text's pages, cut again where one is too long for the room between `top` and `floor`. */
+  private paged(key: string, width: number, top: number, floor: number): string[] {
+    const pages = fitPages(writtenPages([t(key)]), (page) => {
+      const probe = this.words(0, 0, width, page.join('\n\n'));
+      const high = probe.height;
+      probe.destroy();
+      return top + high <= floor;
+    });
+    return pages.map((page) => page.join('\n\n'));
+  }
+
+  /** The button that turns the page, and over it the mark that says which one this is. */
+  private pager(w: number, h: number): Button {
+    const next = new Button(this, w / 2, h - 44, {
+      labelKey: 'ui.story.next',
+      fontSize: 15,
+      minWidth: 160,
+      primary: true,
+      onClick: () => this.turnPage(),
+    });
+    this.add
+      .text(
+        w / 2,
+        next.y - next.height / 2 - 6,
+        t('ui.story.page', { n: this.page + 1, of: this.pages }),
+        {
+          fontFamily: FONT_MONO,
+          fontSize: fontPx(12),
+          color: COLORS.textDim,
+          stroke: '#04060a',
+          strokeThickness: 3,
+        },
+      )
+      .setOrigin(0.5, 1)
+      .setResolution(DPR);
+    return next;
+  }
+
+  /** Where the words must end to leave the button and the mark their room. */
+  private floor(h: number): number {
+    return h - (textScale() > 1 ? 112 : 96);
+  }
+
+  /** The page last read out, so that a turned screen does not start it again. */
+  private readOut = -1;
+
+  /** A screen reader hears each page as it is turned to. */
+  private read(...words: string[]): void {
+    if (this.readOut === this.page) return;
+    this.readOut = this.page;
+    announce(words.join(' '), 'polite', Date.now(), true);
+  }
+
+  /** Act II: the sweep over Harrow, page by page, then the Long Dark. */
   private buildActTwo(): void {
     const { w, h } = viewSize(this);
-    const id = this.page === 0 ? 'cliffhanger' : 'tbc';
-    const key = storyKeys.actTwoEnding(id);
-    this.useArt(key);
     const L = actTwoEndingLayout(w, h, DPR);
-    this.add
-      .image(L.x, L.y, key)
-      .setOrigin(0, 0)
-      .setDisplaySize(ENDING.w * L.k, ENDING.h * L.k);
     const cx = L.text.x + L.text.w / 2;
-    const title = this.add
-      .text(
-        cx,
-        L.text.y,
-        t(this.page === 0 ? 'campaign.act2.ending.title' : 'campaign.act2.ending.tbc'),
-        {
+    const heading = (key: string): Phaser.GameObjects.Text =>
+      this.add
+        .text(cx, L.text.y, t(key), {
           fontFamily: FONT_DISPLAY,
           fontStyle: 'bold',
           fontSize: fontPx(30),
           color: '#e9f4f4',
           align: 'center',
           wordWrap: { width: L.text.w },
-        },
-      )
-      .setOrigin(0.5, 0)
-      .setResolution(DPR);
-    const words = this.add
-      .text(
-        cx,
-        title.y + title.height + 12,
-        t(this.page === 0 ? 'campaign.act2.ending.text' : 'campaign.act2.ending.tbc.text'),
-        {
-          fontFamily: FONT_MONO,
-          fontSize: fontPx(13),
-          color: COLORS.text,
-          align: 'center',
-          wordWrap: { width: L.text.w },
-          stroke: '#04060a',
-          strokeThickness: 3,
-        },
-      )
-      .setOrigin(0.5, 0)
-      .setResolution(DPR);
-    const next = new Button(this, w / 2, h - 44, {
-      labelKey: this.page === 0 ? 'ui.act2.end.continue' : 'ui.story.back',
-      fontSize: 15,
-      minWidth: 160,
-      primary: this.page === 0,
-      onClick: () => (this.page === 0 ? this.turnPage() : this.leave()),
-    });
-    if (!reducedMotion()) {
+        })
+        .setOrigin(0.5, 0)
+        .setResolution(DPR);
+    const probe = heading('campaign.act2.ending.title');
+    const top = probe.y + probe.height + 12;
+    probe.destroy();
+    const story = this.paged('campaign.act2.ending.text', L.text.w, top, this.floor(h));
+    this.pages = story.length + 1;
+    this.page = Math.min(this.page, this.pages - 1);
+    const last = this.page === this.pages - 1;
+    this.picture(storyKeys.actTwoEnding(last ? 'tbc' : 'cliffhanger'), L.x, L.y, L.k);
+    const title = heading(last ? 'campaign.act2.ending.tbc' : 'campaign.act2.ending.title');
+    const words = this.words(
+      cx,
+      title.y + title.height + 12,
+      L.text.w,
+      last ? t('campaign.act2.ending.tbc.text') : story[this.page]!,
+    );
+    const next = last
+      ? new Button(this, w / 2, h - 44, {
+          labelKey: 'ui.story.back',
+          fontSize: 15,
+          minWidth: 160,
+          onClick: () => this.leave(),
+        })
+      : this.pager(w, h);
+    this.read(title.text, words.text);
+    if (!reducedMotion() && (this.page === 0 || last)) {
       for (const [o, delay] of [
         [title, 100],
         [words, 500],
@@ -161,35 +240,44 @@ export class EndingScene extends Phaser.Scene {
       return;
     }
     const { w, h } = viewSize(this);
-    const L = endingLayout(w, h);
-    this.useArt(storyKeys.ending);
-    this.add
-      .image(L.x, L.y, storyKeys.ending)
-      .setOrigin(0, 0)
-      .setDisplaySize(ENDING.w * L.k, ENDING.h * L.k);
-    const word = this.add
-      .text(L.text.x + L.text.w / 2, L.text.y, t('campaign.ending.word'), {
-        fontFamily: FONT_DISPLAY,
-        fontStyle: 'bold',
-        fontSize: fontPx(Math.round(44 * Math.min(1.3, L.k))),
-        color: '#e9f4f4',
-        letterSpacing: 8,
-      })
-      .setOrigin(0.5, 0)
-      .setResolution(DPR)
-      .setAlpha(0);
-    const lines = this.add
-      .text(L.text.x + L.text.w / 2, word.y + word.height + 14, t('campaign.ending.text'), {
-        fontFamily: FONT_MONO,
-        fontSize: fontPx(13),
-        color: COLORS.text,
-        align: 'center',
-        wordWrap: { width: L.text.w },
-      })
-      .setOrigin(0.5, 0)
-      .setResolution(DPR)
-      .setAlpha(0);
-    const begin = this.data0.canBegin
+    const L = actOneEndingLayout(w, h, DPR);
+    const canBegin = this.data0.canBegin === true;
+    const cx = L.text.x + L.text.w / 2;
+    const wordAt = (): Phaser.GameObjects.Text =>
+      this.add
+        .text(cx, L.text.y, t('campaign.ending.word'), {
+          fontFamily: FONT_DISPLAY,
+          fontStyle: 'bold',
+          fontSize: fontPx(Math.round(44 * Math.min(1.3, L.k))),
+          color: '#e9f4f4',
+          letterSpacing: 8,
+        })
+        .setOrigin(0.5, 0)
+        .setResolution(DPR);
+    const probe = wordAt();
+    const top = probe.y + probe.height + 14;
+    probe.destroy();
+    // every page is laid out for the last one's room: the word above it, the buttons under it
+    const story = this.paged('campaign.ending.text', L.text.w, top, h - (canBegin ? 180 : 120));
+    this.pages = story.length;
+    this.page = Math.min(this.page, this.pages - 1);
+    const last = this.page === this.pages - 1;
+    this.picture(storyKeys.ending, L.x, L.y, L.k);
+    this.core = L.core;
+    const words = this.words(cx, top, L.text.w, story[this.page]!);
+    this.read(words.text);
+    if (!last) {
+      this.pager(w, h);
+      if (this.page === 0) {
+        words.setAlpha(0);
+        motionTween(this, { targets: words, alpha: 1, duration: 1200, delay: 300 });
+      }
+      this.ready = true;
+      return;
+    }
+    // the one word is kept for the last page, once it has been heard
+    const word = wordAt().setAlpha(0);
+    const begin = canBegin
       ? new Button(this, w / 2, h - 104, {
           labelKey: 'campaign.act2.begin',
           fontSize: 16,
@@ -216,14 +304,12 @@ export class EndingScene extends Phaser.Scene {
       onClick: () => this.leave(),
     }).setAlpha(0);
     motionTween(this, { targets: word, alpha: 1, duration: 1800, delay: 600 });
-    motionTween(this, { targets: lines, alpha: 1, duration: 1600, delay: 2200 });
     motionTween(this, {
       targets: begin ? [tbc, begin, back] : [tbc, back],
       alpha: 1,
       duration: 1400,
-      delay: 4000,
+      delay: 2400,
     });
-    this.core = L.core;
     this.ready = true;
   }
 
@@ -240,7 +326,7 @@ export class EndingScene extends Phaser.Scene {
     if (!this.ready || this.data0.act === 2 || reducedMotion() || time < this.nextRing) return;
     this.nextRing = time + RING_EVERY_MS;
     const { w, h } = viewSize(this);
-    const k = endingLayout(w, h).k;
+    const k = actOneEndingLayout(w, h, DPR).k;
     const ring = this.add
       .image(this.core.x, this.core.y, storyKeys.pulseRing)
       .setBlendMode(Phaser.BlendModes.ADD)

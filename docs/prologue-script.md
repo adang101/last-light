@@ -1,24 +1,45 @@
 # The Last Burn: script of the opening
 
-The words for the five steps in part 3 of "M4k" in the [design bible](design-bible.md), written to be turned into string keys. The people and their threads are in [voice.md](voice.md).
+The words for the five steps in part 3 of "M4k" in the [design bible](design-bible.md), written to be turned into string keys. How the story is told is in [voice.md](voice.md).
 
-**How to read it.** _Slanted text_ is what is on screen. **CARD** stops the game until it is dismissed: a title, the lines, a button. **LINE** is a caption with a small portrait that comes and goes over the running game; it never blocks a control. **HINT** is a plain instruction and stays until it is done. **BARK** is one line picked from a pool. Numbers in braces are variables. Nothing here should be shown as a wall: at most two LINEs queue, and older ones drop.
+**How to read it.**
 
-**People heard only here.** RASK, yard foreman of slip nine. SLIP CONTROL, a traffic controller called Ines, who is never seen. Neither gets a portrait: use the yard's hazard stripe and the Cradle's radio mark.
+- **PAGES** stop the game: a picture, a place, a few paragraphs, a button. `---` starts a new page. Next, tap or Enter turns the page; Skip leaves the scene.
+- **CAPTION** is one or two sentences of narration or speech in a strip over the running game. It never blocks a control, and it goes after a few seconds or on a tap.
+- **RADIO** is the same strip with a small portrait or mark and a name, for words spoken by one person.
+- **HINT** is a plain instruction and stays until it is done.
+- **BARK** is one line picked from a pool during a fight.
+- _Slanted text_ is what is on screen. Numbers in braces are variables. At most two captions queue, and older ones drop.
 
-**What the player may know at the end:** the Pale came to Steadfast; every other ship stayed; the _Ember_ was ordered to Eden; the Aegis was waiting there. **What nobody says:** what the orders are for. Wren and Okafor-Reyes each come within a sentence of it, once.
+**People heard only here.** RASK, foreman of slip nine. SLIP CONTROL, a traffic controller called Ines, who is never seen. Neither gets a portrait: use the yard's hazard stripe and the Cradle's radio mark.
+
+**What the player knows at the end:** the Pale came to Steadfast; every other ship stayed; the _Ember_ was ordered to Eden; the Aegis was waiting there. **What nobody says:** what the orders are for.
+
+**Clock.** Ship time, 24 hours. The watch begins at 1310, the first report is missed at 1321 and the fifth at 1329, the Pale are seen at 1341, the ship leaves the dock at 1352 and jumps at 1412, and comes out over Eden at 1540. The two o'clock whistle blows on the way out. The sums are in [story-facts.md](story-facts.md).
 
 ---
 
 ## Step 1. The slip
 
-_The Ember in cutaway, side on, in the Cradle. Half the hull plates are missing and stars show through the ribs. Sparks from welders. Steadfast turns below, grey-brown with town lights. Hammering, a radio playing somewhere, a shift whistle._
+_The Ember in cutaway, side on, in the Cradle. A third of the hull plates are missing and stars show through the ribs. Sparks from welders. Steadfast turns below, grey-brown with town lights. Hammering, a radio playing somewhere._
 
-**CARD. The Last Burn.** _Kicker: Slip nine, the Cradle, Steadfast. Speaker: Okafor-Reyes._
+**PAGES. The Last Burn.** _Kicker: Slip nine, the Cradle, Steadfast. 1310. Eyes: Okafor-Reyes._
 
-> You’re early, Commander. Good. Trials are in a week and she hasn’t got a nose. Forty thousand people asleep in the holds and the yard still wants a form for the paint.
+> Steadfast was the last fortress world that humanity had. Above it hung the Cradle, a ring of orbital docks where the warships of the United Terra Space Corps were built and mended. The newest of them, the _Ember in the Dark_, lay in slip nine with a third of her hull plating still stacked on the dock beside her. She was a week from her trials.
 >
-> Hydroponics has nobody in it. Start there.
+> \---
+>
+> She was being built to carry people away. An enemy called the Pale was taking humanity's worlds one after another. Their ships came without lights and without a word, drew out of a planet everything that could live on it, and left grey ash behind. So far as the crew had been told, they had never found a distant world called Harrow IV, and the _Ember_ was to start a colony there.
+>
+> \---
+>
+> Forty thousand colonists were already asleep in her holds, in cold storage. They had been loaded before the yard fell behind, and moving them twice was a risk. A small crew was awake to watch over them. That morning you had been given command of her.
+>
+> \---
+>
+> Commander Okafor-Reyes, the executive officer, had been aboard for five months. She was waiting at the top of the gangway with the yard report under one arm.
+>
+> “Good afternoon, Commander. The pumps are running and the lamps are lit in Hydroponics, but I have nobody on the trays, and everything we eat comes out of them. If you'll take the watch, I'd start there.”
 
 _Button: **Take the watch**_
 
@@ -27,157 +48,218 @@ _Button: **Take the watch**_
 **HINT (goal):** Crew Hydroponics
 **HINT:** Drag people into Hydroponics until every place is filled. _Progress: {n} of {max} at their posts_
 
-| When | Who | LINE |
+| When | Kind | Words |
 | --- | --- | --- |
-| Start | Rask | Mind that ladder. It’s only holding because it’s used to it. |
-| First person picked up | Wren | That one can’t stand gardening. They’ll do it, though. |
-| First person dropped | Moreau | Rask, I’m borrowing your wrench. |
-| | Rask | You’re not. |
-| Room full | Wren | Hydroponics is running. We’ll have lettuce by the trials. |
-| 25 s with nothing done | Wren | Press on somebody, then drag them across. They’re used to it. |
+| Start | CAPTION | On the deck above, Dax Moreau, the chief engineer, was borrowing a wrench. Rask, who had run slip nine for eleven years, told him to bring it back this time. |
+| First person dropped | RADIO, Rask | Mind the ladder on two, Commander. It's bolted at the top and nowhere else. |
+| Room half full | CAPTION | The doors, the pumps and the lamps were all worked by Wren, the ship's AI. She had no face, and a speaker in every room. |
+| Room full | RADIO, Wren | Hydroponics is staffed and the pumps are balanced. Thank you, Commander. |
+| 25 s with nothing done | RADIO, Wren | Hold a finger on one of the crew and draw them across to Hydroponics. They will walk the rest of the way. _(Mouse: “Drag one of the crew across to Hydroponics.”)_ |
 
-### 1b. The dock’s power (build)
+### 1b. The dock's power (build)
 
-_The lamps in the slip go out in a row, from the far end towards the ship, and the Ember’s own rooms drop to amber. The radio stops. The hammering goes on for a few seconds, then stops too._
+**PAGES. Outer Four.** _Kicker: The Bridge. 1321. Eyes: Okafor-Reyes._
 
-| When | Who | LINE |
+> Five listening stations stood in a ring round Steadfast, eighteen million kilometres out, a full day's flight from the Cradle. The crews called them the Outers. They were there to see the Pale coming in time for the fleet to meet them, and they reported in turn, one every two minutes. On the plot, the lit table where the _Ember_ drew the space around her, they showed as five green markers.
+>
+> \---
+>
+> Okafor-Reyes had stopped noticing them months ago. She was reading the yard report.
+>
+> “Outer Four has missed its check-in,” said Wren, the ship's AI, from the speaker over the console.
+>
+> Stations missed check-ins. Somebody slept through a watch. “Instrument fault?”
+>
+> “That was my first assumption. Outer Five was due two minutes later, and it has missed its own.”
+>
+> \---
+>
+> She watched the clock run to the next report, and Outer One went dark as well.
+>
+> The stations were more than a day's flight apart. No ship could have gone from one to the next, so there was an enemy beside each of them, and nobody had seen it come. Only the Pale could drift in like that, without lights or engines, and if they had reached the stations unseen they could be past them already. At Calder, the last colony to fall, they had been overhead within the hour.
+>
+> \---
+>
+> The _Ember_ could neither fight nor leave. Her reactor had never been lit. She drew her power from the dock, and the Cradle would soon want it for its guns. After that the sleepers had batteries for an hour.
+>
+> “How long until our own reactor can carry us?”
+>
+> “Mr. Moreau's estimate was six days, with the full safety checks.”
+>
+> “We may not have an hour. Tell him to leave out the checks and light it.”
+
+_Button: **Carry on**_
+
+_The lamps in the slip go out in a row, from the far end towards the ship. The Ember's rooms drop to amber. The radio stops. The hammering goes on for a few seconds, and then that stops too._
+
+| When | Kind | Words |
 | --- | --- | --- |
-| Lamps out | Rask | Hey! Who’s had my lights? |
-| +2 s | Moreau | That’s the whole ring feed. That comes from the outer stations. |
-| +2 s | Okafor-Reyes | Then build the reactor. |
-| +2 s | Rask | You’re not signed off to light a reactor in my dock. |
-| Build opened | Rask | Go on, then. I’m not looking. |
+| Lamps out | RADIO, Moreau | Bridge, Engineering. We've lost dock power. The Cradle's taken it for the guns. |
+| +3 s | RADIO, Okafor-Reyes | Then light our own reactor, Mr. Moreau. |
+| +3 s | CAPTION | A reactor lit inside a slip could burn the whole dock, and yard rules forbade it. Rask read the rule out over the open channel, for the record, and sent six of his people to help. |
 
 **HINT (goal):** Build a Reactor
 **HINT:** Tap Build, pick Reactor and place it on a lit spot. It is ready at once.
 
-| When | Who | LINE |
+| When | Kind | Words |
 | --- | --- | --- |
-| Reactor placed | Moreau | Come on, sweetheart. There she goes! |
-| Power back | Wren | We have power. The Cradle doesn’t. I’ve asked the outer stations about it and nobody has picked up. |
-| Next | Okafor-Reyes | Ask again. |
+| Reactor placed | RADIO, Moreau | She's critical and steady. Give her a minute before you lean on her. |
+| Power back | RADIO, Wren | We have power, Commander. The rest of the Cradle has not. |
 
 ### 1c. The weld line (the fire)
 
-_A gas line on the unfinished deck whips loose, spitting. Fire takes Quarters._
+**CAPTION:** The new current reached a welding set that somebody had left switched on when the lamps went out. Its gas line burst on the deck outside Quarters.
 
-| When | Who | LINE |
+_A gas line whips loose, spitting. Fire takes Quarters._
+
+| When | Kind | Words |
 | --- | --- | --- |
-| Fire starts | Moreau | Weld line’s gone! Quarters is alight, and I’d just painted it. |
+| Fire starts | RADIO, Wren | Fire in Quarters. The compartment is occupied. |
 
 **HINT (goal):** Put out the fire in Quarters
 **HINT:** Drag people into Quarters. The more there are, the faster it goes out.
 
-| When | Who | LINE |
+| When | Kind | Words |
 | --- | --- | --- |
-| First responder in | Hale | You, get the hose. No, the other end of it. |
-| Fire half out | Wren | It isn’t spreading. Two more people would help. |
-| Fire out | Hale | That’s it. Everybody got their eyebrows? |
-| | Moreau | Mostly. |
-| 30 s with nobody sent | Hale | I’ve got it, but I’ve only got two hands. Send me somebody. |
+| First responder in | CAPTION | The first person through the hatch was Hale, a sergeant of the Marines, the ship's infantry, with her sleeves rolled up and a hose over her shoulder. She pointed people to the corners and they went. |
+| Fire half out | RADIO, Hale | It's holding on the port side. Two more would finish it. |
+| Fire out | RADIO, Hale | Bridge, Hale. Fire's out. Four with burnt hands, and none of them bad. |
+| 30 s with nobody sent | RADIO, Hale | Bridge, Hale. I can keep it off the corridor but I can't put it out by myself. Send me people. |
 
-_Hale is a Marine sergeant with her sleeves rolled up, in the ship’s cutaway like anyone else. This is the first time the player sees her._
+_Hale is in the ship's cutaway like anyone else. This is the first time the player sees her. The burnt hands are not injuries in the rules._
 
 ### 1d. The news
 
-_Smoke thinning. Everybody aboard has stopped where they stand. Out past the ring, one after another, the lights of the outer stations are not there._
+_Smoke thinning. People aboard have stopped where they stand and are looking up. Beyond the ring there is nothing lit._
 
-**LINE sequence (no card, no music; about 25 s; a tap skips to the next):**
+**CAPTION:** Okafor-Reyes called Cradle Command, which ran the ring and spoke for the fleet.
 
-| Who | LINE |
+**RADIO sequence (no card, no music; about 20 s; a tap skips to the next):**
+
+| Who | Words |
 | --- | --- |
-| Okafor-Reyes | Cradle Command, this is Ember. |
-| Okafor-Reyes | Cradle Command, Ember. |
-| Slip Control | Ember, Slip Control. Command’s not answering us either. Stand by, please. |
-| Rask | My brother-in-law’s on Outer Four. He never shuts up. |
-| Wren | Outer Four stopped sending eleven minutes ago. So did One, Two, Three and Five. There wasn’t a distress call. |
+| Okafor-Reyes | Cradle Command, this is _Ember_. Request status of the outer stations. |
+| Okafor-Reyes | Cradle Command, _Ember_. Please respond. |
+| Slip Control | _Ember_, Slip Control. Command isn't answering us either. Stand by, please. |
+| Wren | All five stations are silent. Outer Three was the last to be missed, at thirteen twenty-nine. None of them sent a distress call. |
 
-_A shape beyond the ring. It has no lights. It is found because of the stars it covers. Then more of them._
+**PAGES. The Pale.** _Kicker: The Bridge. 1341. Picture: Steadfast, the stars going out along one edge. Eyes: Okafor-Reyes._
 
-**CARD. The Pale.** _Kicker: Slip nine. Speaker: Okafor-Reyes. Picture: Steadfast, the sky going pale at one edge._
-
-> It’s the Pale. The fleet’s going out to meet them. All of it, except us.
+> Wren had power for the telescope now, and she put its picture on the main screen. At first it showed only stars. Then a patch of them went out, and came back, and the patch beside it went out.
 >
-> We have our order, Commander. Jump to Harrow, now, as we are. Get us off this dock.
+> Something was crossing in front of them. It gave off no heat, and radar did not come back from it. Wren measured it by its edges. It was twelve times the length of the _Ember_, and there were others behind it.
+>
+> \---
+>
+> Everyone there had seen the recordings from Calder. Okafor-Reyes said it aloud anyway, for the log. “It's the Pale.”
+>
+> “They are eighteen thousand kilometres out,” said Wren. “They will be at the Cradle in half an hour.”
+>
+> \---
+>
+> Sixty-one warships were already turning outward to meet them. At 1344 High Command, which ran the war from the planet below, sent the _Ember_ an order of her own. Okafor-Reyes read it to the end before she read any of it out.
+>
+> “We are to jump to Harrow at once, in our present condition,” she said. “We don't engage, and we don't wait for the yard crew.”
+>
+> \---
+>
+> She had forty thousand people in her holds and half of her guns. Nobody asked why the _Ember_ should be the one ship told to go.
+>
+> “The fleet will hold them for as long as it can,” Okafor-Reyes said. “The jump drive needs half an hour to charge, and it would tear the dock apart if we used it in here. I want us clear in ten minutes, Commander.”
+>
+> Behind her the status board showed two whole decks in red, open to the slip.
 
-_Button: **We don’t have half a hull**_
+_Button: **We don't have half a hull**_
 
-_(It leads straight on. Two LINEs over the start of the next scene:)_
+_(It leads straight on. Three RADIO lines over the start of the next scene:)_
 
-| Who | LINE |
+| Who | Words |
 | --- | --- |
 | Okafor-Reyes | Then we leave with half. |
-| Wren | Commander, that order came in two parts. |
-| Okafor-Reyes | You have the part you need. |
+| Wren | The order has a second part, Commander. |
+| Okafor-Reyes | The commander has heard the part that matters today. Stand by to cast off. |
 
-> _For the writer after me: this is the fair clue. Both lines are true. Okafor-Reyes opened the second part, Wren has read it, and neither goes on. Nobody remarks on it._
+> _For whoever builds it: this is the fair clue. Every word is true. Okafor-Reyes has read the second part and so has Wren, and neither goes on. Nobody remarks on it. All three lines must play, in this order, even if the player taps through._
 
 ---
 
 ## Step 2. Get us off this dock (ship battle one)
 
-_The Ember’s cutaway below, stars and slip above. Work lights swing. The clamps along her flank let go one at a time. One will not._
+_The Ember's cutaway below, stars and slip above. Work lights swing. The clamps along her flank let go one at a time. The sixth does not._
 
-**LINE sequence before the clamps go (skippable):**
+**PAGES. Clamp six.** _Kicker: Engineering, port side. 1350. Eyes: Moreau._
 
-| Who | LINE |
-| --- | --- |
-| Slip Control | Ember, Slip Control. You’re number one for departure. |
-| Slip Control | There isn’t a number two. |
-| Moreau | Clamp six is stuck. It’s the bloody yard side. |
-| Rask | I’ve got the cutter. Off you go. |
-| Moreau | Rask, get aboard! I’ve still got your wrench. |
-| Rask | Then bring it back. |
+> Eight steel clamps held the _Ember_ to the dock along her port side. They should have opened at a word from the yard, but the yard had no power now, and Moreau's people had been round with hand cranks. Seven had let go. Moreau stood in the open airlock with Rask's wrench in his hand and looked across four metres of vacuum at the last one. Its crank was on the far side.
+>
+> \---
+>
+> “I've got a torch here,” Rask said on the yard channel. “It'll take me two minutes. Tell your bridge to be ready.”
+>
+> “Cut it and jump across,” Moreau told him. “I'll keep the lock open.”
+>
+> “It wants cutting from behind.” On the dock a suited figure was already climbing down out of sight, to where there would be no way across once the ship had moved. A white light started up there. “Close your door, Dax. And look after that wrench.”
 
-_A white line of cutting torch on the dock. The clamp parts. The ship tears free, and everybody aboard staggers. In the Bridge a mug slides off a console._
+_Button: **Cast off**_
 
-| Who | LINE |
-| --- | --- |
-| Okafor-Reyes | Leave it. |
+_The clamp parts. The ship tears free and everybody aboard staggers. In the Bridge a mug slides off a console._
 
-_The mug lies in two pieces on the Bridge deck for the rest of the battle._
+| When | Kind | Words |
+| --- | --- | --- |
+| Ship free | RADIO, Slip Control | _Ember_, Slip Control. You are clear of nine. You're number one for departure, and there is nobody behind you. |
+| +3 s | CAPTION | Okafor-Reyes's mug went off the edge of the console and broke in two on the deck. She moved the halves aside with her foot and did not look down again. |
+| The cutter turns | RADIO, Wren | One contact has left the formation and is turning towards us. It's small. I make it twice our length. |
 
-_One Pale cutter leaves the others and turns towards the ship. It makes no sound. It has no lights. Neither do its shots until they are close._
+**CAPTION**, as it comes on: The jump drive had twenty minutes left to charge. Until it was ready the _Ember_ could only take what the cutter gave her, and stay in one piece.
+
+_One Pale cutter comes on. It makes no sound and has no lights. Its shots cannot be seen until they are close._
 
 **HINT (goal):** Hold until the jump drive is ready
-**HINT:** You do not have to sink it.
+**HINT:** You do not have to destroy it.
 
 ### Lessons, in order
 
-| Trigger | HINT | LINE |
+| Trigger | HINT | RADIO |
 | --- | --- | --- |
-| Start | Space pauses. You can give every order while paused. _(Phone: Tap Pause.)_ | Okafor-Reyes: One of them’s seen us. |
-| First enemy shot seen | The marked room will be hit. Move people out, or put Power into Flak to stop the shot. | Wren: That one is for {room}. |
-| Power panel | Tap a system to give it Power. Tap again to take it back. | Moreau: I can’t feed everything. Tell me what you want. |
+| Start | Space pauses. You can give every order while paused. _(Phone: Tap Pause.)_ | Okafor-Reyes: It will reach us before the drive is ready. All hands to stations. |
+| First enemy shot seen | The marked room will be hit. Move people out, or put Power into Flak to stop the shot. | Wren: Incoming. It will strike {room}. |
+| Power panel | Tap a system to give it Power. Tap again to take it back. | Moreau: I can't feed every system at once, Commander. Tell me which. |
 | Flak up | Flak stops one shot for each layer, then rebuilds. | |
-| Deck guns ready | Pick a weapon, then an enemy room. It keeps firing until told otherwise. | Hale: Guns are manned. Point at something. |
-| First fire | Drag people into the burning room. | Hale: Fire in {room}. I’m short of hands. |
-| Drive at a half | People on the Bridge speed the drive and help us dodge. | Okafor-Reyes: Keep the Bridge full. |
+| Deck guns ready | Pick a weapon, then an enemy room. It keeps firing until told otherwise. | Hale: Deck guns are manned and loaded. Give us a target. |
+| First fire | Drag people into the burning room. | Wren: Fire in {room}. |
+| Drive at a half | People on the Bridge speed the drive and help us dodge. | Okafor-Reyes: Keep the Bridge manned. The drive is steered from here. |
 
 ### What is seen and heard as it goes on
 
-These run on the drive’s progress, one at a time, and give way to barks.
+These run on the drive's progress, one at a time, and give way to barks.
 
-| Drive | On screen | Who | LINE |
+| Drive | On screen | Kind | Words |
 | --- | --- | --- | --- |
-| 10% | _A tug pushes at the Ember’s stern. Nobody asked it to._ | Wren | A tug is pushing us. It says it was going this way. |
-| 25% | _The fleet passes overhead, outward, lights on._ | Slip Control | Cradle to all ships, you’re cleared. All of you. Any slip. |
-| 40% | _The slip lamps come back for a moment, then go out for good. The shift whistle blows._ | Moreau | That’s the two o’clock whistle. |
-| 55% | _Far off, lights in the fleet are fewer._ | Wren | There were sixty-one ships on the fleet channel. There are forty now. |
-| 70% | _The tug lets go and turns back._ | Wren | The tug’s going home. |
-| 85% | _The town lights on Steadfast go out from the coast inwards, and the ground there is grey._ | Slip Control | Ember, you’re past my line. I’ll hand you over. |
-| 88% | | Slip Control | I don’t have anyone to hand you over to. Good night, Ember. |
-| 100% | _Everything holds still for a breath._ | Okafor-Reyes | Go. |
+| 10% | _A tug pushes at the Ember's stern._ | CAPTION | A harbour tug had put its nose against the _Ember_'s stern and was pushing. Nobody had asked it to. |
+| 25% | _The fleet passes overhead, outward, lights on._ | RADIO, Slip Control | Slip Control to all ships. Every lane is open. Go when you're ready. |
+| 40% | _The slip lamps come back for a moment, then go out for good. The shift whistle blows._ | CAPTION | At 1400 the yard whistle blew for the change of shift. They heard it over Slip Control's open channel. Nobody had thought to turn it off. |
+| 55% | _Far off, the lights of the fleet are fewer._ | RADIO, Wren | Sixty-one ships were answering on the fleet channel. I now have thirty-eight. |
+| 70% | _The tug lets go and turns back._ | CAPTION | The tug pushed until it was down to the fuel it needed to get home. Then it flashed its lamps twice, dropped astern and turned back. |
+| 85% | _The town lights on Steadfast go out from the coast inwards._ | CAPTION | Below them it was evening on the southern continent. The towns were putting out their lights so as not to be seen, one after another, from the coast inwards. |
+| 90% | | RADIO, Slip Control | _Ember_, you're crossing my outer line. I should hand you over to Command here. I'll stay on with you instead. |
+| 100% | _Everything holds still for a breath._ | RADIO, Okafor-Reyes | Drive is ready. Jump. |
 
-_If the hull runs out before the drive is ready, the battle does not end. The cutter’s last shot takes the lamps, and the drive catches._ **LINE, Moreau:** She’s lit! I don’t know how, don’t ask me, go!
+_If the hull runs out before the drive is ready, the battle does not end. The cutter's last shot takes the lamps, and the drive catches._ **RADIO, Moreau:** Drive's caught, Commander! It won't hold. Go now!
 
-_The jump: a hard white line, then nothing, no sound at all for two seconds. Then breathing, and the pumps._
+_The jump: a hard white line, then nothing, with no sound at all for two seconds. Then breathing, and the pumps._
 
-**CARD. The jump.** _Speaker: Wren. Picture: the dark, the ship’s own lamps._
+**PAGES. The jump.** _Kicker: Between stars. 1412. Picture: the dark, the ship's own lamps. Eyes: Okafor-Reyes._
 
-> We’re away. Nothing followed us.
+> A jump drive took a ship from one star to the next through a dark with nothing in it. The stars went out of the forward screens, and the noise of the fight stopped with them. For a while there was only the sound of the pumps. Okafor-Reyes asked for damage reports, and they came in one deck at a time in very steady voices.
 >
-> I kept the fleet channel open as long as I could. The last thing on it was somebody asking whether we’d got clear. I said yes, but I don’t think it arrived.
+> “Nothing has followed us,” Wren said when the last was in.
+>
+> \---
+>
+> “I kept the channel to Slip Control open as long as I could, Commander. She was still talking when we jumped. She wanted to know whether we had got clear.”
+>
+> Okafor-Reyes picked up the two halves of her mug and stood holding them. “Did you tell her?”
+>
+> “I did. I don't believe we were still in range.”
 
 _Button: **Carry on**_
 
@@ -185,113 +267,136 @@ _Button: **Carry on**_
 
 ## Step 3. Over Eden (ship battle two)
 
-_Colour, all at once: Eden, blue and green and enormous, with a grey scar down one side. Everybody at the windows. Three seconds of that. Then a ring of light opens between the ship and the planet._
+**PAGES. Harrow.** _Kicker: Harrow IV, high approach. Picture: Eden, blue and green and enormous, with a grey scar down one side. Eyes: Takeda._
 
-| Who | LINE |
-| --- | --- |
-| Takeda | Oh, look at it. Look at it! It’s all alive, there’s weather, there’s |
-| Wren | Dr. Takeda, please sit down. |
-| Moreau | What’s that ring? That’s built. Who built that? |
-| Okafor-Reyes | Battle stations. |
+> Dr. Imani Takeda, who was chief of life sciences, had studied Harrow IV for six years, from the pictures that a few old probes had brought home. Most of them were blurred. When the _Ember_ came out of the jump, it filled the forward screens from edge to edge, blue and white and very green, with weather moving over it.
+>
+> She had meant to take readings. Instead she counted the rivers, and somewhere after thirty she found that half the Bridge was counting with her.
+>
+> \---
+>
+> People had begun to call it Eden before the ship was even finished. Down one side of it ran a long grey scar where nothing grew, and Takeda was reaching for the magnifier to look at that when a ring of light opened between the ship and the planet. It was as wide as a town, and it was turning to face them.
+>
+> \---
+>
+> There had never been a colony here, or a ship. Nobody was supposed to have built anything.
+>
+> “That's a machine,” said Moreau. “Who's been making machines out here?”
+>
+> “Battle stations,” said Okafor-Reyes. She had given the order before he finished asking.
 
-_Okafor-Reyes answers a beat too fast, and does not ask what it is. Leave it at that._
+_Button: **Battle stations**_
+
+_Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at that._
 
 **HINT (goal):** Break through the Vigil
 
 ### Lessons, in order
 
-| Trigger | HINT | LINE |
+| Trigger | HINT | RADIO |
 | --- | --- | --- |
-| Lab staffed, or 10 s in | Tap an enemy room to see what it does. | Wren: It’s called an Aegis Vigil. I have the name and very little else. |
-| Vigil’s lance charging | Knock out a room and what it does stops. Aim at the lance. | Hale: See the bright bit? Shoot the bright bit. |
-| Swarm launched | The Kindlings keep the enemy’s guns busy. Tap Launch. | Okafor-Reyes: Launch the wing. All sixteen. |
-| Dawnbreaker lit | The Dawnbreaker goes through everything in a line. It needs a long charge: feed it Power. | Moreau: She’s never been fired. She’ll be fine! Stand well back. |
+| Lab staffed, or 10 s in | Tap an enemy room to see what it does. | Wren: It is an Aegis Vigil, a gun platform set to guard the planet. I have the name, Commander, and very little else. |
+| Vigil's lance charging | Knock out a room and what it does stops. Aim at the lance. | Okafor-Reyes: That bright section is its lance. Put it out of action before it fires. |
+| Swarm launched | The Kindlings keep the enemy's guns busy. Tap Launch. | Okafor-Reyes: It's launching small craft. Send the Kindlings, all sixteen. |
+| Dawnbreaker lit | The Dawnbreaker goes through everything in a line. It needs a long charge, so feed it Power. | Moreau: That's the big gun, the Dawnbreaker, the whole length of the keel. She's never been fired, so keep people out of the prow. |
 
 > _How Wren has the name: it is in the sealed orders. Moreau or Takeda may ask in a later act. Here nobody has time._
 
 ### The wing goes
 
-_The hangar galleries, both flanks. Hale is climbing into the open door of K-03 with a gun as long as she is._
+_The hangar galleries, both flanks. Sixteen small ships in their cradles, numbers painted large on the nose._
 
-| Who | LINE |
-| --- | --- |
-| Moreau | You’re a Marine. You don’t fly. |
-| Hale | I’m not flying. I’m sitting in the door. |
-| Moreau | Bring her back in one piece and I’ll stand you a bottle. |
-| Hale | K-03, clear. |
+**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, were some of the forty thousand. They had slept at their stations and been woken when the Pale were sighted.
 
-_Sixteen small ships leave in pairs. Their numbers are big enough to read._
+**CAPTION 2:** K-03 was short of a door gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and climbed in.
+
+**CAPTION 3:** “You're infantry,” Moreau said from the deck. “Then I'll sit still and shoot,” said Hale. He told her there was a bottle in it if she brought the ship back in one piece.
+
+**RADIO, Hale:** K-03, clear and running.
+
+_They leave in pairs. The numbers can be read as they go._
 
 ### The wing breaks
 
-_This happens when the Dawnbreaker has fired, or when the Vigil is half beaten, or at three minutes, whichever is first. The Vigil’s ring turns over and a swarm comes out of it. The fight’s speed drops to half and the player keeps control._
+_This happens when the Dawnbreaker has fired, or when the Vigil is half beaten, or at three minutes, whichever is first. The Vigil's ring turns over and a swarm comes out of it. The fight's speed drops to half and the player keeps control._
 
-| Beat | Who | LINE |
+| Beat | Who | RADIO |
 | --- | --- | --- |
-| Swarm out | Wren | There are nine hundred of them. I’ve stopped counting. |
-| First two hit | K-09 | Nine’s hit. We’re all right. We’re |
-| Falling, one after another | Wren | K-09. K-14. K-05. |
-| | Wren | K-11, K-06. Some of them are getting pods out. |
-| | Okafor-Reyes | Call them back. |
-| | Wren | They can’t hear me. |
-| K-03 hit | Hale | Three’s lost an engine. We’re going down on the grey bit. Keep the bottle cold. |
-| Last | Wren | K-01 and K-02 are back in the hangar. That’s all, Commander. That’s everybody who’s coming. |
+| Swarm out | Wren | New contacts from the Vigil. Nine hundred, and it is still launching. |
+| First two hit | K-09 | K-09, we're hit. We still have the port engine. We can |
+| | Wren | K-09 is off the air. |
+| Falling, one after another | Wren | K-14 is going down. K-05. K-11. |
+| | Okafor-Reyes | Recall them. |
+| | Wren | I have, Commander. They're between us and the swarm. They say they are staying there. |
+| K-03 hit | Hale | K-03, we've lost an engine. We're going to try for the grey ground, it looks flat. Tell Moreau he can keep the bottle. |
+| Last | Wren | K-01 and K-02 are back aboard. The other fourteen are down. |
 
-_Each number falls towards the planet as a spark and stays on the plot, dimmed, where it came down. The numbers read out are only names on the way down: the seed decides where each one lies, so no place is named except K-03’s._
+_Each number falls towards the planet as a spark and stays on the plot, dimmed, where it came down. The numbers read out are only names on the way down: the seed decides where each one lies, so no place is named except K-03's._
 
 ---
 
 ## Step 4. The hangar deck (ground battle)
 
-_K-01 and K-02 lie burnt across the deck. Something is cutting a neat circle in the outer door._
+**PAGES. The hangar.** _Kicker: Hangar deck, port gallery. Picture: K-01 and K-02 burnt across the deck; a circle of light being cut in the outer door. Eyes: the corporal, Marine 1._
 
-**CARD. The hangar.** _Kicker: Hangar deck. Speaker: Okafor-Reyes._
-
-> They’re through the hangar door. I have three Marines down there and Hale’s gone, so they’ll need telling.
+> Sixteen Kindlings had gone out and two had come back. K-01 and K-02 had been too badly hit to use their cradles and lay across the hangar deck where they had stopped, still smoking, with medics working between them. Three Marines were helping to lift a stretcher when the outer door began to glow.
 >
-> Fight it yourself or leave it to them. If anyone goes down, the medics will get to them.
+> The glow became a line. It moved round in a circle about as wide as a truck.
+>
+> \---
+>
+> “Bridge, hangar,” said {marine1}. “Something's cutting through the outer door. I've got three rifles, and wounded who can't be moved.”
+>
+> Past the hangar there was nothing to stop a boarding party before the holds, and the sleepers. “Hold them at the door,” Okafor-Reyes answered. “The commander will direct you.”
+>
+> {marine1} still had Sergeant Hale's clipboard under one arm. {marine1} put it down on a crate, out of the way, and picked up a rifle.
 
 _Buttons: **Fight it** · **Leave it to them** · **Skip**_
 
-Marines: two riflemen and a heavy, with the names the game gives them. Enemies: Motes and Pickets.
+Marines: two riflemen and a heavy, with the names the game gives them. Enemies: Motes and Pickets. The names stand in for pronouns, so nobody's sex has to be known.
 
-| Trigger | HINT | LINE |
+| Trigger | HINT | RADIO |
 | --- | --- | --- |
-| Start | Tap a soldier, then a tile. A soldier can move and shoot each turn. | Marine 1: Who’s in charge? |
-| | | Okafor-Reyes: The commander is. Listen. |
+| Start | Tap a soldier, then a tile. A soldier can move and shoot each turn. | Marine 1: In position, Commander. Ready when you are. |
 | First move | Stop beside crates. The shield mark shows how much they cover. | |
-| Enemy in view | Tap Shoot, then a marked enemy. The number is your chance to hit. | Marine 2: That’s a very small robot. |
-| Second turn | Nobody to shoot? Overwatch fires at the first enemy that moves. | Marine 1: I’ll watch the door. |
+| Enemy in view | Tap Shoot, then a marked enemy. The number is your chance to hit. | Marine 2: Contact, at the door. Small ones. |
+| Second turn | Nobody to shoot? Overwatch fires at the first enemy that moves. | Marine 1: Covering the door. |
 | Enemy behind cover | Go round the side. Cover only helps from the front. | |
 
 **BARKS, the hangar**
 
 | Trigger | Variants |
 | --- | --- |
-| Soldier hits | Got it. / It’s down! / That’s one. |
-| Soldier misses | Damn. / It moved. / Sights are off. |
-| Soldier hit | I’m hit, I’m all right. / Ow. Hell. / It got my arm. |
-| Soldier down | Man down, by the crates! / She’s breathing. Keep going. / Somebody get a medic up here. _(Use the wounded soldier’s own pronoun, or the first and third only.)_ |
-| Mote bursts | They blow up! / Don’t stand next to them. |
-| Overwatch fires | Saw that. / Not through this door. |
-| One enemy left | One more, behind the loader. / Where’s the last one? |
+| Soldier hits | Target down. / Hit. / That's one. |
+| Soldier misses | Missed. / No hit. / It moved on me. |
+| Soldier hit | I'm hit. Still up. / Hit in the arm. I can shoot. |
+| Soldier down | Man down by the crates! / I need a medic at the loader. |
+| Mote bursts | They burst when they drop. Keep back from them. |
+| Overwatch fires | Got it, coming through the door. / Movement. Firing. |
+| One enemy left | One left, behind the loader. |
 
-| Ending | Who | LINE |
+| Ending | Who | RADIO |
 | --- | --- | --- |
-| Won | Marine 1 | Deck’s clear. Can somebody turn that alarm off? |
-| Won, with injuries | Marine 1 | Deck’s clear. We need a stretcher. |
-| All three down | Okafor-Reyes | Seal the hangar. Get them out first. _(The crew push the boarders back out. The story goes on.)_ |
-| Left to them | Okafor-Reyes | It’s done. They held it. |
+| Won | Marine 1 | Bridge, hangar. Deck is clear. We're back on the stretchers. |
+| Won, with injuries | Marine 1 | Bridge, hangar. Deck is clear. I have wounded of my own now. |
+| All three down | Okafor-Reyes | Damage control to the hangar. Get those three out first. _(The crew push the boarders back out. The story goes on.)_ |
+| Left to them | Okafor-Reyes | The hangar is clear, Commander. They held it. |
 
 ---
 
 ## Step 5. Three lances
 
-_Back in the cutaway. Through the hull breach on the top deck you can see the Vigil’s ring, close. Three red marks appear at the same instant on Hydroponics, the Reactor and Quarters._
+_Back in the cutaway. Through the hull breach on the top deck you can see the Vigil's ring, close. Three red marks appear at the same moment on Hydroponics, the Reactor and Quarters._
 
-**CARD. Three lances.** _Speaker: Wren._
+**PAGES. Three lances.** _Kicker: The Bridge. Eyes: Okafor-Reyes._
 
-> It’s firing on Hydroponics, the Reactor and Quarters. The crew can reach one of them before it goes. I can’t tell you which.
+> The way down to a safe orbit led past the Vigil, and the Vigil had finished turning. Three points along its ring were brighter than the rest. Those were its lances, beams that had already shown they could burn through a deck, and Wren drew a line from each of them to the ship.
+>
+> \---
+>
+> “It is aiming at Hydroponics, the Reactor and Quarters, all three together,” she said. That was the ship's food, her power, and the only place where people could sleep. “We have about a minute. The damage parties can seal one of those rooms before it fires. They can't reach two.”
+>
+> Nobody on the Bridge spoke. Okafor-Reyes had her hand on the intercom, and she was looking at you.
 
 _Button: **Choose**_
 
@@ -299,13 +404,13 @@ _Button: **Choose**_
 **HINT:** Drag people into Hydroponics, the Reactor or Quarters. The other two will burn out.
 _Second button after 10 s:_ **Let the Bridge choose**
 
-| When | Who | LINE |
+| When | Who | RADIO |
 | --- | --- | --- |
-| 5 s without a choice | Okafor-Reyes | Pick one, Commander. |
-| Chosen: Hydroponics | Takeda | The seedlings, get the seedlings! I’ve got the door. |
-| Chosen: Reactor | Moreau | I’ve got her, I’ve got her. Somebody hold my legs. |
-| Chosen: Quarters | Wren | There are people asleep in there. There were. They’re up. |
-| Bridge chose | Okafor-Reyes | {room}. Move. |
+| 5 s without a choice | Okafor-Reyes | They need a room, Commander. |
+| Chosen: Hydroponics | Takeda | Hydroponics, sealing now. Lift the lower trays first, they're the seedlings. |
+| Chosen: Reactor | Moreau | We're in. Shutting the outer valves by hand. |
+| Chosen: Quarters | Wren | They are waking the night shift. Everyone will be out in time. |
+| Bridge chose | Okafor-Reyes | All parties to {room}. |
 
 _The lances land. White, then the sound. Two rooms go dark._
 
@@ -313,94 +418,99 @@ _The lances land. White, then the sound. Two rooms go dark._
 
 ## The first minutes in orbit
 
-_The clock starts here. The ship climbs, listing. Eden fills the lower half of the screen. Small lights blink on it, five in one long canyon._
+_The clock starts here. The ship climbs, listing. Eden fills the lower half of the screen, its night side: the canyon and the Vigil are behind the planet by now. The five lights are on the plot, not on the ground below._
 
-**LINE sequence (skippable), before chapter one’s card:**
+**PAGES. First orbit.** _Kicker: High orbit over Eden. Eyes: Moreau. Before chapter one's card; skippable._
 
-| Who | LINE |
-| --- | --- |
-| Moreau | Right. She’s in one piece. Two pieces. Nobody lean on anything. |
-| Wren | I can hear five beacons in the canyon. One of them is K-03. |
-| Takeda | People are asking when we go back for the others. What do I tell them? |
-| Okafor-Reyes | We don’t go back. |
-| Moreau | Commander, is this your mug? |
-| Okafor-Reyes | It was. |
+> They ran on past the Vigil and round the planet, until the curve of Eden stood between them and its light was gone. Wren had dropped a string of radio buoys behind the ship, so that she could still hear the side they had left. The deck had a list to it, four degrees, and Moreau left the straightening of it for tomorrow. He went up to the Bridge to report in person, because the intercom on his deck had melted.
+>
+> \---
+>
+> On the plot, five lights were blinking in one long canyon on that far side. They were distress beacons. “They have only just come down,” Wren was saying. “Those are five of our Kindlings, and one of them is K-03. The other nine I can't hear.”
+>
+> Takeda had come up behind him with soot to the elbows. “People are asking when we go back for the others,” she said. “At home, I mean. What should I tell them?”
+>
+> \---
+>
+> Okafor-Reyes took a moment over it. There was nothing to go back in, and by now there might be nothing to go back to. “Tell them we have fourteen ships' crews down there, Doctor,” she said, “and that we'll start with those.”
+>
+> The two halves of a mug were lying on her console. When Moreau went below again they were in his pocket, beside a wrench with RASK stamped in the handle.
 
-_On the Bridge Moreau puts both halves in his pocket, next to a wrench with RASK scratched on the handle._
+_Button: **Begin**_
 
-**CARD. Chapter 1, First Light** follows, in the words already in `campaign.prologue.done` and `campaign.chapter.1.intro`.
+**Chapter 1, First Light** follows, in the words of `campaign.prologue.done` and `campaign.chapter.1.intro`.
 
 ---
 
 ## Barks for both ship battles
 
-One at a time, at least four seconds apart, never the same one twice running, and never over a LINE. {room} is a room aboard, {name} a colonist, {target} an enemy room. Where only one battle fits, it says so.
+One at a time, at least four seconds apart, never the same one twice running, and never over a caption. They are calls on a working ship: what has happened, where, and what is needed. {room} is a room aboard, {name} a colonist, {target} an enemy room.
 
 | Trigger | Who | Variants |
 | --- | --- | --- |
-| Casting off _(battle one)_ | Moreau | Clamps away! Most of them. / That noise was meant to happen. |
-| | Okafor-Reyes | Take her out. / Don’t scrape the dock. Never mind. |
-| | Wren | We’re moving. I’m closing the doors that have doors. |
-| Coming out of the jump _(battle two)_ | Wren | We’ve arrived. The clocks disagree about when. |
-| | Moreau | All right, who’s been sick? |
-| Our shot hits | Hale _(battle one)_ | That’s a hit. / Lovely. Again. / Right in the {target}. |
-| | Okafor-Reyes | Hit. Keep firing. / Good. {target} again. |
-| | Wren | Their {target} has stopped. |
-| Our shot misses | Hale _(battle one)_ | Wide. / It’s quick, I’ll give it that. |
-| | Okafor-Reyes | Missed. Reload. |
-| Enemy shot stopped by Flak | Moreau | Flak caught it! / Ha! Have that one back. |
-| | Wren | Stopped. The Flak needs a moment. |
-| Hull hit | Moreau | Ow. That was structural. / She felt that. / I’d only just welded that. |
-| | Wren | Hit on {room}. / {room} is damaged. |
-| | Okafor-Reyes | Report. / Get that sealed. |
-| Fire | Hale _(battle one)_ | {room}’s burning. Who’s closest? / Fire! Buckets! |
-| | Wren | Fire in {room}. / {room} is on fire, and there’s nobody in it. _(only if empty)_ |
-| | Moreau | Fire in {room}. That’s not one of mine, I swear. |
-| Fire out | Wren | The fire’s out in {room}. |
-| | Hale _(battle one)_ | It’s out. Open a window. Joke. |
-| Breach | Wren | {room} is open to space. Please get them out of there. |
-| | Moreau | Hole in {room}! Patch, patch, patch. |
-| Someone down | Takeda | {name}’s hurt, bring them up to me! / I need {name} in the Medbay. Now, please. |
-| | Hale _(battle one)_ | {name}’s down. I’ve got them. |
-| | Wren | {name} is hurt. They’re still talking. |
-| Flak gone | Moreau | Flak’s gone. We’re in our underwear up here. / No Flak! Give me some Power! |
-| | Wren | The Flak is down. The next one will land. |
-| | Okafor-Reyes | Flak’s down. Brace. |
-| Flak back | Moreau | Flak’s up again. Good girl. |
-| Room wrecked | Wren | {room} has stopped working. |
-| | Moreau | {room}’s had it for now. I’ll need people in there. |
-| Power short | Moreau | I’m out of Power. Take it off something. |
-| Drive spooling _(battle one)_ | Wren | The drive is at {percent}. / A little longer. {percent}. |
-| | Moreau | She’s warming up. Don’t rush her. / Nobody touch the drive. Nobody look at it. |
-| Drive nearly ready _(battle one)_ | Okafor-Reyes | Nearly there. Hold on to something. |
-| Drive slowed _(battle one)_ | Wren | The drive has slipped back a little. The Bridge is short of people. |
-| Dawnbreaker charged _(battle two)_ | Moreau | She’s charged. Oh, she’s hot. Point her at something! |
-| | Wren | The Dawnbreaker is ready. |
-| Dawnbreaker fired _(battle two)_ | Moreau | Would you look at that. / I’m going to need a new everything. |
-| | Okafor-Reyes | Again, as soon as you can. |
-| Kindlings out _(battle two)_ | Wren | All sixteen away. |
-| Winning | Okafor-Reyes | It’s slowing. Don’t let up. / Stay on it. |
-| | Hale _(battle one)_ | I think it’s limping. |
-| | Moreau | It’s coming to bits! Sorry. It’s just nice when it isn’t us. |
-| Losing | Okafor-Reyes | We can’t take many more of those. / Get people where they’re needed, Commander. |
-| | Moreau | I’m running out of ship. / Any more holes and I’m calling it a net. |
-| | Wren | The hull is at {percent}. I’d move people to the middle decks. |
-| Paused for a while | Wren | Take your time. |
+| Casting off _(battle one)_ | Okafor-Reyes | All clamps clear. Take us out, dead slow. / Helm, bring us round. |
+| Coming out of the jump _(battle two)_ | Wren | Jump complete. We are over Harrow IV. |
+| Our shot hits | Hale _(battle one)_ | Hit on the {target}. / Good hit. Reloading. |
+| | Okafor-Reyes | Hit. Keep firing. / Hit on the {target}. Again. |
+| | Wren | Their {target} has stopped working. |
+| Our shot misses | Hale _(battle one)_ | Missed. Correcting. / Wide. Coming back on. |
+| | Okafor-Reyes | No hit. Fire again. |
+| Enemy shot stopped by Flak | Wren | Flak stopped it. / Shot intercepted. |
+| | Moreau | Flak held. Rebuilding the layer. |
+| Hull hit | Wren | Hull hit at {room}. / {room} has been hit. |
+| | Moreau | That one came through the plating at {room}. |
+| | Okafor-Reyes | Damage report. / Seal it and carry on. |
+| Fire | Wren | Fire in {room}. / Fire in {room}. There is nobody in there. _(only if empty)_ |
+| | Hale _(battle one)_ | Fire party to {room}. |
+| | Moreau | {room} is burning. I need hands. |
+| Fire out | Wren | The fire in {room} is out. |
+| | Hale _(battle one)_ | {room}, fire out. |
+| Breach | Wren | {room} is open to space. Clear the compartment. |
+| | Moreau | Breach in {room}. Send me a patching crew. |
+| Someone down | Takeda | {name} is hurt. Bring them to the Medbay. |
+| | Hale _(battle one)_ | {name} is down. I'm bringing them up. |
+| | Wren | {name} is injured and conscious. |
+| Flak gone | Moreau | Flak is down. Rebuilding. |
+| | Wren | Flak is down. The next shot will reach us. |
+| | Okafor-Reyes | Flak is down. All hands, brace. |
+| Flak back | Moreau | Flak is up again. |
+| Room wrecked | Wren | {room} is out of action. |
+| | Moreau | {room} is out. I'll need people in there to mend it. |
+| Power short | Moreau | No Power to spare, Commander. Take it from something else. |
+| Drive spooling _(battle one)_ | Wren | Jump drive at {percent}. |
+| | Moreau | Drive's at {percent} and steady. |
+| Drive nearly ready _(battle one)_ | Okafor-Reyes | Nearly there. All hands, hold on to something. |
+| Drive slowed _(battle one)_ | Wren | The drive has slowed. The Bridge is short of people. |
+| Dawnbreaker charged _(battle two)_ | Moreau | Dawnbreaker is charged. |
+| | Wren | The Dawnbreaker is ready to fire. |
+| Dawnbreaker fired _(battle two)_ | Okafor-Reyes | Hit. Charge it again. |
+| | Moreau | She held together. I'll need a while before she does it twice. |
+| Kindlings out _(battle two)_ | Wren | All sixteen are away. |
+| Winning | Okafor-Reyes | It's losing way. Keep at it. |
+| | Wren | Its fire is slowing. |
+| Losing | Okafor-Reyes | We can't take many more of those. |
+| | Moreau | I'm running out of plating, Commander. |
+| | Wren | Hull is at {percent}. I advise moving people to the middle decks. |
+| Paused for a while | none | _Silence. A paused game does not talk._ |
 
 Hale does not speak in battle two until she is in K-03: she is on her way down to the hangar.
 
 ## Endings of battle one, by how it went
 
-| How | Who | LINE, over the jump |
+One RADIO line over the jump, before the pages.
+
+| How | Who | Words |
 | --- | --- | --- |
-| The cutter was destroyed | Hale | It didn’t even make a noise. |
-| Barely scratched | Moreau | Not a mark on her! Apart from the missing half. |
-| Badly hurt | Moreau | She’ll fly. I wouldn’t slam any doors. |
+| The cutter was destroyed | Hale | It's breaking up. It never once called for help. |
+| Barely scratched | Moreau | No new damage, Commander. The old damage is all still here. |
+| Badly hurt | Moreau | She'll jump. I can't promise the lights. |
 
 ## Notes for whoever builds it
 
 - Hydroponics, the Reactor and Quarters exist by the end of step 1, so step 5 can always strike all three.
-- The town lights, the tug, the whistle and Ines carry the fall of Steadfast. Please do not add an explosion, a narrator or a caption that says what it means.
-- The two lines about the order in two parts must both play, in that order, even if the player taps through. They are short.
-- A line left open (“there’s”, “We’re”) is cut off by the next speaker. Show it without a full stop or dots.
-- Steadfast had other people’s names in it. If more voices are needed, use berth numbers and first names, and let them talk about work.
+- The town lights, the tug, the whistle and Ines carry the fall of Steadfast. Please do not add an explosion or a caption that says what it means.
+- A line left open (“We can”) is cut off by the next speaker. Show it without a full stop or dots.
+- The PAGES are the story and the RADIO is the work. If something has to go for time, drop captions and barks before pages.
+- Every scene can be skipped, and the HINTs alone teach the game.
+- The fires in step 1 hurt nobody. The next two battles can injure and never kill.
+- Steadfast had other people's names in it. If more voices are needed, use berth numbers and surnames, and let them talk about work.
