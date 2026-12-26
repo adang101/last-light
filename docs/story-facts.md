@@ -72,7 +72,7 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 - **Day:** 24 hours, near enough that the ship's clock is kept to it **(assumed; the game runs on a real clock)**. **Gravity** 0.96 g and **radius** 6,100 km **(assumed)**.
 - **The Vigil** over Ashfall keeps pace with the ground, 34,000 km up, as anything does that goes round once a day. From the canyon it is the one star that never moves. Its lances spread with distance: close by they burn through a deck at once, and from far off they must be held on one room.
 - **The Ember** is in a high orbit, 10,000 km up, and goes round in six hours. She comes under the Vigil once every eight hours (1 ÷ (1/6 − 1/24)), which is `PASS_MINUTES`. At that moment 24,000 km lie between them. Lower down she would pass more often; higher up she would be nearer to it.
-- **Seeing the canyon.** She is above its horizon for three hours in every eight. For the rest she talks through buoys she left in orbit **(assumed)**. One of them, torn off when the Vigil attacked, is the tone in “A tone on the old band”.
+- **Seeing the canyon.** She is above its horizon for three hours in every eight. For the rest she talks through buoys she dropped behind her on the first pass round **(assumed)**; the first beacons from the canyon come in through them, because by then the planet stands between her and it. One of them, torn off when the Vigil attacked, is the tone in “A tone on the old band”.
 - **Low orbit** is safe only with the Vigil blind. That is why the first Cinder drop has to wait for the Uplink: from about 300 km a pod falls for a quarter of an hour (`DROP_MINUTES` 15), and the ship can see it. From 10,000 km it would take nearly an hour. The static is the pods striking the roof.
 - **Up and down the canyon.** The canyon falls towards its mouth. The Landfall Base is above the mouth, so the Aegis comes _up_ the canyon to it and goes back _down_.
 - **On the ground** a hex takes 8 to 14 minutes in the squads' carriers. At about 30 km/h that is some **5 km across (assumed)**, and Ashfall is a day's walk from end to end. The Aegis column walks: one night's march, eight hours at 5 km/h, is 40 km. The board differs in every campaign, so no text gives a distance between two places on it.
@@ -96,9 +96,9 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 - **Glass** lasts. Storms grind it and cover and uncover what lies in it. The probe is set _in_ the glass, so it came down when the glass was still soft.
 - **The ash** is too even to have burned. It stops at a line. People ask whether the Pale made it, and Takeda says no for a good reason: they never leave a world half done. At the end of Act II she finds that they did. Nobody asks yet what stopped them.
 - **The machines** still work because Foundries go on making them. Their parts are new and their design is old.
-- **The dampener** swallows sound and radio, completely inside a small ring and more faintly over the basin and the country round it. It is why eight Kindlings' beacons were not heard for weeks.
+- **The dampener** swallows sound and radio, completely inside a small ring and more faintly over the basin and the country round it. It is why eight Kindlings' beacons were not heard until Act II.
 - **The first grain** is a wild one that was ripe when the settlers came. Nothing sown on Eden could have been harvested so soon. **The first grass in the ash** is turf laid on river mud, not seed.
-- **Grass in ash:** the ash has nothing living in it. River mud supplies what is missing. Restoring a hex takes a day in the game; the text says “for weeks” of Takeda's dish and gives no time for the ground.
+- **Grass in ash:** the ash has nothing living in it. River mud supplies what is missing. Restoring a hex takes a day in the game; Takeda's dish has been growing “ever since the basin was opened”, and no time is given for the ground.
 
 ## Loose numbers
 
@@ -109,10 +109,22 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 | Nine seconds | Kel-Vas's alarm | One word would take less than one, so there is more in it. Moreau is right to ask |
 | Four minutes of air | The drill | A lance's hole is small; a room does not empty at once |
 | Twelve hours for the Skiff | Chapter 6 | It gathers drones from each garrison on its way |
-| Three days for a jacket beacon | “A faint beacon” | It lasted longer because the wearer kept the battery warm |
+| Six hours for a jacket beacon | “A faint beacon” | The event can come eight hours after chapter 1 begins, so any longer rating could be overtaken by the game. It lasted because the wearer kept the battery warm |
 | Four times a minute | K-12's crew | Counted by a drone at an air shaft, not from orbit |
 | Four hundred metres | The canyon's mouth | A dozen Sentinels thirty metres apart can cover it, and five soldiers can break it |
 | Sixty rations | The sealed crate | A day's food for two or three people, or one good meal for the whole crew |
+
+## What the player may have done already
+
+The board is open, so a text may not assume an order the rules do not enforce.
+
+- **K-12's crew** can be freed on foot before chapter 7, because their Foundry is an ordinary target until then. Chapter 7 has its own opening and end for that (`campaign.chapter.act2.7.intro.freed` and `.outro.freed`, chosen by `actTwoText`).
+- **Settlements:** up to three in Act I and six in Act II (`MAX_SETTLEMENTS`, `MAX_SETTLEMENTS_ACT_TWO`). No text numbers them: the convoy founds “a new settlement”.
+- **Farms** stand in the canyon from chapter 2. What makes the first harvest of the basin new is that the grain is Eden's own.
+- **A sweep** passes only from Detection 26 (`SWEEP_FROM_DETECTION`), so a quiet colony may meet its first at the end of Act II. The ending does not speak of an earlier one.
+- **The probe** may have a Skiff standing on it before the squad is briefed. The brief says one was sent, which is true either way.
+- **How long it has been** depends on the player. No text says days or weeks where the game's own clock could show otherwise.
+- **What a brief knows** has to have been seen by somebody: the scouts hurt Kel-Vas and saw what it did, and the escort watched the Plough.
 
 ## Known oddities
 

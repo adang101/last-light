@@ -126,13 +126,15 @@ The opening is not in the game yet, so Act I explains again, in a clause, what a
 | High Command | The Pale | “A tone on the old band”; Codex, Okafor-Reyes |
 | The jump | The Pale; The jump | Not needed later |
 | The Vigil | Step 3, lesson 1 | Chapter 1's card, page 1; chapter 2's card; “The canyon Uplink” |
-| The Dawnbreaker | Step 3, lesson 4 | Not named in Acts I and II |
+| The Dawnbreaker | Step 3, lesson 4 | Not named in Acts I and II; until the new opening is in the game, the fleet exercise says what it is |
 | The Kindlings and their numbers | The wing goes | Chapter 2's card, page 1; chapter 5's card |
 | The Aegis |  | Chapter 1's card, page 3 |
 | Ashfall Canyon, the Landfall Base |  | Chapter 1's card |
 | Motes, Pickets |  | Brief: the wreck of K-03; “A downed Mote”; the first log at the base |
 | Cold sleep, Cryo | The Last Burn | “A cradle alarm”; chapter 4's card |
-| Salvage Bay, Lab, Mine, Alloys |  | Chapter 3's card says what each is for |
+| Alloys |  | Chapter 1's card, in a clause; chapter 3's card |
+| Marines | 1c, the fire | Won mission: the wreck of K-03; “Hale's tags” |
+| Salvage Bay, Lab, Mine |  | Chapter 3's card says what each is for |
 | A lander |  | Chapter 3's card |
 | Sentinels, Lancers |  | Brief: the wrecked lander; again in the Sentinel line |
 | Kel-Vas |  | The canyon mouth's card |
