@@ -94,7 +94,9 @@ async function run(name, viewport, touch) {
     for (let i = 0; i < 16; i++) {
       const list = (await targets()).map((x) => x.label);
       if (list.some((l) => button.test(l))) return tap(button);
-      await tap(/^Next/);
+      // the next page, or the button itself where this was the last
+      if (!(await tap(new RegExp(`^Next|${button.source}`)))) return false;
+      if (!(await page.evaluate(() => window.__colony.story().card))) return true;
     }
     check(false, `the card never offered ${button}`);
     return false;
@@ -166,204 +168,209 @@ async function run(name, viewport, touch) {
     return done();
   };
 
-  await tap(/New colony|Continue colony/);
-  // step 1: the slip
-  await page.waitForFunction(() => window.__colony?.state, null, { timeout: 120_000 });
-  await read('01-last-burn', /Take the watch/);
-  await at('slip', 0);
-  await wait(1500);
-  await shot('02-hydroponics');
-  await reload('the slip (Hydroponics)');
-  check(
-    await crew('hydroponics', async () => (await colony()).stage !== 0),
-    'Hydroponics is crewed by dragging',
-  );
-  await read('03-outer-four', /Carry on/);
-  await at('slip', 1);
-  await wait(1500);
-  await shot('04-reactor');
-  await reload('the slip (Reactor)');
-  // the Outer Four page is told again after a reload
-  await read('04b-outer-four-again', /Carry on/);
-  await tap(/^Build/);
-  // its name is on the left of the row, clear of the width buttons
-  const row = (await targets()).find((x) => /^Reactor/.test(x.label) && x.w > 0);
-  if (row) await press(row.x + row.w * 0.15, row.y + row.h / 2);
-  await wait(600);
-  await shot('05-placing');
-  for (let i = 0; i < 3 && (await colony()).stage === 1; i++) {
-    // press the middle of a spot the game offers, one in view
-    const p = await page.evaluate(() => {
-      const c = window.__colony;
-      const vp = c.viewport;
-      const hydro = c.state.rooms.find((r) => r.type === 'hydroponics');
-      const quarters = c.state.rooms.find((r) => r.type === 'quarters');
-      const a = c.roomPoint(hydro.id);
-      const mid = (r) => r.x + r.cells / 2;
-      const cell = (a.x - c.roomPoint(quarters.id).x) / (mid(hydro) - mid(quarters));
-      return (
-        c
-          .spots()
-          .filter((s) => s.layer === hydro.layer)
-          .map((s) => ({ x: a.x + cell * (s.x + 0.5 - mid(hydro)), y: a.y }))
-          .find((q) => q.x > vp.x + 12 && q.x < vp.x + vp.w - 12) ?? null
-      );
-    });
-    if (!p) break;
-    await press(p.x, p.y);
+  const whole = async () => {
+    await tap(/New colony|Continue colony/);
+    // step 1: the slip
+    await page.waitForFunction(() => window.__colony?.state, null, { timeout: 120_000 });
+    await read('01-last-burn', /Take the watch/);
+    await at('slip', 0);
+    await wait(1500);
+    await shot('02-hydroponics');
+    await reload('the slip (Hydroponics)');
+    check(
+      await crew('hydroponics', async () => (await colony()).stage !== 0),
+      'Hydroponics is crewed by dragging',
+    );
+    await read('03-outer-four', /Carry on/);
+    await at('slip', 1);
+    await wait(1500);
+    await shot('04-reactor');
+    await reload('the slip (Reactor)');
+    // the Outer Four page is told again after a reload
+    await read('04b-outer-four-again', /Carry on/);
+    await tap(/^Build/);
+    // its name is on the left of the row, clear of the width buttons
+    const row = (await targets()).find((x) => /^Reactor/.test(x.label) && x.w > 0);
+    if (row) await press(row.x + row.w * 0.15, row.y + row.h / 2);
     await wait(600);
-    await shot('05b-placed');
-    const confirm = (await targets()).find((x) => /^(Build|Confirm|Place)/.test(x.label));
-    if (confirm && (await colony()).stage === 1) {
-      await press(confirm.x + confirm.w / 2, confirm.y + confirm.h / 2);
+    await shot('05-placing');
+    for (let i = 0; i < 3 && (await colony()).stage === 1; i++) {
+      // press the middle of a spot the game offers, one in view
+      const p = await page.evaluate(() => {
+        const c = window.__colony;
+        const vp = c.viewport;
+        const hydro = c.state.rooms.find((r) => r.type === 'hydroponics');
+        const quarters = c.state.rooms.find((r) => r.type === 'quarters');
+        const a = c.roomPoint(hydro.id);
+        const mid = (r) => r.x + r.cells / 2;
+        const cell = (a.x - c.roomPoint(quarters.id).x) / (mid(hydro) - mid(quarters));
+        return (
+          c
+            .spots()
+            .filter((s) => s.layer === hydro.layer)
+            .map((s) => ({ x: a.x + cell * (s.x + 0.5 - mid(hydro)), y: a.y }))
+            .find((q) => q.x > vp.x + 12 && q.x < vp.x + vp.w - 12) ?? null
+        );
+      });
+      if (!p) break;
+      await press(p.x, p.y);
       await wait(600);
+      await shot('05b-placed');
+      const confirm = (await targets()).find((x) => /^(Build|Confirm|Place)/.test(x.label));
+      if (confirm && (await colony()).stage === 1) {
+        await press(confirm.x + confirm.w / 2, confirm.y + confirm.h / 2);
+        await wait(600);
+      }
     }
-  }
-  await at('slip', 2, 20_000);
-  await wait(2500);
-  await shot('06-fire');
-  await reload('the slip (fire)');
-  await crew('quarters', async () => {
-    const n = await page.evaluate(() => window.__colony.state.vault.responders.length);
-    return n >= 3 || (await colony()).stage !== 2;
-  });
-  await shot('07-fighting');
-  await at('slip', 3, 90_000);
-  await wait(1500);
-  await shot('08-news');
-  await reload('the slip (news)');
-  await read('09-pale', /We don't have half a hull/);
-  // step 2: the escape
-  await at('escape', null);
-  await wait(800);
-  await shot('10-order');
-  const fight = async (step, file, midReload) => {
-    const up = () =>
-      page.waitForFunction(() => window.__battle?.session && window.__battle.built, null, {
+    await at('slip', 2, 20_000);
+    await wait(2500);
+    await shot('06-fire');
+    await reload('the slip (fire)');
+    await crew('quarters', async () => {
+      const n = await page.evaluate(() => window.__colony.state.vault.responders.length);
+      return n >= 3 || (await colony()).stage !== 2;
+    });
+    await shot('07-fighting');
+    await at('slip', 3, 90_000);
+    await wait(1500);
+    await shot('08-news');
+    await reload('the slip (news)');
+    await read('09-pale', /We don't have half a hull/);
+    // step 2: the escape
+    await at('escape', null);
+    await wait(800);
+    await shot('10-order');
+    const fight = async (step, file, midReload) => {
+      const up = () =>
+        page.waitForFunction(() => window.__battle?.session && window.__battle.built, null, {
+          timeout: 120_000,
+        });
+      await up();
+      await wait(1500);
+      await shot(`${file}a`);
+      // unpause, watch a while at speed
+      const run = (ticks) =>
+        page.evaluate((ticks) => {
+          const s = window.__battle;
+          const ses = s.session;
+          if (!ses.auto) ses.setAuto(true);
+          ses.paused = false;
+          for (let i = 0; i < ticks && ses.state.result === null; i++) s.onTick(ses.tick());
+          return { tick: ses.state.tick, result: ses.state.result };
+        }, ticks);
+      await run(150);
+      await wait(2500);
+      await shot(`${file}b`);
+      if (midReload) {
+        const before = await run(0);
+        await page.reload();
+        await tap(/New colony|Continue colony/);
+        if (step === 'escape') await read(`${file}-again`, /Cast off/);
+        else {
+          await read(`${file}-jump`, /Carry on/);
+          await read(`${file}-again`, /Battle stations/);
+        }
+        await up();
+        const after = await run(0);
+        check(
+          after.tick >= before.tick - 15,
+          `reload in ${step} resumes the fight`,
+          `${before.tick} -> ${after.tick}`,
+        );
+        await wait(800);
+      }
+      await run(200);
+      await wait(2500);
+      await shot(`${file}c`);
+      let r = await run(200);
+      for (let i = 0; i < 60 && r.result === null; i++) r = await run(100);
+      check(r.result !== null, `${step} ends`, JSON.stringify(r));
+      await wait(5000);
+      await shot(`${file}d`);
+      await tap(/^Continue$/);
+    };
+    await read('11-clamp', /Cast off/);
+    await fight('escape', '12-escape', true);
+    await at('eden', null);
+    await wait(1200);
+    await shot('13-ending');
+    await read('14-jump', /Carry on/);
+    await read('15-harrow', /Battle stations/);
+    await fight('eden', '16-eden', true);
+    // step 4: the hangar
+    await at('hangar', null);
+    await read('17-hangar', /Fight it/);
+    const board = () =>
+      page.waitForFunction(() => window.__battle?.tilePoint && window.__battle.state, null, {
         timeout: 120_000,
       });
-    await up();
+    await board();
+    await wait(2500);
+    await shot('18-deck');
+    await page.reload();
+    await tap(/New colony|Continue colony/);
+    await read('18b-hangar-again', /Fight it/);
+    await board();
+    check(true, 'reload in the hangar comes back to the deck');
     await wait(1500);
-    await shot(`${file}a`);
-    // unpause, watch a while at speed
-    const run = (ticks) =>
-      page.evaluate((ticks) => {
-        const s = window.__battle;
-        const ses = s.session;
-        if (!ses.auto) ses.setAuto(true);
-        ses.paused = false;
-        for (let i = 0; i < ticks && ses.state.result === null; i++) s.onTick(ses.tick());
-        return { tick: ses.state.tick, result: ses.state.result };
-      }, ticks);
-    await run(150);
-    await wait(2500);
-    await shot(`${file}b`);
-    if (midReload) {
-      const before = await run(0);
-      await page.reload();
-      await tap(/New colony|Continue colony/);
-      if (step === 'escape') await read(`${file}-again`, /Cast off/);
-      else {
-        await read(`${file}-jump`, /Carry on/);
-        await read(`${file}-again`, /Battle stations/);
+    // one turn by hand, then the tests' scripted player fights it out through the same rules
+    for (let i = 0; i < 2; i++) {
+      const end = (await targets()).find((x) => /End turn|^Confirm/i.test(x.label));
+      if (end) await press(end.x + end.w / 2, end.y + end.h / 2);
+      await wait(1200);
+    }
+    await wait(4000);
+    const outcome = await page.evaluate(async () => {
+      const { createFairPlayer } = await import('/tests/battle/fairBot.ts');
+      const { applyAction } = await import('/src/shared/battle/index.ts');
+      const scene = window.__battle.scene;
+      let state = scene.state;
+      const player = createFairPlayer();
+      for (let i = 0; i < 600 && state.outcome === 'ongoing'; i++) {
+        const next = applyAction(state, player(state) ?? { type: 'endTurn' });
+        if (!next.ok) break;
+        state = next.state;
       }
-      await up();
-      const after = await run(0);
-      check(
-        after.tick >= before.tick - 15,
-        `reload in ${step} resumes the fight`,
-        `${before.tick} -> ${after.tick}`,
-      );
-      await wait(800);
-    }
-    await run(200);
-    await wait(2500);
-    await shot(`${file}c`);
-    let r = await run(200);
-    for (let i = 0; i < 60 && r.result === null; i++) r = await run(100);
-    check(r.result !== null, `${step} ends`, JSON.stringify(r));
-    await wait(5000);
-    await shot(`${file}d`);
-    await tap(/^Continue$/);
-  };
-  await read('11-clamp', /Cast off/);
-  await fight('escape', '12-escape', true);
-  await at('eden', null);
-  await wait(1200);
-  await shot('13-ending');
-  await read('14-jump', /Carry on/);
-  await read('15-harrow', /Battle stations/);
-  await fight('eden', '16-eden', true);
-  // step 4: the hangar
-  await at('hangar', null);
-  await read('17-hangar', /Fight it/);
-  const board = () =>
-    page.waitForFunction(() => window.__battle?.tilePoint && window.__battle.state, null, {
-      timeout: 120_000,
+      scene.state = state;
+      scene.showEnd();
+      return state.outcome;
     });
-  await board();
-  await wait(2500);
-  await shot('18-deck');
-  await page.reload();
-  await tap(/New colony|Continue colony/);
-  await read('18b-hangar-again', /Fight it/);
-  await board();
-  check(true, 'reload in the hangar comes back to the deck');
-  await wait(1500);
-  // one turn by hand, then the tests' scripted player fights it out through the same rules
-  for (let i = 0; i < 2; i++) {
-    const end = (await targets()).find((x) => /End turn|^Confirm/i.test(x.label));
-    if (end) await press(end.x + end.w / 2, end.y + end.h / 2);
+    check(outcome !== 'ongoing', 'the hangar fight ends', outcome);
+    await wait(1500);
+    await shot('19-debrief');
+    await tap(/Return to the colony|Back to the Ember/, 120_000);
+    // step 5: the lances
+    await at('lances', null);
+    await read('20-lances', /Choose/);
     await wait(1200);
-  }
-  await wait(4000);
-  const outcome = await page.evaluate(async () => {
-    const { createFairPlayer } = await import('/tests/battle/fairBot.ts');
-    const { applyAction } = await import('/src/shared/battle/index.ts');
-    const scene = window.__battle.scene;
-    let state = scene.state;
-    const player = createFairPlayer();
-    for (let i = 0; i < 600 && state.outcome === 'ongoing'; i++) {
-      const next = applyAction(state, player(state) ?? { type: 'endTurn' });
-      if (!next.ok) break;
-      state = next.state;
-    }
-    scene.state = state;
-    scene.showEnd();
-    return state.outcome;
-  });
-  check(outcome !== 'ongoing', 'the hangar fight ends', outcome);
-  await wait(1500);
-  await shot('19-debrief');
-  await tap(/Return to the colony|Back to the Ember/, 120_000);
-  // step 5: the lances
-  await at('lances', null);
-  await read('20-lances', /Choose/);
-  await wait(1200);
-  await shot('21-choose');
-  await reload('the lances');
-  await read('21b-lances-again', /Choose/);
-  await wait(11_000);
-  await shot('22-bridge-button');
-  await tap(/Let the Bridge choose/);
-  await at('orbit', null);
-  await wait(1000);
-  await shot('23-chosen');
-  await reload('first orbit');
-  await read('24-orbit', /^Begin$/);
-  await page.waitForFunction(() => window.__colony.state.campaign.mode === 'story', null, {
-    timeout: 30_000,
-  });
-  await wait(1500);
-  await shot('25-chapter-one');
-  const end = await colony();
-  check(end.chapter === 1 && end.step === null, 'chapter 1 begins', JSON.stringify(end));
-
+    await shot('21-choose');
+    await reload('the lances');
+    await read('21b-lances-again', /Choose/);
+    await wait(11_000);
+    await shot('22-bridge-button');
+    await tap(/Let the Bridge choose/);
+    await at('orbit', null);
+    await wait(1000);
+    await shot('23-chosen');
+    await reload('first orbit');
+    await read('24-orbit', /^Begin$/);
+    await page.waitForFunction(() => window.__colony.state.campaign.mode === 'story', null, {
+      timeout: 30_000,
+    });
+    await wait(1500);
+    await shot('25-chapter-one');
+    const end = await colony();
+    check(end.chapter === 1 && end.step === null, 'chapter 1 begins', JSON.stringify(end));
+  };
+  // SKIP_ONLY=1: the skip alone, as an account that has finished
+  if (process.env.SKIP_ONLY) {
+    await page.evaluate(() => window.localStorage.setItem('lastlight.opening.done', '1'));
+  } else await whole();
   // the skip from the middle of a step, pressed twice
   const fresh = async () => {
     await page.evaluate(() => {
       for (const k of Object.keys(window.localStorage))
-        if (/^lastlight\.(save|story|opening)\./.test(k)) window.localStorage.removeItem(k);
+        if (/^lastlight\.(save|story)\./.test(k)) window.localStorage.removeItem(k);
     });
     await page.reload();
     await tap(/New colony|Continue colony/);

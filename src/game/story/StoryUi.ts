@@ -865,7 +865,8 @@ export class StoryUi {
       tw,
     );
     const top = y + name.height + 4;
-    const floor = h - FOOT;
+    // choices stand one under another where one button would: their pages end that much higher
+    const floor = h - FOOT - (card.choices ? (card.choices.length - 1) * (large ? 64 : 50) : 0);
 
     // the words, in the pages they were written in; one that is too long for this screen is cut again
     const wordsEnd = (page: readonly string[]): number =>
@@ -1015,7 +1016,7 @@ export class StoryUi {
     const tx = left + (chapter ? pw + 14 : 0);
     const tw = left + col - tx;
     const who = card.speaker;
-    const place = card.place ?? speakerName(who);
+    const place = card.faceless ? '' : (card.place ?? speakerName(who));
 
     // how high everything stands, from the top of the column
     const titleAt = high(card.kicker, 15, col) + 4;
@@ -1029,7 +1030,8 @@ export class StoryUi {
       onClick: () => this.turnCard(),
     }).setDepth(CARD_DEPTH + 3);
     add(button);
-    const room = h - 32 - 14 - button.height;
+    const room =
+      h - 32 - 14 - button.height - (card.choices ? (card.choices.length - 1) * (button.height + 6) : 0); // prettier-ignore
     const goals = card.goals.map((g) => `> ${g}`);
     const goalsHigh = goals.reduce((n, g) => n + high(g, 16, col) + 5, goals.length ? 8 : 0);
     const written = writtenPages(card.lines);
