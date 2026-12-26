@@ -423,7 +423,13 @@ export class TopBar {
     this.syncSalvageIcon(sv.iconKey);
     this.set(
       'power',
-      t(m.power.short ? 'ui.colony.power_short' : 'ui.colony.power'),
+      t(
+        m.power.dock
+          ? 'ui.opening.ui.dock_power'
+          : m.power.short
+            ? 'ui.colony.power_short'
+            : 'ui.colony.power',
+      ),
       t('ui.colony.power_value', { supply: m.power.supply, demand: m.power.demand }),
       m.power.short,
     );
@@ -797,6 +803,15 @@ export class TabBar {
 
   get current(): TabId {
     return this.active;
+  }
+
+  /** Only the ship's own tab (the opening: the others are not yet the player's business). */
+  lone(on: boolean): void {
+    for (const tab of this.tabs) {
+      for (const o of [tab.box, tab.label, tab.note, tab.hit])
+        o.setVisible(!on || tab.id === 'colony');
+    }
+    for (const [i, h] of this.hints.entries()) h.setVisible(!on || i === 0);
   }
 
   private readonly hints: Phaser.GameObjects.Text[] = [];
@@ -1544,6 +1559,12 @@ export class EventLine {
       this.label.setWordWrapWidth(wrap);
     }
     return this.label.height;
+  }
+
+  /** Out of sight for this frame. */
+  hush(): void {
+    this.setVisible(false);
+    this.rect = { x: 0, y: 0, w: 0, h: 0 };
   }
 
   show(line: string, now: number): void {

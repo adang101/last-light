@@ -17403,18 +17403,23 @@ function fireHands(s) {
   return s.vault.responders.filter((r) => r.roomId === fire3.roomId && r.id !== hale?.id).length + s.colonists.filter((c2) => c2.roomId === fire3.roomId && !c2.building && c2 !== hale).length;
 }
 function dropDockReactor(s) {
+  const op = s.campaign.opening;
   for (const r of s.rooms.filter((x) => x.type === "reactor" && isStartingReactor(x))) {
-    for (const c2 of s.colonists) if (c2.roomId === r.id) c2.roomId = null;
+    for (const c2 of s.colonists) {
+      if (c2.roomId !== r.id) continue;
+      c2.roomId = null;
+      op.dockCrew = [...op.dockCrew ?? [], c2.id];
+    }
     s.rooms.splice(s.rooms.indexOf(r), 1);
   }
 }
 function progressSlip(s, op, events) {
   if (op.stage === 0) {
+    dropDockReactor(s);
     const hydro = s.rooms.find((r) => r.type === "hydroponics" && !r.construction);
     const places = hydro ? slotsOf(getRoomDef("hydroponics"), hydro.cells) : 0;
     const crew = hydro ? s.colonists.filter((c2) => c2.roomId === hydro.id && !c2.building).length : 0;
     if (!hydro || crew < places) return;
-    dropDockReactor(s);
     op.stage = 1;
   }
   if (op.stage === 1) {
@@ -17511,11 +17516,11 @@ function skipSlip(s, op) {
       for (const c2 of s.colonists) {
         if (free <= 0) break;
         if (c2.roomId !== null || !canRespond(s, c2.id, openingNow(s, op))) continue;
+        if (op.dockCrew?.includes(c2.id)) continue;
         c2.roomId = hydro.id;
         free--;
       }
     }
-    dropDockReactor(s);
   }
   if (!s.rooms.some((r) => r.type === "reactor")) {
     const [, layer, , cells] = START_ROOMS.find(

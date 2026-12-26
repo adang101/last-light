@@ -83,9 +83,14 @@ export class ActionCluster {
     this.dig.setEnabled(this.digEnabled);
   }
 
+  /** Build alone (the opening): nothing to collect or restore yet. */
+  lone = false;
+
   setVisible(v: boolean): void {
     this.shown = v;
-    for (const o of this.objects) (o as unknown as Phaser.GameObjects.Image).setVisible(v);
+    for (const o of this.objects) {
+      (o as unknown as Phaser.GameObjects.Image).setVisible(v && (!this.lone || o === this.build));
+    }
     if (!v) this.rect = { x: 0, y: 0, w: 0, h: 0 };
   }
 
@@ -98,6 +103,13 @@ export class ActionCluster {
     if (!this.shown) return;
     // large text: a button wider than the screen wraps, and two that cannot share a row stand one over the other
     const widest = vp.w - EDGE * 2;
+    if (this.lone) {
+      const x = right ? vp.x + vp.w - EDGE - this.build.width / 2 : vp.x + EDGE + this.build.width / 2; // prettier-ignore
+      const y = vp.y + vp.h - EDGE - this.build.height / 2;
+      this.build.setPosition(x, y);
+      this.rect = { x: x - this.build.width / 2, y: y - this.build.height / 2, w: this.build.width, h: this.build.height }; // prettier-ignore
+      return;
+    }
     for (const b of [this.build, this.collectAll, this.dig]) {
       b.setWrap(undefined);
       if (b.width > widest) b.setWrap(widest);

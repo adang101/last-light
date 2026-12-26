@@ -4,6 +4,7 @@
  * through `Teach`. Lines that must be heard wait in its own queue, which never drops one.
  */
 import { t } from '../../i18n';
+import en from '../../i18n/locales/en.json';
 import type { BattleEvent, ShipBattleView } from '../../shared/shipbattle';
 import { BARK_GAP_MS, type Teach, type TeachDeed } from '../shipbattle/teach';
 
@@ -22,6 +23,11 @@ export const said = (textKey: string, who?: Who, vars?: Said['vars']): Said => (
   ...(vars ? { vars } : {}),
 });
 
+/** A hint as it is worded for a finger or for a mouse ("Tap" there, "Click" here). */
+export function forHand(key: string, touch: boolean): string {
+  return !touch && `${key}_mouse` in en ? `${key}_mouse` : key;
+}
+
 /** The drive's progress lines of battle one, in order. */
 export const DRIVE_LINES: readonly (readonly [number, Said])[] = [
   [10, said('drive.10')],
@@ -38,9 +44,21 @@ export const BREAK_BEATS: readonly Said[] = (
   ['wren', 'k09', 'wren', 'wren', 'okafor', 'wren', 'hale', 'wren'] as const
 ).map((who, i) => said(`eden.break.${i}`, who));
 
+/** A line waiting its turn: it goes stale after `ttl` of battle time, or when `still` says its moment has passed. */
+interface Waiting {
+  line: Said;
+  ttl?: number;
+  still?: (view: ShipBattleView) => boolean;
+}
+
+/** How long a remark is still worth making (battle time). */
+const REMARK_MS = 8_000;
+
 interface Lesson {
   id: string;
-  when(view: ShipBattleView, events: readonly BattleEvent[]): boolean;
+  /** Its moment does not wait: not taught if it has passed by the time its turn comes. */
+  passing?: boolean;
+  when(view: ShipBattleView): boolean;
   done(deed: TeachDeed, view: ShipBattleView): boolean;
   target?: string;
   who?: Who;
@@ -56,7 +74,8 @@ const ESCAPE: readonly Lesson[] = [
   {
     id: 'shot',
     who: 'wren',
-    when: (_, ev) => ev.some((e) => e.type === 'shot_fired' && e.side === 'enemy'),
+    passing: true,
+    when: (v) => v.shots.some((x) => x.side === 'enemy'),
     done: (d) => ordered('move')(d) || ordered('power')(d),
   },
   {
@@ -82,7 +101,8 @@ const ESCAPE: readonly Lesson[] = [
   {
     id: 'fire',
     who: 'wren',
-    when: (_, ev) => ev.some((e) => e.type === 'hazard_started' && e.hazard === 'fire'),
+    passing: true,
+    when: (v) => v.ember.rooms.some((r) => r.fire > 0),
     done: ordered('move'),
   },
   { id: 'half', who: 'okafor', when: (v) => v.ember.jump.progress >= 0.5, done: ordered('move') },
@@ -125,6 +145,8 @@ export const BREAK_SPEED = 0.5;
 
 export interface DirectorHost {
   teach: Teach;
+  /** Auto is flying: no lesson waits for the player. */
+  auto?(): boolean;
   /** A phone: "Tap Pause" instead of the Space bar. */
   touch: boolean;
   roomName(id: string): string;
@@ -134,7 +156,7 @@ export interface DirectorHost {
 }
 
 export class Director {
-  private readonly queue: Said[] = [];
+  private readonly queue: Waiting[] = [];
   private readonly waiting: Lesson[];
   private readonly shown = new Set<string>();
   private readonly drive: (readonly [number, Said])[] = [...DRIVE_LINES];
@@ -157,57 +179,83 @@ export class Director {
       while (this.drive[0] && view.ember.jump.progress * 100 >= this.drive[0][0])
         this.drive.shift();
     } else if (battle === 'escape') {
-      this.queue.push(said('escape.free', 'slip_control'), said('escape.mug'));
-      this.queue.push(said('escape.turns', 'wren'), said('escape.comes_on'));
-    } else this.queue.push(said('bark.jump_in.0', 'wren'));
-    this.lesson(view, []);
+      this.tell(20_000, said('escape.free', 'slip_control'), said('escape.mug'));
+      this.tell(30_000, said('escape.turns', 'wren'), said('escape.comes_on'));
+    } else this.tell(REMARK_MS, said('bark.jump_in.0', 'wren'));
+    this.lesson(view);
   }
 
   /** The lines not yet on screen: whoever takes over says them. */
   unsaid(): Said[] {
-    return [...this.queue];
+    return this.queue.map((w) => w.line);
+  }
+
+  private tell(ttl: number | undefined, ...lines: Said[]): void {
+    this.queue.push(...lines.map((line) => ({ line, ...(ttl === undefined ? {} : { ttl }) })));
   }
 
   events(events: readonly BattleEvent[], view: ShipBattleView): void {
     this.last = view;
-    this.lesson(view, events);
+    this.lesson(view);
     if (this.battle === 'escape') this.driveLines(view, events);
     else this.wing(events, view);
     for (const e of events) this.bark(e, view);
   }
 
-  update(dtMs: number): void {
+  /** `dtMs` of real time; while the fight is paused nothing that waits grows stale. */
+  update(dtMs: number, paused = false): void {
     this.sinceBark += dtMs;
     const { teach } = this.host;
+    if (!paused) {
+      for (const w of this.queue) if (w.ttl !== undefined) w.ttl -= dtMs;
+    }
     if (teach.hint) {
       this.lessonFor += dtMs;
-      if (this.lessonFor > LESSON_MS) teach.show(null);
-    } else this.lesson(this.last, []);
-    if (this.queue.length > 0 && (!teach.line || teach.line.bark)) {
-      teach.say(this.queue.shift() as Said);
+      // done, or given a fair time; and none waits for the player while Auto flies
+      if (this.lessonFor > LESSON_MS || this.host.auto?.()) teach.show(null);
+    } else this.lesson(this.last);
+    if (teach.line && !teach.line.bark) return;
+    while (this.queue.length > 0) {
+      const w = this.queue.shift() as Waiting;
+      if ((w.ttl !== undefined && w.ttl <= 0) || (w.still && !w.still(this.last))) continue;
+      teach.say(w.line);
+      break;
     }
   }
 
-  private lesson(view: ShipBattleView, events: readonly BattleEvent[]): void {
+  private lesson(view: ShipBattleView): void {
     const { teach } = this.host;
     // a lesson whose moment passes while another is up waits its turn
-    for (const l of this.waiting) if (l.when(view, events)) this.shown.add(l.id);
+    for (const l of this.waiting) if (!l.passing && l.when(view)) this.shown.add(l.id);
     if (teach.hint) return;
-    const i = this.waiting.findIndex((l) => this.shown.has(l.id));
+    const i = this.waiting.findIndex((l) => (l.passing ? l.when(view) : this.shown.has(l.id)));
     if (i < 0) return;
     const [l] = this.waiting.splice(i, 1) as [Lesson];
     const prefix = this.battle === 'escape' ? 'escape' : 'eden';
     const shot = view.shots.find((x) => x.side === 'enemy');
-    const room = shot ? this.host.roomName(shot.target) : '';
+    const burning = view.ember.rooms.find((r) => r.fire > 0);
+    const at = l.id === 'fire' ? burning?.id : shot?.target;
+    const room = at ? this.host.roomName(at) : '';
     const hint = l.id === 'start' && this.host.touch ? 'start_touch' : l.id;
     this.lessonFor = 0;
-    teach.show({
-      textKey: `ui.opening.${prefix}.hint.${hint}`,
-      vars: { room },
-      ...(l.target ? { target: l.target } : {}),
-      until: (deed) => l.done(deed, this.last),
+    if (!this.host.auto?.()) {
+      teach.show({
+        textKey: forHand(`ui.opening.${prefix}.hint.${hint}`, this.host.touch),
+        ...(l.target ? { target: l.target } : {}),
+        until: (deed) => l.done(deed, this.last),
+      });
+    }
+    // never a line with a name it cannot fill
+    if (!l.who || ((l.id === 'shot' || l.id === 'fire') && !room)) return;
+    this.queue.push({
+      line: said(
+        `${prefix}.radio.${l.id}`,
+        l.who,
+        l.id === 'shot' || l.id === 'fire' ? { room } : undefined,
+      ),
+      ttl: REMARK_MS,
+      ...(l.id === 'shot' ? { still: (v) => v.shots.some((x) => x.id === shot?.id) } : {}),
     });
-    if (l.who) this.queue.push(said(`${prefix}.radio.${l.id}`, l.who, { room }));
   }
 
   private driveLines(view: ShipBattleView, events: readonly BattleEvent[]): void {
@@ -215,11 +263,12 @@ export class Director {
     const next = this.drive[0];
     if (next && at >= next[0]) {
       this.drive.shift();
-      this.queue.push(next[1]);
+      this.tell(REMARK_MS, next[1]);
     }
     if (events.some((e) => e.type === 'ended' && e.result === 'escaped')) {
       this.queue.length = 0;
-      this.host.teach.show(null);
+      // the last word of this fight: over whatever was being said
+      this.host.teach.clear();
       this.host.teach.say(
         view.ember.jump.progress >= 1
           ? said('drive.100', 'okafor')
@@ -231,14 +280,14 @@ export class Director {
   private wing(events: readonly BattleEvent[], view: ShipBattleView): void {
     if (!this.wingTold && events.some((e) => e.type === 'wing_launched')) {
       this.wingTold = true;
-      this.queue.push(said('eden.wing.0'), said('eden.wing.1'), said('eden.wing.2'));
-      this.queue.push(said('eden.wing.away', 'hale'));
+      this.tell(undefined, said('eden.wing.0'), said('eden.wing.1'), said('eden.wing.2'));
+      this.tell(undefined, said('eden.wing.away', 'hale'));
     }
     const fired = events.some((e) => e.type === 'shot_fired' && e.kind === 'dawnbreaker');
     const half = view.enemy.hull * 2 <= view.enemy.hullMax;
     if (!this.broke && view.ember.wing.launched && (fired || half || view.tick >= 1800)) {
       this.broke = true;
-      this.queue.push(...BREAK_BEATS);
+      this.tell(undefined, ...BREAK_BEATS);
       this.host.slow(BREAK_SPEED);
     }
   }

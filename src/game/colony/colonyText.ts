@@ -110,7 +110,8 @@ export function constructionProgress(room: Room, state?: Pick<ColonyState, 'rese
 
 export interface TopBarModel {
   stock: { id: ResourceId; amount: number; cap: number }[];
-  power: { supply: number; demand: number; short: boolean };
+  /** `dock`: the slip before dock power drops, when the Ember draws from the yard. */
+  power: { supply: number; demand: number; short: boolean; dock?: boolean };
   colonists: number;
   beds: number;
   hungry: boolean;
@@ -146,6 +147,8 @@ export function salvageChip(state: ColonyState): SalvageChipModel {
 
 export function topBarModel(state: ColonyState): TopBarModel {
   const power = powerStatus(state);
+  // the slip before the dock's power drops: the ship has no reactor, and draws from the yard
+  const dock = state.campaign.opening?.step === 'slip' && state.campaign.opening.stage === 0;
   return {
     stock: RESOURCE_IDS.map((id) => ({
       id,
@@ -153,10 +156,11 @@ export function topBarModel(state: ColonyState): TopBarModel {
       cap: storageCap(state.rooms, id),
     })),
     power: {
-      supply: whole(power.supply),
+      supply: whole(dock ? power.demand : power.supply),
       demand: whole(power.demand),
       // Short when anything had to be shut down, or demand still passes supply.
-      short: power.shutdown.length > 0 || power.demand > power.supply,
+      short: !dock && (power.shutdown.length > 0 || power.demand > power.supply),
+      ...(dock ? { dock } : {}),
     },
     colonists: state.colonists.filter((c) => c.settlementId === null).length, // those aboard
     beds: bedCount(state.rooms),

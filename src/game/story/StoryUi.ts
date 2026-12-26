@@ -859,7 +859,7 @@ export class StoryUi {
     const name = text(
       tx,
       y,
-      card.faceless ? '' : (card.place ?? speakerName(who)),
+      card.place ?? (card.faceless ? '' : speakerName(who)),
       12,
       `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`,
       tw,
@@ -1016,7 +1016,7 @@ export class StoryUi {
     const tx = left + (chapter ? pw + 14 : 0);
     const tw = left + col - tx;
     const who = card.speaker;
-    const place = card.faceless ? '' : (card.place ?? speakerName(who));
+    const place = card.place ?? (card.faceless ? '' : speakerName(who));
 
     // how high everything stands, from the top of the column
     const titleAt = high(card.kicker, 15, col) + 4;

@@ -867,6 +867,8 @@ export interface OpeningState {
   stage: number;
   /** Minutes the opening's own sub-clock has run (the colony's minute stays where it was). */
   t: number;
+  /** Who stood where the dock's power came in: idle from the start, and not the first to be sent to Hydroponics. */
+  dockCrew?: string[];
 }
 
 /** The Act I campaign (M3e part 2): the story's state, derived goals aside. Pure data; the rules are in shared/campaign. */

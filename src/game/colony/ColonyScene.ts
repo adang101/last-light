@@ -3648,6 +3648,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     }
     const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w: 100 };
     this.eventLine.place(vp.x + 8, vp.y + 8 + this.bannerOffset(), vp.w - 16, now, buttons);
+    // one text at a time: while the radio speaks, a notice waits
+    if (this.opening?.speaking) this.eventLine.hush();
   }
 
   // --- camera and input ---------------------------------------------------------------------------------
@@ -4599,6 +4601,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     } else this.banner.hide();
     if (this.buildMenu.open) this.buildMenu.show(this.state, this.menuPlace());
     const sheetOpen = this.panel.visible && this.panelMode() === 'sheet';
+    const opening = this.state.campaign.opening !== undefined;
+    this.cluster.lone = opening;
+    this.tabBar.lone(opening);
     this.cluster.setVisible(
       m.kind === 'browse' &&
         !this.buildMenu.open &&
