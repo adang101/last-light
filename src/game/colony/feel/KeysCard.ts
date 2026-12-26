@@ -9,12 +9,16 @@ import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../../ui/theme';
 import { HUD_DEPTH } from '../ColonyHud';
 import { KEY_HELP } from './shortcuts';
 
+type KeyRow = { keys: string; labelKey: string };
+
 const DEPTH = HUD_DEPTH + 45;
 const PAD = 14;
 const GAP = 16;
 
 export class KeysCard {
   private objs: (Phaser.GameObjects.GameObject | HoloRect)[] = [];
+  private rows: readonly KeyRow[] = KEY_HELP;
+  private titleKey = 'ui.keys.title';
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -32,9 +36,14 @@ export class KeysCard {
     else this.open();
   }
 
-  /** `from` is the first row of this page: large text on a short screen shows the list in pages. */
-  open(from = 0): void {
+  /**
+   * `from` is the first row of this page: large text on a short screen shows the list in pages. Another screen gives
+   * its own rows and title.
+   */
+  open(from = 0, rows = this.rows, titleKey = this.titleKey): void {
     this.close();
+    this.rows = rows;
+    this.titleKey = titleKey;
     const scene = this.scene;
     const { w, h } = viewSize(scene);
     const add = <T extends Phaser.GameObjects.GameObject | HoloRect>(o: T): T => {
@@ -66,7 +75,7 @@ export class KeysCard {
     const cw = Math.min(w - 16, 560);
     const keyW = Math.min(190, Math.floor((cw - PAD * 2) * 0.36));
     const whatW = cw - PAD * 2 - keyW - GAP;
-    const title = text(t('ui.keys.title'), 20, COLORS.text, cw - PAD * 2, FONT_DISPLAY);
+    const title = text(t(this.titleKey), 20, COLORS.text, cw - PAD * 2, FONT_DISPLAY);
     const button = (labelKey: string, onClick: () => void) =>
       add(
         new Button(scene, 0, 0, { labelKey, fontSize: 14, minWidth: 120, onClick }).setDepth(
@@ -78,7 +87,7 @@ export class KeysCard {
     let used = 0;
     let next = from;
     const shown: { keys: Phaser.GameObjects.Text; what: Phaser.GameObjects.Text; h: number }[] = [];
-    for (const r of KEY_HELP.slice(from)) {
+    for (const r of this.rows.slice(from)) {
       const keys = text(r.keys, 14, COLORS.amberCss, keyW);
       const what = text(t(r.labelKey), 14, COLORS.text, whatW);
       const rowH = Math.max(keys.height, what.height) + 8;
@@ -92,9 +101,9 @@ export class KeysCard {
       next++;
     }
     // a second button turns the page, back to the first after the last
-    const paged = from > 0 || next < KEY_HELP.length;
+    const paged = from > 0 || next < this.rows.length;
     const more = paged
-      ? button('ui.access.more_words', () => this.open(next < KEY_HELP.length ? next : 0))
+      ? button('ui.access.more_words', () => this.open(next < this.rows.length ? next : 0))
       : null;
     const ch = PAD * 3 + title.height + used + close.height;
     const x = Math.round((w - cw) / 2);

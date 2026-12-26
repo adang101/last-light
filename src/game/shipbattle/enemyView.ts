@@ -1,0 +1,347 @@
+/**
+ * The enemy ship, stacked as its art says, drawn in the screen's own px at a scale that fits its place. Its five rooms
+ * are the player's targets: each has its name, its state, and the numbers of the weapons laid on it.
+ */
+import Phaser from 'phaser';
+import { t } from '../../i18n';
+import { mute, speaks } from '../access/model';
+import type { Rect } from '../colony/layout';
+import {
+  DEATH_FRAMES,
+  DEATH_MS,
+  DEATH_PAD,
+  LIP,
+  MARK_PAD,
+  ROOM_FIRE_FRAMES,
+  TARGET_FRAMES,
+  enemyDesign,
+  enemyScreen,
+  hullStage,
+  roomLook,
+  shipbattleKeys,
+  SCREEN_GAP,
+  SCREEN_IDLE,
+  SCREEN_W,
+} from '../pixel/shipbattle';
+import { partFrame } from '../pixel/shipbattle/enemyState';
+import { loopFrame, reducedMotion, wave } from '../motion';
+import { DPR } from '../ui/display';
+import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
+import type { ShipBattleView } from '../../shared/shipbattle';
+import { ensureBattleTexture } from './battleArt';
+
+export interface EnemyDrawState {
+  time: number;
+  dt: number;
+  /** The weapon numbers laid on each room, in room order. */
+  aimed: readonly (readonly number[])[];
+  /** A weapon is picked: every room that can be aimed at is ringed. */
+  aiming: boolean;
+  hover: number | null;
+}
+
+export class EnemyView {
+  readonly design;
+  readonly scale: number;
+  readonly layer: Phaser.GameObjects.Container;
+  /** Top left of the ship, unbobbed, screen px. */
+  private ox: number;
+  private oy: number;
+  private readonly ship: Phaser.GameObjects.Container;
+  private readonly hull: Phaser.GameObjects.Image;
+  private readonly rooms: Phaser.GameObjects.Image[] = [];
+  private readonly fires: Phaser.GameObjects.Image[] = [];
+  private readonly targets: Phaser.GameObjects.Image[] = [];
+  private readonly parts: { img: Phaser.GameObjects.Image; i: number }[] = [];
+  private readonly screens: Phaser.GameObjects.Image[] = [];
+  private readonly death: Phaser.GameObjects.Image;
+  private readonly g: Phaser.GameObjects.Graphics;
+  private readonly labels: Phaser.GameObjects.Text[] = [];
+  private readonly badges: Phaser.GameObjects.Text[] = [];
+  private view!: ShipBattleView;
+  private shake = 0;
+  private knocked = -1;
+  private knockFor = 0;
+  private dying = -1;
+  private readonly spots: { x: number; y: number }[] = [];
+  private readonly placed: { x: number; y: number; w: number }[] = [];
+  private bob = { dx: 0, dy: 0 };
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    view: ShipBattleView,
+    readonly area: Rect,
+    onRoom: (index: number) => void,
+  ) {
+    this.design = enemyDesign(view.enemy.id);
+    const d = this.design;
+    const fit = Math.min(area.w / (d.w + 90), (area.h - 30) / d.h, 1.5);
+    // whole device px per art px when that costs little size
+    const crisp = Math.floor(fit * DPR * 2) / (DPR * 2);
+    this.scale = crisp > fit * 0.86 ? crisp : fit;
+    const k = this.scale;
+    this.ox = Math.round(area.x + (area.w - d.w * k) / 2 + 18 * k);
+    this.oy = Math.round(area.y + (area.h - 30 - d.h * k) / 2 + 8);
+    this.layer = scene.add.container(0, 0);
+    this.ship = scene.add.container(this.ox, this.oy).setScale(k);
+    this.layer.add(this.ship);
+    const img = (x: number, y: number) => {
+      const i = scene.add.image(x, y, '__DEFAULT').setOrigin(0, 0);
+      this.ship.add(i);
+      return i;
+    };
+    d.parts.forEach((p, i) => {
+      if (p.behind) this.parts.push({ img: img(p.x, p.y), i });
+    });
+    this.hull = img(0, 0);
+    for (const r of d.rooms) this.rooms.push(img(r.x - LIP, r.y - LIP));
+    for (const r of d.rooms) this.fires.push(img(r.x - MARK_PAD, r.y - MARK_PAD).setVisible(false));
+    d.parts.forEach((p, i) => {
+      if (!p.behind) this.parts.push({ img: img(p.x, p.y), i });
+    });
+    for (const r of d.rooms)
+      this.targets.push(img(r.x - MARK_PAD, r.y - MARK_PAD).setVisible(false));
+    this.death = img(-DEATH_PAD, -DEATH_PAD).setVisible(false);
+    for (let i = 0; i < 3; i++) {
+      const s = scene.add
+        .image(0, 0, '__DEFAULT')
+        .setOrigin(48 / SCREEN_W, 0.5)
+        .setFlipX(true)
+        .setScale(k)
+        .setVisible(false);
+      this.screens.push(s);
+      this.layer.add(s);
+    }
+    this.g = scene.add.graphics();
+    this.layer.add(this.g);
+    const text = (size: number) => {
+      const o = mute(
+        scene.add
+          .text(0, 0, '', {
+            fontFamily: FONT_DISPLAY,
+            fontSize: fontPx(size),
+            fontStyle: 'bold',
+            color: '#dbe3ee',
+            backgroundColor: '#05080ddd',
+            padding: { x: 3, y: 1 },
+          })
+          .setResolution(DPR)
+          .setOrigin(0.5, 0),
+      );
+      this.layer.add(o);
+      return o;
+    };
+    d.rooms.forEach((_, i) => {
+      this.labels.push(text(12));
+      const badge = text(13);
+      badge.setBackgroundColor('#e0a64a').setColor('#14100a').setVisible(false);
+      this.badges.push(badge);
+      // the target itself: at least a finger wide
+      const b = this.roomBox(i);
+      const zone = scene.add
+        .zone(b.x, b.y, b.w, b.h)
+        .setOrigin(0, 0)
+        .setInteractive({ useHandCursor: true });
+      zone.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (!(p.button > 0)) onRoom(i);
+      });
+      this.layer.add(zone);
+      speaks(zone, () => {
+        const room = this.view.enemy.rooms[i] as ShipBattleView['enemy']['rooms'][number];
+        return {
+          id: zone,
+          label: t('shipbattle.ui.enemy_room_spoken', {
+            room: t(`shipbattle.enemy_room.${room.kind}`),
+            percent: Math.round(room.integrity * 100),
+          }),
+          enabled: true,
+          press: () => onRoom(i),
+          rect: () => this.roomBox(i),
+        };
+      });
+    });
+    this.tick(view);
+  }
+
+  /** A room's opening on the screen, widened to a target. */
+  roomBox(i: number): Rect {
+    const r = this.design.rooms[i]!;
+    const k = this.scale;
+    const next = this.design.rooms[i + 1];
+    const prev = this.design.rooms[i - 1];
+    const cx = this.ox + (r.x + r.w / 2) * k;
+    // as wide as a finger where the neighbours leave room
+    const gap = Math.min(
+      next ? (next.x + next.w / 2 - r.x - r.w / 2) * k : 999,
+      prev ? (r.x + r.w / 2 - prev.x - prev.w / 2) * k : 999,
+    );
+    const w = Math.max(r.w * k, Math.min(48, gap));
+    const h = Math.max(r.h * k, 48);
+    return { x: cx - w / 2, y: this.oy + (r.y + r.h / 2) * k - h / 2, w, h };
+  }
+
+  roomCentre(i: number): { x: number; y: number } {
+    const r = this.design.rooms[i] ?? this.design.rooms[0]!;
+    const k = this.scale;
+    return {
+      x: this.ox + (r.x + r.w / 2 + this.bob.dx) * k,
+      y: this.oy + (r.y + r.h / 2 + this.bob.dy) * k,
+    };
+  }
+
+  muzzle(from: string, n: number): { x: number; y: number } {
+    const list = this.design.muzzles[from as keyof typeof this.design.muzzles];
+    const m = list?.[n % list.length] ?? { x: 20, y: this.design.h / 2 };
+    return { x: this.ox + m.x * this.scale, y: this.oy + m.y * this.scale };
+  }
+
+  centre(): { x: number; y: number } {
+    return {
+      x: this.ox + (this.design.w / 2) * this.scale,
+      y: this.oy + (this.design.h / 2) * this.scale,
+    };
+  }
+
+  tick(view: ShipBattleView): void {
+    this.view = view;
+  }
+
+  knock(room: number, hard = 1): void {
+    this.knocked = room;
+    this.knockFor = 240;
+    if (!reducedMotion()) this.shake = 6 * hard;
+  }
+
+  /** The ship's end. Returns how long it takes to watch. */
+  die(): number {
+    this.dying = 0;
+    return reducedMotion() ? 500 : DEATH_FRAMES * DEATH_MS + 200;
+  }
+
+  draw(s: EnemyDrawState): void {
+    const d = this.design;
+    const id = this.view.enemy.id;
+    const e = this.view.enemy;
+    const still = reducedMotion();
+    const stage = hullStage(e.hull / e.hullMax);
+    const set = (img: Phaser.GameObjects.Image, key: string): void => {
+      if (img.texture.key !== key && ensureBattleTexture(this.scene, key)) img.setTexture(key);
+    };
+    this.bob = still ? { dx: 0, dy: 0 } : d.idle(s.time);
+    this.shake = Math.max(0, this.shake - s.dt * 0.03);
+    const jx = this.shake > 0.2 ? Math.round(wave(s.time, 60) * this.shake) : 0;
+    this.ship.setPosition(
+      this.ox + this.bob.dx * this.scale + jx,
+      this.oy + this.bob.dy * this.scale,
+    );
+    this.knockFor = Math.max(0, this.knockFor - s.dt);
+
+    if (this.dying >= 0) {
+      this.dying += s.dt;
+      const f = Math.min(DEATH_FRAMES - 1, Math.floor(this.dying / DEATH_MS));
+      for (const c of this.ship.list as Phaser.GameObjects.Image[]) c.setVisible(c === this.death);
+      set(this.death, shipbattleKeys.death(id, f));
+      for (const o of [...this.labels, ...this.badges, ...this.screens]) o.setVisible(false);
+      this.g.clear();
+      return;
+    }
+    set(this.hull, shipbattleKeys.hull(id, stage));
+    for (const p of this.parts) {
+      const part = d.parts[p.i]!;
+      set(p.img, shipbattleKeys.part(id, part.name, partFrame(part, s.time, still), stage));
+    }
+    e.rooms.forEach((room, i) => {
+      set(this.rooms[i]!, shipbattleKeys.room(id, i, roomLook(room.integrity)));
+      this.rooms[i]!.setTint(this.knocked === i && this.knockFor > 0 ? 0xffc890 : 0xffffff);
+      const burning = !room.wrecked && room.integrity < 0.45;
+      this.fires[i]!.setVisible(burning);
+      if (burning)
+        set(this.fires[i]!, shipbattleKeys.fire(id, i, loopFrame(s.time, 160, ROOM_FIRE_FRAMES)));
+      const marked = s.aimed[i]!.length > 0 || s.hover === i;
+      this.targets[i]!.setVisible(marked);
+      if (marked)
+        set(this.targets[i]!, shipbattleKeys.target(id, i, loopFrame(s.time, 400, TARGET_FRAMES)));
+    });
+    // the screen's layers, facing the Ember
+    const kind = enemyScreen(id);
+    const h = 200;
+    this.screens.forEach((img, i) => {
+      const on = i < e.screen.layers;
+      img.setVisible(on);
+      if (!on) return;
+      set(img, shipbattleKeys.screen(kind, h, loopFrame(s.time, 160, SCREEN_IDLE, i), i));
+      img.setPosition(
+        this.ox - (6 + i * SCREEN_GAP) * this.scale,
+        this.oy + (d.h / 2) * this.scale,
+      );
+    });
+    this.drawLabels(s);
+  }
+
+  private drawLabels(s: EnemyDrawState): void {
+    const g = this.g.clear();
+    const k = this.scale;
+    this.view.enemy.rooms.forEach((room, i) => {
+      const r = d_(this.design.rooms, i);
+      const label = this.labels[i]!;
+      const state = room.wrecked ? 'out' : 'in';
+      if (label.getData('s') !== state) {
+        label.setData('s', state);
+        const name = t(`shipbattle.enemy_room.${room.kind}`);
+        label.setText(room.wrecked ? t('shipbattle.ui.enemy_wrecked', { room: name }) : name);
+        label.setColor(room.wrecked ? '#7d8798' : '#dbe3ee');
+      }
+      const spot = this.labelSpot(i, label.width, label.height + 8);
+      const cx = spot.x;
+      label.setVisible(true).setPosition(cx, spot.y);
+      const w = Math.max(30, Math.min(r.w * k, 60));
+      const y = spot.y + label.height + 1;
+      g.fillStyle(0x05080d, 0.95).fillRect(cx - w / 2, y, w, 6);
+      if (room.integrity > 0) {
+        g.fillStyle(room.integrity <= 0.5 ? COLORS.amber : 0xc4d0e4, 1);
+        g.fillRect(cx - w / 2 + 1, y + 1, (w - 2) * room.integrity, 4);
+      }
+      if (room.repairing) {
+        // a spanner's two jaws: they are mending this one
+        g.lineStyle(3, 0x8fdc84, 1).strokeCircle(cx + w / 2 + 7, y + 3, 4);
+        g.lineBetween(cx + w / 2 + 10, y + 6, cx + w / 2 + 15, y + 11);
+      }
+      const box = this.roomBox(i);
+      if (s.aiming && !room.wrecked) {
+        g.lineStyle(s.hover === i ? 4 : 2, COLORS.amber, s.hover === i ? 1 : 0.75);
+        g.strokeRect(box.x, box.y, box.w, box.h);
+      }
+      const badge = this.badges[i]!;
+      const list = s.aimed[i]!;
+      badge.setVisible(list.length > 0);
+      if (list.length > 0) {
+        const words = list.join(' ');
+        if (badge.text !== words) badge.setText(words);
+        // the weapons' numbers sit on the opening itself, at its top edge
+        badge.setPosition(this.ox + (r.x + r.w / 2) * k, this.oy + r.y * k - badge.height / 2);
+      }
+    });
+  }
+
+  /**
+   * Where a room's name hangs: under its opening, else over it, else further down, clear of the names already placed.
+   * Worked out once, with the widths the names have then.
+   */
+  private labelSpot(i: number, w: number, h: number): { x: number; y: number } {
+    const found = this.spots[i];
+    if (found) return found;
+    const r = d_(this.design.rooms, i);
+    const k = this.scale;
+    const x = this.ox + (r.x + r.w / 2) * k;
+    const under = this.oy + (r.y + r.h) * k + 2;
+    const over = this.oy + r.y * k - h - 2;
+    const tries = [under, over, under + h, over - h, under + h * 2];
+    const clear = (y: number): boolean =>
+      this.placed.every((p) => Math.abs(p.x - x) >= (p.w + w) / 2 + 2 || Math.abs(p.y - y) >= h);
+    const y = tries.find(clear) ?? under;
+    this.placed.push({ x, y, w });
+    return (this.spots[i] = { x, y });
+  }
+}
+
+const d_ = <T>(list: readonly T[], i: number): T => list[i] as T;

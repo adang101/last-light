@@ -1,0 +1,624 @@
+/**
+ * The Ember in battle, in her own art px: hull, the player's rooms, the people, and what is happening to them. It draws
+ * only from `shipBattleView` and never changes it. Everything is made once and reused.
+ */
+import Phaser from 'phaser';
+import { t } from '../../i18n';
+import { mute } from '../access/model';
+import { roomName } from '../colony/colonyText';
+import { getRoomDef } from '../../data/colony/rooms';
+import { colonyKeys, roomArtTiers, ROOM_PAD_TOP } from '../colony/art';
+import { ensureColonistArt, ensureRoomArt, roomOffKey } from '../colony/pixelArt';
+import type { Rect } from '../colony/layout';
+import type { CrewArt } from '../colony/feel/crewArt';
+import { pickMotion, secondSpell, type Doing } from '../colony/feel/crewMotion';
+import { colonistLook, outfitFor, type ColonistLook } from '../pixel/ship/colonist';
+import {
+  CREW_MOTIONS,
+  DANGLE_GRIP,
+  MOTION_FOOT,
+  MOTION_H,
+  MOTION_W,
+  motionFrame,
+  secondWork,
+} from '../pixel/ship/crewMotions';
+import { hullStage, shipbattleKeys } from '../pixel/shipbattle';
+import { DECK } from '../pixel/shipbattle/emberHull';
+import { DAWN_CHARGE, DAWN_CHARGE_STEPS } from '../pixel/shipbattle/emberHull';
+import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
+import { reducedMotion, loopFrame, wave } from '../motion';
+import { DPR } from '../ui/display';
+import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
+import type { ShipBattleView } from '../../shared/shipbattle';
+import type { RoomTypeId, Tier } from '../../shared/colony/types';
+import { cellBox, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
+import { BOARDER_FRAMES, BREACH_FRAMES, FIRE_FRAMES, KEY } from './art';
+import { ensureBattleTexture } from './battleArt';
+
+export type EmberRoomView = ShipBattleView['ember']['rooms'][number];
+export type CrewView = ShipBattleView['ember']['crew'][number];
+
+interface RoomSprites {
+  id: string;
+  rect: Rect;
+  img: Phaser.GameObjects.Image;
+  key: string;
+  offKey: string;
+  wreck: Phaser.GameObjects.Image;
+  fires: Phaser.GameObjects.Image[];
+  breach: Phaser.GameObjects.Image;
+  boarders: Phaser.GameObjects.Image;
+  name: Phaser.GameObjects.Text;
+  alarm: Phaser.GameObjects.Text;
+  name_: string;
+  alarmFor: number;
+  flash: number;
+}
+
+interface Body {
+  id: string;
+  img: Phaser.GameObjects.Image;
+  look: () => ColonistLook;
+  sheet: string;
+  /** Where the rules had them a tick ago, and now. */
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  /** The spread inside a room, eased. */
+  dx: number;
+  dy: number;
+  /** Thrown by a hit: an offset and its speed. */
+  tx: number;
+  ty: number;
+  vx: number;
+  vy: number;
+  stagger: number;
+  worked: number;
+  face: 1 | -1;
+  /** Where the feet are drawn. */
+  x: number;
+  y: number;
+}
+
+export interface EmberDrawState {
+  dt: number;
+  time: number;
+  frac: number;
+  zoom: number;
+  selectedPerson: string | null;
+  selectedRoom: string | null;
+  cursorRoom: string | null;
+  carried: string | null;
+  /** The clock runs: people breathe and work. */
+  live: boolean;
+}
+
+const DEPTH = { hull: 0, cell: 1, room: 2, over: 3, crew: 4, marks: 5, screen: 6, hand: 8 };
+
+export class EmberView {
+  readonly layer: Phaser.GameObjects.Container;
+  private readonly hull: Phaser.GameObjects.Image;
+  private readonly rooms = new Map<string, RoomSprites>();
+  private readonly bodies = new Map<string, Body>();
+  private readonly marks: Phaser.GameObjects.Graphics;
+  private readonly crewMarks: Phaser.GameObjects.Graphics;
+  private readonly charge: Phaser.GameObjects.Image;
+  private readonly screens: Phaser.GameObjects.Image[] = [];
+  private stage = -1;
+  private readonly bound = new Map<string, number>();
+  private readonly seen = new Map<string, number>();
+  private view!: ShipBattleView;
+  /** Where each layer of Flak is hung, for the shots that stop there. */
+  readonly screenHeight: number;
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    readonly geo: EmberGeometry,
+    view: ShipBattleView,
+    private readonly crewArt: CrewArt,
+    named: Readonly<Record<string, string>>,
+  ) {
+    this.layer = scene.add.container(0, 0);
+    this.hull = scene.add.image(0, 0, '__DEFAULT').setOrigin(0, 0);
+    this.add(this.hull, DEPTH.hull);
+    const { x0, y0 } = geo;
+    const taken = new Set<string>();
+    for (const r of view.ember.rooms)
+      for (let i = 0; i < r.cells; i++) taken.add(`${r.layer}.${r.x + i}`);
+    for (let layer = 0; layer < geo.layers; layer++) {
+      this.add(
+        scene.add.image(x0 - DECK.lift, y0 + layer * DECK.pitch, KEY.lift).setOrigin(0, 0),
+        DEPTH.cell,
+      );
+      for (let x = 0; x < geo.cells; x++) {
+        if (taken.has(`${layer}.${x}`)) continue;
+        const b = cellBox(geo, layer, x);
+        this.add(scene.add.image(b.x, b.y, KEY.cell).setOrigin(0, 0), DEPTH.cell);
+      }
+    }
+    for (const r of view.ember.rooms) this.addRoom(r);
+    this.screenHeight = geo.hull.inner.h + 110;
+    for (let i = 0; i < 2; i++) {
+      const img = scene.add.image(0, 0, '__DEFAULT').setOrigin(48 / SCREEN_W, 0.5);
+      this.screens.push(img);
+      this.add(img, DEPTH.screen);
+    }
+    this.charge = scene.add
+      .image(geo.hull.dawnbreaker.x, geo.hull.dawnbreaker.y, '__DEFAULT')
+      .setOrigin((DAWN_CHARGE.w - 4) / DAWN_CHARGE.w, 0.5)
+      .setVisible(false);
+    this.add(this.charge, DEPTH.screen);
+    for (const p of view.ember.crew) {
+      const room = view.ember.rooms.find((r) => r.id === p.roomId);
+      const outfit = outfitFor(room?.type, p.soldier);
+      const who = { id: p.id, ...(named[p.id] ? { named: named[p.id] } : {}) };
+      const sheet = ensureColonistArt(scene, who, outfit);
+      const img = scene.add.image(0, 0, sheet, 'idle0').setOrigin(0.5, 1);
+      this.add(img, DEPTH.crew);
+      const at = { x: p.x, y: p.y };
+      const look = colonistLook(p.id, outfit, named[p.id]);
+      this.bodies.set(p.id, {
+        id: p.id,
+        img,
+        look: () => look,
+        sheet,
+        from: at,
+        to: at,
+        dx: 0,
+        dy: 0,
+        tx: 0,
+        ty: 0,
+        vx: 0,
+        vy: 0,
+        stagger: -1,
+        worked: 0,
+        face: 1,
+        x: 0,
+        y: 0,
+      });
+    }
+    this.marks = scene.add.graphics();
+    this.add(this.marks, DEPTH.marks);
+    this.crewMarks = scene.add.graphics();
+    this.add(this.crewMarks, DEPTH.marks);
+    this.layer.sort('depth');
+    this.tick(view, true);
+  }
+
+  private add<
+    T extends Phaser.GameObjects.Image | Phaser.GameObjects.Graphics | Phaser.GameObjects.Text,
+  >(o: T, depth: number): T {
+    o.setDepth(depth);
+    this.layer.add(o);
+    return o;
+  }
+
+  /** The carried person's picture goes over everything. */
+  overlay(o: Phaser.GameObjects.Container | Phaser.GameObjects.Image): void {
+    this.layer.add(o);
+  }
+
+  private label(size: number, color: string): Phaser.GameObjects.Text {
+    return mute(
+      this.scene.add
+        .text(0, 0, '', {
+          fontFamily: FONT_DISPLAY,
+          fontSize: fontPx(size),
+          fontStyle: 'bold',
+          color,
+          backgroundColor: '#05080ddd',
+          padding: { x: 4, y: 1 },
+        })
+        .setResolution(DPR * 1.5),
+    );
+  }
+
+  private addRoom(r: EmberRoomView): void {
+    const scene = this.scene;
+    const rect = cellBox(this.geo, r.layer, r.x, r.cells);
+    const type = r.type as RoomTypeId;
+    const tiers = roomArtTiers(getRoomDef(type));
+    const key = colonyKeys.room(
+      type,
+      Math.min(r.tier, tiers[tiers.length - 1] as number) as Tier,
+      r.cells,
+    );
+    ensureRoomArt(scene, key);
+    const image = (k: string, x: number, y: number, depth: number) =>
+      this.add(scene.add.image(x, y, k).setOrigin(0, 0).setVisible(false), depth);
+    const img = image(key, rect.x, rect.y - ROOM_PAD_TOP, DEPTH.room).setVisible(true);
+    this.rooms.set(r.id, {
+      id: r.id,
+      rect,
+      img,
+      key,
+      offKey: scene.textures.exists(roomOffKey(key)) ? roomOffKey(key) : key,
+      wreck: image(KEY.wrecked(r.cells), rect.x, rect.y - ROOM_PAD_TOP, DEPTH.over),
+      fires: Array.from({ length: r.cells }, (_, i) =>
+        image(KEY.fire(0), rect.x + i * DECK.cell, rect.y - ROOM_PAD_TOP, DEPTH.over),
+      ),
+      breach: image(
+        KEY.breach(0),
+        rect.x + (r.cells - 1) * DECK.cell,
+        rect.y - ROOM_PAD_TOP,
+        DEPTH.over,
+      ),
+      boarders: image(KEY.boarders(0), rect.x, rect.y - ROOM_PAD_TOP, DEPTH.crew),
+      name: this.add(this.label(12, '#c9d4e4').setOrigin(0, 0), DEPTH.marks),
+      alarm: this.add(this.label(15, '#ffffff').setOrigin(0.5, 0.5).setVisible(false), DEPTH.marks),
+      name_: '',
+      alarmFor: -1,
+      flash: 0,
+    });
+  }
+
+  /** A new tick or an order: take in where everybody is. */
+  tick(view: ShipBattleView, still = false): void {
+    const moved = !this.view || view.tick !== this.view.tick;
+    this.view = view;
+    for (const p of view.ember.crew) {
+      const b = this.bodies.get(p.id);
+      if (!b || !moved) continue;
+      b.from = still ? { x: p.x, y: p.y } : b.to;
+      b.to = { x: p.x, y: p.y };
+    }
+  }
+
+  roomRect(id: string): Rect | null {
+    return this.rooms.get(id)?.rect ?? null;
+  }
+
+  roomAt(x: number, y: number): string | null {
+    for (const r of this.rooms.values()) {
+      const b = r.rect;
+      if (x >= b.x && x < b.x + b.w && y >= b.y - ROOM_PAD_TOP && y < b.y + b.h + 20) return r.id;
+    }
+    return null;
+  }
+
+  /** The person drawn at a point; `slack` widens the reach for a finger. */
+  personAt(x: number, y: number, slack = 0): string | null {
+    let best: string | null = null;
+    let score = Infinity;
+    for (const b of this.bodies.values()) {
+      const dx = Math.abs(x - b.x);
+      if (dx > 17 + slack || y < b.y - 68 - slack || y > b.y + 6 + slack) continue;
+      const s = dx + Math.abs(y - (b.y - 30)) / 4;
+      if (s < score) {
+        score = s;
+        best = b.id;
+      }
+    }
+    return best;
+  }
+
+  feet(id: string): { x: number; y: number } | null {
+    const b = this.bodies.get(id);
+    return b ? { x: b.x, y: b.y } : null;
+  }
+
+  /** A hit on a room: it is knocked, and whoever is in it is thrown. */
+  knock(roomId: string, hard = 1): void {
+    const r = this.rooms.get(roomId);
+    if (!r) return;
+    r.flash = 1;
+    for (const p of this.view.ember.crew) {
+      const b = this.bodies.get(p.id);
+      if (!b || p.walking || p.roomId !== roomId) continue;
+      b.stagger = 0;
+      if (reducedMotion()) continue;
+      const side = b.x < r.rect.x + r.rect.w / 2 ? -1 : 1;
+      b.vx = side * (60 + ((b.x * 7) % 60)) * hard;
+      b.vy = -(90 + ((b.x * 13) % 70)) * hard;
+    }
+  }
+
+  draw(s: EmberDrawState): void {
+    const view = this.view;
+    const e = view.ember;
+    const still = reducedMotion();
+    const stage = hullStage(e.hull / e.hullMax);
+    if (stage !== this.stage) {
+      this.stage = stage;
+      const key = shipbattleKeys.ember(this.geo, stage, true);
+      ensureBattleTexture(this.scene, key);
+      this.hull.setTexture(key);
+    }
+    this.drawRooms(s);
+    this.drawCrew(s);
+    this.drawScreens(s);
+    const dawn = e.weapons.find((w) => w.id === 'dawnbreaker');
+    const lit = !!dawn && dawn.powered && dawn.charge > 0.05;
+    this.charge.setVisible(lit);
+    if (lit && dawn) {
+      const step = Math.min(
+        DAWN_CHARGE_STEPS - 1,
+        Math.floor(dawn.charge * (DAWN_CHARGE_STEPS - 1)),
+      );
+      const key = shipbattleKeys.charge(step, still ? 0 : loopFrame(s.time, 180, 2));
+      if (ensureBattleTexture(this.scene, key)) this.charge.setTexture(key);
+    }
+  }
+
+  private drawScreens(s: EmberDrawState): void {
+    const { layers } = this.view.ember.flak;
+    const g = this.geo.hull;
+    this.screens.forEach((img, i) => {
+      const on = i < layers;
+      img.setVisible(on);
+      if (!on) return;
+      const f = reducedMotion() ? 0 : loopFrame(s.time, 160, SCREEN_IDLE, i);
+      const key = shipbattleKeys.screen('flak', this.screenHeight, f, i);
+      if (ensureBattleTexture(this.scene, key)) img.setTexture(key);
+      img.setPosition(g.inner.x + g.inner.w + 76 + i * SCREEN_GAP, g.centre.y);
+    });
+  }
+
+  private drawRooms(s: EmberDrawState): void {
+    const g = this.marks.clear();
+    const e = this.view.ember;
+    // labels keep their size on screen when the ship is seen from afar
+    const label = Math.max(1, Math.min(1.8, 0.85 / s.zoom));
+    const pulse = reducedMotion() ? 1 : 0.65 + 0.35 * Math.abs(wave(s.time, 130));
+    for (const room of e.rooms) {
+      const v = this.rooms.get(room.id);
+      if (!v) continue;
+      const b = v.rect;
+      const dead = room.wrecked || room.venting;
+      const key = dead ? v.offKey : v.key;
+      if (v.img.texture.key !== key) v.img.setTexture(key);
+      v.wreck.setVisible(room.wrecked);
+      const frame = loopFrame(s.time, 120, FIRE_FRAMES);
+      v.fires.forEach((f, i) => {
+        f.setVisible(room.fire > 0);
+        if (room.fire <= 0) return;
+        f.setTexture(KEY.fire((frame + i) % FIRE_FRAMES));
+        f.setAlpha(Math.min(1, 0.45 + room.fire));
+      });
+      v.breach.setVisible(room.breach > 0);
+      if (room.breach > 0) v.breach.setTexture(KEY.breach(loopFrame(s.time, 170, BREACH_FRAMES)));
+      v.boarders.setVisible(room.boarders > 0);
+      if (room.boarders > 0)
+        v.boarders.setTexture(KEY.boarders(loopFrame(s.time, 220, BOARDER_FRAMES)));
+
+      // the name, and what state the room is in, in words
+      const state = room.wrecked
+        ? 'shipbattle.ui.room.wrecked'
+        : room.venting
+          ? 'shipbattle.ui.room.venting'
+          : room.fire > 0
+            ? 'shipbattle.ui.room.fire'
+            : room.boarders > 0
+              ? 'shipbattle.ui.room.boarders'
+              : room.breach > 0
+                ? 'shipbattle.ui.room.breach'
+                : null;
+      // words are put together only when the state they say changes
+      if (v.name_ !== (state ?? '-')) {
+        v.name_ = state ?? '-';
+        const own = roomName({ type: room.type as RoomTypeId });
+        v.name
+          .setText(state ? `${own} · ${t(state)}` : own)
+          .setColor(state ? '#ffd9a0' : '#c9d4e4');
+      }
+      v.name.setScale(label).setPosition(b.x + 6, b.y - 8);
+      if (room.integrity < 1) {
+        const w = Math.min(b.w - 24, 110);
+        const y = b.y - 8 + v.name.height * label + 2;
+        g.fillStyle(0x05080d, 0.9).fillRect(b.x + 6, y, w, 9);
+        const c = room.integrity <= 0.5 ? COLORS.danger : COLORS.amber;
+        g.fillStyle(c, 1).fillRect(b.x + 8, y + 2, (w - 4) * room.integrity, 5);
+        // the half mark: below it the room works at half
+        g.fillStyle(0xffffff, 0.8).fillRect(b.x + 8 + (w - 4) / 2, y, 1, 9);
+      }
+      if (room.venting) {
+        g.lineStyle(3, 0xbfe4ff, pulse);
+        for (let x = b.x + 30; x < b.x + b.w - 20; x += 44) {
+          const y = b.y + 34;
+          g.lineBetween(x - 9, y + 10, x, y - 4).lineBetween(x, y - 4, x + 9, y + 10);
+        }
+      }
+      if (v.flash > 0) {
+        g.fillStyle(0xffe8c0, v.flash * 0.45).fillRect(b.x, b.y - 8, b.w, b.h + 8);
+        v.flash = Math.max(0, v.flash - s.dt / 260);
+      }
+      const warned = room.warned !== null || room.lance;
+      if (warned) this.drawWarning(g, b, pulse);
+      const alarm = room.lance ? -2 : (room.warned ?? -1);
+      if (v.alarmFor !== alarm) {
+        v.alarmFor = alarm;
+        const words = room.lance
+          ? t('shipbattle.ui.room.lance')
+          : room.warned !== null
+            ? t('shipbattle.ui.room.incoming', { seconds: (room.warned / 10).toFixed(1) })
+            : '';
+        v.alarm.setText(words).setVisible(!!words);
+        v.alarm.setBackgroundColor('#8c1d12');
+      }
+      if (alarm !== -1) v.alarm.setScale(label).setPosition(b.x + b.w / 2, b.y + 38);
+      if (s.selectedRoom === room.id) {
+        g.lineStyle(4, 0xffffff, 0.95).strokeRect(b.x + 2, b.y - 8, b.w - 4, b.h + 6);
+      }
+      if (s.cursorRoom === room.id) {
+        g.lineStyle(3, COLORS.holo, 1).strokeRect(b.x + 6, b.y - 4, b.w - 12, b.h - 2);
+      }
+    }
+  }
+
+  /** Marked for a hit: corner brackets, hazard teeth along the top and foot, and a sight. Shape first. */
+  private drawWarning(g: Phaser.GameObjects.Graphics, b: Rect, pulse: number): void {
+    const top = b.y - 8;
+    const bottom = b.y + b.h - 2;
+    g.fillStyle(COLORS.danger, 0.14 * pulse).fillRect(b.x, top, b.w, bottom - top);
+    g.fillStyle(0xffd0c4, pulse);
+    for (let x = b.x + 8; x < b.x + b.w - 20; x += 24) {
+      g.fillTriangle(x, top, x + 12, top, x + 6, top + 9);
+      g.fillTriangle(x, bottom, x + 12, bottom, x + 6, bottom - 9);
+    }
+    const L = 22;
+    g.lineStyle(6, 0xff5a46, 1);
+    for (const [x, sx] of [
+      [b.x + 4, 1],
+      [b.x + b.w - 4, -1],
+    ] as const) {
+      g.lineBetween(x, top + 2, x + L * sx, top + 2).lineBetween(x, top + 2, x, top + L);
+      g.lineBetween(x, bottom - 2, x + L * sx, bottom - 2).lineBetween(
+        x,
+        bottom - 2,
+        x,
+        bottom - L,
+      );
+    }
+    const cx = b.x + b.w / 2;
+    const cy = b.y + 78;
+    g.lineStyle(2, 0xffd0c4, 0.9 * pulse).strokeCircle(cx, cy, 17);
+    g.lineBetween(cx - 26, cy, cx - 9, cy).lineBetween(cx + 9, cy, cx + 26, cy);
+    g.lineBetween(cx, cy - 26, cx, cy - 9).lineBetween(cx, cy + 9, cx, cy + 26);
+  }
+
+  private drawCrew(s: EmberDrawState): void {
+    const view = this.view;
+    const g = this.crewMarks.clear();
+    const still = reducedMotion();
+    // a stopped clock shows everybody in their place at once: nobody stands behind anybody
+    const ease = still || s.dt === 0 ? 1 : 1 - Math.exp(-s.dt / 110);
+    const bound = this.bound;
+    bound.clear();
+    for (const p of view.ember.crew) bound.set(p.roomId, (bound.get(p.roomId) ?? 0) + 1);
+    const seen = this.seen;
+    seen.clear();
+    for (const p of view.ember.crew) {
+      const b = this.bodies.get(p.id);
+      const room = this.rooms.get(p.roomId);
+      if (!b || !room) continue;
+      const slot = seen.get(p.roomId) ?? 0;
+      seen.set(p.roomId, slot + 1);
+      const rv = view.ember.rooms.find((r) => r.id === p.roomId) as EmberRoomView;
+      const off = slotOffset(slot, bound.get(p.roomId) as number, room.rect.w);
+      // the lift takes people one behind another
+      const climbing = Math.abs(b.to.y - b.from.y) > 0.001 || (p.walking && p.y % 1 !== 0);
+      const spread = climbing ? 0 : off.dx;
+      b.dx += (spread - b.dx) * ease;
+      b.dy += ((climbing ? 0 : off.dy) - b.dy) * ease;
+      const k = still ? 1 : s.frac;
+      const px = b.from.x + (b.to.x - b.from.x) * k;
+      const py = b.from.y + (b.to.y - b.from.y) * k;
+      if (b.vy !== 0 || b.ty !== 0) {
+        const dt = s.dt / 1000;
+        b.vy += 900 * dt;
+        b.tx += b.vx * dt;
+        b.ty += b.vy * dt;
+        if (b.ty >= 0) {
+          b.ty = 0;
+          b.vy = 0;
+          b.vx = 0;
+        }
+      } else b.tx += (0 - b.tx) * ease * 0.5;
+      const x = spotX(this.geo, px * 100) + b.dx + b.tx;
+      const y = spotY(this.geo, py * 100) + b.dy + b.ty;
+      const moving = p.walking && Math.abs(b.to.x - b.from.x) > 0.001;
+      if (moving) b.face = b.to.x >= b.from.x ? 1 : -1;
+      b.x = x;
+      b.y = y;
+      if (b.stagger >= 0) {
+        b.stagger += s.dt;
+        if (b.stagger > 330) b.stagger = -1;
+      }
+      if (s.carried === p.id) {
+        b.img.setVisible(false);
+        continue;
+      }
+      const hazard = !p.walking
+        ? rv.fire > 0
+          ? 'fire'
+          : rv.boarders > 0
+            ? 'boarding'
+            : rv.breach > 0
+              ? 'breach'
+              : null
+        : null;
+      const working = !p.walking && !hazard && rv.posts > 0 && !rv.wrecked && !rv.venting;
+      if (working && s.live) b.worked += s.dt;
+      const doing: Doing = {
+        carried: false,
+        fall: null,
+        climb: null,
+        trip: p.walking ? (climbing ? 'ride' : 'walk') : null,
+        bearing: false,
+        stagger: b.stagger,
+        cheer: -1,
+        hurt: p.health < 0.4 && !hazard && !p.walking,
+        incident: hazard,
+        turn: -1,
+        strolling: false,
+        working,
+        second: secondSpell(slot, b.worked) ? secondWork(rv.type) : null,
+      };
+      const motion = p.down ? { motion: 'down' as const, at: null } : pickMotion(doing);
+      let drawn = false;
+      if (motion && motion.motion !== 'carry') {
+        const key = this.crewArt.motion(p.id, b.look, motion.motion, true);
+        if (key) {
+          const def = CREW_MOTIONS[motion.motion];
+          const at = motion.at ?? s.time + slot * 173;
+          const frame = motionFrame(motion.motion, at, still);
+          b.img.setTexture(key, String(Math.min(def.frames - 1, frame)));
+          b.img.setOrigin(MOTION_FOOT.x / MOTION_W, MOTION_FOOT.y / MOTION_H);
+          drawn = true;
+        }
+      }
+      if (!drawn) {
+        const pose = p.walking ? 'walk' : working ? 'work' : 'idle';
+        const frames = pose === 'walk' ? 4 : 2;
+        const f = loopFrame(
+          s.time,
+          pose === 'walk' ? 130 : pose === 'work' ? 320 : 700,
+          frames,
+          slot,
+        );
+        b.img.setTexture(b.sheet, `${pose}${s.live || p.walking ? f : 0}`);
+        b.img.setOrigin(0.5, 1);
+      }
+      b.img.setVisible(true).setPosition(Math.round(x), Math.round(y));
+      b.img.setFlipX(b.face < 0);
+      if (s.selectedPerson === p.id) {
+        g.lineStyle(3, 0xffffff, 1).strokeEllipse(x, y + 1, 34, 11);
+        g.fillStyle(0xffffff, 1).fillTriangle(x - 7, y - 80, x + 7, y - 80, x, y - 70);
+      }
+      const top = y - (p.down ? 30 : 68);
+      if (p.health < 0.99) {
+        g.fillStyle(0x05080d, 0.95).fillRect(x - 13, top, 26, 6);
+        const c = p.health < 0.4 ? COLORS.danger : p.health < 0.7 ? COLORS.amber : 0x8fdc84;
+        g.fillStyle(c, 1).fillRect(x - 12, top + 1, Math.max(1, 24 * p.health), 4);
+      }
+      if (p.down || p.health < 0.4) {
+        // hurt: a cross over them, whatever the colour
+        g.fillStyle(0x05080d, 1).fillRect(x - 8, top - 17, 16, 16);
+        g.fillStyle(0xffffff, 1)
+          .fillRect(x - 2, top - 15, 4, 12)
+          .fillRect(x - 6, top - 11, 12, 4);
+      }
+    }
+  }
+
+  /** The carried person, hanging from the pointer (world px), swung by `angle`. */
+  hand(
+    img: Phaser.GameObjects.Image,
+    id: string,
+    x: number,
+    y: number,
+    angle: number,
+    time: number,
+  ): void {
+    const b = this.bodies.get(id);
+    if (!b) return;
+    const key = this.crewArt.motion(id, b.look, 'dangle', true);
+    if (key) {
+      img.setTexture(key, String(motionFrame('dangle', time, reducedMotion())));
+      img.setOrigin(DANGLE_GRIP.x / MOTION_W, DANGLE_GRIP.y / MOTION_H);
+    } else {
+      img.setTexture(b.sheet, 'idle0');
+      img.setOrigin(0.5, 0.25);
+    }
+    img.setVisible(true).setPosition(x, y).setRotation(angle);
+  }
+}

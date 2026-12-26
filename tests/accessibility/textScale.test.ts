@@ -24,6 +24,7 @@ import { launch, target } from '../missions/helpers';
 import { BATTLE_SHEETS, squadsView } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
 import { STORE_SHEETS } from './sheets5';
+import { SHIPBATTLE_SHEETS } from './sheets6';
 import { CODEX_SHEETS } from './sheets4';
 
 vi.mock('phaser', () => import('./fakePhaser'));
@@ -57,7 +58,14 @@ vi.mock('../../src/game/ui/backdrop', () => ({
 }));
 
 const FONTS = ['standard', 'legible'] as const;
-const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...CODEX_SHEETS, ...STORE_SHEETS };
+const ALL = {
+  ...SHEETS,
+  ...SHIPBATTLE_SHEETS,
+  ...BATTLE_SHEETS,
+  ...STORY_SHEETS,
+  ...CODEX_SHEETS,
+  ...STORE_SHEETS,
+};
 
 describe('text at 150% on a 360 by 640 screen', () => {
   for (const [sheet, build] of Object.entries(ALL)) {
@@ -108,6 +116,11 @@ describe('the wide story card', () => {
 
 /** Files that draw words and are not laid out above, each with the reason. */
 const ELSEWHERE: Record<string, string> = {
+  'shipbattle/ShipBattleScene.ts':
+    'centred wrapped lines over the fight (hint, story, arrows), checked in the browser check',
+  'shipbattle/emberView.ts': 'room names and warnings on the pixel art, scaled with the camera',
+  'shipbattle/enemyView.ts': 'room names on the pixel art, placed so that they do not collide',
+  'shipbattle/effects.ts': 'short words rising from a shot, gone in a second',
   'ui/Button.ts': 'the button itself: laid out in every sheet above',
   'ui/TapScroll.ts': 'one button, placed by the list it pages',
   'battle/HudButton.ts': 'the button itself: laid out in the battle HUD',
