@@ -188,6 +188,8 @@ function leaveHangarDeck(
     const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
     return r ? [r.id] : [];
   });
+  // the damage parties have patched what the battles did to these three: a lance costs what it always has
+  for (const r of s.rooms) if (ids.includes(r.id)) delete r.integrity;
   strikePrologue(s, ids, now, events);
 }
 

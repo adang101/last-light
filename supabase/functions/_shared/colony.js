@@ -17472,6 +17472,7 @@ function leaveHangarDeck(s, op, down, how, events) {
     const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
     return r ? [r.id] : [];
   });
+  for (const r of s.rooms) if (ids.includes(r.id)) delete r.integrity;
   strikePrologue(s, ids, now, events);
 }
 function replayHangar(s, seed, log) {
