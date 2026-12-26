@@ -47,8 +47,8 @@ Write for somebody who opened the game a minute ago.
 | Event and its result (a portrait beside it) | A scene with that person in it, by name. The result carries straight on from the choice |
 | Mission brief | The duty officer's brief: present tense, what is there, what holds it, what the squad is to do. No portrait and no “I” |
 | Won mission | The squad's side of it, past tense, narrated. Read in the after-action report and again in the Codex |
-| Call from Eden | Wren reporting to the commander, first person, present tense |
-| Wren's log | Wren, first person, written as a log entry at the end of a watch |
+| Call from Eden | Whoever has the news: Wren reporting, the caller over a bad line, a scout, a sentry, the shuttle pilot, the officer of the watch, one of the officers. Present tense, and the speaker is named or plain from the words. Each archetype has three, from three different people. Say what is wanted and why now; the card gives the place. A trap may be waiting at any call, so a voice may be frightened but never promises that the way is clear |
+| Wren's log | Wren, first person, written as a log entry at the end of a watch. Only the lander, the word, the wreck and the sweep end on something held back; the rest end on a fact, a mistake of hers, a question, or stop |
 | Codex: people | A UTSC service record, third person, with one line somebody ought not to have typed in it |
 | Codex: places | A survey note |
 | Archive fragment | The record itself, then what Wren makes of it |
@@ -188,6 +188,10 @@ After: “Flak is down. Rebuilding.”
 | A speaker naming themselves | Rewrite as narration, or as speech |
 
 Contractions are normal in speech and rare in narration. A plain sentence is a good sentence.
+
+**Across a set.** Events, results, calls and logs are read one after another, so read them that way. If three in a row have the same shape (a problem, a dry line, somebody quietly doing something with an object), change one: begin in the middle of the trouble, let it go badly, say the result bluntly.
+
+**Spelling is American** in everything the player reads, narration included: gray, color, armor, meter, mold, toward. `tests/story/spelling.test.ts` holds the list. A British turn of phrase in somebody's mouth is fine. The Plough is a name and keeps its spelling.
 
 ## Size
 

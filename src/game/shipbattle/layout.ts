@@ -31,15 +31,16 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
   if (w >= 900 * s && h >= 560 * s) {
     // weapons and Power along the foot, so the Ember has the whole width and her people can be read
     const top = r(0, 0, w, 56 * s);
-    const low = Math.min(150 * s, h * 0.24);
+    const short = h < 820 * s;
+    const low = Math.min((short ? 124 : 150) * s, h * 0.24);
     const powerW = Math.min(380 * s, w * 0.3);
     const weapons = r(0, h - low, w - powerW, low);
     const power = r(w - powerW, h - low, powerW, low);
-    const enemy = r(w * 0.42, top.h, w * 0.58, Math.max(210, h * 0.34));
-    const ey = top.h + enemy.h - 60;
+    const enemy = r(w * 0.42, top.h, w * 0.58, Math.max(200, h * (short ? 0.29 : 0.34)));
+    const ey = top.h + enemy.h - (short ? 70 : 60);
     const ember = r(0, ey, w, h - low - ey);
     // in the open space above the ship, under their weapons
-    const actions = r(12, top.h + 172 * s, w * 0.42 - 20, 82 * s);
+    const actions = r(12, top.h + (short ? 132 : 172) * s, w * 0.42 - 20, 82 * s);
     return { kind: 'desktop', top, enemy, ember, weapons, power, actions };
   }
   if (h >= w) {
@@ -54,7 +55,7 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
       const actions = r(6, weapons.y - 64, w - 12, 60);
       return { kind: 'portrait', top, enemy, ember, weapons, power, actions };
     }
-    const top = r(0, 0, w, (scale > 1.15 ? 112 : 94) * s);
+    const top = r(0, 0, w, (scale > 1.15 ? 112 : 108) * s);
     const power = r(0, h - 78 * s, w, 78 * s);
     const weapons = r(0, power.y - 92 * s, w, 92 * s);
     const enemy = r(0, top.h, w, Math.max(170, h * 0.25));
@@ -66,9 +67,11 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
   const top = r(0, 0, w, 44 * s);
   const col = Math.min(300 * s, w * 0.36);
   const rest = w - col;
-  const power = r(rest, h - 72 * s, col, 72 * s);
-  const weapons = r(rest, power.y - 88 * s, col, 88 * s);
-  const enemy = r(rest, top.h, col, weapons.y - top.h - 30 * s);
+  // large text does not grow the bars here: the enemy would have no room left to be aimed at
+  const b = Math.min(s, 1.1);
+  const power = r(rest, h - 72 * b, col, 72 * b);
+  const weapons = r(rest, power.y - 88 * b, col, 88 * b);
+  const enemy = r(rest, top.h, col, weapons.y - top.h - 30 * b);
   const ember = r(0, top.h, rest, h - top.h);
   const actions = r(6, h - 52 * s - 4, rest - 12, 50 * s);
   return { kind: 'landscape', top, enemy, ember, weapons, power, actions };

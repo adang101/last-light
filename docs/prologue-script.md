@@ -21,7 +21,7 @@ The words for the five steps in part 3 of "M4k" in the [design bible](design-bib
 
 ## Step 1. The slip
 
-_The Ember in cutaway, side on, in the Cradle. A third of the hull plates are missing and stars show through the ribs. Sparks from welders. Steadfast turns below, grey-brown with town lights. Hammering, a radio playing somewhere._
+_The Ember in cutaway, side on, in the Cradle. A third of the hull plates are missing and stars show through the ribs. Sparks from welders. Steadfast turns below, gray-brown with town lights. Hammering, a radio playing somewhere._
 
 **PAGES. The Last Burn.** _Kicker: Slip nine, the Cradle, Steadfast. 1310. Eyes: Okafor-Reyes._
 
@@ -29,7 +29,7 @@ _The Ember in cutaway, side on, in the Cradle. A third of the hull plates are mi
 >
 > \---
 >
-> She was being built to carry people away. An enemy called the Pale was taking humanity's worlds one after another. Their ships came without lights and without a word, drew out of a planet everything that could live on it, and left grey ash behind. So far as the crew had been told, they had never found a distant world called Harrow IV, and the _Ember_ was to start a colony there.
+> She was being built to carry people away. An enemy called the Pale was taking humanity's worlds one after another. Their ships came without lights and without a word, drew out of a planet everything that could live on it, and left gray ash behind. So far as the crew had been told, they had never found a distant world called Harrow IV, and the _Ember_ was to start a colony there.
 >
 > \---
 >
@@ -60,7 +60,7 @@ _Button: **Take the watch**_
 
 **PAGES. Outer Four.** _Kicker: The Bridge. 1321. Eyes: Okafor-Reyes._
 
-> Five listening stations stood in a ring round Steadfast, eighteen million kilometres out, a full day's flight from the Cradle. The crews called them the Outers. They were there to see the Pale coming in time for the fleet to meet them, and they reported in turn, one every two minutes. On the plot, the lit table where the _Ember_ drew the space around her, they showed as five green markers.
+> Five listening stations stood in a ring round Steadfast, eighteen million kilometers out, a full day's flight from the Cradle. The crews called them the Outers. They were there to see the Pale coming in time for the fleet to meet them, and they reported in turn, one every two minutes. On the plot, the lit table where the _Ember_ drew the space around her, they showed as five green markers.
 >
 > \---
 >
@@ -90,7 +90,7 @@ _Button: **Take the watch**_
 
 _Button: **Carry on**_
 
-_The lamps in the slip go out in a row, from the far end towards the ship. The Ember's rooms drop to amber. The radio stops. The hammering goes on for a few seconds, and then that stops too._
+_The lamps in the slip go out in a row, from the far end toward the ship. The Ember's rooms drop to amber. The radio stops. The hammering goes on for a few seconds, and then that stops too._
 
 | When | Kind | Words |
 | --- | --- | --- |
@@ -123,10 +123,10 @@ _A gas line whips loose, spitting. Fire takes Quarters._
 | --- | --- | --- |
 | First responder in | CAPTION | The first person through the hatch was Hale, a sergeant of the Marines, the ship's infantry, with her sleeves rolled up and a hose over her shoulder. She pointed people to the corners and they went. |
 | Fire half out | RADIO, Hale | It's holding on the port side. Two more would finish it. |
-| Fire out | RADIO, Hale | Bridge, Hale. Fire's out. Four with burnt hands, and none of them bad. |
+| Fire out | RADIO, Hale | Bridge, Hale. Fire's out. Four with burned hands, and none of them bad. |
 | 30 s with nobody sent | RADIO, Hale | Bridge, Hale. I can keep it off the corridor but I can't put it out by myself. Send me people. |
 
-_Hale is in the ship's cutaway like anyone else. This is the first time the player sees her. The burnt hands are not injuries in the rules._
+_Hale is in the ship's cutaway like anyone else. This is the first time the player sees her. The burned hands are not injuries in the rules._
 
 ### 1d. The news
 
@@ -153,7 +153,7 @@ _Smoke thinning. People aboard have stopped where they stand and are looking up.
 >
 > Everyone there had seen the recordings from Calder. Okafor-Reyes said it aloud anyway, for the log. “It's the Pale.”
 >
-> “They are eighteen thousand kilometres out,” said Wren. “They will be at the Cradle in half an hour.”
+> “They are eighteen thousand kilometers out,” said Wren. “They will be at the Cradle in half an hour.”
 >
 > \---
 >
@@ -189,7 +189,7 @@ _The Ember's cutaway below, stars and slip above. Work lights swing. The clamps 
 
 **PAGES. Clamp six.** _Kicker: Engineering, port side. 1350. Eyes: Moreau._
 
-> Eight steel clamps held the _Ember_ to the dock along her port side. They should have opened at a word from the yard, but the yard had no power now, and Moreau's people had been round with hand cranks. Seven had let go. Moreau stood in the open airlock with Rask's wrench in his hand and looked across four metres of vacuum at the last one. Its crank was on the far side.
+> Eight steel clamps held the _Ember_ to the dock along her port side. They should have opened at a word from the yard, but the yard had no power now, and Moreau's people had been round with hand cranks. Seven had let go. Moreau stood in the open airlock with Rask's wrench in his hand and looked across four meters of vacuum at the last one. Its crank was on the far side.
 >
 > \---
 >
@@ -207,7 +207,7 @@ _The clamp parts. The ship tears free and everybody aboard staggers. In the Brid
 | --- | --- | --- |
 | Ship free | RADIO, Slip Control | _Ember_, Slip Control. You are clear of nine. You're number one for departure, and there is nobody behind you. |
 | +3 s | CAPTION | Okafor-Reyes's mug went off the edge of the console and broke in two on the deck. She moved the halves aside with her foot and did not look down again. |
-| The cutter turns | RADIO, Wren | One contact has left the formation and is turning towards us. It's small. I make it twice our length. |
+| The cutter turns | RADIO, Wren | One contact has left the formation and is turning toward us. It's small. I make it twice our length. |
 
 **CAPTION**, as it comes on: The jump drive had twenty minutes left to charge. Until it was ready the _Ember_ could only take what the cutter gave her, and stay in one piece.
 
@@ -234,12 +234,12 @@ These run on the drive's progress, one at a time, and give way to barks.
 
 | Drive | On screen | Kind | Words |
 | --- | --- | --- | --- |
-| 10% | _A tug pushes at the Ember's stern._ | CAPTION | A harbour tug had put its nose against the _Ember_'s stern and was pushing. Nobody had asked it to. |
+| 10% | _A tug pushes at the Ember's stern._ | CAPTION | A harbor tug had put its nose against the _Ember_'s stern and was pushing. Nobody had asked it to. |
 | 25% | _The fleet passes overhead, outward, lights on._ | RADIO, Slip Control | Slip Control to all ships. Every lane is open. Go when you're ready. |
 | 40% | _The slip lamps come back for a moment, then go out for good. The shift whistle blows._ | CAPTION | At 1400 the yard whistle blew for the change of shift. They heard it over Slip Control's open channel. Nobody had thought to turn it off. |
 | 55% | _Far off, the lights of the fleet are fewer._ | RADIO, Wren | Sixty-one ships were answering on the fleet channel. I now have thirty-eight. |
 | 70% | _The tug lets go and turns back._ | CAPTION | The tug pushed until it was down to the fuel it needed to get home. Then it flashed its lamps twice, dropped astern and turned back. |
-| 85% | _The town lights on Steadfast go out from the coast inwards._ | CAPTION | Below them it was evening on the southern continent. The towns were putting out their lights so as not to be seen, one after another, from the coast inwards. |
+| 85% | _The town lights on Steadfast go out from the coast inward._ | CAPTION | Below them it was evening on the southern continent. The towns were putting out their lights so as not to be seen, one after another, from the coast inward. |
 | 90% | | RADIO, Slip Control | _Ember_, you're crossing my outer line. I should hand you over to Command here. I'll stay on with you instead. |
 | 100% | _Everything holds still for a breath._ | RADIO, Okafor-Reyes | Drive is ready. Jump. |
 
@@ -267,7 +267,7 @@ _Button: **Carry on**_
 
 ## Step 3. Over Eden (ship battle two)
 
-**PAGES. Harrow.** _Kicker: Harrow IV, high approach. Picture: Eden, blue and green and enormous, with a grey scar down one side. Eyes: Takeda._
+**PAGES. Harrow.** _Kicker: Harrow IV, high approach. Picture: Eden, blue and green and enormous, with a gray scar down one side. Eyes: Takeda._
 
 > Dr. Imani Takeda, who was chief of life sciences, had studied Harrow IV for six years, from the pictures that a few old probes had brought home. Most of them were blurred. When the _Ember_ came out of the jump, it filled the forward screens from edge to edge, blue and white and very green, with weather moving over it.
 >
@@ -275,7 +275,7 @@ _Button: **Carry on**_
 >
 > \---
 >
-> People had begun to call it Eden before the ship was even finished. Down one side of it ran a long grey scar where nothing grew, and Takeda was reaching for the magnifier to look at that when a ring of light opened between the ship and the planet. It was as wide as a town, and it was turning to face them.
+> People had begun to call it Eden before the ship was even finished. Down one side of it ran a long gray scar where nothing grew, and Takeda was reaching for the magnifier to look at that when a ring of light opened between the ship and the planet. It was as wide as a town, and it was turning to face them.
 >
 > \---
 >
@@ -328,16 +328,16 @@ _This happens when the Dawnbreaker has fired, or when the Vigil is half beaten, 
 | Falling, one after another | Wren | K-14 is going down. K-05. K-11. |
 | | Okafor-Reyes | Recall them. |
 | | Wren | I have, Commander. They're between us and the swarm. They say they are staying there. |
-| K-03 hit | Hale | K-03, we've lost an engine. We're going to try for the grey ground, it looks flat. Tell Moreau he can keep the bottle. |
+| K-03 hit | Hale | K-03, we've lost an engine. We're going to try for the gray ground, it looks flat. Tell Moreau he can keep the bottle. |
 | Last | Wren | K-01 and K-02 are back aboard. The other fourteen are down. |
 
-_Each number falls towards the planet as a spark and stays on the plot, dimmed, where it came down. The numbers read out are only names on the way down: the seed decides where each one lies, so no place is named except K-03's._
+_Each number falls toward the planet as a spark and stays on the plot, dimmed, where it came down. The numbers read out are only names on the way down: the seed decides where each one lies, so no place is named except K-03's._
 
 ---
 
 ## Step 4. The hangar deck (ground battle)
 
-**PAGES. The hangar.** _Kicker: Hangar deck, port gallery. Picture: K-01 and K-02 burnt across the deck; a circle of light being cut in the outer door. Eyes: the corporal, Marine 1._
+**PAGES. The hangar.** _Kicker: Hangar deck, port gallery. Picture: K-01 and K-02 burned across the deck; a circle of light being cut in the outer door. Eyes: the corporal, Marine 1._
 
 > Sixteen Kindlings had gone out and two had come back. K-01 and K-02 had been too badly hit to use their cradles and lay across the hangar deck where they had stopped, still smoking, with medics working between them. Three Marines were helping to lift a stretcher when the outer door began to glow.
 >

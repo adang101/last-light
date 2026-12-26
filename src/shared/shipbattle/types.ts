@@ -45,6 +45,8 @@ export interface SetupPerson {
   roomId: string;
   soldier: boolean;
   worth: Worth;
+  /** A named character of the story (`hale`), who has their own face. */
+  named?: string;
 }
 
 export interface ShipBattleSetup {
@@ -130,8 +132,19 @@ export interface Shot {
 
 export type BattleEvent =
   | { type: 'shot_fired'; shot: number; side: Shot['side']; kind: Shot['kind']; target: string }
-  | { type: 'shot_stopped'; shot: number; by: 'flak' | 'screen' | 'point_defense' | 'evasion' }
-  | { type: 'shot_hit'; shot: number; side: Shot['side']; target: string }
+  | {
+      type: 'shot_stopped';
+      shot: number;
+      by: 'flak' | 'screen' | 'point_defense' | 'evasion';
+      side: Shot['side'];
+      weapon: string;
+      target: string;
+    }
+  | { type: 'shot_hit'; shot: number; side: Shot['side']; target: string; weapon: string }
+  /** The Reactor can feed less than it did, and systems have gone short. */
+  | { type: 'power_lost'; pips: number; left: number }
+  /** The jump drive spools slower than it did, and why. */
+  | { type: 'drive_slowed'; rate: number; was: number; cause: 'bridge' | 'reactor' | 'engines' }
   | { type: 'hazard_started'; hazard: Hazard; roomId: string }
   | { type: 'hazard_ended'; hazard: Hazard; roomId: string }
   | { type: 'room_wrecked'; roomId: string }
