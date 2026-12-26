@@ -2,6 +2,7 @@
  * Real-time ship battles (bible: M4k part 2): every number of the Ember's side. Time is in ticks of 100 ms. Health,
  * integrity and hazard strength are whole tenths (1000 is full), so the rules never add fractions.
  */
+import { LIFT_BEFORE_COLUMN } from '../colony/shipGrid';
 import type { RoomTypeId } from '../../shared/colony/types';
 import type { PowerSystem, RoomRole, WeaponId } from '../../shared/shipbattle/types';
 
@@ -13,9 +14,10 @@ export const MAX_ORDERS = 2000;
 export const MAX_ID_LENGTH = 32;
 /** Idle crew who stand by as a damage party; the rest of the idle stay below. Those with posts all take part. */
 export const SPARE_HANDS = 4;
-/** People and rooms a battle takes at most. */
+/** People a battle takes at most. */
 export const MAX_CREW = 40;
-export const MAX_ROOMS = 40;
+/** Rooms a battle takes at most: one for every cell of the ship, so that each room she has is in it. */
+export const MAX_ROOMS = 144;
 
 export const FULL = 1000;
 
@@ -152,11 +154,17 @@ export const UP_AGAIN_AT = 400;
 /** Ending a battle below this health is an injury, as is having gone down. */
 export const INJURED_BELOW = 500;
 
-/** Walking, in hundredths of a cell (or of a deck in the lift) a tick. The lift column is left of the first cell. */
+/** Walking, in hundredths of a cell (or of a deck in the lift or on a ladder) a tick. */
 export const WALK_PER_TICK = 16;
 export const LIFT_PER_TICK = 10;
 export const CARRY_WALK_PER_TICK = 8;
-export const LIFT_X = -50;
+/**
+ * Positions along a deck are hundredths of a cell from the aft edge. The lift's bulkhead between columns 9 and 10 is a
+ * cell wide, the lift in its middle. The ladder beside the breech's forward end stands this far into column 13.
+ */
+export const BULKHEAD_PX = 100;
+export const LIFT_X = LIFT_BEFORE_COLUMN * 100 + BULKHEAD_PX / 2;
+export const LADDER_IN_PX = 7;
 
 /** Enemy hits on the Ember. */
 export const FIRE_START = 500;

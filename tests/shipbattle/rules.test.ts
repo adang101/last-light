@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { walkTicks } from '../../src/shared/shipbattle/orders';
 import {
   applyShipBattleOutcome,
   autoShipBattle,
@@ -128,8 +129,10 @@ describe('ship battle: rules', () => {
     steps(s, 160);
     expect(s.rooms.filter((r) => r.fire > 0).length).toBeGreaterThan(1);
     const burning = s.rooms.find((r) => r.fire > 0 && r.integrity > 0)!;
+    // long enough for the party to come by the lift, which is amidships, and then to put it out
+    const way = walkTicks({ px: 150, py: 0 }, burning);
     expect(giveOrder(s, { type: 'answer', roomId: burning.id })).toMatchObject({ ok: true });
-    steps(s, 120);
+    steps(s, way + 72);
     expect(burning.fire).toBe(0);
   });
 

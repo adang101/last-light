@@ -22,7 +22,11 @@ import {
   spotX,
   spotY,
   cellBox,
+  columnLeft,
 } from '../../src/game/shipbattle/geometry';
+import { roomSpot } from '../../src/shared/shipbattle/ship';
+import { LIFT_X } from '../../src/data/shipbattle/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { battleLayout } from '../../src/game/shipbattle/layout';
 import {
   between,
@@ -78,15 +82,15 @@ describe('the Ember in battle', () => {
     const g = emberGeometry(setup.rooms);
     for (const r of setup.rooms) {
       const box = cellBox(g, r.layer, r.x, r.cells);
-      const x = spotX(g, r.x * 100 + r.cells * 50);
-      const y = spotY(g, r.layer * 100);
+      const x = spotX(g, roomSpot(r).px);
+      const y = spotY(g, roomSpot(r).py);
       expect(x).toBe(box.x + box.w / 2);
       expect(y).toBeGreaterThan(box.y);
       expect(y).toBeLessThanOrEqual(box.y + box.h);
     }
-    // the lift is left of the first cell
-    expect(spotX(g, -50)).toBeLessThan(g.x0);
-    expect(spotX(g, -50)).toBeGreaterThan(g.x0 - 112);
+    // the lift stands between columns 9 and 10
+    expect(spotX(g, LIFT_X)).toBe(columnLeft(g, AFT_COLUMNS) - 56);
+    expect(columnLeft(g, AFT_COLUMNS) - columnLeft(g, AFT_COLUMNS - 1)).toBe(176 + 112);
   });
 
   it('spreads a crowded room so that nobody stands on anybody', () => {

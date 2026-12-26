@@ -30,7 +30,6 @@ import {
   GUN_CREW_PERCENT,
   HANDS,
   LIFT_PER_TICK,
-  LIFT_X,
   MAX_TICKS,
   MEDBAY_HEAL,
   MEDBAY_HEAL_PER_WORTH,
@@ -70,6 +69,7 @@ import {
   livePower,
   postWorth,
   roomById,
+  nextLeg,
   roomSpot,
   roomsOfRole,
   supply,
@@ -236,15 +236,11 @@ function walk(s: ShipBattleState): void {
   for (const p of s.crew) {
     const room = roomById(s, p.roomId);
     if (!room) continue;
-    const spot = roomSpot(room);
-    const speed = p.down ? CARRY_WALK_PER_TICK : WALK_PER_TICK;
-    const toward = (from: number, to: number, step: number): number =>
-      from < to ? Math.min(to, from + step) : Math.max(to, from - step);
-    if (p.py !== spot.py) {
-      // Along the deck to the lift, then up or down. Between decks there is nowhere to go but on.
-      if (p.px !== LIFT_X && p.py % 100 === 0) p.px = toward(p.px, LIFT_X, speed);
-      else p.py = toward(p.py, spot.py, p.down ? CARRY_WALK_PER_TICK : LIFT_PER_TICK);
-    } else if (p.px !== spot.px) p.px = toward(p.px, spot.px, speed);
+    const leg = nextLeg(p, roomSpot(room));
+    if (!leg) continue;
+    const step = p.down ? CARRY_WALK_PER_TICK : leg.climbs ? LIFT_PER_TICK : WALK_PER_TICK;
+    const from = p[leg.axis];
+    p[leg.axis] = from < leg.to ? Math.min(leg.to, from + step) : Math.max(leg.to, from - step);
   }
 }
 

@@ -6,7 +6,6 @@ import {
   ANSWER_SEND,
   EMBER_WEAPONS,
   LIFT_PER_TICK,
-  LIFT_X,
   MAX_ID_LENGTH,
   SYSTEM_MAX,
   WALK_PER_TICK,
@@ -18,6 +17,7 @@ import {
   enemyDef,
   livePower,
   roomById,
+  nextLeg,
   roomSpot,
   supply,
   supplyLosses,
@@ -82,12 +82,14 @@ const hasHazard = (r: RoomState): boolean => r.fire > 0 || r.breach > 0 || r.boa
 /** Ticks a person would take to walk to a room. */
 export function walkTicks(p: Pick<PersonState, 'px' | 'py'>, room: RoomState): number {
   const spot = roomSpot(room);
-  if (p.py === spot.py) return Math.ceil(Math.abs(p.px - spot.px) / WALK_PER_TICK);
-  return (
-    Math.ceil(Math.abs(p.px - LIFT_X) / WALK_PER_TICK) +
-    Math.ceil(Math.abs(p.py - spot.py) / LIFT_PER_TICK) +
-    Math.ceil(Math.abs(spot.px - LIFT_X) / WALK_PER_TICK)
-  );
+  const at = { px: p.px, py: p.py };
+  let ticks = 0;
+  for (let leg = nextLeg(at, spot); leg; leg = nextLeg(at, spot)) {
+    const step = leg.climbs ? LIFT_PER_TICK : WALK_PER_TICK;
+    ticks += Math.ceil(Math.abs(at[leg.axis] - leg.to) / step);
+    at[leg.axis] = leg.to;
+  }
+  return ticks;
 }
 
 /** Who the answer order would send: the nearest fit people not already dealing with something. */

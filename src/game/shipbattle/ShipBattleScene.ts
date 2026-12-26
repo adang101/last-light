@@ -67,6 +67,7 @@ import type { WingField } from '../pixel/shipbattle/wing';
 import { EmberView } from './emberView';
 import { EnemyView } from './enemyView';
 import { emberGeometry, spotX, type EmberGeometry } from './geometry';
+import { roomSpot } from '../../shared/shipbattle/ship';
 import { Hud, type HudButton, type HudModel } from './hud';
 import { Overlay, type Trouble } from './overlay';
 import { battleLayout, type BattleLayout } from './layout';
@@ -490,7 +491,9 @@ export class ShipBattleScene extends Phaser.Scene {
   private roomsView(): View {
     const { hull, layers } = this.geo;
     const bridge = this.view.ember.rooms.find((r) => r.role === 'bridge');
-    const focus = bridge ? spotX(this.geo, bridge.x * 100 + bridge.cells * 50) : null;
+    const focus = bridge
+      ? spotX(this.geo, roomSpot({ ...bridge, type: 'command_bunker' }).px)
+      : null;
     return this.clamped(roomsView(hull, this.lay, roomsZoom(hull, this.lay, layers), focus));
   }
 

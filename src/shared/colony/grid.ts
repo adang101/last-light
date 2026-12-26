@@ -11,11 +11,14 @@ import {
   type ForwardSectionId,
 } from '../../data/colony/shipGrid';
 import { MAX_LAYERS } from '../../data/colony/balance';
-import { getRoomDef } from '../../data/colony/rooms';
+import { ROOMS } from '../../data/colony/rooms';
 import type { ColonyState, Room } from './types';
 
+// asked for every person every tick of a battle, so the catalog is read once
+const TALL: ReadonlyMap<Room['type'], number> = new Map(ROOMS.map((r) => [r.id, r.decks ?? 1]));
+
 /** Decks a room type stands on. */
-export const decksOf = (type: Room['type']): number => getRoomDef(type).decks ?? 1;
+export const decksOf = (type: Room['type']): number => TALL.get(type) ?? 1;
 
 /** What the grid needs of a room. */
 export type Placed = Pick<Room, 'type' | 'layer' | 'x' | 'cells'>;
