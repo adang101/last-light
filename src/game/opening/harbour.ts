@@ -262,7 +262,11 @@ export function harbour(
       } else glare.setVisible(false);
     };
   }
-  void painted.then(() => {
+  // a turned or resized screen builds the battle again, and the last one took its pictures with it
+  const here = painted.then(() =>
+    scene.textures.exists(K('land')) || !far.active ? undefined : paintHarbour(scene),
+  );
+  void here.then(() => {
     if (!far.active) return;
     for (const [o, key] of waiting) o.setTexture(key);
     far.setVisible(true);
