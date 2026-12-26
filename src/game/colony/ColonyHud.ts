@@ -1561,11 +1561,8 @@ export class EventLine {
     return this.label.height;
   }
 
-  /** Out of sight for this frame. */
-  hush(): void {
-    this.setVisible(false);
-    this.rect = { x: 0, y: 0, w: 0, h: 0 };
-  }
+  /** While something else has the floor (the opening's radio) a notice waits out of sight. */
+  quiet = false;
 
   show(line: string, now: number): void {
     announce(line);
@@ -1579,7 +1576,7 @@ export class EventLine {
    */
   place(x: number, y: number, maxW: number, now: number, buttons: readonly Rect[] = []): void {
     const age = now - this.shownAt;
-    let visible = this.label.text !== '' && age < 14_000;
+    let visible = !this.quiet && this.label.text !== '' && age < 14_000;
     if (visible) {
       const fit = eventLineWidth(
         x,
