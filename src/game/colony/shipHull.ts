@@ -16,7 +16,7 @@ import type { SheetId } from '../pixel/ember/everyday';
 import {
   BLOCK,
   BOX,
-  BULKHEAD,
+  CUT_X,
   CITADEL,
   MASTS,
   MOUNTS,
@@ -31,8 +31,8 @@ import { cellRect, layerTop, type Rect, type View, type Viewport } from './layou
 /** The world's corner of the rooms: column 0 of the top deck. Everything of the ship's plan is measured from here. */
 export const HULL_X = cellRect(0, 0).x;
 export const HULL_Y = layerTop(0);
-/** The world's x where the aft half of the rooms ends at the bulkhead: so far the hull ring's wall reaches. */
-export const AFT_END = HULL_X + BULKHEAD.x;
+/** How far the hull ring's wall reaches: to the bow's cut corner. */
+export const RING_END = HULL_X + CUT_X;
 
 // --- what stands on her ------------------------------------------------------------------------------------
 /** World y of her back at a world x: Skiffs clamp on here, and turrets and bays stand on it. */

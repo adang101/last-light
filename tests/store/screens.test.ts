@@ -103,6 +103,7 @@ describe('the store switched off', () => {
       onBuild: () => {},
       onCollectAll: () => {},
       onDig: () => {},
+      onSection: () => {},
     });
     cluster.update(s, false);
     expect(cluster.isEnabled('dig')).toBe(false);

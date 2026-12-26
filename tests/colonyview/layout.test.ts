@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_LAYERS } from '../../src/data/colony/balance';
-import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
+import { SHIP_COLUMNS } from '../../src/data/colony/shipGrid';
 import {
   BACKDROP_H,
   BAY_INSET,
@@ -36,6 +36,10 @@ import {
   stepZoomIndex,
   worldToScreen,
   zoomAround,
+  BULKHEAD_W,
+  BULKHEAD_X,
+  LIFT_X,
+  columnX,
 } from '../../src/game/colony/layout';
 import type { View, Viewport } from '../../src/game/colony/layout';
 
@@ -53,8 +57,9 @@ describe('colony layout', () => {
       h: SLAB_H,
     });
     expect(slabRect(0, 0).y + SLAB_H).toBe(layerTop(1));
-    expect(GRID_X0).toBe(LIFT_W);
-    expect(WORLD_W).toBe(LIFT_W + AFT_COLUMNS * CELL_W + SIDE_MARGIN_R);
+    expect(GRID_X0).toBe(0);
+    // 24 columns and the bulkhead, which is as wide as one
+    expect(WORLD_W).toBe(25 * CELL_W + SIDE_MARGIN_R);
     expect(WORLD_H).toBeGreaterThan(layerTop(MAX_LAYERS) + CELL_H);
   });
 
@@ -65,7 +70,7 @@ describe('colony layout', () => {
       w: CELL_W,
       h: CELL_H,
     });
-    const room = { layer: 1, x: 2, cells: 3 };
+    const room = { layer: 1, x: 2, cells: 3, type: 'quarters' as const };
     expect(roomRect(room)).toEqual({
       x: GRID_X0 + 2 * CELL_W,
       y: layerTop(1),
@@ -83,7 +88,7 @@ describe('colony layout', () => {
     for (const [layer, x] of [
       [0, 0],
       [1, 4],
-      [MAX_LAYERS, AFT_COLUMNS - 1],
+      [MAX_LAYERS, SHIP_COLUMNS - 3],
     ] as const) {
       const r = cellRect(layer, x);
       expect(cellAt(r.x + 1, r.y + 1)).toEqual({ layer, x });
@@ -93,20 +98,29 @@ describe('colony layout', () => {
     expect(cellAt(10, layerTop(1) - 5)).toBeNull(); // slab
     expect(cellAt(-1, layerTop(1) + 5)).toBeNull();
     expect(cellAt(WORLD_W, layerTop(1) + 5)).toBeNull();
-    expect(cellAt(LIFT_W / 2, layerTop(1) + 5)).toBeNull(); // over the lift
+    expect(cellAt(LIFT_X + LIFT_W / 2, layerTop(1) + 5)).toBeNull(); // over the lift
+    expect(cellAt(BULKHEAD_X + 4, layerTop(1) + 5)).toBeNull(); // the bulkhead beside it
     expect(cellAt(WORLD_W - 5, layerTop(1) + 5)).toBeNull(); // the rock margin
+    const gun = cellRect(3, 15);
+    expect(cellAt(gun.x + 5, gun.y + 5)).toBeNull(); // the barrel
+    const bow = cellRect(0, 22);
+    expect(cellAt(bow.x + 5, bow.y + 5)).toBeNull(); // the cut corner
+    expect(columnX(9) + CELL_W).toBe(BULKHEAD_X);
+    expect(columnX(10)).toBe(BULKHEAD_X + BULKHEAD_W);
     expect(cellAt(GRID_X0, layerTop(1) + 5)).toEqual({ layer: 1, x: 0 });
     expect(cellAt(10, WORLD_H + 100)).toBeNull();
   });
 
   it('places the lift, its stops and the bulkhead doors', () => {
-    expect(liftRect(2)).toEqual({ x: 0, y: layerTop(2), w: LIFT_W, h: CELL_H });
+    expect(liftRect(2)).toEqual({ x: LIFT_X, y: layerTop(2), w: LIFT_W, h: CELL_H });
+    // the shaft is in the middle of a bulkhead one cell wide
+    expect(LIFT_X - BULKHEAD_X).toBe((CELL_W - LIFT_W) / 2);
     // the car's floor meets the layer's floor line at every stop
     for (const layer of [0, 1, MAX_LAYERS]) {
       expect(liftStopY(layer) + LIFT_CAR_H).toBe(layerTop(layer) + CELL_H);
       expect(floorY(layer)).toBeLessThan(liftStopY(layer) + LIFT_CAR_H);
     }
-    const room = { layer: 1, x: 2, cells: 2 };
+    const room = { type: 'quarters' as const, layer: 1, x: 2, cells: 2 };
     const r = roomRect(room);
     expect(doorX(room, 'left')).toBe(r.x + BAY_INSET);
     expect(doorX(room, 'right')).toBe(r.x + r.w - BAY_INSET);
@@ -129,8 +143,8 @@ describe('colony layout', () => {
     expect(far.scrollX).toBeCloseTo(WORLD_W - vp.w / 1.25);
     expect(far.scrollY).toBeCloseTo(WORLD_H - vp.h / 1.25);
     // zoomed out so the whole width fits: centred, not scrollable
-    const small = clampView({ scrollX: 300, scrollY: 0, zoom: 0.4 }, { ...vp, w: 1000 });
-    expect(small.scrollX).toBeCloseTo(-(1000 / 0.4 - WORLD_W) / 2);
+    const small = clampView({ scrollX: 300, scrollY: 0, zoom: 0.2 }, { ...vp, w: 1000 });
+    expect(small.scrollX).toBeCloseTo(-(1000 / 0.2 - WORLD_W) / 2);
   });
 
   it('keeps the point under the cursor fixed while zooming', () => {

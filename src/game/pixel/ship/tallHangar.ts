@@ -12,10 +12,11 @@ import { ALERT, AMBER, DECK, GREEN, HAZARD, HULL, IVORY, LAMP, OLIVE, ORANGE, OU
 import { stencil, stencilWidth, tn } from '../ember/marks';
 import { shiftTable } from '../remap';
 import { hash } from '../tiles';
-import { CELL_H, CELL_W } from './box';
+import { CELL_H, CELL_W, ROOM_PAD_TOP as PAD_TOP } from './box';
 import { SLAB_H } from './cells';
 import { parkedKindling, parkedLantern, parkedSpark, parkedUnit, rackedKindling, type Craft, type KindlingState } from './hangarCraft'; // prettier-ignore
 import type { HangarUnit } from './groundwar';
+import type { ShipRoomArt } from './rooms';
 
 const W = HANGAR_COLUMNS * CELL_W;
 const H = (HANGAR_DECKS - 1) * (CELL_H + SLAB_H) + CELL_H;
@@ -76,6 +77,11 @@ export function stow(tier: number, loads: readonly Load[]): Stowed[] {
   }
   return out;
 }
+/** Where something small stands, by its berth: two to a level, from the floor up. */
+export const berthAt = (i: number): { x: number; y: number } => ({
+  x: i % 2 ? W - 98 : 98,
+  y: TALL_HANGAR.levels[Math.min(2, i >> 1)]!,
+});
 export function craftOf(load: Load, i = 0): Craft {
   if (load.kind === 'kindling') return parkedKindling(load.n, load.state);
   if (load.kind === 'spark') return parkedSpark(i);
@@ -84,6 +90,21 @@ export function craftOf(load: Load, i = 0): Craft {
 }
 
 const DIM = shiftTable(1, 0, false);
+
+/** The plate over the door, and where it hangs in the picture. */
+export const NUMBER = { x: (W - 76) >> 1, y: 46, w: 76, h: 59 } as const;
+/** The Hangar's number on its plate. */
+export function hangarNumber(no: string, dark = false): PixelBuffer {
+  const { w, h } = NUMBER;
+  const b = new PixelBuffer(w, h);
+  b.rect(0, 0, w, h, OUTLINE);
+  b.rect(1, 1, w - 2, h - 2, tn(HULL, 3));
+  b.rect(1, 1, w - 2, 2, tn(HULL, 5));
+  const k = no.length > 1 ? 6 : 9;
+  const x = (w - stencilWidth(no, k)) >> 1;
+  stencil(b, no, x, (h - k * 5) >> 1, tn(IVORY, dark ? 1 : 5), k);
+  return b;
+}
 
 /** The space itself: walls, door, number, crane, galleries, floor. */
 function shell(no: string, dark: boolean): PixelBuffer {
@@ -138,13 +159,7 @@ function shell(no: string, dark: boolean): PixelBuffer {
   r(tx - 6, 73, 12, 8, OUTLINE);
   r(tx - 5, 74, 10, 5, c(2));
   // the number, on its own plate over the door
-  const k = 9;
-  const nw = stencilWidth(no, k);
-  const nx = (W - nw) >> 1;
-  r(nx - 16, 46, nw + 32, 59, OUTLINE);
-  r(nx - 15, 47, nw + 30, 57, tn(HULL, 3));
-  r(nx - 15, 47, nw + 30, 2, tn(HULL, 5));
-  stencil(b, no, nx, 53, tn(IVORY, dark ? 1 : 5), k);
+  b.blit(hangarNumber(no, dark), NUMBER.x, NUMBER.y);
   // the floor
   const f = H - 50;
   r(0, f, W, 50, tn(DECK, 2));
@@ -237,6 +252,16 @@ export function tallHangar(no: string, tier: number, kindling = false): PixelBuf
   b.rect(x0 + 1, H - 41, 38, 8, tn(HULL, 3));
   for (const x of [x0 + 5, x0 + 30]) b.rect(x, H - 34, 6, 5, OUTLINE);
   return b;
+}
+/** The colony's room picture of a Hangar: the same, with the strip of its ceiling every room has over its cells. */
+export function tallHangarRoom(tier: number): ShipRoomArt {
+  const base = new PixelBuffer(W, H + PAD_TOP);
+  base.rect(0, 0, W, PAD_TOP, tn(HULL, 3));
+  base.rect(0, 0, W, 1, OUTLINE);
+  base.rect(0, 1, W, 2, tn(HULL, 5));
+  for (let x = 14; x < W; x += 54) base.rect(x, 4, 14, 4, tn(HULL, 1));
+  base.blit(tallHangar('', tier), 0, PAD_TOP);
+  return { base, fg: new PixelBuffer(W, H + PAD_TOP), windows: [] };
 }
 /** A Hangar with its craft in it, for pictures and tests: the game draws them apart. */
 export function fullHangar(no: string, tier: number, loads: readonly Load[]): PixelBuffer {

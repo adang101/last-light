@@ -5,6 +5,7 @@
  * car). What is round them is the ship herself (../ember/everyday.ts) and the sky (./sky.ts).
  * Sizes follow the colony's contract (src/game/colony/art.ts).
  */
+import { AFT_COLUMNS } from '../../../data/colony/shipGrid';
 import { PixelBuffer } from '../buffer';
 import {
   ALERT,
@@ -315,8 +316,11 @@ export function liftCar(): PixelBuffer {
 }
 
 // --- the hull ring's wall -----------------------------------------------------------------------------------------
+/** Where the lift stands on the ring: in the middle of the bulkhead, one cell wide, after the aft columns. */
+const LIFT_X = AFT_COLUMNS * CELL_W + (CELL_W - LIFT_W) / 2;
+
 /**
- * The hull ring's inner wall with its big windows, CELL_H high and `w` wide, the lift's landing at its left end. `open`
+ * The hull ring's inner wall with its big windows, CELL_H high and `w` wide, the lift's landing amidships. `open`
  * leaves the panes empty, for a sky that is not Eden's to stand behind (the opening's: src/game/opening/OpeningSky.ts).
  */
 export function ringWall(w: number, open = false): PixelBuffer {
@@ -352,6 +356,6 @@ export function ringWall(w: number, open = false): PixelBuffer {
   const land = new PixelBuffer(LIFT_W, CELL_H);
   shaftWall(land, 0, CELL_H);
   land.rect(16, CELL_H - 4, LIFT_W - 32, 2, tn(HAZARD, 1));
-  b.blit(land, 0, 0);
+  b.blit(land, LIFT_X, 0);
   return b;
 }

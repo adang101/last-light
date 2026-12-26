@@ -10,7 +10,7 @@ import type Phaser from 'phaser';
 import type { ColonySky } from '../colony/ColonySky';
 import type { View, Viewport } from '../colony/layout';
 import { RING_KEY, SPACE_KEY } from '../colony/pixelArt';
-import { AFT_END, HULL_X, deckY, shipBox } from '../colony/shipHull';
+import { RING_END, HULL_X, deckY, shipBox } from '../colony/shipHull';
 import { loopFrame, reducedMotion } from '../motion';
 import type { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
@@ -73,12 +73,12 @@ const UNLIT = 0x5a6478;
 const LAMPS_MOST = 18;
 
 const PICTURES: readonly (readonly [string, () => PixelBuffer])[] = [
-  ['frame', () => ringWall(AFT_END, true)],
+  ['frame', () => ringWall(RING_END, true)],
   ['glow', hullGlow],
   ['pane.dark', darkWindowTile],
 ];
 const SLIP: readonly (readonly [string, () => PixelBuffer])[] = [
-  ['band', () => steadfastBand(AFT_END)],
+  ['band', () => steadfastBand(RING_END)],
   ['dock.1', () => dockWall(true)],
   ['dock.0', () => dockWall(false)],
   ['ribs.1', () => dockRibs(true)],
@@ -180,7 +180,7 @@ export class OpeningSky {
       behind.push(...this.dock());
       const ring = [
         scene.add.image(0, RING.y, K('band')).setOrigin(0, 0),
-        ...this.pair('ring', 0, RING.y, AFT_END, RING.h),
+        ...this.pair('ring', 0, RING.y, RING_END, RING.h),
       ];
       at.behind.addAt(ring, at.behind.getIndex(at.ring));
       this.slip.push(...ring);
@@ -308,7 +308,7 @@ export class OpeningSky {
     if (to !== this.cut) {
       this.cut = to;
       for (const o of this.lit) {
-        const w = Math.max(0, Math.min(o.x < 0 ? WIDE : AFT_END, to - o.x));
+        const w = Math.max(0, Math.min(o.x < 0 ? WIDE : RING_END, to - o.x));
         o.setVisible(w > 0);
         if (w > 0) o.setSize(w, o.height);
       }

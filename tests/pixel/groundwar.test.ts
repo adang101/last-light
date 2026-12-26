@@ -10,6 +10,7 @@ import {
   GROUND_ICONS,
   HANGAR_UNIT_H,
   HANGAR_UNIT_W,
+  HANGAR_NUMBERS,
   HANGAR_UNITS,
   ROOM_H,
   WEAPONS_FIRE_FRAMES,
@@ -188,6 +189,7 @@ describe('M4e the ground war: the cutaway', () => {
         CHARGE_LEVELS * CHARGE_FRAMES +
         WEAPONS_FIRE_FRAMES +
         HANGAR_UNITS.length +
+        HANGAR_NUMBERS +
         GROUND_ICONS.length,
     );
     const keys = new Set(pixelColonyKeys());

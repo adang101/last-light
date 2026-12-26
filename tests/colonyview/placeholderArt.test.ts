@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { ROOMS } from '../../src/data/colony/rooms';
 import { RESOURCE_IDS, STOCK_IDS } from '../../src/shared/colony/types';
 import {
@@ -42,6 +41,7 @@ import {
   DROP_TUBE_FRAMES,
   DROP_TUBE_STATES,
   GROUND_ICONS,
+  HANGAR_NUMBERS,
   HANGAR_UNITS,
   WEAPONS_FIRE_FRAMES,
   CRYO_THAW_FRAMES,
@@ -108,6 +108,7 @@ function contractKeys(): string[] {
     for (let f = 0; f < CHARGE_FRAMES; f++) keys.push(colonyKeys.weaponsCharge(lv, f));
   for (let f = 0; f < WEAPONS_FIRE_FRAMES; f++) keys.push(colonyKeys.weaponsFire(f));
   for (const u of HANGAR_UNITS) keys.push(colonyKeys.hangarUnit(u));
+  for (let n = 1; n <= HANGAR_NUMBERS; n++) keys.push(colonyKeys.hangarNo(n));
   for (const id of GROUND_ICONS) keys.push(colonyKeys.groundIcon(id));
   // The Act II regions (M4f).
   for (let f = 0; f < VAULT_SURGE_FRAMES; f++) keys.push(colonyKeys.vaultSurge(f));
@@ -153,7 +154,11 @@ describe('placeholder colony art', () => {
     for (const def of ROOMS) {
       for (let cells = def.minCells; cells <= def.maxCells; cells++) {
         const s = byKey.get(colonyKeys.room(def.id, 1, cells))!;
-        expect([s.w, s.h]).toEqual([cells * CELL_W + 2 * ROOM_PAD_X, CELL_H + ROOM_PAD_TOP]);
+        const decks = def.decks ?? 1;
+        expect([s.w, s.h]).toEqual([
+          cells * CELL_W + 2 * ROOM_PAD_X,
+          decks * CELL_H + (decks - 1) * SLAB_H + ROOM_PAD_TOP,
+        ]);
       }
     }
     for (let v = 0; v < ROCK_VARIANTS; v++) {
@@ -170,7 +175,8 @@ describe('placeholder colony art', () => {
     expect(byKey.get(colonyKeys.surface)).toMatchObject({ w: CELL_W, h: CELL_H });
     expect(byKey.get(colonyKeys.slab)).toMatchObject({ w: CELL_W, h: SLAB_H });
     expect(byKey.get(colonyKeys.backdrop)).toMatchObject({
-      w: LIFT_W + AFT_COLUMNS * CELL_W + SIDE_MARGIN_R,
+      // 24 columns and the bulkhead, which is as wide as one
+      w: 25 * CELL_W + SIDE_MARGIN_R,
       h: BACKDROP_H + CELL_H,
     });
     const sheet = byKey.get(colonyKeys.colonist(0))!;

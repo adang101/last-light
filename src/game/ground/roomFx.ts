@@ -10,13 +10,15 @@ import type { ColonyState, Room } from '../../shared/colony';
 import { groundWarOn } from '../../shared/ground/effects';
 import { dropsInDay } from '../../shared/ground/rules';
 import { isWrecked } from '../../shared/vault/rooms';
-import { HANGAR_UNITS } from '../colony/art';
+import { HANGAR_NUMBERS, HANGAR_UNITS } from '../colony/art';
 import type { DropTubeState, HangarUnitId } from '../colony/art';
-import { capsAtTier, DROP_BAY, HANGAR } from '../pixel/ship/groundRooms';
+import { berthsAt } from '../pixel/ship/tallHangar';
+import { capsAtTier, DROP_BAY } from '../pixel/ship/groundRooms';
 
 export type GroundRoomFx =
   | { kind: 'tube'; roomId: string; index: number; state: DropTubeState }
   | { kind: 'charge'; roomId: string; level: number }
+  | { kind: 'number'; roomId: string; n: number }
   | { kind: 'hangar'; roomId: string; slot: number; unit: HangarUnitId };
 
 /** A finished, standing room of this type: nothing is drawn over one that is being built or wrecked. */
@@ -42,10 +44,18 @@ export function dropInFlight(state: ColonyState, now: number): boolean {
 
 /** Everything to draw over the ground war's rooms now. */
 export function groundRoomFx(state: ColonyState, now: number): GroundRoomFx[] {
-  if (!groundWarOn(state)) return [];
-  const out: GroundRoomFx[] = [];
+  // every Hangar has its number, in the order they were built
+  const out: GroundRoomFx[] = state.rooms
+    .filter((r) => r.type === 'hangar')
+    .flatMap((r, i) =>
+      standing(r) && i < HANGAR_NUMBERS
+        ? [{ kind: 'number' as const, roomId: r.id, n: i + 1 }]
+        : [],
+    );
+  if (!groundWarOn(state)) return out;
   const made = dropsInDay(state, now);
   const going = dropInFlight(state, now);
+  // the first Hangar fills first
   const units = parkedUnits(state);
   for (const room of state.rooms) {
     if (!standing(room)) continue;
@@ -61,8 +71,7 @@ export function groundRoomFx(state: ColonyState, now: number): GroundRoomFx[] {
       const level = room.powered ? Math.min(state.ground.charge, capsAtTier(room.tier), 5) : 0;
       if (level > 0) out.push({ kind: 'charge', roomId: room.id, level });
     } else if (room.type === 'hangar') {
-      const cap = Math.min(room.tier * 2, HANGAR.slots.length);
-      units.slice(0, cap).forEach((unit, slot) => {
+      units.splice(0, berthsAt(room.tier)).forEach((unit, slot) => {
         out.push({ kind: 'hangar', roomId: room.id, slot, unit });
       });
     }
@@ -76,4 +85,6 @@ export const fxId = (f: GroundRoomFx): string =>
     ? `${f.roomId}:tube:${f.index}`
     : f.kind === 'charge'
       ? `${f.roomId}:charge`
-      : `${f.roomId}:hangar:${f.slot}`;
+      : f.kind === 'number'
+        ? `${f.roomId}:number`
+        : `${f.roomId}:hangar:${f.slot}`;

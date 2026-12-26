@@ -46,14 +46,14 @@ describe('the Drop Bay, Weapons Deck and Hangar in the cutaway', () => {
     expect(parked.map((f) => (f.kind === 'hangar' ? f.unit : ''))).toEqual(['drone', 'drone']);
   });
 
-  it('draws nothing in Act I', () => {
+  it('draws nothing of the war in Act I', () => {
     const { s } = warColony();
     put(s, 'drop_bay', 1);
     put(s, 'hangar', 1);
     s.military.armory[gearKey('mule', 1)] = 1;
     s.aegis.act = 1;
     s.campaign.act = 1;
-    expect(groundRoomFx(s, s.minute)).toEqual([]);
+    expect(groundRoomFx(s, s.minute).map((f) => f.kind)).toEqual(['number']); // over the Hangar's door
   });
 });
 

@@ -4,9 +4,24 @@
  * a rule.
  */
 import { DIG_COST_PER_LAYER, DIG_MINUTES_PER_LAYER, MAX_LAYERS } from '../../data/colony/balance';
-import { AFT_COLUMNS } from '../../data/colony/shipGrid';
+import {
+  FORWARD_SECTIONS,
+  SHIP_COLUMNS,
+  isShipCell,
+  forwardSectionOf,
+  type ForwardSectionId,
+} from '../../data/colony/shipGrid';
+import {
+  beside,
+  nextSection,
+  occupied,
+  placeRefusal,
+  roomRect,
+  sectionLock,
+} from '../../shared/colony/grid';
 import { getRoomDef, ROOMS } from '../../data/colony/rooms';
 import { buildCost, canPerform, isCrew, isStriking } from '../../shared/colony';
+import { straddlesLift } from '../../shared/colony/grid';
 import type { ColonyErrorKey, ColonyState, RoomDef, RoomTypeId } from '../../shared/colony';
 
 export interface BuildSpot {
@@ -43,7 +58,7 @@ export function pickBuilder(state: ColonyState): string | null {
   return free[0]!.id;
 }
 
-/** Whether `cells` at (layer, x) would touch a complete same-type tier-1 room on the same layer. */
+/** Whether a room of this type placed there would touch a finished same-type tier-1 room it can merge with. */
 function touchesSame(
   state: ColonyState,
   type: RoomTypeId,
@@ -51,14 +66,34 @@ function touchesSame(
   x: number,
   cells: number,
 ) {
+  const at = roomRect({ type, layer, x, cells });
   return state.rooms.some(
     (r) =>
       r.type === type &&
       r.tier === 1 &&
       !r.construction &&
       r.layer === layer &&
-      (r.x + r.cells === x || x + cells === r.x),
+      beside(roomRect(r), at) &&
+      !straddlesLift(Math.min(x, r.x), cells + r.cells),
   );
+}
+
+/** Where the geometry alone would let a rectangle stand (the rules are asked about each of these). */
+function freePlaces(
+  state: ColonyState,
+  type: RoomTypeId,
+  cells: number,
+  ignoreId?: string,
+): { layer: number; x: number }[] {
+  const out: { layer: number; x: number }[] = [];
+  for (let layer = 0; layer <= MAX_LAYERS; layer++) {
+    for (let x = 0; x + cells <= SHIP_COLUMNS; x++) {
+      const at = roomRect({ type, layer, x, cells });
+      if (placeRefusal(state, at) === null && !occupied(state.rooms, at, ignoreId))
+        out.push({ layer, x });
+    }
+  }
+  return out;
 }
 
 /** Every (layer, x) where `canPerform` would accept a `build` of this type and width with the auto-picked builder. */
@@ -66,19 +101,20 @@ export function validBuildSpots(
   state: ColonyState,
   roomType: RoomTypeId,
   cells: number,
+  first = false,
 ): BuildSpot[] {
   const builderId = pickBuilder(state);
   if (builderId === null) return [];
   const spots: BuildSpot[] = [];
-  for (let layer = 0; layer <= state.layersOpen; layer++) {
-    for (let x = 0; x + cells <= AFT_COLUMNS; x++) {
-      const r = canPerform(
-        state,
-        { type: 'build', roomType, layer, x, cells, builderId },
-        state.minute,
-      );
-      if (r.ok) spots.push({ layer, x, merges: touchesSame(state, roomType, layer, x, cells) });
-    }
+  for (const { layer, x } of freePlaces(state, roomType, cells)) {
+    const r = canPerform(
+      state,
+      { type: 'build', roomType, layer, x, cells, builderId },
+      state.minute,
+    );
+    if (!r.ok) continue;
+    spots.push({ layer, x, merges: touchesSame(state, roomType, layer, x, cells) });
+    if (first) break;
   }
   return spots;
 }
@@ -87,16 +123,11 @@ export function validBuildSpots(
 export function validMoveSpots(state: ColonyState, roomId: string): { layer: number; x: number }[] {
   const room = state.rooms.find((r) => r.id === roomId);
   if (!room) return [];
-  const spots: { layer: number; x: number }[] = [];
-  for (let layer = 0; layer <= state.layersOpen; layer++) {
-    for (let x = 0; x + room.cells <= AFT_COLUMNS; x++) {
-      if (layer === room.layer && x === room.x) continue;
-      if (canPerform(state, { type: 'move', roomId, layer, x }, state.minute).ok) {
-        spots.push({ layer, x });
-      }
-    }
-  }
-  return spots;
+  return freePlaces(state, room.type, room.cells, roomId).filter(
+    ({ layer, x }) =>
+      !(layer === room.layer && x === room.x) &&
+      canPerform(state, { type: 'move', roomId, layer, x }, state.minute).ok,
+  );
 }
 
 export interface BuildMenuItem {
@@ -133,7 +164,7 @@ export function buildMenuItems(
     let reasonKey: ColonyErrorKey | string | undefined;
     if (builder === null) reasonKey = 'ui.colony.build.no_builder';
     else if (state.resources.alloys < cost) reasonKey = 'colony.error.cannot_afford';
-    else if (validBuildSpots(state, def.id, cells).length === 0) {
+    else if (validBuildSpots(state, def.id, cells, true).length === 0) {
       reasonKey = 'ui.colony.build.no_space';
     }
     return {
@@ -212,21 +243,72 @@ export function digModel(state: ColonyState): DigModel {
   };
 }
 
+/** How many cells the next forward section has (the gun and the cut corners are not in it). */
+export function sectionCells(id: ForwardSectionId): number {
+  const f = FORWARD_SECTIONS.find((x) => x.id === id)!;
+  let n = 0;
+  for (let deck = f.deck; deck < f.deck + f.decks; deck++)
+    for (let x = f.x; x < f.x + f.cols; x++)
+      if (isShipCell(deck, x) && forwardSectionOf(deck, x) === id) n++;
+  return n;
+}
+
+export interface SectionModel {
+  /** The section that opens next, or the one being opened. */
+  id: ForwardSectionId;
+  cells: number;
+  cost: number;
+  minutes: number;
+  enabled: boolean;
+  reasonKey?: string;
+  /** 0..1 while this section is being opened. */
+  progress?: number;
+}
+
 /**
- * Which spot a tap on cell (layer, cx) means when the room is `width` cells wide: the valid spot that covers
- * the cell and sits closest to the tap being at the room's middle. Null when no spot covers it.
+ * The control that opens the forward half, or null where there is nothing to offer: every section is open, or the
+ * story has not reached Act II (a colony outside the story: its aft decks are not all open).
+ */
+export function sectionModel(state: ColonyState): SectionModel | null {
+  const next = nextSection(state);
+  if (!next) return null;
+  const base = {
+    id: next.id,
+    cells: sectionCells(next.id),
+    cost: next.cost,
+    minutes: next.minutes,
+  };
+  if (state.dig?.section !== undefined) {
+    return {
+      ...base,
+      enabled: false,
+      reasonKey: 'colony.error.dig_busy',
+      progress: Math.min(1, Math.max(0, 1 - state.dig.remaining / next.minutes)),
+    };
+  }
+  if (sectionLock(state) !== null) return null;
+  const r = canPerform(state, { type: 'dig', forward: true }, state.minute);
+  return { ...base, enabled: r.ok, ...(r.error ? { reasonKey: r.error } : {}) };
+}
+
+/**
+ * Which spot a tap on cell (layer, cx) means when the room is `width` cells wide and `decks` tall: the valid spot that
+ * covers the cell and sits closest to the tap being at the room's middle. Null when no spot covers it.
  */
 export function pickSpot<T extends { layer: number; x: number }>(
   spots: readonly T[],
   width: number,
   layer: number,
   cx: number,
+  decks = 1,
 ): T | null {
   const ideal = cx - Math.floor((width - 1) / 2);
+  const idealDeck = layer - Math.floor((decks - 1) / 2);
+  const off = (s: T): number => Math.abs(s.x - ideal) * 10 + Math.abs(s.layer - idealDeck);
   let best: T | null = null;
   for (const s of spots) {
-    if (s.layer !== layer || cx < s.x || cx >= s.x + width) continue;
-    if (best === null || Math.abs(s.x - ideal) < Math.abs(best.x - ideal)) best = s;
+    if (layer < s.layer || layer >= s.layer + decks || cx < s.x || cx >= s.x + width) continue;
+    if (best === null || off(s) < off(best)) best = s;
   }
   return best;
 }

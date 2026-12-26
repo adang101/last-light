@@ -13,6 +13,7 @@ import {
   type HangarUnit,
   type TubeState,
 } from '../pixel/ship/groundwar';
+import { hangarNumber } from '../pixel/ship/tallHangar';
 import { groundIcon } from '../pixel/icons/groundIcons';
 import { GROUND_ICON } from './art';
 
@@ -25,6 +26,7 @@ export function groundPixelArt(key: string): PixelBuffer | null {
     return weaponsCharge(Number(m[1]), Number(m[2]));
   if ((m = /^colony\.ground\.fire\.(\d+)$/.exec(key))) return weaponsFire(Number(m[1]));
   if ((m = /^colony\.ground\.hangar\.([a-z_]+)$/.exec(key))) return hangarUnit(m[1] as HangarUnit);
+  if ((m = /^colony\.ground\.hangarno\.(\d+)$/.exec(key))) return hangarNumber(m[1] as string);
   if ((m = /^colony\.icon\.ground\.([a-z_.]+)$/.exec(key))) return groundIcon(m[1] as string);
   return null;
 }

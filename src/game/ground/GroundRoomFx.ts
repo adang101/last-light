@@ -13,9 +13,10 @@ import {
   CHARGE_FRAMES,
   WEAPONS_FIRE_FRAMES,
 } from '../colony/art';
-import { HANGAR_UNIT_H, HANGAR_UNIT_W } from '../colony/art';
+import { HANGAR_UNIT_H, HANGAR_UNIT_W, ROOM_PAD_TOP } from '../colony/art';
 import { roomArtRect } from '../colony/layout';
-import { DROP_BAY, HANGAR } from '../pixel/ship/groundRooms';
+import { DROP_BAY } from '../pixel/ship/groundRooms';
+import { NUMBER, berthAt } from '../pixel/ship/tallHangar';
 import { dropsInDay } from '../../shared/ground/rules';
 import { fxId, groundRoomFx } from './roomFx';
 import type { GroundRoomFx } from './roomFx';
@@ -102,11 +103,17 @@ export class GroundRoomFxLayer {
         e.img.setPosition(art.x + t.cx - DROP_TUBE_W / 2, art.y).setDisplaySize(DROP_TUBE_W, art.h);
       } else if (fx.kind === 'charge') {
         e.img.setPosition(art.x, art.y).setDisplaySize(art.w, art.h);
-      } else {
-        const slot = HANGAR.slots[fx.slot];
-        if (!slot) continue;
+      } else if (fx.kind === 'number') {
         e.img
-          .setPosition(art.x + slot.x - HANGAR_UNIT_W / 2, art.y + slot.y - (HANGAR_UNIT_H - 2))
+          .setPosition(art.x + NUMBER.x, art.y + ROOM_PAD_TOP + NUMBER.y)
+          .setDisplaySize(NUMBER.w, NUMBER.h);
+      } else {
+        const berth = berthAt(fx.slot);
+        e.img
+          .setPosition(
+            art.x + berth.x - HANGAR_UNIT_W / 2,
+            art.y + ROOM_PAD_TOP + berth.y - (HANGAR_UNIT_H - 2),
+          )
           .setDisplaySize(HANGAR_UNIT_W, HANGAR_UNIT_H);
       }
       e.img.setVisible(true);
@@ -128,7 +135,9 @@ export class GroundRoomFxLayer {
       ? colonyKeys.dropTube(fx.state, frame)
       : fx.kind === 'charge'
         ? colonyKeys.weaponsCharge(fx.level, frame)
-        : colonyKeys.hangarUnit(fx.unit);
+        : fx.kind === 'number'
+          ? colonyKeys.hangarNo(fx.n)
+          : colonyKeys.hangarUnit(fx.unit);
   }
 
   /** Loop the working frames, play the launches and the shots; frame 0 and no plays under reduced motion. */

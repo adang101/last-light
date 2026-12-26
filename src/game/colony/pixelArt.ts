@@ -27,7 +27,7 @@ import { defensePixelArt } from './defenseArt';
 import { signalPixelArt } from './signalArt';
 import { groundPixelArt } from './groundArt';
 import { regionPixelArt } from './regionArt';
-import { AFT_END } from './shipHull';
+import { RING_END } from './shipHull';
 import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
 import { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
@@ -35,6 +35,7 @@ import { shiftTable } from '../pixel/remap';
 import * as P from '../pixel/palette';
 import { shipRoom, type ShipRoomType } from '../pixel/ship/rooms';
 import { SPACE_TILE, spaceTile } from '../pixel/ship/space';
+import { tallHangarRoom } from '../pixel/ship/tallHangar';
 import {
   emptyCell,
   liftCar,
@@ -182,7 +183,11 @@ export function ensureRoomArt(scene: Phaser.Scene, key: string): boolean {
   if (scene.textures.exists(key) && (windowsOf.has(key) || !isPixelColony(scene))) return true;
   const m = /^colony\.room\.([a-z_]+)\.(\d)\.(\d)$/.exec(key);
   if (!m) return scene.textures.exists(key);
-  const art = shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
+  // the Hangar is three decks tall: its picture is its own
+  const art =
+    m[1] === 'hangar'
+      ? tallHangarRoom(Number(m[2]))
+      : shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
   register(scene, key, art.base);
   register(scene, roomOffKey(key), art.base, UNLIT);
   register(scene, roomFgKey(key), art.fg);
@@ -239,7 +244,7 @@ export const pixelColonyArt: ColonyArtSource = {
   async load(scene, dpr) {
     let t0 = performance.now();
     register(scene, SPACE_KEY, spaceTile());
-    register(scene, RING_KEY, ringWall(AFT_END));
+    register(scene, RING_KEY, ringWall(RING_END));
     const flat: TextureSpec[] = [];
     for (const spec of placeholderSpecs()) {
       if (spec.kind === 'room') continue; // painted per room on demand (ensureRoomArt)
