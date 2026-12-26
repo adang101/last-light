@@ -477,6 +477,16 @@ export class ShipBattleScene extends Phaser.Scene {
     return { x: vp.x + (x - v.scrollX) * v.zoom, y: vp.y + (y - v.scrollY) * v.zoom };
   }
 
+  /** For scenery that belongs to the ship: her picture's px to the screen, her layout, and the screen's own. */
+  scenery(): {
+    at: (x: number, y: number) => Point;
+    zoom: number;
+    hull: EmberGeometry['hull'];
+    lay: BattleLayout;
+  } {
+    return { at: (x, y) => this.project(x, y), zoom: this.cam?.view.zoom ?? 1, hull: this.geo.hull, lay: this.lay }; // prettier-ignore
+  }
+
   private toWorld(x: number, y: number): Point {
     const v = this.cam.view;
     const vp = this.lay.ember;

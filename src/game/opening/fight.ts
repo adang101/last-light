@@ -6,12 +6,12 @@ import type Phaser from 'phaser';
 import type { ColonyState } from '../../shared/colony';
 import { openingBattleSetup, openingSeed, type ShipStep } from '../../shared/campaign/opening';
 import type { LoggedOrder } from '../../shared/shipbattle';
-import { iconKeys, battleKeys, shipbattleKeys } from '../pixel/shipbattle';
+import { iconKeys, battleKeys } from '../pixel/shipbattle';
 import { fullName, roomName } from '../colony/colonyText';
-import { viewSize } from '../ui/display';
-import { ensureBattleTexture, prepareBattleArt } from '../shipbattle/battleArt';
+import { prepareBattleArt } from '../shipbattle/battleArt';
 import { emberGeometry } from '../shipbattle/geometry';
 import { BATTLE_EVENTS, ShipBattleScene, type ShipBattleData } from '../shipbattle/ShipBattleScene';
+import { harbour, paintHarbour } from './harbour';
 import { Director, escapeEnding, type Said } from './director';
 
 export interface FightResult {
@@ -34,34 +34,6 @@ export async function warmBattleArt(scene: Phaser.Scene, s: ColonyState): Promis
   );
 }
 
-/** The slip and Steadfast below it, falling astern as the drive spools. */
-function harbour(scene: ShipBattleScene, back: Phaser.GameObjects.Container): () => void {
-  const { w, h } = viewSize(scene);
-  const image = (key: string) => {
-    if (!ensureBattleTexture(scene, key)) return null;
-    const o = scene.add.image(0, 0, key);
-    back.add(o);
-    return o;
-  };
-  const world = image(shipbattleKeys.steadfast(0, 5));
-  world?.setOrigin(0.5, 1).setPosition(w / 2, h).setScale(Math.max(1, w / world.width)).setAlpha(0.55); // prettier-ignore
-  const towers = [image(shipbattleKeys.tower(true)), image(shipbattleKeys.tower(false))];
-  towers.forEach((o, i) =>
-    o
-      ?.setOrigin(i, 0)
-      .setPosition(i * w, 0)
-      .setAlpha(0.6),
-  );
-  const tug = image(shipbattleKeys.tug(0));
-  tug?.setOrigin(1, 0.5).setScale(1);
-  return () => {
-    const p = scene.session.state.jump / 18500;
-    // the dock slides astern; the tug pushes until 70%
-    towers.forEach((o, i) => o?.setX(i * w + (i === 0 ? -1 : 1) * p * w * 0.4));
-    tug?.setVisible(p >= 0.1 && p < 0.7).setPosition(Math.max(60, w * 0.16), h * 0.42);
-  };
-}
-
 export function fightOpeningBattle(
   host: Phaser.Scene,
   s: ColonyState,
@@ -73,6 +45,7 @@ export function fightOpeningBattle(
   const seed = openingSeed(s, battle);
   let director: Director | null = null;
   let tick: (() => void) | null = null;
+  const painted = battle === 'escape' ? paintHarbour(host) : null;
   const names: Record<string, string> = {};
   const named: Record<string, string> = {};
   for (const c of s.colonists) {
@@ -84,7 +57,9 @@ export function fightOpeningBattle(
     seed,
     saveKey: `lastlight.opening.${battle}.${slot}.${s.seed}`,
     named,
-    ...(battle === 'escape' ? { backdrop: (scene, back) => (tick = harbour(scene, back)) } : {}),
+    ...(battle === 'escape'
+      ? { backdrop: (scene, back) => (tick = harbour(scene, back, painted!)) }
+      : {}),
     onReady: (scene) => {
       const session = scene.session;
       director = new Director(

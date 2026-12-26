@@ -53,15 +53,7 @@ import {
 } from './slip';
 import { AEGIS_VIGIL } from './vigil';
 import { KINDLING_POSES, WING, kindlingSprite, type KindlingPose } from './wing';
-import {
-  EDEN_STAGES,
-  FALL_STAGES,
-  OUTER_STATIONS,
-  TOWN_BAND_COUNT,
-  edenReveal,
-  steadfastBelow,
-  steadfastTowns,
-} from './worlds';
+import { EDEN_STAGES, FALL_STAGES, OUTER_STATIONS, edenReveal, steadfastBelow } from './worlds';
 
 export * from './cards';
 export * from './emberHull';
@@ -120,8 +112,6 @@ export const shipbattleKeys = {
   /** `pale` in tenths. */
   steadfast: (stage: number, stations: number, pale = 0) =>
     `shipbattle.world.steadfast.${stage}.${stations}.${pale}`,
-  /** The lamps of one band of towns, over `steadfast(4, ..)`; 0 is the coast. */
-  towns: (band: number) => `shipbattle.world.towns.${band}`,
   eden: (stage: number, lights = 0) => `shipbattle.world.eden.${stage}.${lights}`,
   card: (id: CardId) => `shipbattle.card.${id}`,
   icon: (id: BattleIconId, size: BattleIconSize) => `shipbattle.icon.${id}.${size}`,
@@ -235,10 +225,6 @@ export function shipbattleArt(key: string): PixelBuffer | null {
         const s = whole(b, EDEN_STAGES - 1);
         const l = whole(c, 31);
         return s === null || l === null ? null : edenReveal({ stage: s, lights: l });
-      }
-      if (a === 'towns') {
-        const band = whole(b, TOWN_BAND_COUNT - 1);
-        return band === null ? null : steadfastTowns(band);
       }
       const s = whole(b, FALL_STAGES - 1);
       const n = whole(c, OUTER_STATIONS);

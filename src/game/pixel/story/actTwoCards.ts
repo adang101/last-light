@@ -279,7 +279,13 @@ export function cone(
 }
 
 /** A sky thick with stars, a pale road of them across it: what the Pale go by in front of. */
-function starSea(b: PixelBuffer, maxY: number, s: number, road: (x: number) => number): void {
+function starSea(
+  b: PixelBuffer,
+  maxY: number,
+  s: number,
+  road: (x: number) => number,
+  few = 0.014,
+): void {
   for (let y = 0; y < maxY; y++)
     for (let x = 0; x < b.w; x++) {
       const d = Math.abs(y - road(x) + (noise(x, 19, s) - 0.5) * 26) / 46;
@@ -287,7 +293,7 @@ function starSea(b: PixelBuffer, maxY: number, s: number, road: (x: number) => n
       if (thick > 0.25 && (x + y) % 2 === 0 && hash(x >> 1, y >> 1, s + 3) < thick)
         b.set(x, y, tn(SPACE, thick > 0.6 ? 3 : 2));
       const q = hash(x, y, s + 5);
-      const many = 0.014 + thick * 0.07;
+      const many = few + thick * 0.07;
       if (q < many) b.set(x, y, tn(STAR, q < many * 0.12 ? 2 : q < many * 0.45 ? 1 : 0));
     }
 }
@@ -1091,7 +1097,7 @@ function cliffhanger(): PixelBuffer {
   const hz = 296;
   sky(b, [tn(SPACE, 0), tn(SPACE, 1), tn(SPACE, 2), tn(SPACE, 3)], [0, 0.4, 0.72, 0.93], hz);
   // over the world itself now: a third of the sky has no stars in it
-  starSea(b, hz, 141, (x) => 196 + x * 0.16);
+  starSea(b, hz, 141, (x) => 196 + x * 0.16, 0.009);
   sweepBand(b, (x) => 190 + x * 0.16, 118, 143);
   ridge(b, {
     y: hz + 2,

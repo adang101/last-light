@@ -1,6 +1,6 @@
 /**
  * K3: the two worlds of the opening, seen from low orbit. Steadfast under the slip: grey-brown country at dusk with its
- * towns lit, which go dark from the coasts inward (in bands, `steadfastTowns`), and over it the ring of outer stations,
+ * towns lit, which go dark from the coasts inward (in bands, `steadfastGround`), and over it the ring of outer stations,
  * going missing one by one from the far end. Eden: all the colour of the game at once, with one grey scar down its side. Both are painted at
  * any size from the same recipe, so the backdrop and the story card are the same place. DOM-free and deterministic.
  */
@@ -34,7 +34,6 @@ export const WORLD_SIZE = { w: 720, h: 405 } as const;
 export const FALL_STAGES = 5;
 /** The towns in bands from the coast inward (`inland` where each begins): one goes dark at each stage. */
 const TOWN_BANDS = [0, 0.045, 0.09, 0.145] as const;
-export const TOWN_BAND_COUNT = TOWN_BANDS.length;
 export const OUTER_STATIONS = 14;
 
 const BAYER = [0, 0.5, 0.75, 0.25] as const;
@@ -76,12 +75,17 @@ interface Place {
   gy: number;
   nz: number;
 }
-/** Every pixel of Steadfast's disc in a picture `w` x `h`, and its horizon. */
-function country(w: number, h: number, put: (p: Place) => void): (x: number) => number {
-  const r = 1150 * (w / 720);
+/** Every pixel of Steadfast's disc in a picture `w` x `h`, a row at a time, and its horizon. */
+function* country(
+  w: number,
+  h: number,
+  put: (p: Place) => void,
+  o: { r: number; top: number } = { r: 1150 * (w / 720), top: h * 0.6 },
+): Generator<void, (x: number) => number> {
+  const r = o.r;
   const cx = w * 0.42;
-  const cy = h * 0.6 + r;
-  for (let y = Math.floor(cy - r); y < h; y++)
+  const cy = o.top + r;
+  for (let y = Math.floor(cy - r); y < h; y++, yield)
     for (let x = 0; x < w; x++) {
       const dx = (x + 0.5 - cx) / r;
       const dy = (y + 0.5 - cy) / r;
@@ -105,16 +109,63 @@ function lampAt({ x, y, inland, gx, gy, nz }: Place, from: number, to: number): 
   if (Math.abs(vnoise(gx, gy, 52, 751) - 0.5) < 0.011 && q < 0.5) return tn(LAMP, q < 0.16 ? 2 : 1);
   return town > 0.635 && q > 0.55 ? tn(WARM, 3) : 0;
 }
-/** One band of Steadfast's towns alone, to lie over `steadfastBelow({ stage: 4 })`. Band 0 is the coast. */
-export function steadfastTowns(
-  band: number,
-  w: number = WORLD_SIZE.w,
-  h: number = WORLD_SIZE.h,
-): PixelBuffer {
-  const b = new PixelBuffer(w, h);
-  const from = TOWN_BANDS[band] as number;
-  country(w, h, (p) => b.set(p.x, p.y, lampAt(p, from, TOWN_BANDS[band + 1] ?? 9)));
-  return b;
+const finish = <T>(g: Generator<void, T>): T => {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+};
+
+/** The bare country at a place, by a low light from the left. */
+function landAt({ x, y, inland, gx, gy, nz }: Place, w: number): number {
+  const light =
+    1.9 - (x / w) * 1.7 + nz * 0.9 + (fbm(gx, gy, 26, 740) - 0.5) * 1.6 + dither(x, y) * 0.5;
+  const t = Math.max(0, Math.min(4, light));
+  if (inland < 0) return tn(FABRIC, t * 0.45);
+  if (inland < 0.012) return tn(WARM, t + 0.4);
+  if (inland > 0.16) return tn(ROCK, t * 0.9);
+  if (vnoise(gx, gy, 40, 742) > 0.6) return tn(ROCK, t * 0.7);
+  return vnoise(gx, gy, 23, 743) > 0.62 ? tn(WARM, t * 0.6) : tn(SOIL, t * 0.85);
+}
+/** The air: a thin lit line and one step above it. */
+function air(b: PixelBuffer, horizon: (x: number) => number): void {
+  for (let x = 0; x < b.w; x++) {
+    const y = horizon(x);
+    b.set(x, y, tn(LAMP, 2));
+    b.set(x, y - 1, tn(WARM, 4));
+    if (x % 2) b.set(x, y - 2, tn(WARM, 3));
+  }
+}
+
+/** Steadfast's curve in `steadfastGround`: how far under the picture's top the horizon is at `x`. */
+export const GROUND_R = 1150;
+export const groundDrop = (x: number, w: number): number =>
+  4 + GROUND_R - Math.sqrt(GROUND_R ** 2 - (x - w * 0.42) ** 2);
+/**
+ * Steadfast from its horizon down, no sky: the country with every town dark, and each band of towns on its own, to be put
+ * out one after another. A row between two `next()`s, for painting in slices.
+ */
+export function* steadfastGround(
+  w: number,
+  h: number,
+): Generator<void, { land: PixelBuffer; towns: PixelBuffer[] }> {
+  const land = new PixelBuffer(w, h);
+  const towns = TOWN_BANDS.map(() => new PixelBuffer(w, h));
+  const horizon = yield* country(
+    w,
+    h,
+    (p) => {
+      land.set(p.x, p.y, landAt(p, w));
+      const c = lampAt(p, 0, 9);
+      if (!c) return;
+      let band = 0;
+      while (p.inland >= (TOWN_BANDS[band + 1] ?? 9)) band++;
+      (towns[band] as PixelBuffer).set(p.x, p.y, c);
+    },
+    { r: GROUND_R, top: 4 },
+  );
+  air(land, horizon);
+  return { land, towns };
 }
 
 /** Steadfast under the slip. */
@@ -139,33 +190,7 @@ export function steadfastBelow(o: FallOpt = {}): PixelBuffer {
         if (f > 0) b.set(x, y, tn(SPACE, 0));
       }
   const lit = TOWN_BANDS[stage] ?? 9;
-  const horizon = country(w, h, (p) => {
-    const { x, y, inland, gx, gy, nz } = p;
-    // the light comes in low from the left
-    const light =
-      1.9 - (x / w) * 1.7 + nz * 0.9 + (fbm(gx, gy, 26, 740) - 0.5) * 1.6 + dither(x, y) * 0.5;
-    const t = Math.max(0, Math.min(4, light));
-    const c =
-      inland < 0
-        ? tn(FABRIC, t * 0.45)
-        : inland < 0.012
-          ? tn(WARM, t + 0.4)
-          : inland > 0.16
-            ? tn(ROCK, t * 0.9)
-            : vnoise(gx, gy, 40, 742) > 0.6
-              ? tn(ROCK, t * 0.7)
-              : vnoise(gx, gy, 23, 743) > 0.62
-                ? tn(WARM, t * 0.6)
-                : tn(SOIL, t * 0.85);
-    b.set(x, y, lampAt(p, lit, 9) || c);
-  });
-  // the air: a thin lit line and one step above it
-  for (let x = 0; x < w; x++) {
-    const y = horizon(x);
-    b.set(x, y, tn(LAMP, 2));
-    b.set(x, y - 1, tn(WARM, 4));
-    if (x % 2) b.set(x, y - 2, tn(WARM, 3));
-  }
+  air(b, finish(country(w, h, (p) => b.set(p.x, p.y, lampAt(p, lit, 9) || landAt(p, w)))));
   // the outer stations: a string of little works standing off the horizon, nearest on the left
   for (let i = 0; i < OUTER_STATIONS; i++) {
     const k = i / (OUTER_STATIONS - 1);
