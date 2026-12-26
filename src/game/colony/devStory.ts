@@ -40,13 +40,16 @@ export type DevStarter = (seed: number, nowMs: number) => Promise<ColonyState>;
 /**
  * Dev only (`?story=act2`, M4a): a new colony starts already in Act II, so the research and Act II screens can be
  * looked at without playing Act I. Undefined outside dev builds, and it only ever fills an empty slot. With
- * `&calls=` or `&fight=` (M4k, ./devCalls) it starts with those calls on the board.
+ * `&calls=` or `&fight=` (M4k, ./devCalls) it starts with those calls on the board. `&storySeed=N` builds it from that
+ * seed instead of a new one, so a browser check can play the same colony every time.
  */
 export function devColonyStart(search: string, dev: boolean): DevStarter | undefined {
   if (!dev) return undefined;
   const q = new URLSearchParams(search);
   if (q.get('story') !== 'act2') return undefined;
-  return async (seed, nowMs) => {
+  const fixed = Number(q.get('storySeed'));
+  return async (fresh, nowMs) => {
+    const seed = Number.isSafeInteger(fixed) && fixed > 0 ? fixed : fresh;
     const { actTwoStartTo } = await import('../../../tests/campaign/actTwoStart');
     const now = Math.floor(nowMs / 60000);
     const calls = q.get('calls');
