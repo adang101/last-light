@@ -797,8 +797,8 @@ function prow(y: Yard, half: boolean): void {
     const e = i === 0 ? u(4) : u(2.4);
     p.slab([[x - u(3), s.slot.y - r - e], [x + u(3), s.slot.y - r - e], [x + u(3), s.slot.y + r + e], [x - u(3), s.slot.y + r + e]], { tone: 3, c: 2 }); // prettier-ignore
   }
-  // the coils' windows along it (a battle lights them)
-  for (let i = 0; i < 4; i++) p.rect(muzzle - u(19 + i * 22), s.slot.y - u(1.4), u(7), u(2.8), OUTLINE, Z.recess); // prettier-ignore
+  // the coils' windows along it, where a battle lights them (emberHull.ts `dawnCharge`: the same px on every ship)
+  for (let i = 0; i < 4; i++) p.rect(muzzle - 36 - i * 26, s.slot.y - 2, i ? 14 : 10, 4, OUTLINE, Z.recess); // prettier-ignore
   p.rect(muzzle, s.slot.y - r - 2, u(2), r * 2 + 5, G(1));
   p.rect(muzzle + 1, s.slot.y - R(r * 0.6), u(2), R(r * 1.2), OUTLINE);
   // the shroud it comes out of

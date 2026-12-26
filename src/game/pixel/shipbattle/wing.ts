@@ -164,10 +164,10 @@ export interface WingPlace {
   shown: boolean;
 }
 export interface WingField {
-  /** The gallery doors (`emberBattleLayout().doors`). */
+  /** Her doors (`emberBattleLayout().doors`), ahead of the rooms. */
   doors: readonly { x: number; y: number }[];
-  /** Craft fly past this x under the keel before they climb: the end of the rooms. */
-  past?: number;
+  /** The right edge of what is seen: a phone at the rooms does not show the doors. */
+  right?: number;
   /** The lowest a run at the enemy dips: the rooms begin under it. */
   floor?: number;
   /** The middle of the space the wing holds, ahead of the bow, and how wide and tall it is. */
@@ -253,42 +253,34 @@ export function wingPlace(
   const door = f.doors[i >> 1] ?? f.doors[0] ?? { x: f.cx, y: f.cy };
   if (phase === 'screen') return post;
   if (phase === 'launch' || phase === 'home') {
-    // two by two out of each door: drop clear, light the engine, climb away to the station
+    // two by two out of each door, and away to the station; nobody crosses the rooms
     const t = ms - (i % 2) * LAUNCH_GAP_MS * 4 - (i >> 1) * LAUNCH_GAP_MS;
     const k = phase === 'launch' ? t / LAUNCH_MS : 1 - t / LAUNCH_MS;
     if (k <= 0) return { ...post, x: door.x, y: door.y, shown: false };
     if (k >= 1) return post;
-    const low = { x: door.x + 26, y: door.y + 44 };
-    if (k < 0.25) {
-      const e = ease(k / 0.25);
-      return {
-        x: Math.round(door.x + 26 * e),
-        y: Math.round(door.y + 44 * e),
-        pose: 'level0',
-        facing: 1,
-        shown: true,
-      };
-    }
-    const e = ease((k - 0.25) / 0.75);
-    if (f.past !== undefined && low.x < f.past) {
-      // along under the keel, clear of the rooms, and up ahead of them
-      const way = [low, { x: f.past, y: low.y }, ...(post.x < f.past ? [{ x: f.past, y: post.y }] : []), post]; // prettier-ignore
-      const at = along(way, e);
-      const up = at.leg === 1;
-      const ahead = at.leg < 2;
-      return {
-        x: Math.round(at.x),
-        y: Math.round(at.y),
-        pose: up ? 'climb' : 'level1',
-        facing: ahead === (phase === 'launch') ? 1 : -1,
-        shown: true,
-      };
-    }
+    const out = phase === 'launch';
+    const row = (i % 4) * 7;
+    const over = Math.min(f.floor ?? Infinity, post.y + 16) - row;
+    // doors in sight: straight out of them, up her flank ahead of the rooms, and over her back to the station. Doors past the
+    // edge of the view: the craft come round into it over her back, one behind another, pass the whole of it and turn in
+    const seen = f.right === undefined || door.x < f.right;
+    const way = seen
+      ? [
+          door,
+          { x: door.x + 30, y: door.y + 12 },
+          { x: door.x + 64, y: Math.min(door.y, over) },
+          post,
+        ]
+      : [{ x: (f.right ?? 0) + 46, y: over }, { x: post.x - 34, y: over }, post];
+    const at = along(way, ease(k) * 0.35 + k * 0.65);
+    const [a, b] = [way[at.leg]!, way[at.leg + 1]!];
+    const ahead = b.x >= a.x;
+    const steep = Math.abs(b.y - a.y) > Math.abs(b.x - a.x) * 0.6;
     return {
-      x: Math.round(low.x + (post.x - low.x) * e),
-      y: Math.round(low.y + (post.y - low.y) * e ** 1.7),
-      pose: e > 0.3 && e < 0.92 ? 'climb' : 'level1',
-      facing: phase === 'launch' ? 1 : -1,
+      x: Math.round(at.x),
+      y: Math.round(at.y),
+      pose: steep ? (b.y < a.y === out ? 'climb' : 'dive') : Math.floor(t / 90 + i) % 2 ? 'level1' : 'level0', // prettier-ignore
+      facing: ahead === out ? 1 : -1,
       shown: true,
     };
   }

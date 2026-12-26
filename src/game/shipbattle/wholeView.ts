@@ -19,8 +19,9 @@ const ENEMY = 176;
 export const wholeZoom = (hull: EmberBattleLayout, view: Rect): number =>
   Math.min(1.5, view.w / hull.w, view.h / (hull.h - MASTS));
 
-/** The top of the deck gun that stands highest. */
-const gunsTop = (hull: EmberBattleLayout): number => Math.min(...hull.guns.map((q) => q.y)) - 20;
+/** The top of what stands highest on her, but for the masts: the bridge's roof, or a deck gun. */
+export const herTop = (hull: EmberBattleLayout): number =>
+  Math.min(hull.roof, ...hull.guns.map((q) => q.y - 20));
 
 /** The zoom the rooms are worked at. */
 export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: number): number {
@@ -35,10 +36,10 @@ export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: nu
   // her whole length; on a low screen the citadel's head may stand off the top for it
   const whole = lay.view.w / hull.w;
   const zoom = whole >= near * FOR_ALL ? Math.min(near, whole) : near * FOR_MORE;
-  // on a low screen a little more, so that the enemy over her guns stays large enough to aim at
+  // on a low screen a little more, so that the enemy over her stays large enough to aim at
   const { view, enemy } = lay;
   const open = view.y + view.h - enemy.y - ENEMY - 50;
-  return Math.min(zoom, Math.max(layers > 2 ? 0.5 : 0.55, open / (g.h + g.y - gunsTop(hull))));
+  return Math.min(zoom, Math.max(layers > 2 ? 0.48 : 0.55, open / (g.h + g.y - herTop(hull))));
 }
 
 /** All of her in the middle of the view. */
@@ -51,11 +52,11 @@ export function wholeView(hull: EmberBattleLayout, view: Rect): View {
   };
 }
 
-/** Where the enemy is drawn: on a desktop over the Ember's deck guns, and never on them, as the rooms are seen. */
+/** Where the enemy is drawn: on a desktop over the Ember's bridge and deck guns, and never on them, as the rooms are seen. */
 export function enemyArea(hull: EmberBattleLayout, lay: BattleLayout, rooms: View): Rect {
   if (lay.kind !== 'desktop') return lay.enemy;
-  const guns = lay.view.y + (gunsTop(hull) - rooms.scrollY) * rooms.zoom;
-  return { ...lay.enemy, h: Math.max(ENEMY, Math.min(lay.enemy.h, guns - lay.enemy.y)) };
+  const top = lay.view.y + (herTop(hull) - rooms.scrollY) * rooms.zoom;
+  return { ...lay.enemy, h: Math.max(ENEMY, Math.min(lay.enemy.h, top - lay.enemy.y)) };
 }
 
 /** The rooms, with as much of the ship round them as there is place for. `focus` is the Bridge's middle. */
@@ -79,17 +80,34 @@ export function roomsView(
     // the rooms, and as much of the engines behind them as goes in
     scrollX = Math.min(g.x - 10, Math.max(0, g.x + g.w + 24 - sees));
   }
-  // the keel shows under the rooms as far as they stay clear of what is over them, and on a desktop as far as her deck guns
-  // stay clear of the enemy; her lowest belt is always in sight
+  // the keel shows under the rooms as far as they stay clear of what is over them, and on a desktop as far as her bridge
+  // stays clear of the enemy; her lowest belt is always in sight
   const foot = view.y + view.h;
   const desktop = lay.kind === 'desktop';
   const clear = Math.max(
     ember.y + (desktop ? 40 : 26),
-    desktop ? lay.enemy.y + lay.enemy.h + (g.y - gunsTop(hull)) * zoom : 0,
+    desktop ? lay.enemy.y + lay.enemy.h + (g.y - herTop(hull)) * zoom : 0,
   );
-  const least = desktop ? Math.min(56, (hull.push.y - g.y - g.h) * zoom) : PROMPT;
+  const least = desktop ? Math.min(38, (hull.push.y - g.y - g.h) * zoom) : PROMPT;
   const under = Math.max(least, Math.min((hull.keel - g.y - g.h) * zoom + 6, foot - clear - g.h * zoom)); // prettier-ignore
   return { zoom, scrollX, scrollY: g.y + g.h - (view.h - under) / zoom };
+}
+
+/**
+ * What the camera keeps to at a zoom. On a desktop the enemy hangs over her, so there is as much sky above her as the rooms'
+ * view needs, and seen whole she lies at the foot of the view.
+ */
+export function battleWorld(
+  hull: EmberBattleLayout,
+  lay: BattleLayout,
+  layers: number,
+  zoom: number,
+): { x: number; y: number; w: number; h: number } {
+  if (lay.kind !== 'desktop') return { x: 0, y: 0, w: hull.w, h: hull.h };
+  const foot = hull.h + 10 / zoom;
+  const sky = roomsView(hull, lay, roomsZoom(hull, lay, layers), null).scrollY;
+  const y = Math.min(0, sky, foot - lay.view.h / zoom);
+  return { x: 0, y, w: hull.w, h: foot - y };
 }
 
 /** Part of the way from one view to another, `k` 0..1: one screen point stands still, as under a hand. */

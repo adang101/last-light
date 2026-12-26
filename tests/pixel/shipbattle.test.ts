@@ -221,6 +221,21 @@ describe('K3 the ship battle art', () => {
     }
   });
 
+  it('brings the wing into sight over her bow when the doors lie past the edge of a phone', () => {
+    const doors = Array.from({ length: 8 }, (_, i) => ({ x: 520 + i * 30, y: 300 }));
+    const f = { doors, right: 390, floor: 210, cx: 195, cy: 170, rx: 140, ry: 12, enemy: { x: 350, y: 170 } }; // prettier-ignore
+    for (let i = 0; i < WING; i++) {
+      let seen = 0;
+      for (let ms = 0; ms < LAUNCH_MS + WING * LAUNCH_GAP_MS; ms += 16) {
+        const q = wingPlace(i, 'launch', ms, f);
+        if (q.shown && q.x < 390 && q.x > 0) seen += 16;
+        // over her back, never across the rooms
+        if (q.shown) expect(q.y).toBeLessThanOrEqual(f.floor);
+      }
+      expect(seen, `craft ${i}`).toBeGreaterThan(700);
+    }
+  });
+
   it('jumps once: the ship leaves, never comes back, and no white with reduced motion', () => {
     let gone = false;
     let white = 0;

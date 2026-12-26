@@ -53,6 +53,8 @@ export interface EmberBattleLayout {
   bow: Spot;
   /** The aft end of the keel's armour, where a tug under her stern puts its nose. */
   push: Spot;
+  /** The bridge's roof, under the masts: the highest of her that nothing may stand before. */
+  roof: number;
   /** The deepest point of the keel. */
   keel: number;
 }
@@ -79,6 +81,7 @@ export function emberBattleLayout(g: EmberGrid): EmberBattleLayout {
     centre: at(iw >> 1, ih >> 1),
     bow: at(s.tip, s.slot.y),
     push: at(s.X(0.185), s.Y(1.03)),
+    roof: y + s.steps[2]!.y1,
     keel: y + s.Y(KEEL.foot),
   };
   known.set(key, out);

@@ -60,7 +60,7 @@ import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
 import { dropBattleArt, ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
-import { between, enemyArea, roomsView, roomsZoom, wholeView } from './wholeView';
+import { battleWorld, between, enemyArea, roomsView, roomsZoom, wholeView } from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
 import type { WingField } from '../pixel/shipbattle/wing';
@@ -354,7 +354,7 @@ export class ShipBattleScene extends Phaser.Scene {
       active: () => this.built && !this.hud.cardOpen && !this.keysCard.isOpen,
       dialog: () => this.hud.cardOpen || this.keysCard.isOpen,
       camera: () => this.cam,
-      world: () => ({ w: this.geo.hull.w, h: this.geo.hull.h }),
+      world: () => this.worldAt(this.cam.view.zoom),
       viewport: () => this.lay.view,
       cover: () => NO_COVER,
       steps: () => this.steps,
@@ -458,7 +458,7 @@ export class ShipBattleScene extends Phaser.Scene {
 
   private setupCameraSteps(): void {
     const { hull, layers } = this.geo;
-    const all = wholeView(hull, this.lay.view);
+    const all = this.clamped(wholeView(hull, this.lay.view));
     const near = roomsZoom(hull, this.lay, layers);
     this.steps = [all.zoom, ...[near, 0.75, 1, 1.5, 2].filter((z) => z >= all.zoom * 1.06)].sort((a, b) => a - b); // prettier-ignore
     const rooms = this.roomsView();
@@ -478,9 +478,13 @@ export class ShipBattleScene extends Phaser.Scene {
     this.applyCamera();
   }
 
+  private worldAt(zoom: number): Rect {
+    return battleWorld(this.geo.hull, this.lay, this.geo.layers, zoom);
+  }
+
   /** A view as the camera will let it stand: no further than the ship's edges. */
   private clamped(v: View): View {
-    return clampScroll(v, { w: this.geo.hull.w, h: this.geo.hull.h }, this.lay.view);
+    return clampScroll(v, this.worldAt(v.zoom), this.lay.view);
   }
 
   private roomsView(): View {
@@ -631,7 +635,7 @@ export class ShipBattleScene extends Phaser.Scene {
     const dy = (this.held.has('s') ? 1 : 0) - (this.held.has('w') ? 1 : 0);
     this.stepGlide(dt);
     drive(this.cam, dx, dy, dt, reducedMotion());
-    if (!this.glide) stepCamera(this.cam, dt, { w: this.geo.hull.w, h: this.geo.hull.h }, this.lay.view, this.steps, { still: reducedMotion(), held: this.shipInput.holding }); // prettier-ignore
+    if (!this.glide) stepCamera(this.cam, dt, (z) => this.worldAt(z), this.lay.view, this.steps, { still: reducedMotion(), held: this.shipInput.holding }); // prettier-ignore
     this.emberShake = Math.max(0, this.emberShake - dt * 0.028);
     this.applyCamera();
     this.shipInput.update();
@@ -745,15 +749,16 @@ export class ShipBattleScene extends Phaser.Scene {
     const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
     const doors = this.geo.hull.doors.map((d) => this.project(d.x, d.y));
     const e = this.lay.enemy;
-    // out of the gallery and forward: nobody flies across the rooms
+    // out of her doors and over her back: nobody flies across the rooms. A phone at the rooms does not show the doors, which
+    // lie ahead of them: there the wing comes into sight over the bow
     const g = this.geo.hull.inner;
-    const past = this.project(g.x + g.w, g.y).x + 34;
+    const right = this.lay.view.x + this.lay.view.w;
     const floor = this.project(g.x, g.y).y - 14;
     let field: WingField;
     if (this.lay.kind === 'desktop') {
       const c = this.enemy.centre();
       // the run goes under their rooms, not over them
-      field = { doors, past, floor, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
+      field = { doors, right, floor, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
     } else {
       // in the open space over the Ember, under their weapon boxes: no run crosses anything
       const top = this.lay.ember.y;
@@ -761,7 +766,7 @@ export class ShipBattleScene extends Phaser.Scene {
       const cy = Math.max(top + 16, Math.min(hull - 14, top + 60));
       const cx = this.lay.ember.x + this.lay.ember.w / 2;
       const rx = Math.min(150, this.lay.ember.w * 0.36);
-      field = { doors, past, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
+      field = { doors, right, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
     }
     this.fx.wing(wing.launched ? wing.craft : 0, since, field, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
   }

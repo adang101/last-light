@@ -64,7 +64,7 @@ export function emptyCell(): PixelBuffer {
   return cellOf(b);
 }
 
-/** A sealed, unrestored hull cell (variant 0..2): dark plate, frost, an emergency lamp, floating debris. */
+/** A sealed, unrestored hull cell (variant 0..2): dark plate, frost, an emergency lamp and strip, floating debris. */
 export function rockCell(v: number): PixelBuffer {
   const box = roomBox({ cells: 1, tier: 1, light: 'cold', lamps: [], bare: true, seed: 11 + v });
   const b = box.b;
@@ -103,6 +103,25 @@ export function rockCell(v: number): PixelBuffer {
       if (n > 0.86 && (x + y) % 2 === 0) b.set(x, y, tn(IVORY, 1));
     }
   remapBuf(b, DARK2);
+  // rime grown in from the cold plate: along the ceiling, in the corners and in drifts on the floor. From far off it is
+  // what tells a sealed deck from a hole in the ship
+  for (let x = box.L; x < box.R; x++) {
+    const side = Math.max(0, 1 - Math.min(x - box.L, box.R - 1 - x) / 26);
+    const wave = hash(x >> 3, v, 50) * 0.6 + hash(x >> 1, v, 51) * 0.4;
+    const over = Math.round(2 + wave * 5 + side * side * 26);
+    const under = Math.round(3 + wave * 6 + side * 12);
+    for (let j = 0; j < over; j++)
+      if (j < over * 0.45 || (x + j) % 2) b.set(x, box.T + j, tn(HULL, j < 2 ? 5 : 4));
+    for (let j = 0; j < under; j++)
+      if (j < under * 0.6 || (x + j) % 2) b.set(x, box.B - 2 - j, tn(HULL, j > under - 3 ? 5 : 3));
+  }
+  // the emergency strip along the back wall's foot, on whatever charge is left: dim, with lengths gone dark
+  for (let x = box.bl + 4; x < box.br - 4; x++) {
+    const run = Math.floor((x - box.bl) / 14);
+    if ((x - box.bl) % 14 > 9 || hash(run, v, 52) < 0.42) continue;
+    b.rect(x, box.bb - 3, 1, 2, tn(AMBER, 0));
+    if (x % 3) b.set(x, box.bb - 4, tn(AMBER, 1));
+  }
   // emergency lamp: red, with its hard-banded spill (kept bright)
   const lx = v === 1 ? box.br - 10 : box.bl + 14;
   // variant 1 has its lamp lit, variant 2 a weak one, variant 0 a dead fitting (no wall of identical red eyes)

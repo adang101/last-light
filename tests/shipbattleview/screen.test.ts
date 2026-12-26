@@ -30,10 +30,13 @@ import {
   roomsView,
   roomsZoom,
   wholeView,
+  battleWorld,
+  herTop,
 } from '../../src/game/shipbattle/wholeView';
 import { emberBattleLayout } from '../../src/game/pixel/shipbattle/emberHull';
 import { BARK_GAP_MS, LINE_MS, Teach } from '../../src/game/shipbattle/teach';
-import type { Rect } from '../../src/game/colony/layout';
+import type { Rect, View } from '../../src/game/colony/layout';
+import { clampScroll } from '../../src/game/colony/feel/camera';
 
 const apart = (a: Rect, b: Rect) =>
   a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
@@ -117,21 +120,20 @@ describe('the views of the Ember', () => {
         expect(foot).toBeLessThanOrEqual(lay.view.h - 19);
       }
   });
-  it('keeps the enemy off her deck guns on a desktop, and large enough to aim at', () => {
-    for (const [w, h] of [
-      [1440, 900],
-      [1280, 720],
-      [1920, 1080],
-    ] as const)
-      // prettier-ignore
-      for (const g of grids.slice(0, 2)) {
+  it('keeps the enemy off her bridge and guns on a desktop, and large enough to aim at', () => {
+    for (const [w, h] of sizes.slice(0, 3))
+      for (const g of [...grids.slice(0, 2), { cells: 8, layers: 2 }]) {
         const hull = emberBattleLayout(g);
         const lay = battleLayout(w, h);
-        const v = roomsView(hull, lay, roomsZoom(hull, lay, g.layers), null);
+        const zoom = roomsZoom(hull, lay, g.layers);
+        const at = (v: View): View => clampScroll(v, battleWorld(hull, lay, g.layers, v.zoom), lay.view); // prettier-ignore
+        const v = at(roomsView(hull, lay, zoom, null));
         const e = enemyArea(hull, lay, v);
-        const gun = lay.view.y + (Math.min(...hull.guns.map((q) => q.y)) - v.scrollY) * v.zoom;
         expect(e.h).toBeGreaterThanOrEqual(176);
-        expect(e.y + e.h).toBeLessThanOrEqual(gun + 10);
+        for (const seen of [v, at(wholeView(hull, lay.view))]) {
+          const top = lay.view.y + (herTop(hull) - seen.scrollY) * seen.zoom;
+          expect(e.y + e.h, `${w}x${h}, ${g.cells} by ${g.layers}`).toBeLessThanOrEqual(top + 10);
+        }
       }
   });
   it('goes from one view to the other without a jump', () => {
