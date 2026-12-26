@@ -23,7 +23,10 @@ type Beat = { kind: string; line?: { textKey: string }; page?: string };
 function beats(key: string, from = ''): string[] {
   const state = createColony(7, 0);
   const scene = { add: { graphics: () => ({ setDepth: () => ({}) }) } };
-  const ui = new OpeningUi(scene as never, { state, slot: 0 } as never) as unknown as {
+  const ui = new OpeningUi(
+    scene as never,
+    { state, slot: 0, flown: () => false } as never,
+  ) as unknown as {
     enter(key: string, from: string): void;
     queue: Beat[];
   };

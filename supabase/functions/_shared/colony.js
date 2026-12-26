@@ -25204,7 +25204,8 @@ function summarizeRow(row) {
       colonists: state.colonists.length,
       rooms: state.rooms.length,
       resources: { ...state.resources },
-      lastPlayedMs: typeof row.updatedMs === "number" ? row.updatedMs : null
+      lastPlayedMs: typeof row.updatedMs === "number" ? row.updatedMs : null,
+      ...state.campaign.flags.includes("prologue_done") ? { flown: true } : {}
     };
   } catch {
     return null;

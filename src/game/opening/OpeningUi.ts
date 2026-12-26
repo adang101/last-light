@@ -29,6 +29,8 @@ export const OPENING_DONE_KEY = 'lastlight.opening.done';
 export interface OpeningHost {
   readonly state: ColonyState;
   readonly slot: number;
+  /** Has a colony of this account been through the opening already? */
+  flown(): boolean;
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   top(): number;
   roomRect(roomId: string): Rect | null;
@@ -174,7 +176,7 @@ export class OpeningUi {
     this.sure = false;
     if (key === 'unstarted') {
       const begin = act({ type: 'beginPrologue' });
-      const flown = localStorage.getItem(OPENING_DONE_KEY) === '1';
+      const flown = this.host.flown() || localStorage.getItem(OPENING_DONE_KEY) === '1';
       const skip = () => {
         begin();
         act({ type: 'skipOpening' })();

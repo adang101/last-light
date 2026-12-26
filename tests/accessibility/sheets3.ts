@@ -16,6 +16,7 @@ type Private = Record<string, (...args: unknown[]) => unknown>;
 const openingHost = (state: unknown) => ({
   state,
   slot: 0,
+  flown: () => false,
   dispatch: () => null,
   top: () => 190,
   roomRect: () => null,

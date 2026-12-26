@@ -613,6 +613,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Came from Act I's ending or the title to open Act II (M4g). */
   private beginActTwo = false;
+  /** A colony of this account is past the opening (asked of the saves before a new one starts). */
+  private flownAccount = false;
+
   /** Dev link: the opening step to begin at. */
   private openingAt: OpeningStep | null = null;
 
@@ -738,12 +741,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
     }
     if (!this.alive || run !== this.run) return;
+    const sync = createColonySync(
+      this.backend,
+      devColonyStart(location.search, import.meta.env.DEV),
+      server,
+    );
     this.session = new ColonySession({
-      sync: createColonySync(
-        this.backend,
-        devColonyStart(location.search, import.meta.env.DEV),
-        server,
-      ),
+      sync,
       slot: this.slot,
       storage: localStorage,
       signIn: () => this.backend.signInGuest(),
@@ -802,6 +806,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
     this.loadingLabel = undefined;
+    if (this.state.campaign.mode === 'unstarted') {
+      try {
+        this.flownAccount = (await sync.list()).slots.some((x) => x?.flown === true);
+      } catch {
+        this.flownAccount = false; // offline: what this device remembers still counts
+      }
+      if (!this.alive || run !== this.run) return;
+    }
     this.buildWorld();
     this.buildHud();
     this.bindInput();
@@ -991,6 +1003,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       get slot() {
         return scene.slot;
       },
+      flown: () => scene.flownAccount,
       top: () => scene.topBar.height,
       card: (card, after) => {
         if (scene.story.cardOpen) return false;

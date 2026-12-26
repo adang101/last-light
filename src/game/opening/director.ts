@@ -164,6 +164,9 @@ export class Director {
   private sinceBark = BARK_GAP_MS;
   private broke = false;
   private wingTold = false;
+  /** Our latest shot. */
+  private ours = -1;
+  private readonly tallied = new Set<string>();
   private turn = 0;
   private last: ShipBattleView;
 
@@ -200,6 +203,7 @@ export class Director {
     if (this.battle === 'escape') this.driveLines(view, events);
     else this.wing(events, view);
     for (const e of events) this.bark(e, view);
+    this.tide(view);
   }
 
   /** `dtMs` of real time; while the fight is paused nothing that waits grows stale. */
@@ -299,16 +303,47 @@ export class Director {
     this.host.teach.say({ ...said(`bark.${key}.${n}`, who, vars), bark: true });
   }
 
+  /** The drive's progress, and how the fight is going: each said once, when nothing else is being said. */
+  private tide(view: ShipBattleView): void {
+    const once = (id: string, when: boolean, say: () => void): void => {
+      if (!when || this.tallied.has(id) || this.sinceBark < BARK_GAP_MS) return;
+      if (this.queue.length > 0 || this.host.teach.line) return;
+      this.tallied.add(id);
+      say();
+    };
+    const percent = Math.round((view.ember.hull / view.ember.hullMax) * 100);
+    once('losing', percent <= 25, () =>
+      this.say('losing_wren', 'wren', 1, { percent: `${percent}%` }),
+    );
+    once('winning', view.enemy.hull * 3 <= view.enemy.hullMax, () =>
+      this.say('winning_okafor', 'okafor', 1),
+    );
+    if (this.battle !== 'escape') return;
+    const at = Math.round(view.ember.jump.progress * 100);
+    for (const mark of [33, 60]) {
+      once(`drive${mark}`, at >= mark && at < mark + 15, () =>
+        this.say(mark === 33 ? 'drive_wren' : 'drive_moreau', mark === 33 ? 'wren' : 'moreau', 1, {
+          percent: `${at}%`,
+        }),
+      );
+    }
+  }
+
   /** One of the script's barks for what just happened; Hale speaks only at Steadfast. */
   private bark(e: BattleEvent, view: ShipBattleView): void {
     const hale = this.battle === 'escape';
     const pick = this.turn % 3;
     const enemyRoom = (i: string | number): string =>
       t(`shipbattle.enemy_room.${view.enemy.rooms[Number(i)]?.kind ?? 'core'}`);
+    if (e.type === 'shot_fired' && e.side === 'ember') this.ours = e.shot;
     if (e.type === 'shot_hit' && e.side === 'ember') {
       const vars = { target: enemyRoom(e.target) };
       if (hale) this.say('hit_hale', 'hale', 2, vars);
       else this.say('hit_okafor', 'okafor', 2, vars);
+    } else if (e.type === 'shot_stopped' && (e.by === 'evasion' || e.by === 'screen')) {
+      const mine = e.shot === this.ours;
+      if (mine && hale) this.say('miss_hale', 'hale', 2);
+      else if (mine) this.say('miss_okafor', 'okafor', 1);
     } else if (e.type === 'shot_hit') {
       const vars = { room: this.host.roomName(e.target) };
       if (pick === 0) this.say('hull_wren', 'wren', 2, vars);
