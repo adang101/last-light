@@ -1,41 +1,22 @@
 /**
- * K3: the Ember's hull round the player's own cutaway (bible: M4k parts 2 and 3). The rooms, the lift and the crew are the
- * colony's; this is the ship that carries them, drawn for any grid of `cells` by `layers`, bow to the right, facing the
- * enemy. In the opening she is half built: whole runs of plate are missing and space shows between the ribs, the primer is
- * bare, and where the prow should be there is only the Dawnbreaker's barrel in its hoops, because the yard never got to the nose.
+ * K3: the Ember in a ship battle (bible: M4k parts 2 and 3; "The Ember, in section"): her hull (../ember/cutaway.ts) round
+ * the player's own rooms, bow to the right, for any grid of `cells` by `layers`, and where on it everything a battle needs
+ * stands. The rooms, the lift and the crew are the colony's. In the opening she is half built.
  *
- *   dorsal   the armour belt with both deck guns and the missile hatches, a stub of the tower
- *   stern    the engine block and its two drive bells
- *   keel     the Kindling gallery (eight doors) over the cryo keel's rows of small amber lights
- * DOM-free and deterministic.
+ * She is too long for one picture on a phone, and most of its middle would be the hole the rooms stand in: a battle draws
+ * her in `emberPieces`, round the hole, with her wounds as small pictures over them (`emberWounds`), so a hull that is hurt
+ * costs no second hull. `emberBattleHull` is all of it in one, for cards and checks. DOM-free and deterministic.
  */
 import { PixelBuffer } from '../buffer';
-import {
-  ALERT,
-  AMBER,
-  EMBER,
-  FLASH,
-  HAZARD,
-  HULL,
-  IVORY,
-  LAMP,
-  ORANGE,
-  OUTLINE,
-  RUST,
-  TRANSPARENT,
-  VISOR,
-} from '../palette';
+import { EMBER, FLASH, HULL, TRANSPARENT } from '../palette';
 import { PLATE } from '../ember/side';
-import { stencil, stencilWidth, undyingFlame } from '../ember/marks';
-import { hash } from '../tiles';
-import { Sculpt, tn, type Finish, type Pt } from './sculpt';
+import { dawnMuzzle, gunScale, hullScale, paintHull, pictureSize } from '../ember/cutaway';
+import { hullShape } from '../ember/cutawayShape';
+import { tn } from './sculpt';
 import { holes, type Wound } from './wounds';
 
 /** The colony cutaway's measures (src/game/colony/art.ts), repeated so this module stays free of the scene. */
 export const DECK = { lift: 112, cell: 176, room: 136, pitch: 180, padTop: 12 } as const;
-
-/** The hull's room outside the cutaway, art px. */
-export const HULL_MARGIN = { left: 92, right: 132, top: 70, bottom: 78 } as const;
 
 export interface EmberGrid {
   /** Columns the battle shows (the lift is always drawn left of them). */
@@ -47,59 +28,79 @@ export interface Spot {
   x: number;
   y: number;
 }
+export interface Box extends Spot {
+  w: number;
+  h: number;
+}
 
 export interface EmberBattleLayout {
   w: number;
   h: number;
   /** Where the cutaway's corner goes: the lift column's left edge, the top of the first deck's rooms. */
-  inner: { x: number; y: number; w: number; h: number };
+  inner: Box;
   /** Muzzles, in the picture's px. */
   guns: readonly [Spot, Spot];
   missiles: Spot;
+  /** The Dawnbreaker's mouth, between the jaws. */
   dawnbreaker: Spot;
-  /** The drive bells' mouths (the spool and the plume are drawn there). */
-  bells: readonly Spot[];
+  /** The drive bells' mouths (the spool and the plume are drawn there), and half their width. */
+  bells: readonly (Spot & { r: number })[];
   /** The gallery doors a Kindling leaves by. */
   doors: readonly Spot[];
   /** The middle of the ship, for the Flak's arcs. */
   centre: Spot;
+  /** The end of the upper jaw. */
+  bow: Spot;
+  /** The keel's aft end, where a tug under her stern puts its nose. */
+  push: Spot;
+  /** The deepest point of the keel. */
+  keel: number;
 }
 
+const known = new Map<string, EmberBattleLayout>();
 export function emberBattleLayout(g: EmberGrid): EmberBattleLayout {
-  const M = HULL_MARGIN;
+  const key = `${g.cells}.${g.layers}`;
+  const had = known.get(key);
+  if (had) return had;
   const iw = DECK.lift + g.cells * DECK.cell;
   const ih = (g.layers - 1) * DECK.pitch + DECK.room;
-  const x = M.left;
-  const y = M.top;
-  const w = iw + M.left + M.right;
-  const h = ih + M.top + M.bottom;
-  const mid = y + Math.round(ih * 0.5);
-  const right = x + iw;
-  return {
+  const s = hullShape(iw, ih);
+  const { w, h, x, y } = pictureSize(s);
+  const k = hullScale(ih);
+  const gk = gunScale(k);
+  const gun = (at: number): Spot => {
+    const gx = Math.round(iw * at);
+    return { x: x + gx, y: y + Math.round(s.dorsal(gx - 50 * gk)) - Math.round(23 * gk) };
+  };
+  const mid = (s.gap.y0 + s.gap.y1) / 2;
+  const from = iw * 0.05 + 70;
+  const to = iw - 60;
+  const out: EmberBattleLayout = {
     w,
     h,
     inner: { x, y, w: iw, h: ih },
-    guns: [
-      { x: right - 62, y: y - 45 },
-      { x: right + 32, y: y - 31 },
-    ],
-    missiles: { x: right - 190, y: y - 34 },
-    dawnbreaker: { x: right + 126, y: mid },
-    bells: [
-      { x: 8, y: y + Math.round(ih * 0.26) },
-      { x: 8, y: y + Math.round(ih * 0.74) },
-    ],
+    guns: [gun(0.7), gun(0.985)],
+    missiles: {
+      x: x + Math.round(iw * 0.5 - 90 * k),
+      y: y + (s.terraces[0] as { y: number }).y + 4,
+    },
+    dawnbreaker: { x: x + dawnMuzzle(s), y: y + mid },
+    bells: s.bells.map((b) => ({ x: x + b.x, y: y + b.y, r: b.r })),
     doors: Array.from({ length: 8 }, (_, i) => ({
-      x: Math.round(x + 40 + ((iw - 80) * (i + 0.5)) / 8),
-      y: y + ih + 34,
+      x: x + Math.round(from + ((to - from) * (i + 0.5)) / 8),
+      y: y + ih + Math.round(40 * k),
     })),
-    centre: { x: x + (iw >> 1), y: mid },
+    centre: { x: x + (iw >> 1), y: y + (ih >> 1) },
+    bow: { x: x + s.tip, y: y + mid },
+    push: {
+      x: x + (s.keel[5] as readonly [number, number])[0] - 2,
+      y: y + (s.keel[5] as readonly [number, number])[1],
+    },
+    keel: y + (s.keel[4] as readonly [number, number])[1],
   };
+  known.set(key, out);
+  return out;
 }
-
-const STEEL: Finish = { ramp: PLATE, bands: [-0.05, 0.34, 0.66, 0.9] };
-const RIB: Finish = { ramp: HULL, bands: [0, 0.4, 0.75], hi: 5, bias: 1 };
-const PRIMER: Finish = { ramp: RUST, bands: [0, 0.45, 0.85], hi: 4 };
 
 export interface EmberHullOpt extends EmberGrid {
   /** 0 fresh .. 3 coming apart. */
@@ -108,462 +109,125 @@ export interface EmberHullOpt extends EmberGrid {
   half?: boolean;
 }
 
+/** The last hull painted, kept while its pieces are cut from it (one byte a px). */
+let last: { key: string; b: PixelBuffer } | null = null;
+function fresh(g: EmberGrid, half: boolean): PixelBuffer {
+  const key = `${g.cells}.${g.layers}.${half}`;
+  if (last?.key === key) return last.b;
+  const L = emberBattleLayout(g);
+  const at = (p: Spot): { x: number } => ({ x: p.x - L.inner.x });
+  const { b } = paintHull({
+    iw: L.inner.w,
+    ih: L.inner.h,
+    half,
+    guns: L.guns.map(at),
+    doors: L.doors.map(at),
+  });
+  last = { key, b };
+  return b;
+}
+/** Let the kept hull go: its pieces are textures now. */
+export const dropEmberHull = (): void => void (last = null);
+
 /** The hull, `emberBattleLayout(o)` large, the cutaway's own box left empty. */
 export function emberBattleHull(o: EmberHullOpt): PixelBuffer {
-  const L = emberBattleLayout(o);
   const half = o.half ?? true;
+  const from = fresh(o, half);
+  const b = new PixelBuffer(from.w, from.h);
+  b.px.set(from.px);
   const stage = o.stage ?? 0;
-  const { x: ix, y: iy, w: iw, h: ih } = L.inner;
-  const right = ix + iw;
-  const bot = iy + ih;
-  const mid = L.dawnbreaker.y;
-  const s = new Sculpt(L.w, L.h);
-  const missing = (i: number, k: number): boolean => half && hash(i, k, 41) < 0.36;
-
-  // --- the bow: hoops closing toward the nose, stringers between them, the barrel through the middle ---------------
-  const hoops: readonly (readonly [number, number])[] = [
-    [10, 1],
-    [36, 0.86],
-    [62, 0.66],
-    [86, 0.44],
-  ];
-  const hh = ih / 2 + 10;
-  for (const e of [-1, 1])
-    s.limb(
-      [
-        [right - 6, mid + e * hh * 0.99, 4, 0],
-        [right + 36, mid + e * hh * 0.86, 3.4, 0],
-        [right + 86, mid + e * hh * 0.44, 3, 0],
-        [right + 104, mid + e * 26, 2.6, 0],
-      ],
-      RIB,
-    );
-  for (const [dx, k] of hoops)
-    s.limb(
-      [
-        [right + dx - 3, mid - hh * k, 3, 4],
-        [right + dx + 3, mid - hh * k * 0.5, 3.6, 8],
-        [right + dx + 4, mid, 3.8, 8],
-        [right + dx + 3, mid + hh * k * 0.5, 3.6, 8],
-        [right + dx - 3, mid + hh * k, 3, 4],
-      ],
-      RIB,
-    );
-  // the Dawnbreaker: a barrel as long as the prow, in heavy rings
-  const tube = (x0: number, x1: number, r0: number, r1: number, z: number, f = STEEL): void => {
-    s.plate(
-      [
-        [right + x0, mid - r0],
-        [right + x1, mid - r1],
-        [right + x1, mid + r1],
-        [right + x0, mid + r0],
-      ],
-      f,
-      2,
-      z,
-      1.1,
-    );
-  };
-  tube(-6, 108, 19, 16, 14, { ...STEEL, bias: -1 });
-  for (const dx of [0, 27, 53, 79]) tube(dx, dx + 9, 25, 24, 20);
-  tube(100, 126, 20, 23, 22);
-  // the prow's plates: the upper jaw partly on, the lower only started
-  const jaw = (e: number, a: number, b: number, f: Finish): void => {
-    const at = (dx: number): number => {
-      const t = dx / 110;
-      return mid + e * (hh * (1 - 0.18 * t - 0.44 * t * t));
-    };
-    const depth = (dx: number): number => 30 + 14 * (1 - dx / 110);
-    const pts: Pt[] = [
-      [right + a, at(a)],
-      [right + (a + b) / 2, at((a + b) / 2)],
-      [right + b, at(b)],
-      [right + b - 4, at(b) - e * depth(b)],
-      [right + a, at(a) - e * depth(a)],
-    ];
-    s.plate(pts, f, 4, 18, 0.2);
-  };
-  jaw(-1, 2, 44, STEEL);
-  jaw(-1, 46, 88, half ? PRIMER : STEEL);
-  jaw(1, 2, 40, half ? PRIMER : STEEL);
-  if (!half) {
-    jaw(1, 42, 88, STEEL);
-    s.plate(
-      [
-        [right + 2, mid - hh * 0.72],
-        [right + 92, mid - 46],
-        [right + 96, mid - 22],
-        [right + 2, mid - 24],
-      ],
-      STEEL,
-      4,
-      16,
-      0.2,
-    );
-    s.plate(
-      [
-        [right + 2, mid + 24],
-        [right + 96, mid + 22],
-        [right + 92, mid + 46],
-        [right + 2, mid + hh * 0.72],
-      ],
-      STEEL,
-      4,
-      16,
-      0.2,
-    );
-  }
-
-  // --- the double hull round the decks: ribs first, plate over what is finished ------------------------------------
-  const top0 = iy - 30;
-  s.limb(
-    [
-      [ix - 8, top0 + 3, 3, 0],
-      [right + 8, top0 + 3, 3, 0],
-    ],
-    RIB,
-  );
-  s.limb(
-    [
-      [ix - 8, iy - 7, 2.4, 0],
-      [right + 4, iy - 7, 2.4, 0],
-    ],
-    RIB,
-  );
-  s.limb(
-    [
-      [ix - 8, bot + 8, 2.4, 0],
-      [right + 4, bot + 8, 2.4, 0],
-    ],
-    RIB,
-  );
-  const seg = 52;
-  const n = Math.ceil((iw + 16) / seg);
-  for (let i = 0; i <= n; i++) {
-    const x = Math.min(right + 4, ix - 8 + i * seg);
-    s.limb(
-      [
-        [x, top0, 2.6, 3],
-        [x, iy - 6, 2.6, 3],
-      ],
-      RIB,
-    );
-    if (i < n)
-      s.limb(
-        [
-          [x + 2, iy - 8, 1.3, 1],
-          [Math.min(right, x + seg) - 2, top0 + 5, 1.3, 1],
-        ],
-        RIB,
-      );
-  }
-  for (let i = 0; i < n; i++) {
-    const x0 = ix - 8 + i * seg;
-    const x1 = Math.min(right + 6, x0 + seg - 1);
-    if (x1 - x0 < 8) continue;
-    // the fore end carries the guns and is always plated
-    if (missing(i, 1) && i < n - 3 && i > 0) continue;
-    const f = half && hash(i, 2, 41) < 0.3 ? PRIMER : STEEL;
-    s.plate(
-      [
-        [x0, top0],
-        [x1, top0],
-        [x1, iy - 6],
-        [x0, iy - 6],
-      ],
-      f,
-      3,
-      8,
-      0.45,
-    );
-  }
-  // the aft bulkhead beside the lift
-  s.plate(
-    [
-      [ix - 16, top0],
-      [ix - 5, top0],
-      [ix - 5, bot + 12],
-      [ix - 16, bot + 12],
-    ],
-    STEEL,
-    3,
-    10,
-  );
-
-  // --- the stub of the tower: two decks and a scaffold where the rest will stand ------------------------------------
-  s.plate(
-    [
-      [ix + 6, top0],
-      [ix + 14, top0 - 20],
-      [ix + 118, top0 - 20],
-      [ix + 134, top0],
-    ],
-    STEEL,
-    3,
-    4,
-    0.2,
-  );
-  if (half) {
-    for (let k = 0; k < 4; k++)
-      s.limb(
-        [
-          [ix + 24 + k * 22, top0 - 20, 1.6, 2],
-          [ix + 24 + k * 22, top0 - 36 + (k % 2) * 4, 1.6, 2],
-        ],
-        RIB,
-      );
-    s.limb(
-      [
-        [ix + 20, top0 - 32, 1.4, 3],
-        [ix + 94, top0 - 32, 1.4, 3],
-      ],
-      RIB,
-    );
-  } else
-    s.plate(
-      [
-        [ix + 12, top0 - 20],
-        [ix + 18, top0 - 38],
-        [ix + 84, top0 - 38],
-        [ix + 98, top0 - 20],
-      ],
-      STEEL,
-      3,
-      4,
-      0.2,
-    );
-
-  // --- the deck guns: a low turret with twin barrels -----------------------------------------------------------------
-  for (const g of L.guns) {
-    const tx = g.x - 34;
-    const ty = g.y + 2;
-    s.plate(
-      [
-        [tx - 20, ty + 13],
-        [tx - 15, ty + 5],
-        [tx + 15, ty + 5],
-        [tx + 20, ty + 13],
-      ],
-      { ...STEEL, bias: -1 },
-      2,
-      12,
-    );
-    s.plate(
-      [
-        [tx - 16, ty + 6],
-        [tx - 12, ty - 8],
-        [tx + 8, ty - 9],
-        [tx + 18, ty - 1],
-        [tx + 16, ty + 6],
-      ],
-      STEEL,
-      3,
-      18,
-      0.4,
-    );
-    for (const dy of [-4, 1])
-      s.limb(
-        [
-          [tx + 14, ty + dy, 2, 16],
-          [g.x - 2, ty + dy, 1.7, 16],
-        ],
-        { ...STEEL, bias: -1 },
-      );
-    for (const dy of [-4, 1])
-      s.limb(
-        [
-          [g.x - 3, ty + dy, 2.5, 17],
-          [g.x, ty + dy, 2.5, 17],
-        ],
-        STEEL,
-      );
-  }
-
-  // --- the stern: the engine block, ribbed, and two bells -------------------------------------------------------------
-  s.plate(
-    [
-      [24, iy + 6],
-      [34, iy - 10],
-      [ix - 14, iy - 10],
-      [ix - 14, bot + 10],
-      [34, bot + 10],
-      [24, bot - 6],
-    ],
-    STEEL,
-    5,
-    6,
-    0.35,
-  );
-  for (let y = iy + 12; y < bot - 6; y += 11)
-    s.limb(
-      [
-        [36, y, 1.6, 12],
-        [ix - 26, y, 1.6, 12],
-      ],
-      { ...STEEL, bias: -1 },
-    );
-  for (const b of L.bells) {
-    s.plate(
-      [
-        [30, b.y - 20],
-        [8, b.y - 30],
-        [8, b.y + 30],
-        [30, b.y + 20],
-      ],
-      { ...STEEL, bias: -1 },
-      4,
-      14,
-      0.8,
-    );
-    s.limb(
-      [
-        [10, b.y - 28, 2, 18],
-        [8, b.y, 2, 20],
-        [10, b.y + 28, 2, 18],
-      ],
-      STEEL,
-    );
-  }
-
-  // --- the keel: the gallery, then the cryo strongbox under it ---------------------------------------------------------
-  const kTop = bot + 10;
-  s.plate(
-    [
-      [ix - 4, kTop],
-      [right + 6, kTop],
-      [right - 6, kTop + 40],
-      [ix + 10, kTop + 40],
-    ],
-    STEEL,
-    3,
-    8,
-    0.3,
-  );
-  s.plate(
-    [
-      [ix + 40, kTop + 40],
-      [right - 40, kTop + 40],
-      [right - 56, kTop + 62],
-      [ix + 58, kTop + 62],
-    ],
-    { ...STEEL, bias: -1 },
-    4,
-    6,
-    0.4,
-  );
-
-  const b = s.render();
-  detail(b, L, half, right, top0, kTop);
-  holes(b, wounds(L), stage, { shell: PLATE, inside: HULL });
-  // the cutaway's own box stays empty
-  for (let y = iy - DECK.padTop; y < bot; y++)
-    for (let x = ix; x < right; x++) if (y >= iy - 4 || x > ix) b.set(x, y, TRANSPARENT);
-  b.hline(ix - 1, right, iy - 5, OUTLINE);
+  emberWounds(o).forEach((w, i) => {
+    if (stage >= w.stage) b.blit(emberWound(o, half, i, stage) as PixelBuffer, w.x, w.y);
+  });
   return b;
 }
 
-function wounds(L: EmberBattleLayout): Wound[] {
-  const { x, y, w, h } = L.inner;
-  return [
-    [x + Math.round(w * 0.42), y - 24, 10, 1],
-    [x + w + 30, L.centre.y - Math.round(h * 0.44), 11, 1],
-    [52, y + Math.round(h * 0.5), 11, 1],
-    [x + Math.round(w * 0.7), y - 22, 12, 2],
-    [x + Math.round(w * 0.3), y + h + 40, 13, 2],
-    [44, y + 14, 12, 2],
-    [x + Math.round(w * 0.18), y - 22, 13, 3],
-    [x + Math.round(w * 0.78), y + h + 36, 15, 3],
-    [x + w + 20, L.centre.y + Math.round(h * 0.42), 13, 3],
+/** No texture is wider or higher than this: phones take 4096 and are happier well under it. */
+export const PIECE_MAX = 1536;
+/** The hull in rectangles round the cutaway's box, in the picture's px. */
+export function emberPieces(g: EmberGrid): Box[] {
+  const { w, h, inner } = emberBattleLayout(g);
+  const strips: Box[] = [
+    { x: 0, y: 0, w, h: inner.y },
+    { x: 0, y: inner.y, w: inner.x, h: inner.h },
+    { x: inner.x + inner.w, y: inner.y, w: w - inner.x - inner.w, h: inner.h },
+    { x: 0, y: inner.y + inner.h, w, h: h - inner.y - inner.h },
   ];
+  return strips.flatMap((s) => {
+    const nx = Math.ceil(s.w / PIECE_MAX);
+    const ny = Math.ceil(s.h / PIECE_MAX);
+    const pw = Math.ceil(s.w / nx);
+    const ph = Math.ceil(s.h / ny);
+    return Array.from({ length: nx * ny }, (_, i) => {
+      const dx = (i % nx) * pw;
+      const dy = Math.floor(i / nx) * ph;
+      return {
+        x: s.x + dx,
+        y: s.y + dy,
+        w: Math.min(pw, s.w - dx),
+        h: Math.min(ph, s.h - dy),
+      };
+    });
+  });
+}
+function crop(from: PixelBuffer, r: Box): PixelBuffer {
+  const b = new PixelBuffer(r.w, r.h);
+  for (let y = 0; y < r.h; y++) {
+    const at = (r.y + y) * from.w + r.x;
+    b.px.set(from.px.subarray(at, at + r.w), y * r.w);
+  }
+  return b;
+}
+export function emberPiece(g: EmberGrid, half: boolean, i: number): PixelBuffer | null {
+  const r = emberPieces(g)[i];
+  return r ? crop(fresh(g, half), r) : null;
 }
 
-/** Doors, lights, stencils, chalk marks and the bits the yard left on. */
-function detail(
-  b: PixelBuffer,
-  L: EmberBattleLayout,
-  half: boolean,
-  right: number,
-  top0: number,
-  kTop: number,
-): void {
-  const { x: ix, y: iy } = L.inner;
-  const onPlate = (x: number, y: number): boolean =>
-    PLATE.includes(b.get(x, y)) || RUST.includes(b.get(x, y));
-  // missile hatches: six square lids on the dorsal belt
-  for (let i = 0; i < 6; i++) {
-    const x = L.missiles.x - 28 + i * 11;
-    if (!onPlate(x + 3, top0 + 8)) continue;
-    b.rect(x, top0 + 6, 8, 8, OUTLINE);
-    b.rect(x + 1, top0 + 7, 6, 6, tn(PLATE, 2));
-    b.hline(x + 1, x + 6, top0 + 7, tn(PLATE, 4));
-    b.set(x + 3, top0 + 10, tn(HAZARD, 2));
-  }
-  // the gallery doors, numbered, banded in hazard orange
-  L.doors.forEach((d, i) => {
-    const x0 = d.x - 22;
-    const y0 = kTop + 6;
-    b.rect(x0 - 1, y0 - 1, 46, 26, OUTLINE);
-    b.rect(x0, y0, 44, 24, tn(HULL, 1));
-    b.rect(x0, y0, 44, 4, tn(HULL, 0));
-    for (let x = x0; x < x0 + 44; x++)
-      for (let y = 0; y < 3; y++) b.set(x, y0 + y, ((x + y) >> 2) % 2 ? tn(ORANGE, 3) : OUTLINE);
-    const label = `K-${String(i * 2 + 1).padStart(2, '0')}`;
-    stencil(b, label, d.x - (stencilWidth(label) >> 1), y0 + 6, tn(IVORY, 4));
-    b.hline(x0 + 4, x0 + 39, y0 + 19, tn(HULL, 4));
-    b.hline(x0 + 4, x0 + 39, y0 + 20, tn(HULL, 2));
-    for (const cx of [x0 + 10, x0 + 33]) b.vline(cx, y0 + 14, y0 + 18, tn(HULL, 3));
-    b.rect(x0 + 1, y0 + 12, 2, 2, tn(AMBER, 1));
-  });
-  // the sleepers' lights
-  for (let y = kTop + 45; y < kTop + 58; y += 4)
-    for (let x = ix + 60; x < right - 58; x += 4)
-      if (PLATE.includes(b.get(x, y)) && hash(x, y, 43) < 0.82)
-        b.set(x, y, tn(AMBER, hash(x, y, 44) < 0.2 ? 2 : 1));
-  // the tower: ports, the flame, the number
-  for (let x = ix + 62; x < ix + 112; x += 6)
-    b.rect(x, top0 - 14, 3, 3, tn(LAMP, hash(x, 1, 45) < 0.3 ? 1 : 2));
-  undyingFlame(b, ix + 22, top0 - 17, 13, { backing: tn(PLATE, 1) });
-  stencil(b, 'CV-77', ix + 38, top0 - 13, tn(IVORY, 5));
-  // rivets and seams on the belt, a chalked yard mark
-  for (let x = ix - 4; x < right + 4; x++) {
-    if (x % 6 === 0 && onPlate(x, top0 + 20)) b.set(x, top0 + 20, tn(PLATE, 2));
-  }
-  if (half) {
-    // the yard's hazard tape across the unfinished prow
-    for (let x = right + 6; x < right + 92; x++) {
-      const y = Math.round(L.centre.y - L.inner.h * 0.27 + Math.sin(x * 0.07) * 3);
-      if (b.get(x, y) === TRANSPARENT || HULL.includes(b.get(x, y))) {
-        b.set(x, y, (x >> 2) % 2 ? tn(HAZARD, 2) : OUTLINE);
-        b.set(x, y + 1, (x >> 2) % 2 ? tn(HAZARD, 1) : OUTLINE);
-      }
-    }
-    // cables hanging out of the open ribs
-    for (let i = 0; i < 5; i++) {
-      const cx = right + 20 + i * 15;
-      const y0 = L.centre.y + 22;
-      const len = 16 + ((i * 13) % 22);
-      for (let k = 0; k < len; k++) {
-        const x = cx + Math.round(Math.sin(k * 0.24 + i) * 2);
-        if (b.get(x, y0 + k) === TRANSPARENT) b.set(x, y0 + k, tn(i % 2 ? RUST : HULL, 3));
-      }
-      if (b.get(cx, y0 + len) === TRANSPARENT)
-        b.set(cx + Math.round(Math.sin(len * 0.24 + i) * 2), y0 + len, tn(HAZARD, 2));
-    }
-  }
-  // the barrel: a charge window along it, dark (the charge is drawn over it), a scorched lip
-  const D = L.dawnbreaker;
-  b.rect(right + 12, D.y - 3, 14, 6, OUTLINE);
-  b.rect(right + 38, D.y - 3, 14, 6, OUTLINE);
-  b.rect(right + 64, D.y - 3, 14, 6, OUTLINE);
-  b.rect(right + 90, D.y - 3, 10, 6, OUTLINE);
-  for (let y = -14; y <= 14; y++)
-    for (let x = 0; x < 6; x++)
-      if (x + Math.abs(y) / 5 < 6) b.set(D.x - 4 + x, D.y + y, x < 1 ? tn(EMBER, 0) : OUTLINE);
-  // running lights
-  b.rect(right + 98, D.y - 24, 2, 2, tn(ALERT, 2));
-  b.rect(30, iy - 6, 2, 2, tn(ALERT, 2));
-  b.rect(right + 10, top0 + 2, 2, 2, tn(VISOR, 3));
+/** Where she opens as she is hurt, and from which stage on; the box is that of its picture. */
+export function emberWounds(g: EmberGrid): (Box & { stage: number; r: number })[] {
+  const L = emberBattleLayout(g);
+  const { x, y, w, h } = L.inner;
+  const k = hullScale(h);
+  const bow = L.bow.x - x - w;
+  const spot = (px: number, py: number, r0: number, stage: number) => {
+    const r = Math.round(r0 * k);
+    const m = r * 3 + 12;
+    const x0 = Math.max(0, Math.round(px) - m);
+    const y0 = Math.max(0, Math.round(py) - m);
+    return { x: x0, y: y0, w: Math.min(L.w, Math.round(px) + m) - x0, h: Math.min(L.h, Math.round(py) + m) - y0, stage, r }; // prettier-ignore
+  };
+  return [
+    spot(x + w + bow * 0.31, y + h * 0.27, 15, 1),
+    spot(x - 80 * k, y + h * 0.3, 14, 1),
+    spot(x + w * 0.46, y - 74 * k, 10, 1),
+    spot(x + w + bow * 0.71, y + h * 0.42, 12, 2),
+    spot(x + w * 0.62, y + h + 44 * k, 13, 2),
+    spot(x + w * 0.05 + 230 * k, y - 122 * k, 13, 2),
+    spot(x + w + bow * 0.2, y + h * 0.86, 17, 3),
+    spot(x - 130 * k, y + h * 0.82, 17, 3),
+    spot(x + w * 0.36, y + h + 96 * k, 14, 3),
+  ];
 }
+/** One wound as it looks at a stage: only what it changes, or null before its time. */
+export function emberWound(
+  g: EmberGrid,
+  half: boolean,
+  i: number,
+  stage: number,
+): PixelBuffer | null {
+  const w = emberWounds(g)[i];
+  if (!w || stage < w.stage) return null;
+  const was = crop(fresh(g, half), w);
+  const now = new PixelBuffer(w.w, w.h);
+  now.px.set(was.px);
+  const at: Wound = [w.w >> 1, w.h >> 1, w.r, w.stage];
+  holes(now, [at], stage, { shell: PLATE, inside: HULL });
+  for (let j = 0; j < now.px.length; j++) if (now.px[j] === was.px[j]) now.px[j] = TRANSPARENT;
+  return now;
+}
+
+/** How tall a layer of Flak is hung: over and under the hull at the root of the bow. */
+export const flakHeight = (g: EmberGrid): number => emberBattleLayout(g).inner.h + 240;
 
 /** The Dawnbreaker's charge along the barrel, 0 (cold) .. 4 (ready), over `dawnbreaker`: its right middle is the muzzle. */
 export const DAWN_CHARGE_STEPS = 5;

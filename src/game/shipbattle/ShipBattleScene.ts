@@ -1,7 +1,7 @@
 /**
  * The battle screen (M4k part 2). The rules live in shared/shipbattle and are driven through `BattleSession`; this
  * scene draws `shipBattleView`, turns hands and keys into orders, and hands `{seed, log, result}` to its caller.
- * Three cameras keep the parts apart: space and the enemy, the Ember (panned and zoomed by the ship's own hand code),
+ * Three cameras keep the parts apart: space, the Ember (panned and zoomed by the ship's own hand code),
  * and on top what crosses between them and the controls.
  */
 import Phaser from 'phaser';
@@ -18,6 +18,7 @@ import {
   newCamera,
   stepCamera,
   zoomTo,
+  clampScroll,
   type Camera,
 } from '../colony/feel/camera';
 import { CarryView } from '../colony/feel/CarryView';
@@ -33,7 +34,9 @@ import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import { emberDawnbreaker, emberMuzzle } from './muzzles';
 import {
   battleKeys,
+  dropEmberHull,
   enemyDeathKeys,
+  flakHeight,
   iconKeys,
   jumpAt,
   jumpKeys,
@@ -58,6 +61,7 @@ import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
 import { ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
+import { between, roomsView, roomsZoom, wholeView } from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
 import type { WingField } from '../pixel/shipbattle/wing';
@@ -78,6 +82,8 @@ export interface ShipBattleData {
   saveKey?: string;
   /** Cast faces by person id (the setup names no one). */
   named?: Readonly<Record<string, string>>;
+  /** The Ember is half built, as in the opening. */
+  half?: boolean;
   onDone(handover: BattleHandover): void;
   /**
    * Called once the screen stands, for a story to teach over it: `scene.teach` holds hints, lines, barks and cards, and
@@ -111,6 +117,10 @@ export class ShipBattleScene extends Phaser.Scene {
   private emberCam!: Phaser.Cameras.Scene2D.Camera;
   private cam!: Camera;
   private steps: number[] = [];
+  /** The camera on its way by itself: over the whole ship as a battle opens, and out for the Dawnbreaker. */
+  private glide: { from: View; to: View; t: number; wait: number; ms: number } | null = null;
+  /** Where to go back to when the Dawnbreaker's shot is over, and in how long. */
+  private back: { view: View; after: number } | null = null;
   private shipInput!: ShipInput;
   private zoneObj!: Phaser.GameObjects.Zone;
   private crewArt!: CrewArt;
@@ -182,6 +192,11 @@ export class ShipBattleScene extends Phaser.Scene {
     this.held.clear();
     this.carriedId = null;
     this.teach.show(null);
+    this.glide = this.back = null;
+  }
+
+  private get half(): boolean {
+    return this.opts.half ?? false;
   }
 
   create(): void {
@@ -238,8 +253,8 @@ export class ShipBattleScene extends Phaser.Scene {
       this,
       [
         ...iconKeys(),
-        ...battleKeys({ enemy, cells: this.geo.cells, layers: this.geo.layers, half: true, flak: 2, screen: screens, layerHeight: 200 }), // prettier-ignore
-        ...Array.from({ length: 2 }, (_, l) => [0, 1, 2, 3].map((f) => shipbattleKeys.screen('flak', this.geo.hull.inner.h + 110, f, l))).flat(), // prettier-ignore
+        ...battleKeys({ enemy, cells: this.geo.cells, layers: this.geo.layers, half: this.half, flak: 2, screen: screens, layerHeight: 200 }), // prettier-ignore
+        ...Array.from({ length: 2 }, (_, l) => [0, 1, 2, 3].map((f) => shipbattleKeys.screen('flak', flakHeight(this.geo), f, l))).flat(), // prettier-ignore
       ],
       {
         slice: 24,
@@ -247,6 +262,7 @@ export class ShipBattleScene extends Phaser.Scene {
           loading.setText(t('shipbattle.ui.loading', { percent: Math.round((done / of) * 100) })),
       },
     );
+    dropEmberHull();
     if (!ok) return false;
     for (const p of setup.crew) {
       const room = setup.rooms.find((r) => r.id === p.roomId);
@@ -267,7 +283,7 @@ export class ShipBattleScene extends Phaser.Scene {
     const back = this.add.container(0, 0);
     back.add(this.add.image(0, 0, starField(this, Math.ceil(w), Math.ceil(h))).setOrigin(0, 0));
     this.opts.backdrop?.(this, back);
-    const vp = this.lay.ember;
+    const vp = this.lay.view;
     this.zoneObj = this.add.zone(vp.x, vp.y, vp.w, vp.h).setOrigin(0, 0).setInteractive();
     back.add(mute(this.zoneObj));
     this.enemy = new EnemyView(
@@ -283,7 +299,15 @@ export class ShipBattleScene extends Phaser.Scene {
         .filter((p) => this.session.setup.rooms.find((r) => r.id === p.roomId)?.type === 'quarters')
         .map((p) => p.id),
     );
-    this.ember = new EmberView(this, this.geo, this.view, this.crewArt, this.faces(), this.party);
+    this.ember = new EmberView(
+      this,
+      this.geo,
+      this.view,
+      this.crewArt,
+      this.faces(),
+      this.party,
+      this.half,
+    );
     this.carry = new CarryView(this, this.ember.layer);
     this.carried = this.add.image(0, 0, '__DEFAULT').setVisible(false);
     this.ember.overlay(this.carried);
@@ -316,9 +340,10 @@ export class ShipBattleScene extends Phaser.Scene {
     this.emberCam.setOrigin(0, 0);
     const topCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     topCam.setOrigin(0, 0).setZoom(DPR);
-    main.ignore([this.ember.layer, this.top]);
+    // the enemy is the nearer ship: what she hides of the Ember is plate, and her rooms can always be aimed at
+    main.ignore([this.enemy.layer, this.ember.layer, this.top]);
     this.emberCam.ignore([back, this.enemy.layer, this.top]);
-    topCam.ignore([back, this.enemy.layer, this.ember.layer]);
+    topCam.ignore([back, this.ember.layer]);
     // cards made later (the hover, the keys) belong to the top camera alone
     this.events.on('addedtoscene', this.onAdded, this);
     // and so do those already standing loose (the hover card)
@@ -331,7 +356,7 @@ export class ShipBattleScene extends Phaser.Scene {
       dialog: () => this.hud.cardOpen || this.keysCard.isOpen,
       camera: () => this.cam,
       world: () => ({ w: this.geo.hull.w, h: this.geo.hull.h }),
-      viewport: () => this.lay.ember,
+      viewport: () => this.lay.view,
       cover: () => NO_COVER,
       steps: () => this.steps,
       moved: () => this.applyCamera(),
@@ -432,31 +457,79 @@ export class ShipBattleScene extends Phaser.Scene {
   }
 
   private setupCameraSteps(): void {
-    const vp = this.lay.ember;
-    const g = this.geo.hull.inner;
-    const boxW = g.w + 80;
-    const boxH = g.h + 100;
-    const fit = Math.min(vp.w / boxW, vp.h / boxH);
-    // the ship whole where that stays readable, else near enough to read, and panned
-    // three decks on a short screen are seen whole rather than large
-    const floor = this.lay.kind === 'desktop' ? (this.geo.layers > 2 ? 0.5 : 0.62) : 0.55;
-    const open = Math.min(1.5, Math.max(floor, fit));
-    const least = Math.min(open, Math.max(0.3, fit));
-    this.steps = [...new Set([least, open, 0.75, 1, 1.5, 2])].filter((z) => z >= least).sort((a, b) => a - b); // prettier-ignore
-    this.cam = newCamera(this.openingView(open));
-    stepCamera(this.cam, 16, { w: this.geo.hull.w, h: this.geo.hull.h }, vp, this.steps, { still: true, held: false }); // prettier-ignore
+    const { hull, layers } = this.geo;
+    const all = wholeView(hull, this.lay.view);
+    const near = roomsZoom(hull, this.lay, layers);
+    this.steps = [all.zoom, ...[near, 0.75, 1, 1.5, 2].filter((z) => z >= all.zoom * 1.06)].sort((a, b) => a - b); // prettier-ignore
+    const rooms = this.roomsView();
+    this.cam = newCamera(rooms);
+    // the whole ship first, then in to her rooms; a tap or a key goes straight there
+    if (!reducedMotion() && !this.data.get('resumed') && near > all.zoom * 1.06) {
+      this.cam = newCamera(all);
+      this.glide = { from: all, to: rooms, t: 0, wait: 1300, ms: 1100 };
+      const skip = () => this.endGlide();
+      this.input.on('pointerdown', skip);
+      this.input.keyboard?.on('keydown', skip);
+      this.events.once('shutdown', () => {
+        this.input.off('pointerdown', skip);
+        this.input.keyboard?.off('keydown', skip);
+      });
+    }
     this.applyCamera();
   }
 
-  private openingView(zoom: number): View {
-    const vp = this.lay.ember;
-    const g = this.geo.hull.inner;
+  /** A view as the camera will let it stand: no further than the ship's edges. */
+  private clamped(v: View): View {
+    return clampScroll(v, { w: this.geo.hull.w, h: this.geo.hull.h }, this.lay.view);
+  }
+
+  private roomsView(): View {
+    const { hull, layers } = this.geo;
     const bridge = this.view.ember.rooms.find((r) => r.role === 'bridge');
-    let cx = g.x + g.w / 2 + 20;
-    const cy = g.y + g.h / 2 - 8;
-    // too wide to show whole: open on the Bridge and what is beside it
-    if (g.w * zoom > vp.w && bridge) cx = Math.max(g.x - 10 + vp.w / zoom / 2, spotX(this.geo, bridge.x * 100 + bridge.cells * 50)); // prettier-ignore
-    return { zoom, scrollX: cx - vp.w / zoom / 2, scrollY: cy - vp.h / zoom / 2 };
+    const focus = bridge ? spotX(this.geo, bridge.x * 100 + bridge.cells * 50) : null;
+    return this.clamped(roomsView(hull, this.lay, roomsZoom(hull, this.lay, layers), focus));
+  }
+
+  /** All of her, or her rooms: whichever is not on screen. */
+  private fitShip(): void {
+    const all = this.clamped(wholeView(this.geo.hull, this.lay.view));
+    const to = this.cam.view.zoom > all.zoom * 1.03 ? all : this.roomsView();
+    flyTo(this.cam, to, this.lay.view, reducedMotion());
+  }
+
+  /** The view goes where it was going, at once. */
+  private endGlide(): void {
+    if (!this.glide) return;
+    this.cam = newCamera(this.glide.to);
+    this.glide = null;
+    this.applyCamera();
+  }
+
+  private stepGlide(dt: number): void {
+    const g = this.glide;
+    if (g) {
+      if (g.wait > 0) g.wait -= dt;
+      else g.t += dt / g.ms;
+      this.cam.view = between(g.from, g.to, Math.min(1, g.t));
+      if (g.t >= 1) this.endGlide();
+    } else if (this.back) {
+      // a hand on the view keeps it
+      if (this.shipInput.holding || this.cam.zoom || this.cam.goal || this.held.size > 0)
+        this.back = null;
+      else if ((this.back.after -= dt) <= 0) {
+        this.glide = { from: this.cam.view, to: this.back.view, t: 0, wait: 0, ms: 600 };
+        this.back = null;
+      }
+    }
+  }
+
+  /** The Dawnbreaker speaks from between the jaws: if they are off the view, it opens to the whole ship for the shot. */
+  private watchDawn(): void {
+    const at = this.muzzle('dawnbreaker');
+    const vp = this.lay.view;
+    if (reducedMotion() || this.glide || this.shipInput.holding || at.x < vp.x + vp.w - 8) return;
+    this.back = { view: this.cam.view, after: 1900 };
+    this.glide = { from: this.cam.view, to: this.clamped(wholeView(this.geo.hull, vp)), t: 0, wait: 0, ms: 420 }; // prettier-ignore
   }
 
   private applyCamera(): void {
@@ -473,13 +546,13 @@ export class ShipBattleScene extends Phaser.Scene {
   /** Ember art px to the screen. */
   private project(x: number, y: number): Point {
     const v = this.cam.view;
-    const vp = this.lay.ember;
+    const vp = this.lay.view;
     return { x: vp.x + (x - v.scrollX) * v.zoom, y: vp.y + (y - v.scrollY) * v.zoom };
   }
 
   private toWorld(x: number, y: number): Point {
     const v = this.cam.view;
-    const vp = this.lay.ember;
+    const vp = this.lay.view;
     return { x: (x - vp.x) / v.zoom + v.scrollX, y: (y - vp.y) / v.zoom + v.scrollY };
   }
 
@@ -492,9 +565,17 @@ export class ShipBattleScene extends Phaser.Scene {
   lookAt(roomId: string): void {
     const r = this.ember.roomRect(roomId);
     if (!r) return;
-    const vp = this.lay.ember;
+    const vp = this.lay.view;
+    const own = this.lay.ember;
     const z = this.cam.view.zoom;
-    goTo(this.cam, { zoom: z, scrollX: r.x + r.w / 2 - vp.w / z / 2, scrollY: r.y + r.h / 2 - vp.h / z / 2 }, reducedMotion()); // prettier-ignore
+    this.endGlide();
+    goTo(this.cam, { zoom: z, scrollX: r.x + r.w / 2 - vp.w / z / 2, scrollY: r.y + r.h / 2 - (own.y + own.h / 2 - vp.y) / z }, reducedMotion()); // prettier-ignore
+  }
+
+  /** Where a tug puts its nose, on the screen as it stands. */
+  tugPoint(): Point & { zoom: number } {
+    const { push } = this.geo.hull;
+    return { ...this.project(push.x, push.y), zoom: this.cam.view.zoom };
   }
 
   // --- the frame -------------------------------------------------------------------------------------------------
@@ -538,8 +619,9 @@ export class ShipBattleScene extends Phaser.Scene {
   private drawCameraAndInput(dt: number): void {
     const dx = (this.held.has('d') ? 1 : 0) - (this.held.has('a') ? 1 : 0);
     const dy = (this.held.has('s') ? 1 : 0) - (this.held.has('w') ? 1 : 0);
+    this.stepGlide(dt);
     drive(this.cam, dx, dy, dt, reducedMotion());
-    stepCamera(this.cam, dt, { w: this.geo.hull.w, h: this.geo.hull.h }, this.lay.ember, this.steps, { still: reducedMotion(), held: this.shipInput.holding }); // prettier-ignore
+    if (!this.glide) stepCamera(this.cam, dt, { w: this.geo.hull.w, h: this.geo.hull.h }, this.lay.view, this.steps, { still: reducedMotion(), held: this.shipInput.holding }); // prettier-ignore
     this.emberShake = Math.max(0, this.emberShake - dt * 0.028);
     this.applyCamera();
     this.shipInput.update();
@@ -720,15 +802,15 @@ export class ShipBattleScene extends Phaser.Scene {
 
   private drawArrows(): void {
     const vp = this.lay.ember;
-    const v = this.cam.view;
     const ways = this.ways;
     for (const w of ways) w.length = 0;
     for (const room of this.view.ember.rooms) {
       const trouble = room.warned !== null || room.lance ? 'incoming' : room.fire > 0 ? 'fire' : room.boarders > 0 ? 'boarders' : room.breach > 0 ? 'breach' : null; // prettier-ignore
       const r = this.ember.roomRect(room.id);
       if (!trouble || !r || this.hud.cardOpen) continue;
-      const cx = (r.x + r.w / 2 - v.scrollX) * v.zoom;
-      const cy = (r.y + r.h / 2 - v.scrollY) * v.zoom;
+      const at = this.project(r.x + r.w / 2, r.y + r.h / 2);
+      const cx = at.x - vp.x;
+      const cy = at.y - vp.y;
       // the middle of the room is off the view
       if (cx >= 6 && cx <= vp.w - 6 && cy >= 6 && cy <= vp.h - 6) continue;
       const way = cx < 6 ? 0 : cx > vp.w - 6 ? 1 : cy < 6 ? 2 : 3;
@@ -752,7 +834,7 @@ export class ShipBattleScene extends Phaser.Scene {
     if (line && !this.hud.cardOpen) {
       const said = t(line.textKey, line.vars);
       // over the fight, clear of the controls, and it takes no press
-      const foot = this.lay.kind === 'desktop' ? vp.y + vp.h - 4 : (this.hud.actionsRect?.y ?? vp.y + vp.h) - 4; // prettier-ignore
+      const foot = this.lay.kind === 'desktop' ? (this.hud.ordersTop ?? vp.y + vp.h) - 4 : (this.hud.actionsRect?.y ?? vp.y + vp.h) - 4; // prettier-ignore
       this.overlay.line(
         line.speakerKey ? t('shipbattle.ui.line', { who: t(line.speakerKey), said }) : said,
         x,
@@ -1100,7 +1182,7 @@ export class ShipBattleScene extends Phaser.Scene {
   }
 
   private targetAt(x: number, y: number): Target {
-    const vp = this.lay.ember;
+    const vp = this.lay.view;
     if (x < vp.x || y < vp.y || x > vp.x + vp.w || y > vp.y + vp.h)
       return { kind: 'empty', id: '' };
     const p = this.toWorld(x, y);
@@ -1322,12 +1404,11 @@ export class ShipBattleScene extends Phaser.Scene {
       else if (key === 'm') this.menu();
       else if (key === '?') this.keys();
       else if (key === 'n') this.nextPerson(e.shiftKey ? -1 : 1);
-      else if (key === 'f' || key === 'Home')
-        flyTo(this.cam, this.openingView(this.steps.find((z) => z >= 0.5) ?? 1), this.lay.ember, reducedMotion()); // prettier-ignore
+      else if (key === 'f' || key === 'Home') this.fitShip();
       else if (key === 'q' || key === '-' || key === 'e' || key === '+' || key === '=') {
         const dir = key === 'q' || key === '-' ? -1 : 1;
         const list = dir > 0 ? this.steps.filter((z) => z > this.cam.view.zoom * 1.01) : this.steps.filter((z) => z < this.cam.view.zoom * 0.99).reverse(); // prettier-ignore
-        const vp = this.lay.ember;
+        const vp = this.lay.view;
         if (list[0]) zoomTo(this.cam, list[0], vp.x + vp.w / 2, vp.y + vp.h / 2, this.steps);
       } else if (key === 'Escape') {
         if (this.carriedId) this.shipInput.cancel();
@@ -1432,6 +1513,7 @@ export class ShipBattleScene extends Phaser.Scene {
       if (e.type === 'shot_fired') {
         const info = this.shotInfo.get(e.shot);
         const weapon = info?.weapon ?? '';
+        if (e.kind === 'dawnbreaker' && e.side !== 'enemy') this.watchDawn();
         if (e.side === 'enemy') {
           cue('fire.enemy');
           cue('warn.incoming');
@@ -1566,6 +1648,8 @@ export class ShipBattleScene extends Phaser.Scene {
       wait = 1800;
     } else if (result === 'escaped' || result === 'broke_off') {
       this.jumping = 0;
+      // she is seen whole as she goes
+      if (!reducedMotion()) flyTo(this.cam, this.clamped(wholeView(this.geo.hull, this.lay.view)), this.lay.view, false); // prettier-ignore
       wait = (reducedMotion() ? JUMP_STILL_MS : JUMP_MS) + 300;
     }
     this.endAt = wait;
@@ -1576,14 +1660,15 @@ export class ShipBattleScene extends Phaser.Scene {
     const before = jumpAt(this.jumping, reducedMotion());
     this.jumping += dt;
     const m = jumpAt(this.jumping, reducedMotion());
-    this.ember.layer.setPosition(m.dx, 0).setVisible(m.ship);
+    this.ember.layer.setPosition((m.dx * this.geo.hull.w) / 1000, 0).setVisible(m.ship);
+    this.ember.spool = m.spool;
     if (m.white && !before.white) this.fx.flash();
     const key = m.rift === null ? '' : shipbattleKeys.jump(m.rift);
     if (!key || !ensureBattleTexture(this, key)) {
       this.rift.setVisible(false);
       return;
     }
-    const at = this.project(this.geo.hull.w - 40, this.geo.hull.centre.y);
+    const at = this.project(this.geo.hull.bow.x + 20, this.geo.hull.bow.y);
     this.rift
       .setTexture(key)
       .setOrigin(RIFT.ax / RIFT.w, RIFT.ay / RIFT.h)

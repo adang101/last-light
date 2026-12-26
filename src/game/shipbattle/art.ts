@@ -5,7 +5,7 @@
 import type Phaser from 'phaser';
 import { toCanvas } from '../pixel/canvas';
 import type { PixelBuffer } from '../pixel/buffer';
-import { emptyCell, liftShaft } from '../pixel/ship/cells';
+import { emptyCell, liftShaft, slab } from '../pixel/ship/cells';
 import { breach, fire, wrecked } from '../pixel/ship/overlays';
 import { boarders } from '../pixel/ship/defense';
 
@@ -15,6 +15,7 @@ const NEAREST = 1;
 export const KEY = {
   cell: 'battle.cell',
   lift: 'battle.lift',
+  slab: 'battle.slab',
   fire: (f: number) => `battle.fire.${f}`,
   breach: (f: number) => `battle.breach.${f}`,
   boarders: (f: number) => `battle.boarders.${f}`,
@@ -33,6 +34,7 @@ export const BOARDER_FRAMES = 4;
 export function prepareCutaway(scene: Phaser.Scene, widths: readonly number[]): void {
   add(scene, KEY.cell, emptyCell);
   add(scene, KEY.lift, liftShaft);
+  add(scene, KEY.slab, slab);
   for (let f = 0; f < FIRE_FRAMES; f++) add(scene, KEY.fire(f), () => fire(f));
   for (let f = 0; f < BREACH_FRAMES; f++) add(scene, KEY.breach(f), () => breach(f));
   for (let f = 0; f < BOARDER_FRAMES; f++) add(scene, KEY.boarders(f), () => boarders(f));

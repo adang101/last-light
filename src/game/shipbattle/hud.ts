@@ -591,16 +591,18 @@ export class Hud {
 
   private drawEnemyWeapons(model: HudModel): void {
     const head = this.words('e.head', 13, '#93a0aa');
-    this.put(head, this.lay.kind === 'desktop' ? t('shipbattle.ui.enemy_weapons') : '').setPosition(10, this.lay.enemy.y + 6); // prettier-ignore
+    this.put(head, this.lay.kind === 'desktop' ? t('shipbattle.ui.enemy_weapons') : '').setPosition(this.lay.enemy.x + this.lay.enemy.w + 4, this.lay.enemy.y + 6); // prettier-ignore
     const { enemy, kind } = this.lay;
     const list = model.enemyWeapons;
     const s = Math.min(textScale(), 1.4);
     const short = this.lay.weapons.h < 140 * s;
     // on a wide screen there is room to grow with the words; in a narrow box they are shrunk to fit
     const h = (kind === 'desktop' ? (short ? 34 : 42) : 30) * (kind === 'desktop' ? s : Math.min(s, 1.1)); // prettier-ignore
-    // on a wide screen they stand in the open space left of the enemy, clear of the ship below
+    // on a wide screen they stand beside her, at the edge: the other side is the Ember's tower
     const column = kind === 'desktop';
-    const w = column ? Math.min(280 * s, enemy.x - 24) : (enemy.w - 8) / Math.max(1, list.length);
+    const w = column
+      ? this.lay.top.w - enemy.x - enemy.w - 4
+      : (enemy.w - 8) / Math.max(1, list.length);
     for (let i = 0; i < 4; i++) {
       const m = list[i];
       const title = this.words(`e.title.${i}`, kind === 'desktop' ? 14 : 11, '#c9d4e4');
@@ -610,7 +612,7 @@ export class Hud {
         detail.setVisible(false);
         continue;
       }
-      const x = column ? 10 : enemy.x + 4 + w * i;
+      const x = column ? enemy.x + enemy.w + 4 : enemy.x + 4 + w * i;
       const y = column ? enemy.y + 26 + i * (h + (short ? 2 : 5)) : enemy.y + enemy.h - 2;
       this.g.fillStyle(m.urgent ? 0x4a1410 : 0x0d111e, 0.95).fillRect(x, y, w - 4, h);
       this.g.lineStyle(m.urgent ? 2 : 1, m.urgent ? 0xff6a55 : 0x31405e, 1).strokeRect(x, y, w - 4, h); // prettier-ignore
@@ -672,6 +674,12 @@ export class Hud {
   get actionsRect(): Rect | null {
     const b = this.actionBack;
     return this.actionSig && b.input?.enabled ? { x: b.x, y: b.y, w: b.width, h: b.height } : null;
+  }
+
+  /** Where the orders' row begins now, words or buttons, or null when there is none. */
+  get ordersTop(): number | null {
+    const m = this.model;
+    return m && (m.prompt !== '' || m.actions.length > 0) ? this.actionBack.y : null;
   }
 
   /** Why an order was refused, or what just happened: a few seconds over the enemy's foot. */

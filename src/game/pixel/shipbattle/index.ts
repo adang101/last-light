@@ -6,7 +6,8 @@
  *   enemies  `enemyDesign(id)`: size, room openings, muzzles, moving parts, idle bob; stack: parts behind, hull, five rooms
  *            (each at its spot less LIP), parts in front; marks and fires at the spot less MARK_PAD; the death alone,
  *            at the ship's corner less DEATH_PAD
- *   Ember    `emberBattleLayout({cells, layers})`: where the cutaway goes, muzzles, bells, gallery doors
+ *   Ember    `emberBattleLayout({cells, layers})`: where the cutaway goes, muzzles, bells, gallery doors;
+ *            `emberPieces` and `emberWounds`: the hull in parts round the rooms, and what opens as she is hurt
  *   effects  `FX[name]`: size, anchor, frames, ms a frame, whether it cycles, still; `fxAt(name, ms, reduced)`
  *   timelines (pure): `wingPlace`, `jumpAt`, `slipLamps`, `shotArt`
  *
@@ -22,7 +23,16 @@ import {
   type BattleIconSize,
 } from '../icons/battleIcons';
 import { CARD_IDS, cardArt, type CardId } from './cards';
-import { DAWN_CHARGE_STEPS, dawnCharge, emberBattleHull, type EmberGrid } from './emberHull';
+import {
+  DAWN_CHARGE_STEPS,
+  dawnCharge,
+  emberBattleHull,
+  emberPiece,
+  emberPieces,
+  emberWound,
+  emberWounds,
+  type EmberGrid,
+} from './emberHull';
 import { ENEMY_ART_IDS, HULL_STAGES, type EnemyArtId, type EnemyDesign } from './enemy';
 import {
   DEATH_FRAMES,
@@ -92,6 +102,12 @@ export const shipbattleKeys = {
   death: (id: EnemyArtId, frame: number) => `shipbattle.enemy.${id}.death.${frame}`,
   ember: (g: EmberGrid, stage: number, half = true) =>
     `shipbattle.ember.hull.${g.cells}.${g.layers}.${stage}.${half ? 'half' : 'whole'}`,
+  /** One of `emberPieces`, unhurt. */
+  piece: (g: EmberGrid, i: number, half: boolean) =>
+    `shipbattle.ember.piece.${g.cells}.${g.layers}.${i}.${half ? 'half' : 'whole'}`,
+  /** One of `emberWounds` as it looks at a stage. */
+  wound: (g: EmberGrid, i: number, stage: number, half: boolean) =>
+    `shipbattle.ember.wound.${g.cells}.${g.layers}.${i}.${half ? 'half' : 'whole'}.${stage}`,
   charge: (step: number, frame: number) => `shipbattle.ember.charge.${step}.${frame}`,
   fx: (name: FxName, frame: number) => `shipbattle.fx.${name}:${frame}`,
   screen: (kind: ScreenKind, h: number, frame: number, layer: number) =>
@@ -181,6 +197,13 @@ export function shipbattleArt(key: string): PixelBuffer | null {
       }
       const cells = whole(b, 24);
       const layers = whole(c, 24);
+      if (cells && layers && (a === 'piece' || a === 'wound')) {
+        const i = whole(d, 99);
+        const s = whole(rest.split('.')[5], HULL_STAGES - 1);
+        if (i === null || (e !== 'half' && e !== 'whole')) return null;
+        if (a === 'piece') return emberPiece({ cells, layers }, e === 'half', i);
+        return s === null ? null : emberWound({ cells, layers }, e === 'half', i, s);
+      }
       const stage = whole(d, HULL_STAGES - 1);
       return a === 'hull' && cells && layers && stage !== null
         ? emberBattleHull({ cells, layers, stage, half: e === 'half' })
@@ -297,7 +320,12 @@ export function battleKeys(o: BattleArtNeed): string[] {
   const K = shipbattleKeys;
   return [
     ...enemyKeys(o.enemy),
-    ...range(HULL_STAGES).map((s) => K.ember(o, s, o.half)),
+    ...emberPieces(o).map((_, i) => K.piece(o, i, o.half)),
+    ...emberWounds(o).flatMap((w, i) =>
+      range(HULL_STAGES)
+        .filter((s) => s >= w.stage)
+        .map((s) => K.wound(o, i, s, o.half)),
+    ),
     ...range(DAWN_CHARGE_STEPS).flatMap((s) => range(2).map((f) => K.charge(s, f))),
     ...battleFxNames(o.enemy).flatMap((n) => range(FX[n].frames).map((f) => K.fx(n, f))),
     ...range(o.flak).flatMap((l) =>

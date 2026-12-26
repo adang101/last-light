@@ -6,7 +6,7 @@ import type Phaser from 'phaser';
 import type { ColonyState } from '../../shared/colony';
 import { openingBattleSetup, openingSeed, type ShipStep } from '../../shared/campaign/opening';
 import type { LoggedOrder } from '../../shared/shipbattle';
-import { iconKeys, battleKeys, shipbattleKeys } from '../pixel/shipbattle';
+import { iconKeys, battleKeys, shipbattleKeys, TUG } from '../pixel/shipbattle';
 import { fullName, roomName } from '../colony/colonyText';
 import { viewSize } from '../ui/display';
 import { ensureBattleTexture, prepareBattleArt } from '../shipbattle/battleArt';
@@ -53,12 +53,16 @@ function harbour(scene: ShipBattleScene, back: Phaser.GameObjects.Container): ()
       .setAlpha(0.6),
   );
   const tug = image(shipbattleKeys.tug(0));
-  tug?.setOrigin(1, 0.5).setScale(1);
+  tug?.setOrigin(TUG.ax / TUG.w, TUG.ay / TUG.h);
   return () => {
     const p = scene.session.state.jump / 18500;
     // the dock slides astern; the tug pushes until 70%
     towers.forEach((o, i) => o?.setX(i * w + (i === 0 ? -1 : 1) * p * w * 0.4));
-    tug?.setVisible(p >= 0.1 && p < 0.7).setPosition(Math.max(60, w * 0.16), h * 0.42);
+    const at = scene.tugPoint();
+    tug
+      ?.setVisible(p >= 0.1 && p < 0.7)
+      .setPosition(at.x, at.y)
+      .setScale(at.zoom);
   };
 }
 
@@ -84,6 +88,7 @@ export function fightOpeningBattle(
     seed,
     saveKey: `lastlight.opening.${battle}.${slot}.${s.seed}`,
     named,
+    half: true,
     ...(battle === 'escape' ? { backdrop: (scene, back) => (tick = harbour(scene, back)) } : {}),
     onReady: (scene) => {
       const session = scene.session;
