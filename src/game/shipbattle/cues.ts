@@ -29,6 +29,7 @@ export type Cue =
   | 'wing.lost'
   | 'lance.warning'
   | 'enemy.killed'
+  | 'enemy.mended'
   | 'end.won'
   | 'end.escaped'
   | 'end.broke_off'

@@ -101,6 +101,10 @@ describe('i18n', () => {
       role: 'Role',
       hull: 1,
       posts: 1,
+      systems: 'Guns',
+      said: 'Words',
+      arrow: '>',
+      more: '',
       // the probe wreck (M4g)
       trust: 1,
       of: 1,

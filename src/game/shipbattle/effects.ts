@@ -149,10 +149,29 @@ export class Effects {
   }
 
   word(text: string, at: Point, color = '#ffffff'): void {
+    const { x } = at;
+    let { y } = at;
+    // the same word just said here is not said again
+    for (const o of this.words) {
+      if (o.text.visible && o.t < 500 && o.text.text === text && Math.abs(o.text.x - x) < 40 && Math.abs(o.text.y - y) < 40) return; // prettier-ignore
+    }
     const w = this.words[this.nextWord]!;
     this.nextWord = (this.nextWord + 1) % this.words.length;
+    w.text.setText(text).setColor(color).setVisible(false);
+    // and one that would lie on another stands below it
+    for (let tries = 0; tries < 5; tries++) {
+      const hit = this.words.find(
+        (o) =>
+          o !== w &&
+          o.text.visible &&
+          Math.abs(o.text.x - x) < (o.text.width + w.text.width) / 2 &&
+          Math.abs(o.text.y - y) < (o.text.height + w.text.height) / 2,
+      );
+      if (!hit) break;
+      y = hit.text.y + Math.ceil((hit.text.height + w.text.height) / 2) + 1;
+    }
     w.t = 0;
-    w.text.setText(text).setColor(color).setPosition(at.x, at.y).setVisible(true).setAlpha(1);
+    w.text.setPosition(x, y).setVisible(true).setAlpha(1);
   }
 
   /** The Dawnbreaker's light on the whole screen: one wash, never a flicker. */

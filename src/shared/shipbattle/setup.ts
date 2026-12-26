@@ -103,6 +103,7 @@ export function shipBattleSetup(
       roomId: room.id,
       soldier,
       worth: worthOf(c, room),
+      ...(c.named ? { named: c.named } : {}),
     });
   }
   const hullMax = HULL;

@@ -2,16 +2,18 @@
  * The read model of a battle: everything a screen draws comes from here. It never changes the state. What the sensors
  * do not show is absent, so a screen cannot draw it by mistake.
  */
-import { EMBER_WEAPONS, FULL, SYSTEM_MAX } from '../../data/shipbattle/balance';
+import { EMBER_WEAPONS, FULL, INJURED_BELOW, SYSTEM_MAX } from '../../data/shipbattle/balance';
 import { orderError } from './orders';
 import {
   arrived,
   availablePips,
+  bridgeHands,
   bridgeState,
   condition,
   crewAt,
   enemyDef,
   enemyEvasion,
+  enemyRate,
   enemyScreenMax,
   evasion,
   flakMax,
@@ -35,6 +37,8 @@ export interface ShotView {
   /** 0 as it leaves to 1 as it lands. */
   progress: number;
   ticksLeft: number;
+  /** Ticks from leaving to landing. */
+  flight: number;
 }
 
 const share = (n: number, of: number): number => (of <= 0 ? 0 : Math.max(0, Math.min(1, n / of)));
@@ -51,6 +55,7 @@ export function shipBattleView(s: ShipBattleState) {
     target: x.target,
     progress: share(s.tick - x.fired, x.lands - x.fired),
     ticksLeft: x.lands - s.tick,
+    flight: x.lands - x.fired,
   }));
   return {
     tick: s.tick,
@@ -71,6 +76,8 @@ export function shipBattleView(s: ShipBattleState) {
           x: r.x,
           cells: r.cells,
           integrity: r.integrity / FULL,
+          /** As the battle opened. */
+          startIntegrity: r.startIntegrity / FULL,
           wrecked: r.wrecked,
           working: condition(r),
           fire: r.fire / FULL,
@@ -93,6 +100,10 @@ export function shipBattleView(s: ShipBattleState) {
         soldier: p.soldier,
         health: p.health / FULL,
         down: p.down,
+        /** Went down at some point; `injured`: they leave the battle hurt. */
+        hurt: p.hurt,
+        injured: p.hurt || p.health < INJURED_BELOW,
+        ...(p.named ? { named: p.named } : {}),
         /** Cells from the first column (the lift is at -0.5) and decks from the surface row. */
         x: p.px / 100,
         y: p.py / 100,
@@ -113,6 +124,7 @@ export function shipBattleView(s: ShipBattleState) {
         rate: jumpRate(s, power),
         secondsLeft: jumpRate(s, power) > 0 ? Math.ceil((def.jump - s.jump) / jumpRate(s, power) / 10) : null, // prettier-ignore
         bridge: bridgeState(s),
+        hands: bridgeHands(s),
         shown: !def.script,
       },
       weapons: s.weapons.map((w, i) => {
@@ -127,7 +139,14 @@ export function shipBattleView(s: ShipBattleState) {
           powered: weaponPowered(w.id, power),
         };
       }),
-      wing: { aboard: s.wingAboard, craft: s.wing, launched: s.wingAt !== null },
+      wing: {
+        aboard: s.wingAboard,
+        craft: s.wing,
+        launched: s.wingAt !== null,
+        launchedAt: s.wingAt,
+      },
+      /** The rooms the ambush's lances are about to strike. */
+      lanceRooms: [...s.lanceRooms],
       canBreakOff: orderError(s, { type: 'break_off' }) === null,
       breakingOff: s.breakOffAt === null ? null : Math.max(0, s.breakOffAt - s.tick),
     },
@@ -154,6 +173,8 @@ export function shipBattleView(s: ShipBattleState) {
           id: d.id,
           kind: d.kind,
           from: d.from,
+          /** Percent of its full speed it charges at. */
+          rate: enemyRate(s, d.from),
           ...(sensors > 0 ? { charge: share(w.charge, d.charge * 10) } : {}),
           ...(sensors > 1 ? { nextTarget: w.target } : {}),
         };

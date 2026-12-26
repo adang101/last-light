@@ -407,6 +407,35 @@ async function phone() {
     await page.waitForTimeout(300);
   };
   await shot(page, 'phone-opening');
+  // two fingers: out, then in again
+  {
+    const vp = await page.evaluate(() => window.__battle.lay.ember);
+    const mid = { x: vp.w / 2, y: vp.y + vp.h / 2 };
+    const pair = (d) => [
+      { x: mid.x - d, y: mid.y, id: 1 },
+      { x: mid.x + d, y: mid.y, id: 2 },
+    ];
+    const zoom = () => page.evaluate(() => window.__battle.cam.view.zoom);
+    const pinch = async (from, to) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pair(from)[0]] }); // prettier-ignore
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pair(from) });
+      for (let i = 1; i <= 6; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pair(from + ((to - from) * i) / 6) }); // prettier-ignore
+        await page.waitForTimeout(40);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await settled(page);
+    };
+    const z0 = await zoom();
+    await pinch(150, 50);
+    const z1 = await zoom();
+    await pinch(50, 160);
+    const z2 = await zoom();
+    check(z1 < z0 && z2 > z1 && (await read(page)).log.length === 0, 'phone: pinch zooms out and in, giving no order', `${z0} ${z1} ${z2}`); // prettier-ignore
+    // the F key shows the ship as she opened
+    await page.keyboard.press('f');
+    await settled(page);
+  }
   await tap(await where.control(page, 'weapon:missiles'));
   await shot(page, 'phone-aiming');
   await tap(await where.enemy(page, 1));
@@ -570,9 +599,86 @@ async function resume() {
   );
 }
 
+// --- the opening's lessons: spare Power, plain words, the drive, what their rooms do, cards and barks ----------------
+async function lessons() {
+  const { page } = await open('shipBattle=pale_cutter&ship=normal&seed=3', { width: 1280, height: 720 }, false); // prettier-ignore
+  const words = () =>
+    page.evaluate(() => {
+      const s = window.__battle;
+      const of = (id) => s.hud.texts.get(id);
+      const shown = (id) => (of(id)?.visible ? of(id).text : '');
+      return {
+        free: shown('power.head'),
+        lit: s.hud.model.powerTakers,
+        prompt: shown('prompt'),
+        gun: shown('w.state.gun_star'),
+        drive: shown('drive.value'),
+        note: shown('drive.note'),
+        rate: s.view.ember.jump.rate,
+      };
+    });
+  let w = await words();
+  check(
+    w.free === 'Power: 1 free' && w.lit.includes('guns') && /1 Power free/.test(w.prompt),
+    'spare Power is lit, pulses and is said on the paused opening',
+    JSON.stringify(w),
+  );
+  check(w.gun === 'Guns need 2 Power', 'an unpowered gun says which system needs Power', w.gun);
+  check(/\d:\d\d/.test(w.drive) && /Reactor/.test(w.note), 'the drive says how long and why', `${w.drive} ${w.note}`); // prettier-ignore
+  await page.keyboard.press('x');
+  await page.waitForTimeout(200);
+  w = await words();
+  check(w.lit.length === 0 && !/free: tap|Power free/.test(w.prompt), 'and it goes once the pip is used', JSON.stringify(w)); // prettier-ignore
+
+  const before = w.rate;
+  const move = await page.evaluate(() => {
+    const s = window.__battle;
+    const bridge = s.view.ember.rooms.find((r) => r.role === 'bridge');
+    const to = s.view.ember.rooms.find((r) => r.type === 'quarters');
+    return s.order({ type: 'move', personId: bridge.crewIds[0], roomId: to.id });
+  });
+  await page.waitForTimeout(300);
+  w = await words();
+  check(move && w.rate < before && /Bridge/.test(w.note), 'taking the Bridge crew away is seen on the drive', `${before} to ${w.rate}: ${w.note}`); // prettier-ignore
+
+  await page.keyboard.press('1');
+  const guns = await where.enemy(page, 1);
+  await page.mouse.move(guns.x, guns.y, { steps: 3 });
+  await page.waitForTimeout(250);
+  const card = await page.evaluate(() => window.__battle.hoverCard.title_);
+  check(/^Guns/.test(card) && /half as fast/.test((await words()).prompt), 'pointing at their room says what hitting it does', card); // prettier-ignore
+  await shot(page, 'desktop-effect');
+  await page.mouse.click(guns.x, guns.y);
+
+  await page.evaluate(() => {
+    window.__battle.teach.hold({ titleKey: 'shipbattle.ui.menu_title', bodyKey: 'shipbattle.ui.menu_body', buttonKey: 'shipbattle.ui.back' }); // prettier-ignore
+    window.__battle.session.paused = false;
+  });
+  await page.waitForTimeout(300);
+  const tick = (await read(page)).tick;
+  await page.waitForTimeout(500);
+  check((await read(page)).tick === tick, 'a teaching card holds the clock');
+  await shot(page, 'desktop-card');
+  const back = await page.evaluate(() => {
+    let found = null;
+    const walk = (o) => {
+      if (o.label?.text === 'Back to the fight') found = { x: o.x, y: o.y };
+      o.list?.forEach(walk);
+    };
+    window.__battle.children.list.forEach(walk);
+    return found;
+  });
+  await page.mouse.click(back.x, back.y);
+  await page.evaluate(() => window.__battle.teach.say({ textKey: 'shipbattle.ui.retarget', speakerKey: 'name.wren', bark: true })); // prettier-ignore
+  await page.waitForTimeout(400);
+  const bark = await page.evaluate(() => window.__battle.overlay.lineText.visible && window.__battle.overlay.lineText.text); // prettier-ignore
+  check(/^Wren: /.test(bark || ''), 'a bark is shown over the fight, and the card is gone', bark);
+  await shot(page, 'desktop-bark');
+}
+
 const started = Date.now();
 await Promise.all(
-  [desktop, phone, resume].map((part) =>
+  [desktop, phone, resume, lessons].map((part) =>
     part().catch((e) => check(false, `${part.name} stopped`, e.message.split('\n')[0])),
   ),
 );

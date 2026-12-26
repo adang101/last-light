@@ -28,10 +28,11 @@ import { DAWN_CHARGE, DAWN_CHARGE_STEPS } from '../pixel/shipbattle/emberHull';
 import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
 import { reducedMotion, loopFrame, wave } from '../motion';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import type { RoomTypeId, Tier } from '../../shared/colony/types';
 import { cellBox, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
+import { BEAT_MS, HURRY_MS, bearing } from './underFire';
 import { BOARDER_FRAMES, BREACH_FRAMES, FIRE_FRAMES, KEY } from './art';
 import { ensureBattleTexture } from './battleArt';
 
@@ -73,6 +74,7 @@ interface Body {
   vy: number;
   stagger: number;
   worked: number;
+  seed: number;
   face: 1 | -1;
   /** Where the feet are drawn. */
   x: number;
@@ -90,9 +92,21 @@ export interface EmberDrawState {
   carried: string | null;
   /** The clock runs: people breathe and work. */
   live: boolean;
+  /** Shots are coming, or one has just landed. */
+  underFire: boolean;
 }
 
-const DEPTH = { hull: 0, cell: 1, room: 2, over: 3, crew: 4, marks: 5, screen: 6, hand: 8 };
+const DEPTH = {
+  hull: 0,
+  cell: 1,
+  room: 2,
+  over: 3,
+  crew: 4,
+  marks: 5,
+  names: 5.5,
+  screen: 6,
+  hand: 8,
+};
 
 export class EmberView {
   readonly layer: Phaser.GameObjects.Container;
@@ -107,6 +121,7 @@ export class EmberView {
   private readonly bound = new Map<string, number>();
   private readonly seen = new Map<string, number>();
   private view!: ShipBattleView;
+  private cheerFor = 0;
   /** Where each layer of Flak is hung, for the shots that stop there. */
   readonly screenHeight: number;
 
@@ -116,6 +131,8 @@ export class EmberView {
     view: ShipBattleView,
     private readonly crewArt: CrewArt,
     named: Readonly<Record<string, string>>,
+    /** Those with no post: the ones to send where it burns. They wear hard hats' marks. */
+    private readonly party: ReadonlySet<string>,
   ) {
     this.layer = scene.add.container(0, 0);
     this.hull = scene.add.image(0, 0, '__DEFAULT').setOrigin(0, 0);
@@ -171,6 +188,7 @@ export class EmberView {
         vy: 0,
         stagger: -1,
         worked: 0,
+        seed: this.bodies.size * 7 + 3,
         face: 1,
         x: 0,
         y: 0,
@@ -243,8 +261,8 @@ export class EmberView {
         DEPTH.over,
       ),
       boarders: image(KEY.boarders(0), rect.x, rect.y - ROOM_PAD_TOP, DEPTH.crew),
-      name: this.add(this.label(12, '#c9d4e4').setOrigin(0, 0), DEPTH.marks),
-      alarm: this.add(this.label(15, '#ffffff').setOrigin(0.5, 0.5).setVisible(false), DEPTH.marks),
+      name: this.add(this.label(12, '#c9d4e4').setOrigin(0, 0), DEPTH.names),
+      alarm: this.add(this.label(15, '#ffffff').setOrigin(0.5, 0.5).setVisible(false), DEPTH.names),
       name_: '',
       alarmFor: -1,
       flash: 0,
@@ -296,6 +314,11 @@ export class EmberView {
     return b ? { x: b.x, y: b.y } : null;
   }
 
+  /** Good news: whoever has nothing in their hands raises a fist. */
+  cheer(): void {
+    this.cheerFor = 1400;
+  }
+
   /** A hit on a room: it is knocked, and whoever is in it is thrown. */
   knock(roomId: string, hard = 1): void {
     const r = this.rooms.get(roomId);
@@ -323,6 +346,7 @@ export class EmberView {
       ensureBattleTexture(this.scene, key);
       this.hull.setTexture(key);
     }
+    this.cheerFor = Math.max(0, this.cheerFor - s.dt);
     this.drawRooms(s);
     this.drawCrew(s);
     this.drawScreens(s);
@@ -393,17 +417,21 @@ export class EmberView {
                 ? 'shipbattle.ui.room.breach'
                 : null;
       // words are put together only when the state they say changes
-      if (v.name_ !== (state ?? '-')) {
-        v.name_ = state ?? '-';
+      const hands = !state && room.crewIds.some((id) => this.party.has(id));
+      const says = state ?? (hands ? 'shipbattle.ui.room.party' : '-');
+      if (v.name_ !== says) {
+        v.name_ = says;
         const own = roomName({ type: room.type as RoomTypeId });
         v.name
-          .setText(state ? `${own} · ${t(state)}` : own)
+          .setText(says === '-' ? own : `${own} · ${t(says)}`)
           .setColor(state ? '#ffd9a0' : '#c9d4e4');
       }
-      v.name.setScale(label).setPosition(b.x + 6, b.y - 8);
+      // a name never runs into the next room's: large words give way, down to their ordinary size
+      const fits = Math.min(label, Math.max(label / textScale(), (b.w - 10) / v.name.width));
+      v.name.setScale(fits).setPosition(b.x + 6, b.y - 8);
       if (room.integrity < 1) {
         const w = Math.min(b.w - 24, 110);
-        const y = b.y - 8 + v.name.height * label + 2;
+        const y = b.y - 8 + v.name.height * fits + 2;
         g.fillStyle(0x05080d, 0.9).fillRect(b.x + 6, y, w, 9);
         const c = room.integrity <= 0.5 ? COLORS.danger : COLORS.amber;
         g.fillStyle(c, 1).fillRect(b.x + 8, y + 2, (w - 4) * room.integrity, 5);
@@ -422,7 +450,7 @@ export class EmberView {
         v.flash = Math.max(0, v.flash - s.dt / 260);
       }
       const warned = room.warned !== null || room.lance;
-      if (warned) this.drawWarning(g, b, pulse);
+      if (warned) this.drawWarning(g, b, pulse, v.name.width * v.name.scaleX + 12);
       const alarm = room.lance ? -2 : (room.warned ?? -1);
       if (v.alarmFor !== alarm) {
         v.alarmFor = alarm;
@@ -445,13 +473,14 @@ export class EmberView {
   }
 
   /** Marked for a hit: corner brackets, hazard teeth along the top and foot, and a sight. Shape first. */
-  private drawWarning(g: Phaser.GameObjects.Graphics, b: Rect, pulse: number): void {
+  private drawWarning(g: Phaser.GameObjects.Graphics, b: Rect, pulse: number, name: number): void {
     const top = b.y - 8;
     const bottom = b.y + b.h - 2;
     g.fillStyle(COLORS.danger, 0.14 * pulse).fillRect(b.x, top, b.w, bottom - top);
     g.fillStyle(0xffd0c4, pulse);
     for (let x = b.x + 8; x < b.x + b.w - 20; x += 24) {
-      g.fillTriangle(x, top, x + 12, top, x + 6, top + 9);
+      // the room's name keeps its place
+      if (x > b.x + name) g.fillTriangle(x, top, x + 12, top, x + 6, top + 9);
       g.fillTriangle(x, bottom, x + 12, bottom, x + 6, bottom - 9);
     }
     const L = 22;
@@ -460,7 +489,12 @@ export class EmberView {
       [b.x + 4, 1],
       [b.x + b.w - 4, -1],
     ] as const) {
-      g.lineBetween(x, top + 2, x + L * sx, top + 2).lineBetween(x, top + 2, x, top + L);
+      g.lineBetween(x, top + 2, x + L * sx, top + 2).lineBetween(
+        x,
+        top + (sx > 0 ? 24 : 2),
+        x,
+        top + (sx > 0 ? 24 + L : L),
+      );
       g.lineBetween(x, bottom - 2, x + L * sx, bottom - 2).lineBetween(
         x,
         bottom - 2,
@@ -536,7 +570,21 @@ export class EmberView {
               ? 'breach'
               : null
         : null;
-      const working = !p.walking && !hazard && rv.posts > 0 && !rv.wrecked && !rv.venting;
+      const posted = slot < rv.posts;
+      const working = !p.walking && !hazard && posted && !rv.wrecked && !rv.venting;
+      const calm = p.walking || p.down || hazard;
+      const seed = b.seed;
+      const act = calm
+        ? null
+        : bearing({ warned: rv.lance ? 0 : rv.warned, posted: working, underFire: s.underFire, time: s.time, seed }); // prettier-ignore
+      // a dash across the room and back, never out of it
+      let dash = 0;
+      if (act === 'hurry' && !still) {
+        const at = ((s.time + seed * 571) % BEAT_MS) / HURRY_MS;
+        dash = Math.sin(at * Math.PI) * (seed % 2 ? 26 : -26);
+        dash = Phaser.Math.Clamp(x + dash, room.rect.x + 16, room.rect.x + room.rect.w - 16) - x;
+      }
+      b.x = x + dash;
       if (working && s.live) b.worked += s.dt;
       const doing: Doing = {
         carried: false,
@@ -555,7 +603,26 @@ export class EmberView {
       };
       const motion = p.down ? { motion: 'down' as const, at: null } : pickMotion(doing);
       let drawn = false;
-      if (motion && motion.motion !== 'carry') {
+      if (act === 'brace' || act === 'cover' || (act === 'hurry' && !still)) {
+        const name = act === 'hurry' ? 'run' : 'land';
+        const key = this.crewArt.motion(p.id, b.look, name, true);
+        if (key) {
+          // crouched: the landing's deepest frame
+          b.img.setTexture(key, String(act === 'hurry' ? motionFrame('run', s.time, false) : 0));
+          b.img.setOrigin(MOTION_FOOT.x / MOTION_W, MOTION_FOOT.y / MOTION_H);
+          if (act === 'hurry') b.face = (s.time + seed * 571) % BEAT_MS < HURRY_MS / 2 === seed % 2 > 0 ? 1 : -1; // prettier-ignore
+          drawn = true;
+        }
+      } else if (act === 'watch') b.face = 1;
+      if (!drawn && this.cheerFor > 0 && !calm && !working) {
+        const key = this.crewArt.motion(p.id, b.look, 'cheer', true);
+        if (key) {
+          b.img.setTexture(key, String(motionFrame('cheer', s.time + seed * 90, still)));
+          b.img.setOrigin(MOTION_FOOT.x / MOTION_W, MOTION_FOOT.y / MOTION_H);
+          drawn = true;
+        }
+      }
+      if (!drawn && motion && motion.motion !== 'carry') {
         const key = this.crewArt.motion(p.id, b.look, motion.motion, true);
         if (key) {
           const def = CREW_MOTIONS[motion.motion];
@@ -578,24 +645,34 @@ export class EmberView {
         b.img.setTexture(b.sheet, `${pose}${s.live || p.walking ? f : 0}`);
         b.img.setOrigin(0.5, 1);
       }
-      b.img.setVisible(true).setPosition(Math.round(x), Math.round(y));
+      b.img.setVisible(true).setPosition(Math.round(b.x), Math.round(y));
       b.img.setFlipX(b.face < 0);
       if (s.selectedPerson === p.id) {
-        g.lineStyle(3, 0xffffff, 1).strokeEllipse(x, y + 1, 34, 11);
-        g.fillStyle(0xffffff, 1).fillTriangle(x - 7, y - 80, x + 7, y - 80, x, y - 70);
+        g.lineStyle(3, 0xffffff, 1).strokeEllipse(b.x, y + 1, 34, 11);
+        g.fillStyle(0xffffff, 1).fillTriangle(b.x - 7, y - 80, b.x + 7, y - 80, b.x, y - 70);
       }
-      const top = y - (p.down ? 30 : 68);
+      const low = act === 'brace' || act === 'cover';
+      const top = y - (p.down ? 30 : low ? 56 : 68);
+      if (this.party.has(p.id) && !p.down) {
+        // a hard hat: the damage party, to be sent where it is needed
+        // on the head, under the health bar when there is one
+        const hy = y - (low ? 40 : 52);
+        g.fillStyle(0x05080d, 1).fillRect(b.x - 10, hy - 10, 20, 11);
+        g.fillStyle(0xffb23e, 1)
+          .fillRect(b.x - 6, hy - 8, 12, 6)
+          .fillRect(b.x - 9, hy - 3, 18, 3);
+      }
       if (p.health < 0.99) {
-        g.fillStyle(0x05080d, 0.95).fillRect(x - 13, top, 26, 6);
+        g.fillStyle(0x05080d, 0.95).fillRect(b.x - 13, top, 26, 6);
         const c = p.health < 0.4 ? COLORS.danger : p.health < 0.7 ? COLORS.amber : 0x8fdc84;
-        g.fillStyle(c, 1).fillRect(x - 12, top + 1, Math.max(1, 24 * p.health), 4);
+        g.fillStyle(c, 1).fillRect(b.x - 12, top + 1, Math.max(1, 24 * p.health), 4);
       }
       if (p.down || p.health < 0.4) {
         // hurt: a cross over them, whatever the colour
-        g.fillStyle(0x05080d, 1).fillRect(x - 8, top - 17, 16, 16);
+        g.fillStyle(0x05080d, 1).fillRect(b.x - 8, top - 17, 16, 16);
         g.fillStyle(0xffffff, 1)
-          .fillRect(x - 2, top - 15, 4, 12)
-          .fillRect(x - 6, top - 11, 12, 4);
+          .fillRect(b.x - 2, top - 15, 4, 12)
+          .fillRect(b.x - 6, top - 11, 12, 4);
       }
     }
   }

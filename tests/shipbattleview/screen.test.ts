@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { shipBattleSetup } from '../../src/shared/shipbattle';
+import {
+  createShipBattle,
+  giveOrder,
+  shipBattleSetup,
+  shipBattleView,
+} from '../../src/shared/shipbattle';
+import { MAX_TICKS } from '../../src/data/shipbattle/balance';
+import { ENEMIES } from '../../src/data/shipbattle/enemies';
+import { driveAdvice, powerTakers } from '../../src/game/shipbattle/advice';
+import {
+  BRACE_IDLE,
+  BRACE_POSTED,
+  COVER_MS,
+  HURRY_MS,
+  bearing,
+} from '../../src/game/shipbattle/underFire';
 import { devColony } from '../../src/game/shipbattle/devShips';
 import {
   emberGeometry,
@@ -116,5 +131,52 @@ describe('the teaching hooks', () => {
     teach.say({ textKey: 'line' });
     teach.say({ textKey: 'y', bark: true });
     expect(teach.line?.textKey).toBe('line');
+  });
+});
+
+describe('what the screen advises', () => {
+  const battle = (enemy: 'pale_cutter' | 'aegis_harrier' = 'pale_cutter') =>
+    createShipBattle(shipBattleSetup(devColony('normal'), enemy), 3);
+
+  it('lights only the systems a free pip would change, and none when nothing is free', () => {
+    const s = battle();
+    // the escape opens with a pip to spare
+    const view = shipBattleView(s);
+    expect(view.ember.power.free).toBe(1);
+    expect(powerTakers(view)).toEqual(['guns', 'engines', 'dawnbreaker']);
+    // one pip more makes no layer of Flak out of two
+    expect(powerTakers(view)).not.toContain('flak');
+    giveOrder(s, { type: 'power', system: 'flak', pips: 3 });
+    expect(powerTakers(shipBattleView(s))).toEqual([]);
+    giveOrder(s, { type: 'power', system: 'flak', pips: 1 });
+    expect(powerTakers(shipBattleView(s))).toContain('flak');
+  });
+
+  it('says what holds the drive back and what would help, and never a time past the fight itself', () => {
+    const s = battle();
+    const opening = driveAdvice(shipBattleView(s));
+    expect(opening.cause).toBe('reactor');
+    expect(opening.help).toBe('bridge');
+    const bridge = s.rooms.find((r) => r.role === 'bridge')!;
+    for (const p of s.crew.filter((c) => c.roomId === bridge.id))
+      giveOrder(s, { type: 'move', personId: p.id, roomId: s.rooms[1]!.id });
+    expect(driveAdvice(shipBattleView(s)).cause).toBe('empty');
+    s.tick = MAX_TICKS - 100;
+    const late = driveAdvice(shipBattleView(s));
+    expect(late.timeUp).toBe(10);
+    s.tick = 0;
+    s.jump = ENEMIES.pale_cutter.jump - 1;
+    expect(driveAdvice(shipBattleView(s)).timeUp).toBeNull();
+  });
+
+  it('sends people to the deck under a warning, and keeps those at a post working until the last', () => {
+    const calm = { warned: null, posted: false, underFire: false, time: 0, seed: 0 };
+    expect(bearing(calm)).toBeNull();
+    expect(bearing({ ...calm, warned: BRACE_IDLE })).toBe('brace');
+    expect(bearing({ ...calm, warned: BRACE_IDLE, posted: true })).toBeNull();
+    expect(bearing({ ...calm, warned: BRACE_POSTED, posted: true })).toBe('brace');
+    expect(bearing({ ...calm, underFire: true, posted: true })).toBeNull();
+    const beat = [0, HURRY_MS, COVER_MS].map((time) => bearing({ ...calm, underFire: true, time }));
+    expect(beat).toEqual(['hurry', 'cover', 'watch']);
   });
 });

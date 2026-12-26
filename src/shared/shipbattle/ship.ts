@@ -2,6 +2,7 @@
 import { ENEMIES, type EnemyDef } from '../../data/shipbattle/enemies';
 import {
   EMBER_WEAPONS,
+  DRIVE_LOST_PERCENT,
   EVASION_BASE,
   EVASION_MAX,
   EVASION_PER_BRIDGE_WORTH,
@@ -22,6 +23,8 @@ import {
   ROOM_HOLDS_EXTRA,
   ROOM_HOLDS_PER_CELL,
   SHED_ORDER,
+  WING_SIZE,
+  WING_SLOW_PERCENT,
 } from '../../data/shipbattle/balance';
 import { POWER_SYSTEMS } from './types';
 import type {
@@ -185,4 +188,49 @@ export function jumpRate(s: ShipBattleState, power = livePower(s)): number {
       percent) /
       100,
   );
+}
+
+/** What a tick or an order can take away, read before it and after. */
+export interface Supply {
+  pips: number;
+  rate: number;
+  hands: number;
+  engines: number;
+}
+
+/** People working the jump drive's controls now. */
+export const bridgeHands = (s: ShipBattleState): number =>
+  roomsOfRole(s, 'bridge').reduce((n, r) => n + (condition(r) > 0 ? crewAt(s, r).length : 0), 0);
+
+export function supply(s: ShipBattleState): Supply {
+  const power = livePower(s);
+  return {
+    pips: POWER_SYSTEMS.reduce((n, k) => n + power[k], 0),
+    rate: enemyDef(s).script ? 0 : jumpRate(s, power),
+    hands: bridgeHands(s),
+    engines: power.engines,
+  };
+}
+
+/** The events of Power going short and of the drive slowing, since `was` was read. */
+export function supplyLosses(s: ShipBattleState, was: Supply): void {
+  const now = supply(s);
+  if (now.pips < was.pips)
+    s.events.push({ type: 'power_lost', pips: was.pips - now.pips, left: now.pips });
+  if (now.rate < was.rate) {
+    const cause =
+      now.hands < was.hands ? 'bridge' : now.engines < was.engines ? 'engines' : 'reactor';
+    s.events.push({ type: 'drive_slowed', rate: now.rate, was: was.rate, cause });
+  }
+}
+
+/**
+ * How fast an enemy weapon charges, in percent: what its own room, the Core, the Drive and the Kindlings leave it.
+ * The same product the engine charges by.
+ */
+export function enemyRate(s: ShipBattleState, from: string): number {
+  const core = enemyWorks(s, 'core') === 0 ? 50 : enemyWorks(s, 'core') < 1 ? 75 : 100;
+  const wing = 100 - Math.round((WING_SLOW_PERCENT * s.wing) / WING_SIZE);
+  const drive = enemyWorks(s, 'drive') === 0 ? DRIVE_LOST_PERCENT : 100;
+  return Math.round((enemyWorks(s, from) * core * wing * drive) / 10_000);
 }
