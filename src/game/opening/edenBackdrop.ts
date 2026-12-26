@@ -31,7 +31,7 @@ export function edenPlace(w: number, h: number, text: number): EdenPlace {
   const s = Math.max(1, Math.round(w / 720));
   const top =
     lay.kind === 'landscape'
-      ? h * 0.42
+      ? h * 0.26
       : lay.enemy.y + lay.enemy.h - (lay.kind === 'desktop' ? 150 : 40);
   const foot = lay.kind === 'landscape' ? h : lay.weapons.y;
   // the picture has sky over the world: so much of it goes above the horizon

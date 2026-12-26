@@ -277,6 +277,7 @@ export class EndingScene extends Phaser.Scene {
     this.picture(storyKeys.ending, L.x, L.y, L.k);
     this.core = L.core;
     this.pixel = L.k * CARD_ART_PX;
+    this.sides = { from: L.x, to: L.x + ENDING.w * L.k };
     this.pulse = this.add.graphics();
     const words = this.words(cx, top, L.text.w, story[this.page]!);
     this.read(words.text);
@@ -330,6 +331,8 @@ export class EndingScene extends Phaser.Scene {
   private core = { x: 0, y: 0 };
   /** One art px of the picture on this screen. */
   private pixel = 1;
+  /** The picture's sides: the pulse stays in it. */
+  private sides = { from: 0, to: 0 };
   private ready = false;
 
   private leave(): void {
@@ -348,17 +351,15 @@ export class EndingScene extends Phaser.Scene {
       this.nextRing = time + RING_EVERY_MS;
       this.rings.push(time);
     }
-    this.rings = this.rings.filter((at) => time - at < RING_LIFE_MS);
-    for (const at of this.rings) {
-      const u = Math.sin((((time - at) / RING_LIFE_MS) * Math.PI) / 2);
+    this.rings = this.rings.filter((born) => time - born < RING_LIFE_MS);
+    for (const born of this.rings) {
+      const u = Math.sin((((time - born) / RING_LIFE_MS) * Math.PI) / 2);
       g.fillStyle(u < 0.3 ? 0xc4fff0 : u < 0.6 ? 0x2fe0cc : 0x178a80, 0.9 - u * 0.5);
-      for (const [x, y] of pulsePixels(u))
-        g.fillRect(
-          this.core.x + x * this.pixel,
-          this.core.y + y * this.pixel,
-          this.pixel,
-          this.pixel,
-        );
+      for (const [x, y] of pulsePixels(u)) {
+        const at = this.core.x + x * this.pixel;
+        if (at >= this.sides.from - 0.01 && at + this.pixel <= this.sides.to + 0.01)
+          g.fillRect(at, this.core.y + y * this.pixel, this.pixel, this.pixel);
+      }
     }
   }
 }

@@ -2,7 +2,7 @@
  * P3: which texture keys of the art contracts are pixel art, and the pixel art for each (DOM-free). The art sources
  * (story, research, soldiers, battle FX, the colony's icons) ask `pixelArtFor(key)` for every key they register: a
  * buffer means the key is drawn from it (native size, shown NEAREST at whole-number scales, see ./textures), null
- * that the key stays painted (UI chrome: frames, meters, cards; the chapter illustrations). Keys never change, so the
+ * that the key stays painted (UI chrome: frames, meters, cards) or made elsewhere (Act I's cards: src/game/story/artSource.ts). Keys never change, so the
  * screens need no change beyond sizes. `?art=3d` (the legacy look) keeps the painted icons.
  */
 import { ABILITIES } from '../../../data/abilities';

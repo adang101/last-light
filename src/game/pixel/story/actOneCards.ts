@@ -657,9 +657,9 @@ function ending(): PixelBuffer {
   const hz = 268;
   sky(b, [tn(SPACE, 0), tn(SPACE, 1), tn(SPACE, 2), tn(SPACE, 3)], [0, 0.42, 0.76, 0.94], hz);
   // the sky is left to the words: a few faint stars where they stand, the rest over the canyon's walls and mouth
-  stars(b, 150, 84, 361);
-  for (let i = 0; i < 60; i++) {
-    const [x, y] = [hash(i, 1, 362) * w, 88 + hash(i, 2, 362) * (hz - 92)];
+  stars(b, 60, 28, 361);
+  for (let i = 0; i < 110; i++) {
+    const [x, y] = [hash(i, 1, 362) * w, 28 + hash(i, 2, 362) * (hz - 32)];
     const words = x > 14 && x < w - 14 && y < 206;
     b.set(x, y, tn(STAR, words ? 0 : hash(i, 3, 362) < 0.2 ? 3 : 1));
   }
