@@ -12,7 +12,16 @@ import {
   WALK_PER_TICK,
 } from '../../data/shipbattle/balance';
 import { hasSpaceFor, launchShipWing, startBreakOff } from './engine';
-import { availablePips, bridgeState, enemyDef, livePower, roomById, roomSpot } from './ship';
+import {
+  availablePips,
+  bridgeState,
+  enemyDef,
+  livePower,
+  roomById,
+  roomSpot,
+  supply,
+  supplyLosses,
+} from './ship';
 import { POWER_SYSTEMS } from './types';
 import type {
   BattleEvent,
@@ -190,6 +199,9 @@ export function giveOrder(s: ShipBattleState, order: unknown): OrderResult {
   const prepared = prepare(s, parsed);
   if (typeof prepared === 'string') return { error: `shipbattle.error.${prepared}` };
   const before = s.events.length;
+  const was = supply(s);
   prepared();
+  // what the player takes from one system to give another is no loss
+  if (parsed.type !== 'power') supplyLosses(s, was);
   return { ok: true, events: s.events.slice(before) };
 }

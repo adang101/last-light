@@ -56,7 +56,14 @@ describe('ship battle: rules', () => {
     const target = room(s, 'quarters').id;
     incoming(s, 'deck', target, 'pulse_left');
     stepShipBattle(s);
-    expect(s.events).toContainEqual({ type: 'shot_stopped', shot: 1, by: 'flak' });
+    expect(s.events).toContainEqual({
+      type: 'shot_stopped',
+      shot: 1,
+      by: 'flak',
+      side: 'enemy',
+      weapon: 'pulse_left',
+      target,
+    });
     expect(s.flakLayers).toBe(0);
     steps(s, 80);
     expect(s.flakLayers).toBe(1);

@@ -42,7 +42,16 @@ const noteworthy = (e: BattleEvent): boolean =>
   e.type === 'shot_fired'
     ? e.side === 'enemy'
     : e.type === 'shot_hit' ||
-      !['shot_stopped', 'craft_lost', 'hazard_ended', 'vent', 'ended'].includes(e.type);
+      ![
+        'shot_stopped',
+        'craft_lost',
+        'hazard_ended',
+        'vent',
+        'ended',
+        // told for the screen's sake: what caused them is counted already
+        'power_lost',
+        'drive_slowed',
+      ].includes(e.type);
 
 export interface Fight {
   state: ShipBattleState;

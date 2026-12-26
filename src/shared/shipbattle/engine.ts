@@ -72,6 +72,8 @@ import {
   roomById,
   roomSpot,
   roomsOfRole,
+  supply,
+  supplyLosses,
   weaponPowered,
 } from './ship';
 import type {
@@ -412,8 +414,9 @@ function shootDown(s: ShipBattleState): boolean {
 function hitEmber(s: ShipBattleState, shot: Shot): void {
   const room = roomById(s, shot.target);
   if (!room) return;
+  const { id, side, weapon, target } = shot;
   const stop = (by: 'flak' | 'point_defense' | 'evasion'): void => {
-    s.events.push({ type: 'shot_stopped', shot: shot.id, by });
+    s.events.push({ type: 'shot_stopped', shot: id, by, side, weapon, target });
   };
   if (shot.kind === 'deck' && s.flakLayers > 0) {
     s.flakLayers--;
@@ -422,7 +425,7 @@ function hitEmber(s: ShipBattleState, shot: Shot): void {
   if ((shot.kind === 'missile' || shot.kind === 'pod') && shootDown(s))
     return stop('point_defense');
   if (shot.kind !== 'pod' && chance(s, evasion(s))) return stop('evasion');
-  s.events.push({ type: 'shot_hit', shot: shot.id, side: 'enemy', target: shot.target });
+  s.events.push({ type: 'shot_hit', shot: id, side: 'enemy', target, weapon });
   if (shot.kind === 'pod') {
     room.boardersAlone = 0;
     startHazard(s, room, 'boarders', BOARD_START);
@@ -448,8 +451,9 @@ function hitEnemy(s: ShipBattleState, shot: Shot): void {
   const w = EMBER_WEAPONS.find((x) => x.id === shot.weapon);
   const index = Number(shot.target);
   if (!w) return;
+  const { id, side, weapon, target } = shot;
   const stop = (by: 'screen' | 'point_defense' | 'evasion'): void => {
-    s.events.push({ type: 'shot_stopped', shot: shot.id, by });
+    s.events.push({ type: 'shot_stopped', shot: id, by, side, weapon, target });
   };
   if (w.kind === 'deck' && s.enemy.screen > 0) {
     s.enemy.screen--;
@@ -457,7 +461,7 @@ function hitEnemy(s: ShipBattleState, shot: Shot): void {
   }
   if (w.kind === 'missile' && chance(s, def.pointDefense)) return stop('point_defense');
   if (w.kind !== 'dawnbreaker' && chance(s, enemyEvasion(s))) return stop('evasion');
-  s.events.push({ type: 'shot_hit', shot: shot.id, side: 'ember', target: shot.target });
+  s.events.push({ type: 'shot_hit', shot: id, side: 'ember', target, weapon });
   // The story's Vigil is not sunk, whatever the player does.
   s.enemy.hull = Math.max(def.script ? 1 : 0, s.enemy.hull - w.hull);
   damageEnemyRoom(s, index, w.room);
@@ -713,6 +717,7 @@ export function stepShipBattle(s: ShipBattleState): void {
   if (s.result !== null) return;
   s.events = [];
   s.tick++;
+  const was = supply(s);
   walk(s);
   charge(s);
   playerFire(s);
@@ -724,6 +729,7 @@ export function stepShipBattle(s: ShipBattleState): void {
   enemyRepair(s);
   behave(s);
   wingAndScript(s);
+  supplyLosses(s, was);
   finish(s);
 }
 
