@@ -609,8 +609,9 @@ export class StoryUi {
     this.host.changed();
   }
 
-  private dismissCard(): void {
-    if (!this.card) return;
+  private dismissCard(chosen = false): void {
+    // a card that ends in choices is left by one of them alone: not by Enter, Esc or a tap
+    if (!this.card || (this.card.choices && !chosen)) return;
     const then = this.card.then;
     const replayed = this.replayed;
     this.replayed = null;
@@ -658,7 +659,7 @@ export class StoryUi {
           // the card goes first, then what was chosen
           const chosen = card.choices?.[i] ?? c;
           this.replayed = () => chosen.run();
-          this.dismissCard();
+          this.dismissCard(true);
         },
       }).setDepth(CARD_DEPTH + 3),
     );

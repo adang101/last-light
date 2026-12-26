@@ -1007,6 +1007,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       top: () => scene.topBar.height,
       card: (card, after) => {
         if (scene.story.cardOpen) return false;
+        // a panel or a crew list left open would stand over the page and take its presses
+        scene.closeColonyUi();
         scene.story.replay(card, after);
         return true;
       },

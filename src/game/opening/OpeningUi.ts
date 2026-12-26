@@ -62,7 +62,7 @@ type Beat =
   | { kind: 'run'; run(): void };
 
 const DEPTH = HUD_DEPTH + 3;
-const TICK_MS = 1500;
+const TICK_MS = 1000;
 const EDGE = 8;
 
 export class OpeningUi {
@@ -371,7 +371,8 @@ export class OpeningUi {
         this.line = head.line;
         this.keepLine = head.keep === true;
         const words = t(this.line.textKey, this.line.vars);
-        this.lineFor = Math.max(3000, words.length * 55);
+        // as long as it takes to read (about 220 words a minute), and no longer
+        this.lineFor = Math.max(2200, words.length * 48);
         announce(words, 'polite', Date.now());
       }
       this.watch(key, delta);
@@ -388,7 +389,6 @@ export class OpeningUi {
   /** What the player has done in this step: the lines that answer it, and the minutes a fire or a strike runs. */
   private watch(key: string, delta: number): void {
     const s = this.host.state;
-    const quiet = !this.line && this.queue.length === 0;
     if (!this.warmed && key === 'slip:0' && this.stepFor > 1500) {
       // the battle's code and pictures come in while the player is busy, so nothing waits for them
       this.warmed = true;
@@ -411,8 +411,9 @@ export class OpeningUi {
       if (hands > 0) {
         this.once('hale_first', said('slip.hale_first'));
         if (fire.strength <= fire.max / 2) this.once('half', said('slip.fire_half', 'hale'));
+        // the crew work while the radio talks: nothing waits on a line
         this.tickFor += delta;
-        if (quiet || this.tickFor >= TICK_MS * 3) this.tick(TICK_MS);
+        this.tick(TICK_MS);
       } else if (this.stepFor > 30_000) this.once('alone', said('slip.fire_alone', 'hale'));
     } else if (key === 'lances' && this.stepFor > 5000) {
       this.once('wait', said('lances.wait', 'okafor'));

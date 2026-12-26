@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OpeningUi } from '../../src/game/opening/OpeningUi';
 import { Director } from '../../src/game/opening/director';
+import { StoryUi } from '../../src/game/story/StoryUi';
 import { Teach } from '../../src/game/shipbattle/teach';
 import { topBarModel } from '../../src/game/colony/colonyText';
 import { behindCover, hangarBark, hangarLesson } from '../../src/game/battle/hangarBattle';
@@ -166,5 +167,23 @@ describe('the account', () => {
     });
     const list = listSlots([row(createColony(1, 0)), row(startedStory(2, 0)), null], 0);
     expect(list.slots.map((x) => x?.flown ?? false)).toEqual([false, true, false]);
+  });
+});
+
+describe('a page that ends in choices', () => {
+  it('is left by one of them alone, not by Enter or Esc', () => {
+    let left = 0;
+    const ui = Object.create(StoryUi.prototype) as unknown as {
+      card: unknown;
+      turnCard(): void;
+      escape(): boolean;
+      page: number;
+      pages: number;
+    };
+    Object.assign(ui, { card: { choices: [] }, page: 0, pages: 1, replayed: () => left++ });
+    ui.turnCard();
+    ui.escape();
+    expect(left).toBe(0);
+    expect(ui.card).not.toBeNull();
   });
 });
