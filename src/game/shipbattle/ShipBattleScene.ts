@@ -1504,7 +1504,7 @@ export class ShipBattleScene extends Phaser.Scene {
       } else if (e.type === 'enemy_room_mended') {
         const { kind } = this.view.enemy.rooms[e.room]!;
         cue('enemy.mended');
-        this.hud.toast(t('shipbattle.ui.mended', { room: t(`shipbattle.enemy_room.${kind}`) }));
+        this.hud.toast(t(`shipbattle.ui.mended.${kind}`));
       } else if (e.type === 'crew_down') {
         cue('crew.down');
         this.hud.toast(t('shipbattle.ui.down', { name: this.personName(e.personId) }));

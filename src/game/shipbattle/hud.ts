@@ -686,7 +686,11 @@ export class Hud {
     o.setBackgroundColor(bad ? '#7a1a10' : '#1c2a44');
     o.setText(words).setVisible(true).setOrigin(0.5, 0);
     const x = kind === 'desktop' ? ember.x + ember.w / 2 : this.lay.top.w / 2;
-    o.setPosition(x, kind === 'landscape' ? this.lay.top.h + 4 : ember.y + 4);
+    // on a phone it stands under the arrows' line, which keeps the top of the view
+    o.setPosition(
+      x,
+      kind === 'landscape' ? this.lay.top.h + 44 : ember.y + (kind === 'portrait' ? 44 : 4),
+    );
     this.layer.bringToTop(o);
     this.toastFor = 2600;
   }
