@@ -170,10 +170,6 @@ if (only === 'm4c') void import('./ship/lab').then((m) => m.runShipLab(out, q));
 // P7 the Ember and the Kindlings (ember/lab.ts): ?only=ember[&s=2]
 if (only === 'ember') void import('./ember/lab').then((m) => m.runEmberLab(out, q));
 
-// P7 the prologue: Steadfast, the plot strip's ships and effects, the engagement icons (prologue/lab.ts):
-// ?only=prologue[&s=3][&sec=strip|steadfast|ships|fx|icons|title|quarter]
-if (only === 'prologue') void import('./prologue/lab').then((m) => m.runPrologueLab(out, q));
-
 // M4d the Signal (signalLab.ts): ?only=signal[&s=2][&sec=dampener_core|comms_array|pylon|pulse|sweep|icons]
 if (only === 'signal') void import('./signalLab').then((m) => m.runSignalLab(out, q));
 
@@ -206,3 +202,8 @@ if (only === 'store')
   void Promise.all([import('./groundwarLab'), import('./storeSections')]).then(([m, r]) =>
     m.runSections(out, q, r.storeSections),
   );
+
+// K3 the ship battle, everything moving (shipbattle/gallery.ts): ?only=shipbattle[&sec=battle|enemies|rooms|deaths|hull|fx|
+// screens|wing|jump|slip|worlds|cards|crew|work|icons|deck][&s=2][&reduced=1][&t=1200][&mock=desktop|phone|phone1]
+if (only === 'shipbattle')
+  void import('./shipbattle/gallery').then((m) => m.runBattleGallery(out, q));

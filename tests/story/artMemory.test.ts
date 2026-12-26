@@ -16,6 +16,7 @@ vi.mock('../../src/game/pixel/icons/textures', () => {
   type Has = { textures: { exists(k: string): boolean; addCanvas(k: string): void } };
   return {
     loadPixelKey: () => false,
+    addPixelTexture: (scene: Has, key: string) => scene.textures.addCanvas(key),
     ensurePixelTexture: (scene: Has, key: string) => {
       if (!scene.textures.exists(key)) scene.textures.addCanvas(key);
       return true;
@@ -51,6 +52,7 @@ const textures = () => {
 
 const cards = [
   storyKeys.chapter(1),
+  storyKeys.chapter('boss'),
   storyKeys.ending,
   storyKeys.actTwoCard('plough'),
   storyKeys.actTwoEnding('tbc'),
@@ -61,7 +63,7 @@ describe('story art memory', () => {
     const { have, scene } = textures();
     await loadStoryArt(scene as never, 3);
     for (const key of cards) expect(have.has(key), key).toBe(false);
-    expect(have.has(storyKeys.pulseRing)).toBe(true);
+    expect(have.has(storyKeys.nightFlare)).toBe(true);
     expect(have.has(storyKeys.portrait('wren', 'neutral'))).toBe(true);
     for (const key of cards) {
       expect(ensureStoryArt(scene as never, key, 3), key).toBe(true);
@@ -70,8 +72,8 @@ describe('story art memory', () => {
       expect(ensureStoryArt(scene as never, key, 3), key).toBe(true);
     }
     // portraits and the like are small and shared: never released
-    releaseStoryArt(scene as never, storyKeys.pulseRing);
-    expect(have.has(storyKeys.pulseRing)).toBe(true);
+    releaseStoryArt(scene as never, storyKeys.nightFlare);
+    expect(have.has(storyKeys.nightFlare)).toBe(true);
     expect(storyTextures().length + actTwoStoryTextures().length).toBeGreaterThan(have.size);
   });
 

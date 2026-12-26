@@ -64,6 +64,7 @@ import {
 } from './rig';
 import { TILE_SIDE, hash, propDecals, propPrims } from './tiles';
 import { CALL_PROP_KINDS, callPropModel, type CallPropKind } from './boardCall';
+import { HANGAR_PROP_KINDS, hangarPropModel, type HangarPropKind } from './boardHangar';
 import { warPropModel, type WarPropKind } from './boardWar';
 import type { Grid } from './buffer';
 
@@ -118,19 +119,22 @@ export const WRECK_PROP_KINDS = [
   'survivor',
   'survivor_wave',
 ] as const;
-export const RANGE_PROP_KINDS = ['range_barrier', 'range_wall', 'range_target'] as const;
 /** M4e: the ground war's pieces (the `war` set): the drop pod, the Sabotage cores and charge, the Rescue pen (boardWar.ts). */
 export { WAR_PROP_KINDS } from './boardWar';
 /** M4k: the calls' pieces (the `calls` set, boardCall.ts). */
 export { CALL_PROP_KINDS };
+/** K3: the hangar deck's pieces (the `hangar` set, boardHangar.ts). */
+export { HANGAR_PROP_KINDS };
+const isHangarProp = (k: PropKind): k is HangarPropKind =>
+  (HANGAR_PROP_KINDS as readonly string[]).includes(k);
 const isCallProp = (k: PropKind): k is CallPropKind =>
   (CALL_PROP_KINDS as readonly string[]).includes(k);
 export type PropKind =
   | (typeof PROP_KINDS)[number]
   | WarPropKind
   | CallPropKind
-  | (typeof WRECK_PROP_KINDS)[number]
-  | (typeof RANGE_PROP_KINDS)[number];
+  | HangarPropKind
+  | (typeof WRECK_PROP_KINDS)[number];
 
 export const RUN_KINDS = [
   'h_wall',
@@ -647,13 +651,8 @@ function propModel(kind: PropKind): { prims: Prim[]; decals: Decal[] } {
       return { prims: survivor(false), decals: [] };
     case 'survivor_wave':
       return { prims: survivor(true), decals: [] };
-    case 'range_barrier':
-      return rangeBarrier();
-    case 'range_wall':
-      return rangeWall();
-    case 'range_target':
-      return rangeTarget();
     default:
+      if (isHangarProp(kind)) return hangarPropModel(kind);
       return isCallProp(kind) ? callPropModel(kind) : warPropModel(kind);
   }
 }
@@ -1368,70 +1367,3 @@ function survivor(wave: boolean): Prim[] {
 }
 
 // --- P7: the Anvil range ----------------------------------------------------------------------------------------
-const G_CHEVRON: Grid = {
-  rows: ['aab', 'abb', 'bba', 'baa'],
-  key: { a: HAZARD[2] as number, b: ASPHALT[0] as number },
-};
-
-/** A range barrier: a low concrete jersey barrier painted in hazard chevrons (half cover). */
-function rangeBarrier(): { prims: Prim[]; decals: Decal[] } {
-  const prims: Prim[] = [
-    box([0, 0, 4], [T - 1, 6, 4], CONCRETE, 1, { round: 1, rim: true }),
-    box([0, 0, 13], [T - 1.5, 3.4, 6], CONCRETE, 2, { round: 1.4, rim: true }),
-    box([0, 0, 19.2], [T - 1.4, 3.6, 0.9], HAZARD, 3, { round: 0.4, lo: 1, hi: 2 }),
-  ];
-  const decals: Decal[] = [];
-  for (let i = -3; i <= 3; i++) {
-    decals.push({ at: [i * 5.6, 3.5, 12], n: [0, 1, 0], grid: G_CHEVRON });
-    decals.push({ at: [i * 5.6, -3.5, 12], n: [0, -1, 0], grid: G_CHEVRON });
-  }
-  return { prims, decals };
-}
-
-const G_RANGE_NUM: Grid = {
-  rows: ['aaa.a', '..a.a', 'aaa.a', 'a...a', 'aaa.a'],
-  key: { a: IVORY[5] as number },
-};
-
-/** A blast wall: tall poured panels with a hazard cap, a lane number and a lamp on a bracket (full cover). */
-function rangeWall(): { prims: Prim[]; decals: Decal[] } {
-  const prims: Prim[] = [];
-  for (let i = 0; i < 2; i++)
-    prims.push(
-      box([-T / 2 + i * T, 0, 21], [T / 2 - 0.6, 5, 21], CONCRETE, 1 + i, {
-        round: 0.8,
-        rim: true,
-        bias: i ? -0.4 : 0,
-      }),
-    );
-  prims.push(box([0, 0, 43], [T - 0.4, 5.4, 1.4], HAZARD, 3, { round: 0.4, lo: 1, hi: 2 }));
-  prims.push(box([0, 0, 1.5], [T, 6.4, 1.5], ASPHALT, 4, { round: 0.4 }));
-  prims.push(box([T - 6, 6, 36], [1, 1.6, 1], GUN, 5));
-  prims.push(box([T - 6, 7.4, 35], [1.4, 0.6, 1], LAMP, 6, { glow: 2 }));
-  return {
-    prims,
-    decals: [
-      { at: [-8, 5.1, 26], n: [0, 1, 0], grid: G_RANGE_NUM },
-      { at: [8, 5.1, 12], n: [0, 1, 0], grid: G_STRIPE },
-    ],
-  };
-}
-
-const G_TARGET: Grid = {
-  rows: ['..aaa..', '.abbba.', 'abaaaba', 'abacaba', 'abaaaba', '.abbba.', '..aaa..'],
-  key: { a: IVORY[4] as number, b: RED[3] as number, c: RED[4] as number },
-};
-
-/** A pop-up target: a steel silhouette plate on a sprung arm over a sandbagged base (destructible). */
-function rangeTarget(): { prims: Prim[]; decals: Decal[] } {
-  return {
-    prims: [
-      ell([0, 0, 3], [10, 8, 3.6], KHAKI, 1, { rim: true }),
-      box([0, 0, 8], [6, 4, 2.4], GUN, 2, { round: 0.8 }),
-      box([0, 0, 14], [0.8, 0.8, 5], GUN, 3),
-      box([0, 0, 25], [6, 0.8, 8], HAZARD, 4, { round: 1.8, rim: true }),
-      ell([0, 0, 35], [3.4, 0.9, 3.2], HAZARD, 5, { rim: true }),
-    ],
-    decals: [{ at: [0, 1, 26], n: [0, 1, 0], grid: G_TARGET }],
-  };
-}

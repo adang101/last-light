@@ -1,21 +1,22 @@
 /**
  * P7 board themes: what a map whose look is not just its biome lays over the biome's board (board.ts `PixelBoard`
  * takes one): the Kindling crash site (a Kindling recovery map's wreck parcel, src/data/mapgen/parcels/crashsite.ts)
- * and the Anvil range (src/data/maps/anvil_range.ts). A theme picks surfaces and pieces for the tiles it claims and
- * leaves the rest to the biome; its frames live in the `wreck` and `range` sets (`setsForTheme`, tileAtlas.ts).
+ * and the hangar deck. A theme picks surfaces and pieces for the tiles it claims and
+ * leaves the rest to the biome; its frames live in the `wreck` and `hangar` sets (`setsForTheme`, tileAtlas.ts).
  *
  * The crash site claims the hull (the full-cover tiles joined to the wreck's cockpit socket: a run of broken hull, one
  * tile torn open, the band behind the nose), the half cover round it (the sheared wing, debris, the engine pod thrown
  * clearest) and the scorched furrow. The objective sprites (the cockpit with the black box, the cargo crate, the
  * survivors' camp and the survivors themselves) are drawn by the screens on the map's sockets: `crashSiteSprite`.
- * The range claims every tile: gravel floor with painted target lanes, hazard barriers, blast walls and pop-up targets.
  * DOM-free and deterministic.
  */
 import type { ArchetypeId } from '../../data/calls';
 import type { Pos, TileType } from '../../shared/battle';
 import type { Rotation } from '../battle/iso';
+import { HANGAR_SITES } from '../../data/maps/hangar_deck';
 import { alongOf, tileHash } from '../art3d/shared';
 import type { PieceRef } from './board';
+import type { PixelBuffer } from './buffer';
 import { rotateMask, runVariants } from './boardProps';
 import type { SurfaceTex } from './ground';
 
@@ -24,20 +25,61 @@ export interface BoardTheme {
   surface?(x: number, y: number): SurfaceTex | null;
   /** The piece on a cover tile, or null to leave it to the biome. */
   piece?(type: TileType, x: number, y: number, rot: Rotation): PieceRef | null;
+  /** The board's cut edge, FACE_W x SKIRT_PX, facing left and right, in place of the biome's bare ground. */
+  edge?: { l: PixelBuffer; r: PixelBuffer };
 }
 
 const prop = (k: string, rot: Rotation, along = false): PieceRef => ({
   frame: `p:${k}:${(rot + (along ? 1 : 0)) % 4}`,
 });
 
-/** The Anvil range: every tile on the range floor, a target lane every 5 rows, range cover in place of the biome's. */
-export function rangeTheme(): BoardTheme {
+/**
+ * The hangar deck (src/data/maps/hangar_deck.ts): every tile is the ship's own. The outer door and its hole on the back row,
+ * the ship's side along the west, K-01 and K-02 a tile at a time, the loader, and crates for the rest.
+ */
+export function hangarTheme(): BoardTheme {
+  const S = HANGAR_SITES;
+  const SEGS = ['tail', 'mid', 'nose'] as const;
   return {
-    surface: (_x, y) => (y % 5 === 2 ? 'range_lane' : 'range_floor'),
+    surface: (x, y) => {
+      const burnt = Math.hypot(x - S.scorch.x, y - S.scorch.y) + tileHash(x, y, 35) < S.scorch.r;
+      const boat = S.boats.some((b) => {
+        const [ex, ey] = b.along === 'x' ? [b.x + 2, b.y] : [b.x, b.y + 2];
+        return x >= b.x - 1 && x <= ex + 1 && y >= b.y - 1 && y <= ey + 1;
+      });
+      if (burnt || (boat && tileHash(x, y, 36) > 0.25)) return 'deck_burnt';
+      if ((S.rails as readonly number[]).includes(x)) return 'deck_rail';
+      return x === 6 ? 'deck_walk' : 'deck_plate';
+    },
     piece: (type, x, y, rot) => {
-      if (type === 'half') return prop('range_barrier', rot, alongOf(x, y));
-      if (type === 'full') return prop('range_wall', rot, alongOf(x, y));
-      if (type === 'destructible') return prop('range_target', rot);
+      if (type === 'destructible') return prop('hangar_gas', rot, alongOf(x, y));
+      if (type === 'full') {
+        if (y === S.hole.y) {
+          if (x === S.hole.x0 - 1) return prop('hangar_cut_l', rot);
+          if (x === S.hole.x1 + 1) return prop('hangar_cut_r', rot);
+          return prop(
+            x >= S.door.x0 ? 'hangar_door' : x % 4 === 2 ? 'hangar_wall_lamp' : 'hangar_wall',
+            rot,
+          );
+        }
+        if (x === 0) return prop(y % 4 === 2 ? 'hangar_wall_lamp' : 'hangar_wall', rot, true);
+        if (x === S.loader.x && y === S.loader.y) return prop('loader', rot);
+        for (const b of S.boats) {
+          const i = b.along === 'x' ? x - b.x : y - b.y;
+          if ((b.along === 'x' ? y !== b.y : x !== b.x) || i < 0 || i > 2) continue;
+          const seg = SEGS[i] as (typeof SEGS)[number];
+          return prop(seg === 'mid' ? `boat_mid${b.n}` : `boat_${seg}`, rot, b.along === 'y');
+        }
+        return prop('hangar_stack', rot, alongOf(x, y));
+      }
+      if (type === 'half') {
+        if (x === S.loader.x - 1 && y === S.loader.y) return prop('loader_fork', rot);
+        return prop(
+          tileHash(x, y, 37) > 0.66 ? 'hangar_drums' : 'hangar_crate',
+          rot,
+          alongOf(x, y),
+        );
+      }
       return null;
     },
   };

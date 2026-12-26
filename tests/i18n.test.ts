@@ -91,6 +91,20 @@ describe('i18n', () => {
       // Act II's screens (M4g)
       passed: 1,
       ambushes: 1,
+      // the ship battle (M4k)
+      speed: 1,
+      seconds: 1,
+      layers: 1,
+      pips: 1,
+      craft: 1,
+      crew: 1,
+      role: 'Role',
+      hull: 1,
+      posts: 1,
+      systems: 'Guns',
+      said: 'Words',
+      arrow: '>',
+      more: '',
       // the probe wreck (M4g)
       trust: 1,
       of: 1,
@@ -289,6 +303,8 @@ describe('i18n', () => {
       note: 'Point Defense offline',
       region: 'Ashfall Canyon',
       combat: 3,
+      // the opening (M4k)
+      marine1: 'Ana Bo',
       // prologue screens (M4j)
       grade: 'A',
       rating: 1,

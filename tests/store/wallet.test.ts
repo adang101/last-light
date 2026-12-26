@@ -192,7 +192,7 @@ describe('speed-ups', () => {
   it('offers no speed-up in the prologue', () => {
     const s = everyTimer();
     expect(speedUpViews(s).length).toBeGreaterThan(0);
-    s.campaign.opening = { step: 'rooms' } as ColonyState['campaign']['opening'];
+    s.campaign.opening = { step: 'slip' } as ColonyState['campaign']['opening'];
     expect(speedUpViews(s)).toEqual([]);
   });
 

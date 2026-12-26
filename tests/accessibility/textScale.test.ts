@@ -24,6 +24,7 @@ import { launch, target } from '../missions/helpers';
 import { BATTLE_SHEETS, squadsView } from './sheets2';
 import { STORY_SHEETS } from './sheets3';
 import { STORE_SHEETS } from './sheets5';
+import { SHIPBATTLE_SHEETS } from './sheets6';
 import { CODEX_SHEETS } from './sheets4';
 
 vi.mock('phaser', () => import('./fakePhaser'));
@@ -57,7 +58,14 @@ vi.mock('../../src/game/ui/backdrop', () => ({
 }));
 
 const FONTS = ['standard', 'legible'] as const;
-const ALL = { ...SHEETS, ...BATTLE_SHEETS, ...STORY_SHEETS, ...CODEX_SHEETS, ...STORE_SHEETS };
+const ALL = {
+  ...SHEETS,
+  ...SHIPBATTLE_SHEETS,
+  ...BATTLE_SHEETS,
+  ...STORY_SHEETS,
+  ...CODEX_SHEETS,
+  ...STORE_SHEETS,
+};
 
 describe('text at 150% on a 360 by 640 screen', () => {
   for (const [sheet, build] of Object.entries(ALL)) {
@@ -77,8 +85,41 @@ describe('text at 150% on a 360 by 640 screen', () => {
   }
 });
 
+// M4k: from 820 px up the story card is two columns, the picture large on one side and the words beside it
+describe('the wide story card', () => {
+  for (const [w, h] of [
+    [1440, 900],
+    [820, 640],
+  ] as const) {
+    for (const kind of ['chapter', 'portrait'] as const) {
+      it.each([1, 1.5] as const)(`${kind} at ${w} by ${h}, text %s`, (size) => {
+        writeSetting('textSize', size);
+        useLegibleFonts(false);
+        const scene = fakeScene(w, h);
+        ALL[`story/StoryUi.ts#${kind}`]!(scene);
+        expect(audit(scene, w, h)).toEqual([]);
+        const all = scene.all.filter((o) => o.shown);
+        // the images are the fake's plain objects: the biggest is the card's picture
+        const art = all
+          .filter((o) => o.constructor.name === 'Obj')
+          .map((o) => o.bounds())
+          .sort((a, b) => b.w * b.h - a.w * a.h)[0]!;
+        expect(art.h).toBeGreaterThan(h * 0.4);
+        const words = all.filter((o): o is Text => o instanceof Text && o.text !== '');
+        const inText = words.filter((o) => !o.parentContainer);
+        expect(inText.length).toBeGreaterThan(3);
+        for (const o of inText) expect(o.bounds().x).toBeGreaterThanOrEqual(art.x + art.w);
+      });
+    }
+  }
+});
+
 /** Files that draw words and are not laid out above, each with the reason. */
 const ELSEWHERE: Record<string, string> = {
+  'shipbattle/ShipBattleScene.ts':
+    'one centred loading line; the words over the fight are laid out as shipbattle/overlay.ts',
+  'shipbattle/emberView.ts':
+    'room names and warnings on the pixel art, sized from their rooms (checked in the browser check)',
   'ui/Button.ts': 'the button itself: laid out in every sheet above',
   'ui/TapScroll.ts': 'one button, placed by the list it pages',
   'battle/HudButton.ts': 'the button itself: laid out in the battle HUD',
@@ -89,6 +130,7 @@ const ELSEWHERE: Record<string, string> = {
   'battle/BattleScene.ts': 'a marker label on the board',
   'battle/missionFlow.ts': 'one centred line on a plain cover',
   'colony/IncidentFx.ts': 'plates on the cutaway art',
+  'colony/feel/CarryView.ts': 'one short label inside each lit room, sized from its own words',
   'colony/ColonyScene.ts': 'single centred lines, room labels on the art, and one Zoom button',
   'eden/EdenView.ts': 'two buttons on the war table art (checked in the browser)',
   'eden/RegionLayer.ts': 'region tags on the war table, sized from their own words',

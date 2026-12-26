@@ -18,6 +18,8 @@ import {
   CONCRETE,
   DECK,
   EMBER,
+  GUN,
+  HULL,
   FLASH,
   GLASS,
   GRASS,
@@ -65,15 +67,22 @@ export const SURFACE_TEX = [
   'high_dais',
 ] as const;
 /**
- * P7 surfaces, baked into their own sets (tileAtlas.ts): the crash site's scorched furrow (`wreck`), and the Anvil
- * range's floor and its painted target lanes (`range`).
+ * P7 surfaces, baked into their own sets (tileAtlas.ts): the crash site's scorched furrow (`wreck`).
  */
 export const WRECK_SURFACE_TEX = ['scorch'] as const;
-export const RANGE_SURFACE_TEX = ['range_floor', 'range_lane'] as const;
+/** K3: the hangar deck (the `hangar` set): plate, the launch rails' run, a painted walkway, the burnt patch. */
+export const HANGAR_SURFACE_TEX = [
+  'deck_plate',
+  'deck_rail',
+  'deck_rail_v',
+  'deck_walk',
+  'deck_walk_v',
+  'deck_burnt',
+] as const;
 export type SurfaceTex =
   | (typeof SURFACE_TEX)[number]
   | (typeof WRECK_SURFACE_TEX)[number]
-  | (typeof RANGE_SURFACE_TEX)[number];
+  | (typeof HANGAR_SURFACE_TEX)[number];
 
 /** Face styles (raised tiles and the board edge), each painted for the lit left and the shaded right face. */
 export const FACE_STYLES = ['plinth', 'mesa', 'bank', 'dais', 'earth', 'glassrock'] as const;
@@ -326,22 +335,41 @@ function paintSurface(tex: SurfaceTex, p: Px): number {
       if (streak > 0.62) return R(ROCK, 1 + dash(p, 175));
       return R(SOIL, (t > 0.55 ? 1 : 0) + dash(p, 176, 0.1, 0.95));
     }
-    case 'range_floor':
-    case 'range_lane': {
-      // Packed range gravel over concrete: a slab joint every tile; the lane paints a dashed hazard line along it.
+    case 'deck_plate':
+    case 'deck_rail':
+    case 'deck_rail_v':
+    case 'deck_walk':
+    case 'deck_walk_v':
+    case 'deck_burnt': {
+      // Deck plate a tile wide, bolted at the corners, scuffed; rails and paint run along v (toward the door), the
+      // `_v` pair along u for the odd camera rotations.
       const j = joints(p, 1);
-      if (tex === 'range_lane') {
-        const along = mod(u, 1);
-        const lane = Math.abs(mod(v, 1) - 0.5);
-        if (lane < 0.035 && mod(along * 2, 1) < 0.6) return R(HAZARD, 1);
-        if (lane < 0.06 && lane >= 0.035 && mod(along * 2, 1) < 0.6) return R(HAZARD, 0);
+      const burnt = tex === 'deck_burnt' ? pfbm(u, v, 1.5, 191) : 0;
+      if (burnt > 0.44) {
+        if (hash(mod(p.x, PATCH_W), mod(p.y, PATCH_H), 192) < 0.008) return R(EMBER, 2);
+        return R(GUN, burnt > 0.56 ? 0 : 1);
       }
-      if (j.du < 0.6 || j.dv < 0.6) return R(CONCRETE, 1);
-      const t = pfbm(u, v, 2.2, 181);
-      let tn = t > 0.58 ? 3 : 2;
-      if (hash(mod(p.x, PATCH_W) >> 1, mod(p.y, PATCH_H), 182) < 0.05) tn = 4;
-      if (pfbm(u, v, 1.2, 183) < 0.3) tn -= 1;
-      return R(CONCRETE, tn + dash(p, 184, 0.05, 0.96));
+      const turned = tex === 'deck_rail_v' || tex === 'deck_walk_v';
+      const side = Math.abs((turned ? j.fv : j.fu) - 0.5);
+      const run = turned ? u : v;
+      if (tex === 'deck_rail' || tex === 'deck_rail_v') {
+        if (side < 0.05) return R(ROCK, 4);
+        if (side < 0.09) return R(ROCK, 1);
+        if (side < 0.19) return mod(run * 4, 1) < 0.2 ? R(HULL, 1) : R(HULL, 3);
+        if (side > 0.4 && side < 0.44) return mod(run * 2, 1) < 0.5 ? R(HAZARD, 1) : R(GUN, 0);
+      }
+      if (tex === 'deck_walk' || tex === 'deck_walk_v') {
+        if (side > 0.36 && side < 0.4) return R(HAZARD, 1);
+      }
+      if (j.du < 0.6 || j.dv < 0.6) return R(HULL, 0);
+      if (Math.abs(j.fu - 0.14) < 0.022 && Math.abs(j.fv - 0.14) < 0.022) return R(HULL, 5);
+      if (Math.abs(j.fu - 0.86) < 0.022 && Math.abs(j.fv - 0.86) < 0.022) return R(HULL, 5);
+      // whole plates a shade apart, and the scuffs of thirty years of boots
+      const plate = hash(mod(Math.floor(u), 4), mod(Math.floor(v), 4), 193);
+      let tn = plate > 0.72 ? 4 : 3;
+      if (pnoise(u * 5, v * 0.8, 3, 195) > 0.78) tn -= 1;
+      if (hash(mod(p.x, PATCH_W) >> 2, mod(p.y, PATCH_H), 194) < 0.03) tn += 1;
+      return R(HULL, tn);
     }
     case 'high_dais': {
       const j = joints(p, 1);

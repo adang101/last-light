@@ -6,7 +6,7 @@
  * to the tile (see SPACE_TILE).
  */
 import { PixelBuffer } from '../buffer';
-import { ACCENT, AMBER, IVORY, PLANET, SCREEN, SPACE, STAR } from '../palette';
+import { ACCENT, IVORY, PLANET, SCREEN, SPACE, STAR } from '../palette';
 import { hash } from '../tiles';
 import { tn } from './box';
 
@@ -35,7 +35,7 @@ const BAYER = [0, 0.5, 0.75, 0.25];
 /**
  * A pixel of Eden's surface seen at the limb: `d` px below the limb line, `light` 0 (night) to 1 (full day).
  * Oceans, green continents and long cloud bands, foreshortened toward the limb; the light steps in hard tones with
- * a 2x2 ordered dither on the seams, and the night side keeps a few amber settlement lights.
+ * a 2x2 ordered dither on the seams. The night side is dark: nobody lives there (docs/story-facts.md).
  */
 export function edenPixel(x: number, d: number, light: number, period = 0): number {
   const v = Math.sqrt(Math.max(0, d)) * 9; // foreshortening: bands squeeze toward the limb
@@ -45,10 +45,7 @@ export function edenPixel(x: number, d: number, light: number, period = 0): numb
     Math.max(0, Math.min(0.999, light)) * 4 + (BAYER[(x & 1) + ((d & 1) << 1)]! - 0.5) * 0.7;
   const t = Math.max(0, Math.min(3, Math.floor(lv)));
   if (cloud > 0.67) return IVORY[Math.min(5, t + 2)] as number;
-  if (land > 0.52) {
-    if (t === 0 && hash(x, d, 23) < 0.02) return AMBER[1] as number;
-    return PLANET[Math.min(4, t + (land > 0.66 ? 0 : 1))] as number;
-  }
+  if (land > 0.52) return PLANET[Math.min(4, t + (land > 0.66 ? 0 : 1))] as number;
   return ACCENT[Math.min(4, t)] as number;
 }
 

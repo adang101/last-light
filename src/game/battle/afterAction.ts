@@ -1,5 +1,7 @@
 /** The after-action report as plain text rows (translated), built from a debrief. Free of Phaser, so tests can read it. */
+import type { ClassId } from '../../shared/types';
 import { t } from '../../i18n';
+import { sheetText } from '../story/pages';
 import { STOCK_IDS } from '../../shared/colony/types';
 import type { Debrief } from './missionBattle';
 import { kindName } from '../squads/squadText';
@@ -19,6 +21,8 @@ export interface AfterActionModel {
   tone: Tone;
   subtitle: string;
   rows: AfterActionRow[];
+  /** What a story mission's win meant, in short paragraphs. */
+  story?: string[];
   summary: string[];
   /** Whether the report is filed, when it applies, or that the battle ran too long to apply. */
   note: string;
@@ -49,7 +53,6 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   const xpTotal = d.soldiers.reduce((n, s) => n + (s.dead ? 0 : s.xp), 0);
   const fallen = d.soldiers.filter((s) => s.dead).length;
   const summary = [
-    ...(d.winKey ? [t(d.winKey)] : []),
     t('battle.after.enemies', { down: d.enemiesDown, total: d.enemies, turns: d.turns }),
     ...(d.defense
       ? [t(d.defense.held ? 'battle.after.defense_held' : 'battle.after.defense_lost')]
@@ -85,6 +88,7 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
     tone: d.outcome === 'success' ? 'ok' : d.outcome === 'partial' ? 'warn' : 'bad',
     subtitle: kindName(d),
     rows,
+    ...(d.winKey ? { story: sheetText(t(d.winKey)) } : {}),
     summary,
     note: d.expired
       ? t('battle.after.expired')
@@ -95,35 +99,31 @@ export function afterActionModel(d: Debrief, waitMinutes: number): AfterActionMo
   };
 }
 
-/** What the range's report is built from (the Anvil: nobody is ever hurt). */
-export interface RangeReport {
-  cleared: boolean;
+/** The hangar deck's debrief (M4k): who was hurt, and what the Marine says of it. */
+export interface HangarReport {
+  end: 'won' | 'wounded' | 'down';
   turns: number;
   enemiesDown: number;
   enemies: number;
-  soldiers: { name: string; classId: string; kills: number; taggedOut: boolean }[];
+  soldiers: readonly { name: string; classId: ClassId; hurt: boolean }[];
 }
 
-/** The live-fire range's after-action: the Marines' kills, who was tagged out, and that nobody is hurt. */
-export function rangeAfterModel(r: RangeReport): AfterActionModel {
+export function hangarAfterModel(r: HangarReport): AfterActionModel {
   const rows = r.soldiers.map((s): AfterActionRow => ({
     head: `${s.name}  ${t(`class.${s.classId}.name`)}`,
-    detail: [
-      t('battle.after.kills', { kills: s.kills }),
-      ...(s.taggedOut ? [t('ui.prologue.range.tagged_out')] : []),
-    ].join('  '),
-    tone: s.taggedOut ? 'warn' : 'ok',
+    detail: s.hurt ? t('ui.opening.ui.injured') : '',
+    tone: s.hurt ? 'warn' : 'ok',
   }));
   return {
-    title: t(r.cleared ? 'ui.prologue.range.cleared' : 'ui.prologue.range.tagged'),
-    tone: r.cleared ? 'ok' : 'warn',
-    subtitle: t('ui.prologue.range.title'),
+    title: t(r.end === 'down' ? 'ui.opening.ui.hangar_relieved' : 'ui.opening.ui.hangar_held'),
+    tone: r.end === 'won' ? 'ok' : 'warn',
+    subtitle: t('ui.opening.page.hangar.title'),
     rows,
     summary: [
       t('battle.after.enemies', { down: r.enemiesDown, total: r.enemies, turns: r.turns }),
-      t('ui.prologue.range.nobody_hurt'),
+      t(`ui.opening.hangar.end.${r.end}`),
     ],
-    note: t('ui.prologue.range.filing'), // it is filed when the ship takes it, not yet
-    button: t('ui.prologue.range.back'),
+    note: '',
+    button: t('ui.opening.ui.back'),
   };
 }

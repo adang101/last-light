@@ -806,8 +806,9 @@ describe('save v11: Eden grows (M4f)', () => {
     const raw = readFileSync(join(__dirname, 'fixtures', 'v10-prologue.json'), 'utf8');
     const old = JSON.parse(raw) as { campaign: { opening: unknown } };
     const s = migrateColony(raw);
-    expect(s.campaign.opening).toEqual(old.campaign.opening);
-    expect(s.campaign.opening).toMatchObject({ step: 'fall' });
+    // the Fall is the escape in the new opening (v14)
+    expect(old.campaign.opening).toMatchObject({ step: 'fall' });
+    expect(s.campaign.opening).toMatchObject({ step: 'escape' });
     expect(s.eden.hexes.some((h) => h.region === 'glass_flats')).toBe(false);
   });
 
