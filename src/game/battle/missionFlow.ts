@@ -119,16 +119,19 @@ export async function startHangarBattle(
     .setDepth(5001);
   await new Promise((r) => setTimeout(r, 40));
   if (!current()) return { ok: false, cancelled: true };
+  // the room is only a picture: without it the fight goes on
+  const room = await import('./hangarRoom').then((m) => m.hangarRoom()).catch(() => null);
+  if (!current()) return { ok: false, cancelled: true };
   await prepareBattleArt({
     scene,
     map: HANGAR_DECK,
     squadClasses: hangar.squad.map((m) => m.classId),
-    theme: { id: 'hangar', def: hangarTheme() },
+    theme: { id: 'hangar', def: { ...hangarTheme(), ...(room ? { edge: room.edge } : {}) } },
     onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
   });
   if (!current()) return { ok: false, cancelled: true };
   cover.destroy();
   label.destroy();
-  scene.scene.start('Battle', { hangar });
+  scene.scene.start('Battle', { hangar, ...(room ? { room } : {}) });
   return { ok: true };
 }
