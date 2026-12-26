@@ -5,7 +5,7 @@
  * hull ring's windows onto Eden. Colonists are the 2D chibi figures of src/game/art2d/chibi (the same
  * sheets as the 3D path), which pop off the map.
  */
-import { GRID_WIDTH } from '../../data/colony/balance';
+import { AFT_COLUMNS } from '../../data/colony/shipGrid';
 import { ROOMS } from '../../data/colony/rooms';
 import { RESOURCE_IDS } from '../../shared/colony/types';
 import type { ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
@@ -114,7 +114,7 @@ export function placeholderSpecs(): TextureSpec[] {
     {
       kind: 'backdrop',
       key: colonyKeys.backdrop,
-      w: LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R,
+      w: LIFT_W + AFT_COLUMNS * CELL_W + SIDE_MARGIN_R,
       h: BACKDROP_H + CELL_H,
     },
     { kind: 'liftShaft', key: colonyKeys.liftShaft, w: LIFT_W, h: CELL_H + SLAB_H },
@@ -317,7 +317,7 @@ function drawBackdrop(ctx: Ctx, w: number, h: number): void {
   box(ctx, 0, ring - 2, w, 2, C.ink, 0.8);
   // the hull ring's wall: a window per cell between ribs
   box(ctx, 0, ring, w, CELL_H, 0x353c44);
-  for (let i = 0; i < GRID_WIDTH; i++) {
+  for (let i = 0; i < AFT_COLUMNS; i++) {
     const x = LIFT_W + i * CELL_W;
     if (i === 8) continue;
     const x1 = i === 7 ? x + 2 * CELL_W - 22 : x + CELL_W - 22;
@@ -330,7 +330,7 @@ function drawBackdrop(ctx: Ctx, w: number, h: number): void {
     ctx.lineWidth = 3;
     ctx.strokeRect(x + 30, ring + 24, x1 - x - 30, 62);
   }
-  for (let i = 0; i <= GRID_WIDTH; i++) {
+  for (let i = 0; i <= AFT_COLUMNS; i++) {
     if (i === 8) continue; // cells 7-8 share one long viewport
     box(ctx, LIFT_W + i * CELL_W - 4, ring, 12, CELL_H, 0x4a525b);
   }

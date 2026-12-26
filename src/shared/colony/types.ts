@@ -1,4 +1,5 @@
 import type { Action } from '../battle/types';
+import type { ForwardSectionId } from '../../data/colony/shipGrid';
 import type { BattleSpec } from '../missions/battle';
 import type { ClassId, RankId } from '../types';
 import type { SpeedLedger, StoreState } from '../store/types';
@@ -80,6 +81,8 @@ export interface RoomDef {
   crewSlots?: number;
   minCells: number;
   maxCells: number;
+  /** Decks the room stands on; absent: 1. The Hangar is 3. */
+  decks?: number;
   /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this, tier 3 `TIER3_COST_MULT` times). */
   cost: number;
   /** What it makes per cell per hour at full average staffing, by tier. */
@@ -386,10 +389,11 @@ export interface Construction {
 export interface Room {
   id: string;
   type: RoomTypeId;
-  /** 0 is the surface row, 1..MAX_LAYERS are underground. */
+  /** The deck, 0 (the hull ring, at the top) to MAX_LAYERS; a tall room's topmost deck. */
   layer: number;
-  /** Leftmost cell, 0..GRID_WIDTH-1. */
+  /** Aftmost column, 0..SHIP_COLUMNS-1. */
   x: number;
+  /** Columns wide: what the room's cost and effects count (a tall room's decks do not multiply them). */
   cells: number;
   tier: Tier;
   /** Output waiting to be collected (resource of `produces`; never power). */
@@ -408,12 +412,12 @@ export interface Room {
   tightBeam?: boolean;
 }
 
-export interface DigJob {
-  layer: number;
+/** The one job that opens more of the ship: the next aft deck, or the next forward section. */
+export type DigJob = {
   remaining: number;
   /** Minutes speed-ups have removed from this timer (M4i). */
   sped?: number;
-}
+} & ({ layer: number; section?: undefined } | { section: ForwardSectionId; layer?: undefined });
 
 export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
 export type FeatureId =
@@ -1107,8 +1111,10 @@ export interface ColonyState {
   resources: Stock;
   colonists: Colonist[];
   rooms: Room[];
-  /** Underground layers open (2 at the start, up to MAX_LAYERS). */
+  /** The deepest aft deck open (the top deck is 0; 2 at the start, up to MAX_LAYERS). */
   layersOpen: number;
+  /** Forward sections opened, 0 to 4: they open in the order of `FORWARD_SECTIONS` (v15). */
+  sectionsOpen: number;
   dig?: DigJob;
   hungry: boolean;
   /** Counter for new ids. */
@@ -1200,7 +1206,8 @@ export type ColonyAction =
   | { type: 'upgrade'; roomId: string; builderId: string }
   | { type: 'move'; roomId: string; layer: number; x: number }
   | { type: 'demolish'; roomId: string }
-  | { type: 'dig' }
+  /** Restore the next aft deck, or with `forward` open the next forward section. */
+  | { type: 'dig'; forward?: boolean }
   | { type: 'assign'; colonistId: string; roomId: string | null }
   | { type: 'autoAssign' }
   | { type: 'lock'; colonistId: string; locked: boolean }
@@ -1354,6 +1361,7 @@ export type ColonyEvent =
   | { type: 'build_done'; minute: number; roomId: string }
   | { type: 'upgrade_done'; minute: number; roomId: string }
   | { type: 'dig_done'; minute: number; layer: number }
+  | { type: 'section_opened'; minute: number; section: ForwardSectionId }
   | { type: 'power_shortage'; minute: number; roomIds: string[] }
   | { type: 'power_restored'; minute: number }
   | { type: 'hungry'; minute: number }
@@ -1863,6 +1871,9 @@ export type ColonyErrorKey =
   | 'colony.error.max_tier'
   | 'colony.error.no_workers'
   | 'colony.error.dig_busy'
+  | 'colony.error.max_sections'
+  | 'colony.error.section_needs_act_two'
+  | 'colony.error.section_needs_decks'
   | 'colony.error.max_layers'
   | 'colony.error.nothing_to_collect'
   | 'colony.error.storage_full'

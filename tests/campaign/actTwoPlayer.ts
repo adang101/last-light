@@ -12,7 +12,7 @@
 import { MARK_COST } from '../../src/data/gear/items';
 import { MAX_SQUAD, MIN_SQUAD, RANK_LEVEL } from '../../src/data/missions/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { markSeen } from '../../src/shared/aegis/online';
 import {
   campaignView,
@@ -288,7 +288,7 @@ class Player implements Hand {
   /** A free spot in the open decks for a room of `cells`. */
   spot(cells: number): { layer: number; x: number } | null {
     for (let layer = 1; layer <= this.s.layersOpen; layer++) {
-      for (let x = 0; x + cells <= GRID_WIDTH; x++) {
+      for (let x = 0; x + cells <= AFT_COLUMNS; x++) {
         if (!this.s.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + cells)) {
           return { layer, x };
         }
@@ -389,7 +389,7 @@ class Player implements Hand {
     const def = getRoomDef('drop_bay');
     let x = 0;
     while (
-      x + def.minCells <= GRID_WIDTH &&
+      x + def.minCells <= AFT_COLUMNS &&
       this.s.rooms.some((r) => r.layer === 0 && x < r.x + r.cells && r.x < x + def.minCells)
     ) {
       x++;

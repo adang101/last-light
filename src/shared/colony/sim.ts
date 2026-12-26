@@ -139,8 +139,13 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
     if (s.dig) {
       s.dig.remaining -= STEP_MINUTES;
       if (s.dig.remaining <= 0) {
-        s.layersOpen = s.dig.layer;
-        events.push({ type: 'dig_done', minute: now, layer: s.dig.layer });
+        if (s.dig.section !== undefined) {
+          s.sectionsOpen++;
+          events.push({ type: 'section_opened', minute: now, section: s.dig.section });
+        } else {
+          s.layersOpen = s.dig.layer;
+          events.push({ type: 'dig_done', minute: now, layer: s.dig.layer });
+        }
         delete s.dig;
       }
     }

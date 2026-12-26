@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GRID_WIDTH, MAX_LAYERS } from '../../src/data/colony/balance';
+import { MAX_LAYERS } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import {
   BACKDROP_H,
   BAY_INSET,
@@ -53,7 +54,7 @@ describe('colony layout', () => {
     });
     expect(slabRect(0, 0).y + SLAB_H).toBe(layerTop(1));
     expect(GRID_X0).toBe(LIFT_W);
-    expect(WORLD_W).toBe(LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R);
+    expect(WORLD_W).toBe(LIFT_W + AFT_COLUMNS * CELL_W + SIDE_MARGIN_R);
     expect(WORLD_H).toBeGreaterThan(layerTop(MAX_LAYERS) + CELL_H);
   });
 
@@ -82,7 +83,7 @@ describe('colony layout', () => {
     for (const [layer, x] of [
       [0, 0],
       [1, 4],
-      [MAX_LAYERS, GRID_WIDTH - 1],
+      [MAX_LAYERS, AFT_COLUMNS - 1],
     ] as const) {
       const r = cellRect(layer, x);
       expect(cellAt(r.x + 1, r.y + 1)).toEqual({ layer, x });

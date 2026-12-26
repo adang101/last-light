@@ -53,6 +53,7 @@ export function createColony(seed: number, minute: number): ColonyState {
     colonists,
     rooms,
     layersOpen: START_LAYERS_OPEN,
+    sectionsOpen: 0,
     hungry: false,
     nextId,
     eden: generateEden(seed, minute), // its own generator: `rng` above is never used for the map

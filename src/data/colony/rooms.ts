@@ -3,6 +3,7 @@
  * value and needs research (see `tier3Lock` in `shared/research/rules.ts`). Numbers are first-pass and tuned in M2.
  */
 import type { RoomDef, RoomTypeId } from '../../shared/colony/types';
+import { HANGAR_COLUMNS, HANGAR_DECKS } from './shipGrid';
 
 const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
   ...def,
@@ -253,8 +254,9 @@ export const ROOMS: readonly RoomDef[] = [
     id: 'hangar',
     skill: 'engineering',
     workersPerCell: 0,
-    minCells: 2,
-    maxCells: 2,
+    minCells: HANGAR_COLUMNS,
+    maxCells: HANGAR_COLUMNS,
+    decks: HANGAR_DECKS, // one tall space: its cost, power and effects stay those of `cells` cells
     cost: 350,
     drawsPower: true,
     shutdownOrder: 6,

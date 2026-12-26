@@ -3,7 +3,7 @@
  * collectAll and autoAssign, builds at most one 1-cell room by a simple rule, and five minutes later (when
  * the room is done) assigns again. It uses only the public colony API.
  */
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction } from '../../src/shared/colony/actions';
 import { bedCount, buildRuntime, fullRatePerHour, isStriking } from '../../src/shared/colony/core';
@@ -35,7 +35,7 @@ function idleBuilder(s: ColonyState) {
 
 function freeSpot(s: ColonyState): { layer: number; x: number } | null {
   for (let layer = 1; layer <= s.layersOpen; layer++) {
-    for (let x = 0; x < GRID_WIDTH; x++) {
+    for (let x = 0; x < AFT_COLUMNS; x++) {
       if (!s.rooms.some((r) => r.layer === layer && x >= r.x && x < r.x + r.cells))
         return { layer, x };
     }

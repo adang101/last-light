@@ -84,6 +84,7 @@ describe('i18n', () => {
       y: 1,
       deck: 1,
       column: 1,
+      section: 'upper bow',
       count: 1,
       survivors: 1,
       officers: 1,

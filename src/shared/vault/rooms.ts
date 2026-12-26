@@ -3,6 +3,7 @@ import { MAX_INTEGRITY } from '../../data/vault/balance';
 import { getRoomDef, takesCrew } from '../../data/colony/rooms';
 import { isAboard } from '../colony/colonists';
 import { isStriking } from '../colony/core';
+import { beside, roomRect } from '../colony/grid';
 import type { Colonist, ColonyState, Incident, Room } from '../colony/types';
 
 export const integrityOf = (r: Pick<Room, 'integrity'>): number => r.integrity ?? MAX_INTEGRITY;
@@ -13,16 +14,12 @@ export const isHullRing = (r: Pick<Room, 'layer'>): boolean => r.layer === 0;
 export const isInjured = (c: Pick<Colonist, 'injuredUntil'>, now: number): boolean =>
   (c.injuredUntil ?? 0) > now;
 
-/** Rooms next to `room` on its deck, through the bulkhead, left first (by position). */
+/** Rooms next to `room` on any deck it stands on, through the bulkhead, left first (by position). */
 export function neighboursOnDeck(s: Pick<ColonyState, 'rooms'>, room: Room): Room[] {
+  const own = roomRect(room);
   return s.rooms
-    .filter(
-      (r) =>
-        r.id !== room.id &&
-        r.layer === room.layer &&
-        (r.x + r.cells === room.x || room.x + room.cells === r.x),
-    )
-    .sort((a, b) => a.x - b.x);
+    .filter((r) => r.id !== room.id && beside(roomRect(r), own))
+    .sort((a, b) => a.x - b.x || a.layer - b.layer);
 }
 
 export const incidentsIn = (s: Pick<ColonyState, 'vault'>, roomId: string): Incident[] =>

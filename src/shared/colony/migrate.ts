@@ -1,5 +1,18 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening; add a step here whenever COLONY_VERSION goes up. */
-import { COLONY_VERSION, EDEN_ACT_TWO_ROOMS, GROUND_WAR_ROOMS } from '../../data/colony/balance';
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening, v15 the 24 by 7 ship; add a step here whenever COLONY_VERSION goes up. */
+import {
+  COLONY_VERSION,
+  EDEN_ACT_TWO_ROOMS,
+  GROUND_WAR_ROOMS,
+  MAX_LAYERS,
+} from '../../data/colony/balance';
+import {
+  FORWARD_SECTIONS,
+  GUN_BARREL,
+  HANGAR_COLUMNS,
+  HANGAR_DECKS,
+  LIFT_BEFORE_COLUMN,
+} from '../../data/colony/shipGrid';
+import { placeRefusal, rectsOverlap, roomRect } from './grid';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { growBoard } from '../eden/regions';
 import { generateEden } from '../eden/generate';
@@ -21,7 +34,7 @@ import { generateKindlings } from '../kindlings/generate';
 import { emptyKindlings } from '../kindlings/state';
 import { officersAboard } from '../kindlings/recover';
 import { hearDueKindlings } from '../kindlings/states';
-import type { Colonist, ColonyState, EdenState, KindlingsState } from './types';
+import type { Colonist, ColonyState, EdenState, KindlingsState, Room } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
 export type Migration = (save: Record<string, unknown>) => Record<string, unknown>;
@@ -337,7 +350,70 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   12: (save) => ({ ...save }),
   // v13 -> v14 (M4k): the new opening. A save in an old step moves to the nearest new one; others are untouched.
   13: (save) => newOpening(save),
+  // v14 -> v15 (slice K7): the 24 by 7 ship. Rooms stay where they are; the Hangar, now tall, moves forward.
+  14: (save) => wideShip(save),
 };
+
+type SavedRoom = Pick<Room, 'id' | 'type' | 'layer' | 'x' | 'cells'>;
+
+/** Every place a Hangar can take in the forward half, in the order they are filled (section by section). */
+function hangarBerths(): { section: number; layer: number; x: number }[] {
+  return FORWARD_SECTIONS.flatMap((f, section) => {
+    const out: { section: number; layer: number; x: number }[] = [];
+    // Columns 13 and 14 first in the middle sections: clear of the breech at both ends of the ship's gun.
+    const first = f.x < GUN_BARREL.x ? GUN_BARREL.x : f.x;
+    for (let x = first; x + HANGAR_COLUMNS <= f.x + f.cols; x += HANGAR_COLUMNS) {
+      const at = { x, deck: f.deck, cols: HANGAR_COLUMNS, decks: HANGAR_DECKS };
+      if (placeRefusal({ layersOpen: MAX_LAYERS, sectionsOpen: section + 1 }, at) === null) {
+        out.push({ section, layer: f.deck, x });
+      }
+    }
+    return out;
+  });
+}
+
+/**
+ * A Hangar was one deck high. Each moves to the forward half at its new size, keeping everything about it (its
+ * construction, crew, damage and tier), and the sections they stand in are opened free. A colony with more Hangars
+ * than the forward half holds (8) keeps the rest in free decks aft.
+ */
+function wideShip(save: Record<string, unknown>): Record<string, unknown> {
+  const rooms = (Array.isArray(save.rooms) ? save.rooms : []) as SavedRoom[];
+  const layersOpen = typeof save.layersOpen === 'number' ? save.layersOpen : 0;
+  const berths = hangarBerths();
+  let sectionsOpen = 0;
+  const placed: SavedRoom[] = rooms.filter((r) => r.type !== 'hangar');
+  const moved = new Map<string, SavedRoom>();
+  for (const room of rooms.filter((r) => r.type === 'hangar')) {
+    const berth = berths.shift();
+    if (berth) sectionsOpen = Math.max(sectionsOpen, berth.section + 1);
+    const at = berth ?? freeAft(placed, layersOpen, room);
+    const next = { ...room, ...(at ? { layer: at.layer, x: at.x } : {}) };
+    placed.push(next);
+    moved.set(room.id, next);
+  }
+  return { ...save, rooms: rooms.map((r) => moved.get(r.id) ?? r), sectionsOpen };
+}
+
+/** The first free place aft for a tall room (only for a save with more Hangars than the forward half holds). */
+function freeAft(
+  rooms: readonly SavedRoom[],
+  layersOpen: number,
+  room: SavedRoom,
+): { layer: number; x: number } | undefined {
+  for (let layer = 0; layer <= layersOpen; layer++) {
+    for (let x = 0; x + room.cells <= LIFT_BEFORE_COLUMN; x++) {
+      const at = roomRect({ ...room, layer, x });
+      if (
+        placeRefusal({ layersOpen, sectionsOpen: 0 }, at) === null &&
+        !rooms.some((r) => rectsOverlap(roomRect(r), at))
+      ) {
+        return { layer, x };
+      }
+    }
+  }
+  return undefined;
+}
 
 /** A Kindling already brought home before the wing existed (K-03, when Hale has joined): Recovered, nothing new aboard. */
 function markHome(state: KindlingsState, k: KindlingsState['wing'][number], minute: number): void {
