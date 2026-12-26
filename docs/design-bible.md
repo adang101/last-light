@@ -531,7 +531,7 @@ The chance never goes below 2% or above 60%. The roll is seeded from the campaig
 
 ## The Kindlings: the lost wing
 
-The **Kindlings** are the *Ember*'s swarm craft: sixteen small gunships, each fully crewed and able to fight alone, built to screen the flagship in numbers. In the prologue they are launched against the Aegis patrols waiting over Eden, and most are shot down and scattered across the planet. Finding them and bringing their crews home is one of the game's spines: a reason to scout into the fog from the first hour, a stream of named people, salvage and Data, and a promise kept one number at a time. The fallen Kindlings are never flown again: after the ambush they exist only as crash sites and the people, records and cargo inside them, and no wreck is recovered as a craft. The wing itself can be rebuilt, new hull by new hull, at a very high cost (see Rebuilding the wing).
+The **Kindlings** are the *Ember*'s swarm craft: sixteen small gunships, each fully crewed and able to fight alone, built to screen the flagship in numbers. In the prologue they are launched against the Aegis patrols waiting over Eden, and most are shot down and scattered across the planet. Finding them and bringing their crews home is one of the game's spines: a reason to scout into the fog from the first hour, a stream of named people, salvage and Data, and a promise kept one number at a time. The fallen Kindlings are never flown again: after the ambush they exist only as crash sites and the people, records and cargo inside them, and no wreck is recovered as a craft. The wing is not rebuilt either: only K-01 and K-02, which made it back to the hangar, can be made to fly again (see Two Kindlings, never sixteen).
 
 **The wing.** Sixteen Kindlings, numbered **K-01 to K-16**, ride in the *Ember*'s two flank hangar galleries, eight a side (odd numbers to port, even to starboard). Each is a small warship, not a fighter: a hull of about 300 crew (flight deck, gunnery, engineering, a Marine section and a medical bay), able to fight alone. The number is stencilled large on its nose and tail, and each also carries a name in the UTSC's old tradition of naming ships for a vow or a memory:
 
@@ -590,7 +590,7 @@ The losses are heavy. The Kindlings went down under fire, and many crews died be
 
 | State | Reached when | Shows |
 | --- | --- | --- |
-| Aboard | K-01 and K-02, from the prologue | Their crews' names; the hulls are scenery and the Salvage Bay's first wreckage |
+| Aboard | K-01 and K-02, from the prologue | Their crews' names; the hulls lie in the wrecked hangars forward |
 | Missing | Down, beacon not heard | The pilot's name and "No signal" |
 | Heard | Its beacon is heard (see the table above) | A **beacon fix** on the board: a dashed amber circle of radius 2 around a point within 1 hex of the wreck |
 | Located | The wreck's hex is revealed, by any means | A wreck marker with its number; the load; the days since it was located; Launch recovery |
