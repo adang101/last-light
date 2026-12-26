@@ -46,7 +46,11 @@ async function open(browser, name, device, keys = false) {
   const press = (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   const targets = () => page.evaluate(() => window.__targets?.() ?? []);
   const find = async (label) => (await targets()).find((x) => label.test(x.label) && x.w > 0);
-  const focused = () => page.evaluate(() => document.activeElement?.textContent ?? '');
+  // only a button has the focus: the page's body holds every label at once
+  const focused = () =>
+    page.evaluate(() =>
+      document.activeElement?.tagName === 'BUTTON' ? document.activeElement.textContent : '',
+    );
   /** Press the control of that name: where it stands, or with Tab and Enter. */
   const tap = async (label, timeout = 90_000) => {
     const end = Date.now() + timeout;
@@ -471,14 +475,19 @@ const PARTS = {
     await p.wait(800);
     // the next Marine, a tile under the cursor, a move: then the scripted player
     await p.page.evaluate(() => document.activeElement?.blur());
-    for (const k of ['n', 'ArrowRight', 'ArrowRight', 'Enter', 'Enter']) {
-      await key(k);
-      await p.wait(600);
+    const moved = () => p.page.evaluate(() => window.__battle.state.actionLog.length > 0);
+    await key('n');
+    // walk the board's cursor out from the Marine until a move is taken: Enter previews, Enter again moves
+    for (const k of 'Up Up Right Up Left Down Down Down Right Right Right'.split(' ')) {
+      await key(`Arrow${k}`);
+      await p.wait(300);
+      await key('Enter');
+      await p.wait(300);
+      await key('Enter');
+      await p.wait(900);
+      if (await moved()) break;
     }
-    p.check(
-      await p.page.evaluate(() => window.__battle.state.actionLog.length > 0),
-      'a Marine is moved from the keyboard',
-    );
+    p.check(await moved(), 'a Marine is moved from the keyboard');
     await p.wait(1500);
     await finishDeck(p);
     await p.tap(/Return to the colony|Back to the Ember/);
