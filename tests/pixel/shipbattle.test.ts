@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ROOMS, takesCrew } from '../../src/data/colony/rooms';
-import { ANVIL_RANGE, HANGAR_DECK } from '../../src/data/maps';
+import { HANGAR_DECK } from '../../src/data/maps';
 import { HANGAR_SITES } from '../../src/data/maps/hangar_deck';
 import { propPiece } from '../../src/game/pixel/boardProps';
 import { PixelBoard } from '../../src/game/pixel/board';
 import { hangarTheme } from '../../src/game/pixel/boardThemes';
-import type { PixelBuffer } from '../../src/game/pixel/buffer';
+import { PixelBuffer } from '../../src/game/pixel/buffer';
 import { BATTLE_ICONS, battleIcon } from '../../src/game/pixel/icons/battleIcons';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
+import { hullShape } from '../../src/game/pixel/ember/cutawayShape';
 import { PALETTE, ROCK, TRANSPARENT } from '../../src/game/pixel/palette';
 import {
   COLONIST_H,
@@ -46,7 +47,9 @@ import {
   SHOT_ART,
   WING,
   battleKeys,
+  emberBattleHull,
   emberBattleLayout,
+  emberPieces,
   enemyDeathKeys,
   enemyDesign,
   fxAt,
@@ -55,11 +58,13 @@ import {
   jumpKeys,
   kindlingSprite,
   shipbattleArt,
+  shipbattleKeys,
   shipbattleKeys as K,
   slipKeys,
   slipLamps,
   wingPlace,
   type WingPhase,
+  PIECE_MAX,
 } from '../../src/game/pixel/shipbattle';
 import { bakeTileSet, setsForTheme } from '../../src/game/pixel/tileAtlas';
 import { parseMap, validateMap, type TileType } from '../../src/shared/battle';
@@ -260,6 +265,69 @@ describe('K3 the ship battle art', () => {
   });
 });
 
+describe('the Ember round her rooms', () => {
+  const g = { cells: 5, layers: 2 };
+  const L = emberBattleLayout(g);
+
+  it('is drawn in pieces round the rooms, none too big for a phone, that make up the whole hull', () => {
+    const b = new PixelBuffer(L.w, L.h);
+    emberPieces(g).forEach((p, i) => {
+      expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(PIECE_MAX);
+      const piece = shipbattleArt(shipbattleKeys.piece(g, i, false));
+      expect([piece?.w, piece?.h]).toEqual([p.w, p.h]);
+      b.blit(piece as PixelBuffer, p.x, p.y);
+    });
+    expect(Buffer.from(b.px).equals(Buffer.from(emberBattleHull({ ...g, half: false }).px))).toBe(true); // prettier-ignore
+  });
+
+  it('is no box: the engines and the tower stand over the hull, and the bow tapers to split jaws', () => {
+    const b = emberBattleHull({ ...g, half: false });
+    const span = (x: number): number[] => {
+      const ys = Array.from({ length: L.h }, (_, y) => y).filter((y) => b.get(x, y) !== TRANSPARENT); // prettier-ignore
+      return [ys[0] as number, ys.at(-1) as number, ys.length];
+    };
+    const { x, y, w, h } = L.inner;
+    const engines = span(x - 140);
+    const root = span(x + w + 60);
+    const [top, foot, solid] = span(L.dawnbreaker.x + 14) as [number, number, number];
+    expect(engines[0]).toBeLessThan(y - 60);
+    expect(engines[1]).toBeGreaterThan(y + h + 60);
+    expect(span(x + 200)[0]).toBeLessThan(engines[0] as number); // the tower
+    expect(foot - top).toBeLessThan(((root[1] as number) - (root[0] as number)) * 0.75);
+    expect(solid).toBeLessThan(foot - top - 20); // open between the jaws
+  });
+
+  it('stays long and lean however many decks she has, and closes under the sealed ones', () => {
+    for (const layers of [3, 4, 5, 7]) {
+      const l = emberBattleLayout({ cells: 10, layers });
+      expect(l.w / l.h, `${layers} decks`).toBeGreaterThan(2.4);
+    }
+    const s = hullShape(1872, 1216, 2);
+    const wide = (y: number): number => {
+      const at = s.keel.flatMap((a, i) => {
+        const b = s.keel[(i + 1) % s.keel.length] as (typeof s.keel)[number];
+        return a[1] <= y !== b[1] <= y ? [a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])] : [];
+      });
+      return Math.max(...at) - Math.min(...at);
+    };
+    expect(wide(1220)).toBeLessThan(wide(s.live + 120) * 0.8);
+  });
+
+  it('puts the muzzles on the hull and the doors in the gallery, for any ship', () => {
+    for (const size of [
+      { cells: 4, layers: 2 },
+      { cells: 10, layers: 5 },
+    ]) {
+      const l = emberBattleLayout(size);
+      for (const p of [...l.guns, l.missiles]) expect(p.y).toBeLessThan(l.inner.y);
+      expect(l.dawnbreaker.x).toBeGreaterThan(l.inner.x + l.inner.w);
+      expect(l.dawnbreaker.x).toBeLessThan(l.bow.x);
+      for (const d of l.doors) expect(d.y).toBeGreaterThan(l.inner.y + l.inner.h);
+      for (const p of emberPieces(size)) expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(PIECE_MAX);
+    }
+  });
+});
+
 describe('K3 crew motions', () => {
   it('fit their cell for every outfit, armed or not, and differ frame from frame', () => {
     const looks = OUTFITS.flatMap((o, i) => [
@@ -339,12 +407,9 @@ describe('K3 the hangar deck', () => {
   const tiles = parseMap(HANGAR_DECK).tiles;
   const at = (x: number, y: number): TileType | undefined => tiles[y]?.[x];
 
-  it("is a legal map of the Anvil range's size", () => {
+  it('is a legal map, 32 by 20', () => {
     expect(validateMap(HANGAR_DECK)).toEqual([]);
-    expect([HANGAR_DECK.width, HANGAR_DECK.height]).toEqual([
-      ANVIL_RANGE.width,
-      ANVIL_RANGE.height,
-    ]);
+    expect([HANGAR_DECK.width, HANGAR_DECK.height]).toEqual([32, 20]);
   });
 
   it('stands its hole, boats and loader on the tiles the rules know', () => {

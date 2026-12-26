@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening; add a step here whenever COLONY_VERSION goes up. */
 import { COLONY_VERSION, EDEN_ACT_TWO_ROOMS, GROUND_WAR_ROOMS } from '../../data/colony/balance';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { growBoard } from '../eden/regions';
@@ -25,6 +25,44 @@ import type { Colonist, ColonyState, EdenState, KindlingsState } from './types';
 
 /** `MIGRATIONS[n]` upgrades a version-n save to version n + 1. */
 export type Migration = (save: Record<string, unknown>) => Record<string, unknown>;
+/**
+ * The old steps (M4j) to the new: the trials' rooms are the slip at the same stage; the fleet exercise and live fire are
+ * the slip's end (the news); the Fall is the escape; the ambush is over Eden, or the lances if they have struck. The
+ * engagements' own fires are put out.
+ */
+function newOpening(save: Record<string, unknown>): Record<string, unknown> {
+  const campaign = save.campaign as Record<string, unknown> | undefined;
+  const old = campaign?.opening as
+    { step?: string; stage?: number; t?: number; engagement?: { last?: boolean } } | undefined;
+  if (!campaign || !old) return save;
+  const t = Number(old.t) || 0;
+  let step = 'slip';
+  let stage = 3;
+  if (old.step === 'rooms') stage = Math.max(0, Math.min(3, Number(old.stage) || 0));
+  else if (old.step === 'fall') step = 'escape';
+  else if (old.step === 'ambush') step = old.engagement?.last ? 'lances' : 'eden';
+  const vault = save.vault as
+    | { incidents?: { source?: string; roomId?: string }[]; responders?: { roomId?: string }[] }
+    | undefined;
+  const fire = step === 'slip' && stage === 2;
+  const gone = (i: { source?: string }): boolean =>
+    i.source === 'engagement' || (i.source === 'drill' && !fire);
+  const cleared = new Set((vault?.incidents ?? []).filter(gone).map((i) => i.roomId));
+  return {
+    ...save,
+    campaign: { ...campaign, opening: { step, stage, t } },
+    ...(vault
+      ? {
+          vault: {
+            ...vault,
+            incidents: (vault.incidents ?? []).filter((i) => !gone(i)),
+            responders: (vault.responders ?? []).filter((r) => !cleared.has(r.roomId)),
+          },
+        }
+      : {}),
+  };
+}
+
 export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   /** v1 -> v2 (M3b1): add Eden (generated from the seed, its shuttle scheduled from the save's minute) and `settlementId`. */
   1: (save) => {
@@ -297,6 +335,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // v12 -> v13 (M4k): Calls from Eden. Nothing to add: the calls' state is made the first minute a story colony can
   // be called (at whatever chapter or act), and a sandbox colony never has it.
   12: (save) => ({ ...save }),
+  // v13 -> v14 (M4k): the new opening. A save in an old step moves to the nearest new one; others are untouched.
+  13: (save) => newOpening(save),
 };
 
 /** A Kindling already brought home before the wing existed (K-03, when Hale has joined): Recovered, nothing new aboard. */

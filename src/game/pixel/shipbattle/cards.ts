@@ -5,17 +5,24 @@
 import { PixelBuffer } from '../buffer';
 import { emberSide } from '../ember/side';
 import {
+  ACCENT,
   ALERT,
+  AMBER,
   EMBER,
+  FABRIC,
   HAZARD,
   HULL,
   IVORY,
   LAMP,
+  ORANGE,
   OUTLINE,
+  PLANET,
   ROCK,
+  RUST,
   SPACE,
   STAR,
   TEAL,
+  VISOR,
   type Ramp,
 } from '../palette';
 import { colonistFrame, colonistLook } from '../ship/colonist';
@@ -25,12 +32,13 @@ import { slipLamp, slipTower, slipTruss, TRUSS, yardHand } from './slip';
 import { tn, vnoise } from './sculpt';
 import { kindlingSprite } from './wing';
 import { AEGIS_VIGIL } from './vigil';
+import { PALE_CUTTER } from './paleCutter';
 import { enemyWhole } from './enemyState';
 import { edenReveal, steadfastBelow } from './worlds';
 
 export const CARD_SIZE = { w: 320, h: 180 } as const;
-/** last_burn (step 1), pale (step 2), jump (end of it), eden (step 3), hangar (step 4), lances (step 5). */
-export const CARD_IDS = ['last_burn', 'pale', 'jump', 'eden', 'hangar', 'lances'] as const;
+/** last_burn (step 1), pale (step 2), jump (end of it), eden (step 3), hangar (step 4), lances (step 5), orbit (the end). */
+export const CARD_IDS = ['last_burn', 'pale', 'jump', 'eden', 'hangar', 'lances', 'orbit'] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
 /** Any picture as a dark shape against the light, with a thin lit edge on the side the light is. */
@@ -66,42 +74,45 @@ function lastBurn(): PixelBuffer {
   const b = steadfastBelow({ w, h, stations: 14 });
   const tower = slipTower();
   b.blit(tower, 214, -28);
-  // the bow, close: plated decks, then bare ribs where the nose should be
+  // the bow, close: the jaws half plated, the Dawnbreaker lying open between them, and a man at work on the upper one
   const g = { cells: 2, layers: 1 };
-  const L = emberBattleLayout(g);
-  const hull = emberBattleHull(g);
-  const { x, y, w: iw, h: ih } = L.inner;
-  for (let j = y - 12; j < y + ih; j++)
-    for (let i = x; i < x + iw; i++) {
-      if (hull.get(i, j)) continue;
-      const seam = (j - y) % 34 === 0 || (i + (((j - y) / 34) | 0) * 23) % 58 === 0;
-      const port =
-        (j - y) % 34 > 12 &&
-        (j - y) % 34 < 18 &&
-        (i - x) % 14 < 4 &&
-        hash(((i - x) / 14) | 0, ((j - y) / 34) | 0, 900) < 0.5;
-      hull.set(
-        i,
-        j,
-        port
-          ? tn(LAMP, 2)
-          : seam
-            ? tn(ROCK, 1)
-            : tn(ROCK, (j - y) % 34 < 3 ? 4 : (j - y) % 34 > 28 ? 2 : 3),
-      );
-    }
-  b.blit(hull, 250 - L.w, -14);
+  const { bow } = emberBattleLayout(g);
+  b.blit(emberBattleHull(g), 206 - bow.x, 162 - bow.y);
   b.blit(yardHand(2), 176, 42);
-  b.blit(yardHand(0), 40, 108 - 61);
+  b.blit(yardHand(0), 40, 35);
   const t = slipTruss();
   for (const i of [-60, 116, 292]) b.blit(t, i, -18);
   for (const i of [-60, 116]) for (const l of TRUSS.lamps) b.blit(slipLamp(0), i + l - 36, 20);
+  // the dock's edge in front, plates waiting on it, and the yard at work
+  b.rect(0, 160, w, 20, tn(HULL, 1));
+  b.hline(0, w - 1, 160, tn(HULL, 5));
+  b.hline(0, w - 1, 161, tn(HULL, 3));
+  for (let x = 0; x < w; x++) if ((x >> 2) % 3) b.set(x, 164, tn(HAZARD, 1));
+  for (let i = 0; i < 6; i++) {
+    const x = 6 + ((i * 5) % 9);
+    b.rect(x, 155 - i * 5, 74 - i * 5, 5, OUTLINE);
+    b.rect(x + 1, 155 - i * 5, 72 - i * 5, 4, i % 3 === 1 ? tn(RUST, 2) : tn(ROCK, 2));
+    b.hline(x + 1, x + 72 - i * 5, 155 - i * 5, i % 3 === 1 ? tn(RUST, 3) : tn(ROCK, 4));
+  }
+  b.blit(yardHand(2), 118, 161 - 70);
+  b.blit(yardHand(0), 226, 161 - 70);
   return b;
+}
+
+/** A dead hull across the stars: nothing of it shows but what it hides. */
+function hides(b: PixelBuffer, src: PixelBuffer, x0: number, y0: number, k: number): void {
+  for (let y = 0; y < src.h * k; y++)
+    for (let x = 0; x < src.w * k; x++)
+      if (src.get(Math.floor(x / k), Math.floor(y / k))) b.set(x0 + x, y0 + y, tn(SPACE, 0));
 }
 
 function pale(): PixelBuffer {
   const { w, h } = CARD_SIZE;
-  const b = steadfastBelow({ w, h, stage: 1, stations: 5, pale: 0.62 });
+  const b = steadfastBelow({ w, h, stations: 0, pale: 0.12 });
+  const cutter = enemyWhole(PALE_CUTTER, { stage: 0, rooms: [], ms: 0 });
+  hides(b, cutter, 128, 14, 0.36);
+  hides(b, cutter, 74, 40, 0.13);
+  hides(b, cutter, 262, 34, 0.24);
   const dark = tn(HULL, 0);
   const rim = tn(ROCK, 4);
   // the slip in the foreground, dead, and somebody at the rail
@@ -324,6 +335,76 @@ function lances(): PixelBuffer {
   return b;
 }
 
+/** Round behind Eden: its night side, where nobody has ever lit a lamp, one line of dawn, and the ship climbing over it. */
+function orbit(): PixelBuffer {
+  const { w, h } = CARD_SIZE;
+  const b = new PixelBuffer(w, h);
+  b.px.fill(tn(SPACE, 0));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const s = hash(x, y, 950);
+      if (vnoise(x + y, y * 1.6, 70, 951) > 0.62 && (x + y) % 2 === 0) b.set(x, y, tn(SPACE, 1));
+      if (s < 0.012) b.set(x, y, tn(STAR, s < 0.0016 ? 2 : s < 0.005 ? 1 : 0));
+    }
+  const r = 330;
+  const cx = 116;
+  const cy = 104 + r;
+  for (let y = 90; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - cx;
+      const dy = y + 0.5 - cy;
+      const d = Math.hypot(dx, dy);
+      const a = Math.atan2(dx, -dy);
+      // the sun is under the edge on the right
+      const dawn = Math.max(0, 1 - Math.abs(a - 0.52) / 0.42);
+      if (d > r) {
+        const out = d - r;
+        if (out < 1.2 && dawn > 0.02)
+          b.set(x, y, tn(dawn > 0.6 ? IVORY : VISOR, dawn > 0.6 ? 5 : 3 + dawn));
+        else if (out < 1 + dawn * 5 && dawn > 0.1 && (out < 1 + dawn * 2.5 || (x + y) % 2))
+          b.set(x, y, tn(ACCENT, 1 + dawn * 2));
+        continue;
+      }
+      const v = (r - d) * 1.6 + 6;
+      const land = vnoise(x, v * 2, 60, 952) * 0.65 + vnoise(x, v * 2.4, 17, 953) * 0.35;
+      const cloud = vnoise(x + v, v * 3.4, 44, 954) * 0.6 + vnoise(x, v * 4, 12, 955) * 0.4;
+      // starlight, and what the thin dawn reaches
+      const near = dawn * Math.max(0, 1 - (r - d) / 16);
+      const lift = near * 2.6 + ((x + y) % 2) * 0.35;
+      b.set(
+        x,
+        y,
+        cloud > 0.6
+          ? near > 0.12
+            ? tn(FABRIC, 1 + lift)
+            : tn(SPACE, 2 + ((x + y) % 2) * (cloud > 0.68 ? 1 : 0))
+          : land > 0.52
+            ? near > 0.12
+              ? tn(PLANET, lift)
+              : (x + y) % 2
+                ? tn(PLANET, 0)
+                : tn(SPACE, 1)
+            : near > 0.12
+              ? tn(ACCENT, lift * 0.8)
+              : tn(SPACE, 1),
+      );
+    }
+  // she runs on with a list to her, four degrees
+  const ship = dim(emberSide(150, { charge: 0, docked: 0, burn: 0.7 }).buf, 1, [
+    LAMP,
+    STAR,
+    ACCENT,
+    AMBER,
+    ORANGE,
+  ]);
+  for (let x = 0; x < ship.w; x++)
+    for (let y = 0; y < ship.h; y++) {
+      const c = ship.get(x, y);
+      if (c) b.set(58 + x, 34 + y - Math.round((x - ship.w / 2) * 0.07), c);
+    }
+  return b;
+}
+
 /** A card's picture, 320 x 180. */
 export function cardArt(id: CardId): PixelBuffer {
   switch (id) {
@@ -339,5 +420,7 @@ export function cardArt(id: CardId): PixelBuffer {
       return hangar();
     case 'lances':
       return lances();
+    case 'orbit':
+      return orbit();
   }
 }

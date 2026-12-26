@@ -11,6 +11,9 @@ import {
   DEATH_MS,
   DEATH_PAD,
   LIP,
+  FLARE,
+  FLARE_FRAMES,
+  FLARE_MS,
   MARK_PAD,
   ROOM_FIRE_FRAMES,
   TARGET_FRAMES,
@@ -19,6 +22,8 @@ import {
   hullStage,
   roomLook,
   shipbattleKeys,
+  SCREEN_BREAK,
+  SCREEN_BREAK_MS,
   SCREEN_GAP,
   SCREEN_IDLE,
   SCREEN_W,
@@ -57,6 +62,12 @@ export class EnemyView {
   private readonly targets: Phaser.GameObjects.Image[] = [];
   private readonly parts: { img: Phaser.GameObjects.Image; i: number }[] = [];
   private readonly screens: Phaser.GameObjects.Image[] = [];
+  /** Ms since each layer broke; negative while it stands or is long gone. */
+  private readonly broke: number[] = [-1, -1, -1];
+  private stood = 0;
+  /** Where the outermost layer was last struck. */
+  private readonly flareImg: Phaser.GameObjects.Image;
+  private flareFor = -1;
   private readonly death: Phaser.GameObjects.Image;
   private readonly g: Phaser.GameObjects.Graphics;
   private readonly labels: Phaser.GameObjects.Text[] = [];
@@ -116,6 +127,13 @@ export class EnemyView {
       this.screens.push(s);
       this.layer.add(s);
     }
+    this.flareImg = scene.add
+      .image(0, 0, '__DEFAULT')
+      .setOrigin(FLARE.x / FLARE.w, 0.5)
+      .setFlipX(true)
+      .setScale(k)
+      .setVisible(false);
+    this.layer.add(this.flareImg);
     this.g = scene.add.graphics();
     this.layer.add(this.g);
     const text = (size: number) => {
@@ -220,6 +238,20 @@ export class EnemyView {
     if (!reducedMotion()) this.shake = 6 * hard;
   }
 
+  /** A shot aimed at height `y` stops on the outermost layer, which lights there. Returns the place. */
+  flare(y: number): { x: number; y: number } {
+    const half = 100 * this.scale;
+    const cy = this.oy + (this.design.h / 2) * this.scale;
+    const at = Phaser.Math.Clamp(y, cy - half * 0.7, cy + half * 0.7);
+    // the layers stand in a curve, its middle nearest the Ember
+    const bow = 40 * ((at - cy) / half) ** 2 * this.scale;
+    const x = this.ox - (6 + Math.max(0, this.stood - 1) * SCREEN_GAP) * this.scale + bow;
+    this.flareImg.setPosition(x, at);
+    // shots that land together light it once (the flash limit)
+    if (this.flareFor < 0 || this.flareFor > FLARE_MS * FLARE_FRAMES) this.flareFor = 0;
+    return { x, y: at };
+  }
+
   /** The ship's end. Returns how long it takes to watch. */
   die(): number {
     this.dying = 0;
@@ -249,7 +281,8 @@ export class EnemyView {
       const f = Math.min(DEATH_FRAMES - 1, Math.floor(this.dying / DEATH_MS));
       for (const c of this.ship.list as Phaser.GameObjects.Image[]) c.setVisible(c === this.death);
       set(this.death, shipbattleKeys.death(id, f));
-      for (const o of [...this.labels, ...this.badges, ...this.screens]) o.setVisible(false);
+      for (const o of [...this.labels, ...this.badges, ...this.screens, this.flareImg])
+        o.setVisible(false);
       this.g.clear();
       return;
     }
@@ -274,16 +307,32 @@ export class EnemyView {
     // the screen's layers, facing the Ember
     const kind = enemyScreen(id);
     const h = 200;
+    if (e.screen.layers < this.stood && !still)
+      for (let i = e.screen.layers; i < this.stood; i++) this.broke[i] = 0;
+    this.stood = e.screen.layers;
     this.screens.forEach((img, i) => {
       const on = i < e.screen.layers;
-      img.setVisible(on);
-      if (!on) return;
-      set(img, shipbattleKeys.screen(kind, h, loopFrame(s.time, 160, SCREEN_IDLE, i), i));
+      const f = Math.floor(this.broke[i]! / SCREEN_BREAK_MS);
+      const breaking = !on && this.broke[i]! >= 0 && f < SCREEN_BREAK;
+      img.setVisible(on || breaking);
+      if (!on && !breaking) return;
+      if (breaking) this.broke[i]! += s.dt;
+      else this.broke[i] = -1;
+      const frame = breaking ? SCREEN_IDLE + f : loopFrame(s.time, 160, SCREEN_IDLE, i);
+      set(img, shipbattleKeys.screen(kind, h, frame, i));
       img.setPosition(
         this.ox - (6 + i * SCREEN_GAP) * this.scale,
         this.oy + (d.h / 2) * this.scale,
       );
     });
+    const lit = this.flareFor >= 0 && this.flareFor < FLARE_MS * FLARE_FRAMES;
+    this.flareImg.setVisible(lit);
+    if (lit) {
+      // under reduced motion one still frame, which fades with the rest of the blow
+      const f = still ? 1 : Math.min(FLARE_FRAMES - 1, Math.floor(this.flareFor / FLARE_MS));
+      set(this.flareImg, shipbattleKeys.flare(kind, f));
+    }
+    if (this.flareFor >= 0) this.flareFor += s.dt;
     this.drawLabels(s);
   }
 

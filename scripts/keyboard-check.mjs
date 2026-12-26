@@ -68,12 +68,13 @@ await shot('title');
 await press(/new colony|continue colony/i);
 await page.waitForFunction(() => window.__colony, null, { timeout: 60000 });
 await wait(1500);
-const onward = /^(read on|go|continue|next|got it|skip tips|begin|onward|wake|skip)/i;
+const onward =
+  /^(read on|go|continue|next|got it|skip tips|begin|onward|wake|take the watch|carry on|skip$)/i;
 for (let i = 0; i < 30 && (await press(onward, { optional: true })); i++);
 await shot('colony');
 console.log('    colony buttons:', (await labels()).join(' | '));
 
-// the prologue asks for Hydroponics to be crewed first: choose the room with the arrows, and its sheet's buttons
+// the slip asks for Hydroponics to be crewed first: choose the room with the arrows, and its sheet's buttons
 const heading = () => page.evaluate(() => document.querySelector('#a11y-mirror h2').textContent);
 const crewed = () =>
   page.evaluate(() => {
@@ -103,15 +104,16 @@ await wait(600);
 for (let i = 0; i < 10 && (await press(onward, { optional: true })); i++);
 
 // build a room
+// the dock's power page
+for (let i = 0; i < 10 && (await press(onward, { optional: true })); i++);
 const rooms = () => page.evaluate(() => window.__colony.state.rooms.length);
 const before = await rooms();
 await press(/^build/i);
 await shot('build-menu');
 const menu = await labels();
 console.log('    build menu:', menu.join(' | '));
-const pick = menu.find(
-  (l) => /hydroponics|habitat|reactor|quarters|farm/i.test(l) && !/unavailable/i.test(l),
-);
+// the slip leaves one build open: the Reactor
+const pick = menu.find((l) => /^reactor/i.test(l) && !/unavailable/i.test(l));
 check(!!pick, `a room can be chosen (${pick})`);
 await press(new RegExp(`^${pick.slice(0, 12)}`));
 await toBoard();
@@ -129,6 +131,26 @@ await page.keyboard.press('Enter');
 await wait(1200);
 check((await rooms()) === before + 1, `a room is built (${before} -> ${before + 1})`);
 await shot('built');
+
+// the fire in Quarters: its sheet's buttons send the crew
+await page.keyboard.press('Escape');
+await wait(800);
+await toBoard();
+for (const key of 'Left Left Left Left Down Left Left Left Up Down Left Left Right Left'.split(
+  ' ',
+)) {
+  await page.keyboard.press(`Arrow${key}`);
+  await wait(500);
+  if (/quarters/i.test(await heading())) break;
+}
+check(/quarters/i.test(await heading()), 'the arrows reach the fire in Quarters');
+const responders = () => page.evaluate(() => window.__colony.state.vault.responders.length);
+const were = await responders();
+await press(/send|crew/i);
+console.log('    send:', (await labels()).slice(0, 6).join(' | '));
+if ((await responders()) === were)
+  await press(/send|trait|idle|free|engineering|unassigned/i, { optional: true });
+check((await responders()) > were, 'crew are sent to the fire from the keyboard');
 
 // a battle turn: a fresh page, then Skirmish from the title
 await page.goto(url);

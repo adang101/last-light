@@ -26,11 +26,10 @@ import { isMissionAction, performMission } from '../missions/actions';
 import { isCampaignAction, performCampaign } from '../campaign/actions';
 import {
   isOpeningAction,
-  isRangeReport,
   openOnDuringOpening,
   performOpening,
   progressOpening,
-  roomsTrialBuild,
+  slipBuild,
 } from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
 import { isStoreAction, performStore } from '../store/actions';
@@ -360,13 +359,13 @@ function collectAll(s: ColonyState, minute: number): Outcome {
  */
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
   const op = s.campaign.opening;
-  if (isOpeningAction(action) || (op && isRangeReport(action))) {
+  if (isOpeningAction(action)) {
     const r = performOpening(s, action, minute);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (!op) return performAny(s, action, minute);
   if (!openOnDuringOpening(action)) return fail('colony.error.story_locked');
-  const trial = roomsTrialBuild(s, action);
+  const trial = slipBuild(s, action);
   if (trial === 'blocked') return fail('colony.error.prologue_wrong_step');
   if (trial === 'free' && action.type === 'build') {
     // the yard pays for the Reactor: credit its cost so the ordinary build rules take it back
@@ -379,7 +378,7 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   s.minute = base;
   if ('error' in r) return r;
   const events = [...r.events];
-  progressOpening(s, minute, events);
+  progressOpening(s, events);
   return done(events);
 }
 

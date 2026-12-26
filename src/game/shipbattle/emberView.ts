@@ -23,9 +23,15 @@ import {
   secondWork,
 } from '../pixel/ship/crewMotions';
 import { hullStage, shipbattleKeys } from '../pixel/shipbattle';
-import { DECK } from '../pixel/shipbattle/emberHull';
-import { DAWN_CHARGE, DAWN_CHARGE_STEPS } from '../pixel/shipbattle/emberHull';
-import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
+import {
+  DAWN_CHARGE,
+  DAWN_CHARGE_STEPS,
+  DECK,
+  emberPieces,
+  emberWounds,
+  flakHeight,
+} from '../pixel/shipbattle/emberHull';
+import { FX, SCREEN_GAP, SCREEN_IDLE, SCREEN_W, type FxName } from '../pixel/shipbattle';
 import { reducedMotion, loopFrame, wave } from '../motion';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
@@ -97,6 +103,7 @@ export interface EmberDrawState {
 }
 
 const DEPTH = {
+  far: -1,
   hull: 0,
   cell: 1,
   room: 2,
@@ -110,7 +117,10 @@ const DEPTH = {
 
 export class EmberView {
   readonly layer: Phaser.GameObjects.Container;
-  private readonly hull: Phaser.GameObjects.Image;
+  private readonly wounds: { img: Phaser.GameObjects.Image; from: number }[] = [];
+  private readonly plumes: Phaser.GameObjects.Image[] = [];
+  /** The jump drive's spool, 0 to 4. */
+  spool = 0;
   private readonly rooms = new Map<string, RoomSprites>();
   private readonly bodies = new Map<string, Body>();
   private readonly marks: Phaser.GameObjects.Graphics;
@@ -133,31 +143,50 @@ export class EmberView {
     named: Readonly<Record<string, string>>,
     /** Those with no post: the ones to send where it burns. They wear hard hats. */
     private readonly party: ReadonlySet<string>,
+    /** Half built, as she fled the yard. */
+    private readonly half = false,
   ) {
     this.layer = scene.add.container(0, 0);
-    this.hull = scene.add.image(0, 0, '__DEFAULT').setOrigin(0, 0);
-    this.add(this.hull, DEPTH.hull);
+    const fixed = (key: string, x: number, y: number, depth: number) =>
+      this.add(scene.add.image(x, y, key).setOrigin(0, 0), depth);
+    emberPieces(geo).forEach((p, i) => {
+      const key = shipbattleKeys.piece(geo, i, half);
+      if (ensureBattleTexture(scene, key)) fixed(key, p.x, p.y, DEPTH.hull);
+    });
+    for (const w of emberWounds(geo))
+      this.wounds.push({
+        img: fixed('__DEFAULT', w.x, w.y, DEPTH.hull).setVisible(false),
+        from: w.stage,
+      });
+    for (const b of geo.hull.bells) {
+      const img = scene.add.image(b.x + 4, b.y, '__DEFAULT').setVisible(false);
+      this.plumes.push(this.add(img, DEPTH.far));
+    }
     const { x0, y0 } = geo;
     const taken = new Set<string>();
     for (const r of view.ember.rooms)
       for (let i = 0; i < r.cells; i++) taken.add(`${r.layer}.${r.x + i}`);
     for (let layer = 0; layer < geo.layers; layer++) {
-      this.add(
-        scene.add.image(x0 - DECK.lift, y0 + layer * DECK.pitch, KEY.lift).setOrigin(0, 0),
-        DEPTH.cell,
-      );
+      const shaft = fixed(KEY.lift, x0 - DECK.lift, y0 + layer * DECK.pitch, DEPTH.cell);
+      // it ends with the last deck
+      if (layer === geo.layers - 1) shaft.setCrop(0, 0, DECK.lift, DECK.room);
       for (let x = 0; x < geo.cells; x++) {
         if (taken.has(`${layer}.${x}`)) continue;
         const b = cellBox(geo, layer, x);
         this.add(scene.add.image(b.x, b.y, KEY.cell).setOrigin(0, 0), DEPTH.cell);
       }
     }
+    for (let layer = 0; layer + 1 < geo.layers; layer++) {
+      // the deck between two rows of rooms; the lift goes through it
+      const y = y0 + layer * DECK.pitch + DECK.room;
+      for (let x = 0; x < geo.cells; x++) fixed(KEY.slab, x0 + x * DECK.cell, y, DEPTH.cell);
+    }
     for (const r of view.ember.rooms) this.addRoom(r);
-    this.screenHeight = geo.hull.inner.h + 110;
+    this.screenHeight = flakHeight(geo);
     for (let i = 0; i < 2; i++) {
       const img = scene.add.image(0, 0, '__DEFAULT').setOrigin(48 / SCREEN_W, 0.5);
       this.screens.push(img);
-      this.add(img, DEPTH.screen);
+      this.add(img, DEPTH.far);
     }
     this.charge = scene.add
       .image(geo.hull.dawnbreaker.x, geo.hull.dawnbreaker.y, '__DEFAULT')
@@ -342,14 +371,18 @@ export class EmberView {
     const stage = hullStage(e.hull / e.hullMax);
     if (stage !== this.stage) {
       this.stage = stage;
-      const key = shipbattleKeys.ember(this.geo, stage, true);
-      ensureBattleTexture(this.scene, key);
-      this.hull.setTexture(key);
+      this.wounds.forEach((w, i) => {
+        const key = shipbattleKeys.wound(this.geo, i, stage, this.half);
+        const open = stage >= w.from && ensureBattleTexture(this.scene, key);
+        if (open) w.img.setTexture(key);
+        w.img.setVisible(open);
+      });
     }
     this.cheerFor = Math.max(0, this.cheerFor - s.dt);
     this.drawRooms(s);
     this.drawCrew(s);
     this.drawScreens(s);
+    this.drawDrive(s);
     const dawn = e.weapons.find((w) => w.id === 'dawnbreaker');
     const lit = !!dawn && dawn.powered && dawn.charge > 0.05;
     this.charge.setVisible(lit);
@@ -363,6 +396,25 @@ export class EmberView {
     }
   }
 
+  /** Her bells burn while the engines have Power, and wind up when the drive takes her. */
+  private drawDrive(s: EmberDrawState): void {
+    const pips = this.view.ember.power.pips.engines;
+    const name = this.spool > 0 ? (`spool.${this.spool}` as FxName) : 'plume';
+    const d = FX[name];
+    this.plumes.forEach((img, i) => {
+      const on = this.spool > 0 || pips > 0;
+      img.setVisible(on);
+      if (!on) return;
+      const f = reducedMotion() ? d.still : loopFrame(s.time, d.ms, d.frames, i);
+      const key = shipbattleKeys.fx(name, f);
+      if (ensureBattleTexture(this.scene, key)) img.setTexture(key);
+      const { r } = this.geo.hull.bells[i]!;
+      img.setOrigin(d.ax / d.w, d.ay / d.h);
+      if (this.spool > 0) img.setScale(r / 26);
+      else img.setScale(0.7 + 0.35 * Math.min(3, pips), r / 21);
+    });
+  }
+
   private drawScreens(s: EmberDrawState): void {
     const { layers } = this.view.ember.flak;
     const g = this.geo.hull;
@@ -373,7 +425,9 @@ export class EmberView {
       const f = reducedMotion() ? 0 : loopFrame(s.time, 160, SCREEN_IDLE, i);
       const key = shipbattleKeys.screen('flak', this.screenHeight, f, i);
       if (ensureBattleTexture(this.scene, key)) img.setTexture(key);
-      img.setPosition(g.inner.x + g.inner.w + 76 + i * SCREEN_GAP, g.centre.y);
+      // hung behind her, so that it is seen over and under the root of the bow and hides nothing
+      const root = g.inner.x + g.inner.w;
+      img.setPosition(root + Math.min(170, (g.bow.x - root) * 0.3) + i * SCREEN_GAP, g.centre.y);
     });
   }
 

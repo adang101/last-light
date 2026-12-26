@@ -56,15 +56,19 @@ import {
 import { getBattleMap } from './battleMap';
 import { saveBattle, type MissionBattleContext, type SavedReport } from './battleSave';
 import { AfterActionPanel } from './AfterActionPanel';
-import { afterActionModel, rangeAfterModel } from './afterAction';
+import { afterActionModel, hangarAfterModel } from './afterAction';
 import {
-  buildRangeBattle,
-  queueRangeReport,
-  rangeMap,
-  rangeResult,
-  type RangeBattleStart,
-} from './rangeBattle';
-import { releaseRangeDrones } from './pixelUnits';
+  buildHangarBattle,
+  hangarEnd,
+  hangarLesson,
+  hangarBark,
+  HANGAR_BARKS,
+  keepHangar,
+  resumeHangar,
+  type HangarBattleStart,
+} from './hangarBattle';
+import { forHand } from '../opening/director';
+import { HANGAR_DECK } from '../../data/maps/hangar_deck';
 import {
   battleResultFrom,
   buildMissionBattle,
@@ -99,6 +103,7 @@ import {
   EMPTY_OVERLAY,
   IsoRenderer,
   standHeight,
+  type BoardRoom,
   type OverlayModel,
   type PoiMarker,
   type SiteSprite,
@@ -143,8 +148,10 @@ export interface BattleSceneData {
   seed?: number;
   saved?: BattleState;
   mission?: MissionBattleStart;
-  /** M4j: Sgt. Hale's live-fire range on the Anvil (the prologue's third trial). */
-  range?: RangeBattleStart;
+  /** M4k: the hangar deck of the opening. */
+  hangar?: HangarBattleStart;
+  /** What stands round its deck. */
+  room?: BoardRoom;
 }
 
 type AbilityType = Exclude<ActionType, 'endTurn'>;
@@ -197,7 +204,10 @@ export class BattleScene extends Phaser.Scene {
   private startData: BattleSceneData = {};
   /** Mission battles: the intel marks, the first state (kills are counted by replaying from it) and the report. */
   private mission: MissionBattleStart | null = null;
-  private range: RangeBattleStart | null = null;
+  private hangar: HangarBattleStart | null = null;
+  private lesson = '';
+  private said = '';
+  private saidFor?: Phaser.Time.TimerEvent;
   /** Where the survivors' camp stands (where the first waited at the start): a Kindling recovery. */
   private camp: Pos | null = null;
   /**
@@ -229,7 +239,9 @@ export class BattleScene extends Phaser.Scene {
     this.night = null;
     this.startData = data ?? {};
     this.mission = this.startData.mission ?? null;
-    this.range = this.startData.range ?? null;
+    this.hangar = this.startData.hangar ?? null;
+    this.lesson = '';
+    this.said = '';
     this.marks = null;
     this.initial = null;
     this.reported = false;
@@ -273,8 +285,8 @@ export class BattleScene extends Phaser.Scene {
       (Number.isFinite(seedParam) && seedParam > 0 ? seedParam : this.randomSeed());
     const mission = this.mission;
     const night = !!mission && holdNight(mission.colony, mission.context.spec);
-    const map = this.range
-      ? rangeMap()
+    const map = this.hangar
+      ? HANGAR_DECK
       : mission
         ? buildMissionMap(mission.context.spec, night)
         : getBattleMap();
@@ -286,15 +298,19 @@ export class BattleScene extends Phaser.Scene {
       this.initial = buildMissionBattle(mission.context.spec, mission.context.names);
       this.marks = intelMarksOf(mission.context.spec, this.initial);
     }
-    if (this.range) this.initial = buildRangeBattle(this.range);
+    if (this.hangar) this.initial = buildHangarBattle(this.hangar, HANGAR_DECK);
     this.camp = (this.initial ?? saved)?.survivors?.[0]?.pos ?? null;
     this.dropIntroAt =
       mission?.context.spec.drop === true && !saved && !reducedMotion() ? Infinity : null;
     this.state = saved ?? this.initial ?? createBattle({ seed, map });
+    if (this.hangar) {
+      this.state = resumeHangar(localStorage, this.hangar.slot, this.state, this.hangar.seed);
+    }
     this.visible = getVisibleTiles(this.state);
 
     this.iso = new IsoRenderer(this);
     this.iso.buildings = map.buildings ?? [];
+    this.iso.room = this.startData.room ?? null;
     this.ambience = new Ambience(this);
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
@@ -334,6 +350,7 @@ export class BattleScene extends Phaser.Scene {
         this.refresh();
       },
     });
+    if (this.startData.room) this.minimap.colours = this.startData.room.map;
     this.readout.setAvoid(() => {
       const m = this.minimap.rect();
       return m ? [...this.hud.avoidRects(), m] : this.hud.avoidRects();
@@ -365,7 +382,7 @@ export class BattleScene extends Phaser.Scene {
     window.addEventListener('pagehide', this.saveNow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
-      if (this.range) releaseRangeDrones(this);
+      this.startData.room?.close(this);
       document.removeEventListener('visibilitychange', keep);
       window.removeEventListener('pagehide', this.saveNow);
       this.scale.off('resize', this.layout, this);
@@ -1368,6 +1385,14 @@ export class BattleScene extends Phaser.Scene {
     this.iso.syncUnits(this.state, this.visible);
     this.busy = false;
     this.enemyPhase = false;
+    if (this.hangar) {
+      keepHangar(localStorage, this.hangar.slot, this.hangar.seed, this.state);
+      const bark = hangarBark(res.events, this.state);
+      if (bark) {
+        const n = this.state.actionLog.length % HANGAR_BARKS[bark];
+        this.hangarSays(t(`ui.opening.hangar.bark.${bark}.${n}`));
+      }
+    }
     // A mission battle is kept after every action, so leaving mid-turn resumes exactly here.
     if (this.mission) void this.autosave();
 
@@ -1413,38 +1438,30 @@ export class BattleScene extends Phaser.Scene {
 
   /** The battle is over: a skirmish shows its result panel, a mission battle files its result and shows the report. */
   private showEnd(): void {
-    if (this.range) this.finishRange(this.range);
+    if (this.hangar) this.finishHangar(this.hangar);
     else if (this.mission) this.finishMission(this.mission);
     else this.showResult();
   }
 
-  /** The range is over: keep the result for the colony to file, and show who cleared what. Nobody is hurt. */
-  private finishRange(range: RangeBattleStart): void {
-    const initial = this.initial as BattleState;
-    const result = rangeResult(initial, this.state, range);
-    if (!this.reported) {
-      this.reported = true;
-      try {
-        queueRangeReport(localStorage, range.slot, result);
-      } catch (err) {
-        console.warn('[battle] could not queue the range result', err);
-      }
-    }
+  /** The hangar is over: the log is on this device for the colony to file. Nobody dies. */
+  private finishHangar(hangar: HangarBattleStart): void {
+    keepHangar(localStorage, hangar.slot, hangar.seed, this.state);
     const enemies = this.state.units.filter((u) => u.team === 'enemy');
     const { w, h } = viewSize(this);
     this.hud.showResult(null);
     this.debriefPanel.show(
-      rangeAfterModel({
-        cleared: result.outcome === 'success',
+      hangarAfterModel({
+        end: hangarEnd(this.state),
         turns: this.state.turn,
         enemiesDown: enemies.filter((u) => u.status === 'dead').length,
         enemies: enemies.length,
-        soldiers: result.soldiers.map((x) => ({
-          name: range.names[x.id] ?? x.id,
-          classId: this.state.units.find((u) => u.id === x.id)?.classId ?? 'rifleman',
-          kills: x.kills,
-          taggedOut: x.dead || x.hp <= 0,
-        })),
+        soldiers: this.state.units
+          .filter((u) => u.team === 'player')
+          .map((u) => ({
+            name: hangar.names[u.id] ?? u.callsign,
+            classId: u.classId ?? 'rifleman',
+            hurt: u.status !== 'active',
+          })),
       }),
       w,
       h,
@@ -1522,8 +1539,8 @@ export class BattleScene extends Phaser.Scene {
 
   /** Back to the colony on the Map tab, with the mission's hex selected (the colony files the queued result). */
   private leaveToColony(): void {
-    if (this.range) {
-      this.scene.start('Colony', { slot: this.range.slot });
+    if (this.hangar) {
+      this.scene.start('Colony', { slot: this.hangar.slot });
       return;
     }
     const mission = this.mission;
@@ -1587,7 +1604,7 @@ export class BattleScene extends Phaser.Scene {
 
   private autosave(): Promise<void> {
     const backend = this.backend;
-    if (!backend || this.range) return Promise.resolve(); // the range is never kept: leaving restarts it
+    if (!backend || this.hangar) return Promise.resolve(); // the hangar keeps its own log on this device
     const { state } = this;
     const context = this.mission?.context;
     const report = this.reportToKeep ?? undefined;
@@ -1621,7 +1638,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private goBack(): void {
-    if (this.mission || this.range) this.leaveToColony();
+    if (this.mission || this.hangar) this.leaveToColony();
     else this.scene.start('Title');
   }
 
@@ -2016,10 +2033,34 @@ export class BattleScene extends Phaser.Scene {
     return `${clock}  |  ${line}`;
   }
 
+  private hangarSays(line: string): void {
+    this.said = line;
+    announce(line, 'polite');
+    this.saidFor?.remove();
+    this.saidFor = this.time.delayedCall(Math.max(2500, line.length * 55), () => {
+      this.said = '';
+      this.refresh();
+    });
+    this.refresh();
+  }
+
   private missionLine(): string | null {
     const state = this.state;
     const mission = state.mission;
-    if (this.range) return t('ui.prologue.range.hud'); // the Anvil: training charges, nobody is hurt
+    if (this.hangar) {
+      const lesson = hangarLesson(state);
+      if (lesson !== this.lesson) {
+        this.lesson = lesson;
+        if (lesson !== 'flank') {
+          const line = t(`ui.opening.hangar.radio.${lesson}`);
+          this.time.delayedCall(0, () => this.hangarSays(line));
+        }
+      }
+      // the Marine's words stand where the hint does, for as long as they take to read
+      if (this.said) return this.said;
+      const touch = !this.sys.game.device.os.desktop;
+      return t(forHand(`ui.opening.hangar.hint.${lesson}`, touch));
+    }
     const short = viewSize(this).w < 600;
     const podCount = this.marks?.podCount ?? null;
     const intel =

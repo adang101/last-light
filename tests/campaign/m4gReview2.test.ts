@@ -319,7 +319,7 @@ describe('the convoy and the panels', () => {
     const scene = (strikes: number) => ({
       ready: true,
       story: { isOpen: false, cardOpen: false },
-      prologue: { cardOpen: false },
+      opening: { cardOpen: false },
       report: { isOpen: false },
       people: { isOpen: false },
       buildMenu: { open: false },

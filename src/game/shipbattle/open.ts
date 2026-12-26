@@ -21,6 +21,8 @@ export function openShipBattle(game: Phaser.Game, search: string): boolean {
     setup: shipBattleSetup(colony, enemy as EnemyId),
     seed,
     saveKey,
+    // the cutter only ever met her half built
+    half: enemy === 'pale_cutter',
     onDone: (handover) => {
       // the dev link has no caller: what would be handed over is left where a check can read it
       (window as unknown as { __handover?: unknown }).__handover = handover;

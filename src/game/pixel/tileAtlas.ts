@@ -14,7 +14,6 @@
 import { PixelBuffer } from './buffer';
 import {
   HANGAR_SURFACE_TEX,
-  RANGE_SURFACE_TEX,
   WRECK_SURFACE_TEX,
   FACE_STYLES,
   HAZARD_STYLES,
@@ -28,7 +27,6 @@ import {
 } from './ground';
 import {
   HANGAR_PROP_KINDS,
-  RANGE_PROP_KINDS,
   CALL_PROP_KINDS,
   WAR_PROP_KINDS,
   WRECK_PROP_KINDS,
@@ -62,7 +60,6 @@ export const TILE_SETS = [
   'canyon',
   'farmland',
   'wreck',
-  'range',
   'war',
   'calls',
   'hangar',
@@ -77,7 +74,6 @@ const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
   canyon: ['cliff'],
   farmland: ['hedge', 'stonewall', 'fence', 'drystone'],
   wreck: ['wreck_hull'],
-  range: [],
   war: [],
   calls: [],
   hangar: [],
@@ -87,26 +83,23 @@ const SET_RUNS: Record<TileSet, readonly RunKind[]> = {
 const SET_SURFACES: Partial<Record<TileSet, readonly SurfaceTex[]>> = {
   ground: SURFACE_TEX,
   wreck: WRECK_SURFACE_TEX,
-  range: RANGE_SURFACE_TEX,
   hangar: HANGAR_SURFACE_TEX,
 };
 const SET_PROPS: Partial<Record<TileSet, readonly PropKind[]>> = {
   props: PROP_KINDS,
   wreck: WRECK_PROP_KINDS,
-  range: RANGE_PROP_KINDS,
   war: WAR_PROP_KINDS,
   calls: CALL_PROP_KINDS,
   hangar: HANGAR_PROP_KINDS,
 };
 
-/** A board theme over a biome (P7): the Kindling crash site or the Anvil range. */
-export type BoardThemeId = 'crash_site' | 'range' | 'ground_war' | 'call' | 'call_pod' | 'hangar';
+/** A board theme over a biome (P7): the Kindling crash site and others. */
+export type BoardThemeId = 'crash_site' | 'ground_war' | 'call' | 'call_pod' | 'hangar';
 
 /** The sets a map's battle loads: its biome's, plus its theme's. */
 export function setsForTheme(b: ArtBiome, theme?: BoardThemeId | null): TileSet[] {
   const base = setsForBiome(b);
   if (theme === 'crash_site') return [...base, 'wreck'];
-  if (theme === 'range') return [...base, 'range'];
   // K3: the hangar deck is all its own: nothing of a biome is drawn but the board's edge.
   if (theme === 'hangar') return ['ground', 'hangar'];
   // M4e: a Sabotage or Rescue map, or a Cinder drop: the cores, the pen, the pods (boardWar.ts).

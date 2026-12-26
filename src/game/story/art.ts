@@ -125,7 +125,7 @@ export type ActTwoEnding = (typeof ACT_TWO_ENDINGS)[number];
 export const storyKeys = {
   /** PORTRAIT. A speaker's bust with an expression. */
   portrait: (who: StoryCast, expr: PortraitExpression) => `story.portrait.${who}.${expr}`,
-  /** PORTRAIT. The same speaker as Act II dresses them (Hale in his Cinder armor); made when first shown. */
+  /** PORTRAIT. The same speaker as Act II dresses them (Hale in her Cinder armor); made when first shown. */
   portraitActTwo: (who: StoryCast, expr: PortraitExpression) =>
     `story.act2.portrait.${who}.${expr}`,
   /** CHAPTER_CARD. An Act II card; made when first shown. */

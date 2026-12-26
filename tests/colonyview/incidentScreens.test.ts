@@ -23,7 +23,7 @@ import { colonyKeys } from '../../src/game/colony/art';
 /** The ambush's last volley: three lances in flight, the crew yet to choose. */
 const prologue = (): ColonyState =>
   playPrologue(createColony(11, 0), 0, {
-    until: (s) => s.campaign.opening?.engagement?.last === true,
+    until: (s) => s.campaign.opening?.step === 'lances',
   }).state;
 const host = (s: ColonyState) => {
   const sent: ColonyAction[] = [];
@@ -54,7 +54,7 @@ describe('incident rows on a struck room', () => {
     expect(sheet.length).toBeGreaterThan(rows.length / 2);
   });
 
-  it('draws fire over each struck cell and a warning marker with a countdown', () => {
+  it('draws fire over each struck cell and a warning marker, with no countdown in the opening', () => {
     const s = prologue();
     const items = planFx(s);
     expect(items.some((i) => i.keys.includes(colonyKeys.fire(0)) || i.id.includes('fire'))).toBe(
@@ -63,7 +63,13 @@ describe('incident rows on a struck room', () => {
     const markers = warningMarkers(s, s.minute);
     expect(markers.length).toBe(s.vault.incidents.length === 0 ? 0 : markers.length);
     expect(markers.length).toBeGreaterThan(0);
-    expect(markers[0]!.text).toMatch(/min|s/);
+    // no clock runs while the player chooses
+    expect(markers[0]!.text).toBe('');
+    expect(markers[0]!.minutes).toBeNull();
+    // a colony of the oldest opening, whose clock does run, still counts down
+    const old = structuredClone(s);
+    delete old.campaign.opening;
+    expect(warningMarkers(old, old.minute)[0]!.text).toMatch(/min/);
   });
 });
 

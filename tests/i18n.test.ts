@@ -303,6 +303,8 @@ describe('i18n', () => {
       note: 'Point Defense offline',
       region: 'Ashfall Canyon',
       combat: 3,
+      // the opening (M4k)
+      marine1: 'Ana Bo',
       // prologue screens (M4j)
       grade: 'A',
       rating: 1,

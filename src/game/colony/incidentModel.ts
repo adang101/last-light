@@ -485,9 +485,12 @@ export function warningMarkers(state: ColonyState, minute: number): WarningMarke
   }
   const pro = state.vault.prologue;
   if (pro && pro.saved === null) {
-    const left = Math.max(1, pro.startedAt + PROLOGUE_AUTO_MINUTES - minute);
+    // in the opening no clock runs while the player chooses: a countdown would mean nothing
+    const left = state.campaign.opening
+      ? null
+      : Math.max(1, pro.startedAt + PROLOGUE_AUTO_MINUTES - minute);
     for (const id of pro.roomIds) {
-      put({ roomId: id, icon: 'lance', text: spanText(left), minutes: left });
+      put({ roomId: id, icon: 'lance', text: left === null ? '' : spanText(left), minutes: left });
     }
   }
   for (const inc of incidentView(state)) {

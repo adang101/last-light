@@ -30,10 +30,9 @@ describe('American spelling', () => {
   });
 
   it('is in every string of the game', () => {
-    const bad = Object.entries(tables.en)
-      // the old opening's words go when the new opening comes in
-      .filter(([key]) => !key.startsWith('ui.prologue.'))
-      .flatMap(([key, text]) => found(text).map((word) => `${key}: ${word}`));
+    const bad = Object.entries(tables.en).flatMap(([key, text]) =>
+      found(text).map((word) => `${key}: ${word}`),
+    );
     expect(bad).toEqual([]);
   });
 

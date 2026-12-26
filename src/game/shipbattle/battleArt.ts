@@ -10,7 +10,14 @@
 import type Phaser from 'phaser';
 import { toCanvas } from '../pixel/canvas';
 import type { PixelBuffer } from '../pixel/buffer';
-import { shipbattleArt } from '../pixel/shipbattle';
+import {
+  dropEmberHull,
+  emberPieces,
+  paintEmberHull,
+  shipbattleArt,
+  shipbattleKeys,
+  type EmberGrid,
+} from '../pixel/shipbattle';
 
 /** Phaser.Textures.FilterMode.NEAREST. */
 const NEAREST = 1;
@@ -35,6 +42,8 @@ export function ensureBattleTexture(scene: Phaser.Scene, key: string): boolean {
 export interface PrepareOptions {
   /** Time painted between two breaths, ms. One picture is never split, so a slice can run over by one. */
   slice?: number;
+  /** The Ember among the keys: she is painted first, whole and in steps, and her pieces are cut from that. */
+  hull?: EmberGrid & { half: boolean };
   onProgress?: (done: number, of: number) => void;
 }
 /**
@@ -49,15 +58,31 @@ export async function prepareBattleArt(
   let live = true;
   scene.events.once('shutdown', () => (live = false));
   let t0 = performance.now();
+  const breathe = async (): Promise<void> => {
+    if (performance.now() - t0 < (o.slice ?? 8)) return;
+    await new Promise((r) => setTimeout(r, 0));
+    t0 = performance.now();
+  };
+  const { hull } = o;
+  if (hull) {
+    const had = (_: unknown, i: number): boolean =>
+      scene.textures.exists(shipbattleKeys.piece(hull, i, hull.half));
+    if (!emberPieces(hull).every(had))
+      for (const _ of paintEmberHull(hull, hull.half)) {
+        void _;
+        await breathe();
+        if (!live) return false;
+      }
+  }
   for (const [i, key] of keys.entries()) {
     if (!live) return false;
     ensureBattleTexture(scene, key);
     if (performance.now() - t0 >= (o.slice ?? 8)) {
       o.onProgress?.(i + 1, keys.length);
-      await new Promise((r) => setTimeout(r, 0));
-      t0 = performance.now();
+      await breathe();
     }
   }
+  if (hull) dropEmberHull();
   o.onProgress?.(keys.length, keys.length);
   return live;
 }

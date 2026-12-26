@@ -483,8 +483,8 @@ export class PixelBoard {
     const faces = {
       hl: face(`f:${look.high.face}:l:${HIGH_PX}`),
       hr: face(`f:${look.high.face}:r:${HIGH_PX}`),
-      sl: face(`f:${look.skirt}:l:${SKIRT_PX}`),
-      sr: face(`f:${look.skirt}:r:${SKIRT_PX}`),
+      sl: this.theme?.edge?.l ?? face(`f:${look.skirt}:l:${SKIRT_PX}`),
+      sr: this.theme?.edge?.r ?? face(`f:${look.skirt}:r:${SKIRT_PX}`),
     };
     const highTop = patch(look.high.top);
     const put = (x: number, y: number, col: number, tile: number): void => {

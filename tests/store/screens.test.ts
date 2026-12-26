@@ -133,7 +133,7 @@ describe('where the store is never shown', () => {
     const base = busy();
     expect(storeShown(base)).toBe(true);
     const cases: [string, (s: ColonyState) => void][] = [
-      ['prologue', (s) => (s.campaign.opening = { step: 'rooms', stage: 0, t: 0 })],
+      ['prologue', (s) => (s.campaign.opening = { step: 'slip', stage: 0, t: 0 })],
       [
         'first session',
         (s) => {

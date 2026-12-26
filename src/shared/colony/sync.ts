@@ -22,7 +22,14 @@ import { applyAction } from './actions';
 import { migrateColony } from './migrate';
 import { simulate } from './sim';
 import { createColony, serializeColony } from './state';
-import { MAX_LOG_ACTIONS, MAX_REPLAY_ACTIONS, MAX_REPLAY_MS } from '../../data/missions/balance';
+import {
+  MAX_LOG_ACTIONS,
+  MAX_LOG_BYTES,
+  MAX_REPLAY_ACTIONS,
+  MAX_REPLAY_MS,
+} from '../../data/missions/balance';
+import { MAX_ORDERS } from '../../data/shipbattle/balance';
+import { OPENING_STEPS } from '../campaign/opening';
 import { checkReport } from '../missions/verify';
 import type { BattleFlag } from '../missions/verify';
 import type { ColonyAction, ColonyState } from './types';
@@ -135,8 +142,12 @@ const ACTION_TYPES = new Set([
   'setRelaxedTimers',
   'dropToDefend',
   'beginPrologue',
-  'engage',
-  'playLiveFire',
+  'openingTick',
+  'letBridgeChoose',
+  'continueOpening',
+  'reportOpeningBattle',
+  'leaveHangar',
+  'skipOpening',
   'answerEvent',
   'chooseWake',
   'startHold',
@@ -351,6 +362,10 @@ function validEdenShape(a: Record<string, unknown>): boolean {
         a.priorities.every((p) => isOwn(PRIORITY_ROOMS, p))
       );
     case 'beginPrologue':
+    case 'openingTick':
+    case 'letBridgeChoose':
+    case 'continueOpening':
+    case 'leaveHangar':
     case 'startHold':
     case 'beginActTwo':
     case 'abortConvoy':
@@ -364,16 +379,16 @@ function validEdenShape(a: Record<string, unknown>): boolean {
         a.soldierIds.length <= MAX_SQUAD &&
         a.soldierIds.every(isString)
       );
-    case 'engage':
+    case 'reportOpeningBattle':
       return (
-        (a.card === undefined ||
-          a.card === 'dawnbreaker' ||
-          a.card === 'brace' ||
-          a.card === 'kindlings') &&
-        (a.target === undefined || isInt(a.target, 0, 3))
+        (a.battle === 'escape' || a.battle === 'eden' || a.battle === 'hangar') &&
+        Number.isSafeInteger(a.seed) &&
+        Array.isArray(a.log) &&
+        a.log.length <= MAX_ORDERS &&
+        JSON.stringify(a.log).length <= MAX_LOG_BYTES
       );
-    case 'playLiveFire':
-      return a.mode === 'auto' || a.mode === 'skip';
+    case 'skipOpening':
+      return a.to === undefined || (OPENING_STEPS as readonly unknown[]).includes(a.to);
     case 'answerEvent':
       return isString(a.eventId) && isInt(a.choice, 0, 3);
     case 'chooseWake':
@@ -494,7 +509,7 @@ export function processSync(
       try {
         let action = a.action;
         // A hand-played result is what its action log replays to. At most a few replays a request.
-        if (action.type === 'reportBattle' && action.missionId !== 'live_fire') {
+        if (action.type === 'reportBattle') {
           const length = Array.isArray(action.result.log) ? action.result.log.length : 0;
           const checked = checkReport(
             state,

@@ -1,7 +1,6 @@
 /** The story, the prologue and the title and ending screens. */
 import { createColony } from '../../src/shared/colony';
-import { applyAction } from '../../src/shared/colony/actions';
-import { PrologueUi } from '../../src/game/prologue/PrologueUi';
+import { OpeningUi } from '../../src/game/opening/OpeningUi';
 import { StoryUi } from '../../src/game/story/StoryUi';
 import { EndingScene } from '../../src/game/story/EndingScene';
 import { TitleScene } from '../../src/game/scenes/TitleScene';
@@ -14,25 +13,32 @@ const nothing = () => {};
 const long = 'A long line of plain words that has to wrap onto several lines on a small screen.';
 type Private = Record<string, (...args: unknown[]) => unknown>;
 
-const prologueHost = (state: unknown) => ({
+const openingHost = (state: unknown) => ({
   state,
+  slot: 0,
+  flown: () => false,
   dispatch: () => null,
   top: () => 190,
   roomRect: () => null,
   buildRect: () => null,
   focusRoom: nothing,
-  startRange: nothing,
+  card: () => false,
+  cardOpen: () => false,
+  startHangar: nothing,
   changed: nothing,
   busy: () => false,
   sheetOpen: () => false,
 });
 
-/** The colony view under a full-screen card is hidden by it: only the card is looked at. */
-function prologueAt(scene: FakeScene, step: string): void {
+/** A step's goal over the ship (its pages are StoryUi's cards, walked below). */
+function openingAt(scene: FakeScene, step: string): void {
   const state = playPrologue(createColony(21, 0), 0, {
     until: (c) => c.campaign.opening?.step === step,
   }).state;
-  new PrologueUi(s(scene), prologueHost(state) as never).update(0);
+  const ui = new OpeningUi(s(scene), openingHost(state) as never);
+  // past the step's page, to what stands over the ship
+  (ui as unknown as { key: string }).key = step === 'slip' ? 'slip:0' : step;
+  (ui as unknown as { draw(): void }).draw();
 }
 
 const storyHost = {
@@ -68,17 +74,8 @@ function storyCard(scene: FakeScene, kind: 'chapter' | 'portrait'): void {
 }
 
 export const STORY_SHEETS: Record<string, Build> = {
-  'prologue/PrologueUi.ts#intro': (scene) => {
-    new PrologueUi(s(scene), prologueHost(createColony(21, 0)) as never).update(0);
-  },
-  'prologue/PrologueUi.ts#rooms': (scene) => {
-    const r = applyAction(createColony(21, 0), { type: 'beginPrologue' }, 0);
-    if (!r.ok) throw new Error('no prologue');
-    new PrologueUi(s(scene), prologueHost(r.state) as never).update(0);
-  },
-  'prologue/PrologueUi.ts#exercise': (scene) => prologueAt(scene, 'exercise'),
-  'prologue/PrologueUi.ts#live_fire': (scene) => prologueAt(scene, 'live_fire'),
-  'prologue/PrologueUi.ts#ambush': (scene) => prologueAt(scene, 'ambush'),
+  'opening/OpeningUi.ts#slip': (scene) => openingAt(scene, 'slip'),
+  'opening/OpeningUi.ts#lances': (scene) => openingAt(scene, 'lances'),
   'story/StoryUi.ts#chapter': (scene) => storyCard(scene, 'chapter'),
   'story/StoryUi.ts#portrait': (scene) => storyCard(scene, 'portrait'),
   'story/EndingScene.ts': (scene) => {

@@ -400,8 +400,8 @@ describe('sync', () => {
       expect(() => parseSyncRequest(req(action)), JSON.stringify(action)).not.toThrow();
     }
     for (const action of [
-      { type: 'engage', card: 'fireworks' },
-      { type: 'playLiveFire', mode: 'both' },
+      { type: 'reportOpeningBattle', battle: 'range', seed: 1, log: [] },
+      { type: 'skipOpening', to: 'trials' },
       { type: 'answerEvent', eventId: 4, choice: 1 },
       { type: 'answerEvent', eventId: 'x', choice: 1.5 },
       { type: 'chooseWake', choice: 'both' },
