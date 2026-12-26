@@ -32,7 +32,7 @@ export function namesAnother(rooms: readonly Rect[], i: number, c: NameSpot, h: 
 /**
  * The place for room `i`'s name, `w` by `h`: under its opening, else over it, else a little off to either side, clear of
  * the names already `placed` and of the weapons' numbers on the openings' top edges. It covers a number's place
- * only sooner than hang far off, and with no room at all it stands on its own opening.
+ * only when nowhere else is free, and with no room at all it stands on its own opening.
  */
 export function enemyNameSpot(
   rooms: readonly Rect[],
@@ -57,17 +57,25 @@ export function enemyNameSpot(
   const rows = [under, over, under + h, over - h, under + h * 2, over - h * 2];
   const near = [0, -w * 0.55, w * 0.55, -w, w, -w * 1.6, w * 1.6]
     .flatMap((dx) => rows.map((y) => at(x + dx, y)))
+    .concat(
+      [-1, 1].flatMap((side) =>
+        [0, 0.5, 1].map((f) => at(x + side * (r.w / 2 + w / 2 + 3), r.y + (r.h - h) * f)),
+      ),
+    )
     .filter((c) => !namesAnother(rooms, i, c, h));
   const own = [r.y + r.h - h, middle(r).y - h / 2, r.y].map((y) => at(x, y));
-  // the nearest free place, a number's place counted as somewhat further off
-  let best: NameSpot | null = null;
-  let least = Infinity;
-  for (const c of near) {
-    if (!clear(c, placed)) continue;
-    const cost = away(r, c.x, c.y + h / 2) + Math.abs(c.x - x) * 0.3 + (clear(c, numbers) ? 0 : h * 0.6); // prettier-ignore
-    if (cost < least - 0.01) [best, least] = [c, cost];
-  }
-  return best ?? own.find((c) => clear(c, placed)) ?? own[0]!;
+  /** The nearest of the places clear of the names, and of the numbers too when `all`. */
+  const nearest = (all: boolean): NameSpot | null => {
+    let best: NameSpot | null = null;
+    let least = Infinity;
+    for (const c of near) {
+      if (!clear(c, placed) || (all && !clear(c, numbers))) continue;
+      const cost = away(r, c.x, c.y + h / 2) + Math.abs(c.x - x) * 0.3;
+      if (cost < least - 0.01) [best, least] = [c, cost];
+    }
+    return best;
+  };
+  return nearest(true) ?? nearest(false) ?? own.find((c) => clear(c, placed)) ?? own[0]!;
 }
 
 /** The scale and place of an enemy `d` in its area: whole device px per art px when that costs little size. */
