@@ -1,13 +1,21 @@
-/** The ship battle's controls (M4k): the whole panel with its longest words, a refusal, and the results card. */
+/**
+ * The ship battle (M4k): the controls, the words over the fight, the enemy's room names, the Ember's room names and
+ * warnings, and the words that rise from a shot.
+ */
 import { vi } from 'vitest';
 import { t } from '../../src/i18n';
+import { createShipBattle, shipBattleSetup, shipBattleView } from '../../src/shared/shipbattle';
+import { devColony } from '../../src/game/shipbattle/devShips';
+import { Effects } from '../../src/game/shipbattle/effects';
+import { EnemyView } from '../../src/game/shipbattle/enemyView';
+import { Overlay } from '../../src/game/shipbattle/overlay';
 import { Hud, type HudModel } from '../../src/game/shipbattle/hud';
 import { battleLayout } from '../../src/game/shipbattle/layout';
 import { textScale } from '../../src/game/ui/theme';
 import { H, W, type Build } from './sheets';
 import type { FakeScene } from './fakePhaser';
 
-// the icons are pixel art, painted on a canvas this test has not got
+// pictures are pixel art, painted on a canvas this test has not got
 vi.mock('../../src/game/shipbattle/battleArt', () => ({ ensureBattleTexture: () => false }));
 
 const IDS = ['gun_port', 'gun_star', 'missiles', 'dawnbreaker', 'wing'] as const;
@@ -29,7 +37,11 @@ function model(): HudModel {
       short: id === 'wing' ? '16' : t(`shipbattle.ui.short.${id}`, { ammo: 8 }),
       icon: 'guns',
       charge: 0.5,
-      state: t('shipbattle.ui.weapon.no_power'),
+      // the longest lines a narrow slot is given
+      state:
+        id === 'dawnbreaker'
+          ? t('shipbattle.ui.weapon.no_power_short')
+          : t('shipbattle.ui.weapon.needs_power', { n: 3 }),
       tone: 'bad',
       selected: i === 0,
     })),
@@ -63,9 +75,43 @@ function hud(scene: FakeScene): Hud {
   return made;
 }
 
+const view = () =>
+  shipBattleView(createShipBattle(shipBattleSetup(devColony('normal'), 'aegis_harrier'), 1));
+
 export const SHIPBATTLE_SHEETS: Record<string, Build> = {
+  // the words over the fight: the loading line's stand-in, a lesson, a story line and both side arrows
+  'shipbattle/overlay.ts#words': (scene) => {
+    const s = scene as unknown as Phaser.Scene;
+    const over = new Overlay(s, s.add.container(0, 0), W, () => {});
+    over.hint(t('shipbattle.ui.prompt.failing'), W / 2, 60);
+    over.line(t('shipbattle.ui.prompt.start_escape'), W / 2, H - 20);
+    const room = (name: string) => ({ id: name, name, trouble: 'incoming' as const, urgency: 1 });
+    over.point(
+      [[room(t('room.hydroponics.name'))], [room(t('room.command_bunker.name'))], [], []],
+      { x: 0, y: 260, w: W, h: 200 },
+      262,
+    );
+    return { shows: ['break off', 'jump drive', 'incoming'] };
+  },
+  'shipbattle/enemyView.ts#rooms': (scene) => {
+    const enemy = new EnemyView(
+      scene as unknown as Phaser.Scene,
+      view(),
+      { x: 0, y: 130, w: W, h: 170 },
+      () => {},
+      () => {},
+    );
+    enemy.draw({ time: 0, dt: 16, aimed: [[1], [2], [], [], [3]], aiming: true, hover: null });
+    return { shows: ['Screen', 'Guns', 'Core', 'Drive', 'Bays'] };
+  },
+  'shipbattle/effects.ts#words': (scene) => {
+    const fx = new Effects(scene as unknown as Phaser.Scene);
+    for (const [i, key] of ['flak', 'screen', 'point_defense', 'evasion'].entries())
+      fx.word(t(`shipbattle.ui.stopped.${key}`), { x: W / 2 + i, y: 200 });
+    return { shows: ['Flak', 'Miss'] };
+  },
   'shipbattle/hud.ts#controls': (scene) => {
     hud(scene);
-    return { shows: ['Ember', 'Jump drive', 'Cancel', 'No Power'] };
+    return { shows: ['Ember', 'Jump drive', 'Cancel', 'Needs Power', 'Power: 2 free'] };
   },
 };

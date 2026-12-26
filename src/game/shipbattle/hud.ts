@@ -295,7 +295,8 @@ export class Hud {
     const { power: area, kind } = this.lay;
     const n = systems.length;
     const s = Math.min(textScale(), 1.4);
-    const header = kind === 'desktop' ? 24 * s : 0;
+    // a line over the pips for the free count
+    const header = kind === 'desktop' ? 24 * s : 14 * s;
     systems.forEach((id, i) => {
       const w = area.w / n;
       const box = { x: area.x + w * i, y: area.y + header, w, h: area.h - header };
@@ -497,7 +498,14 @@ export class Hud {
       const color = m.tone === 'bad' ? 0x6b748a : full ? 0x7fd6a0 : COLORS.accent;
       const cx = box.x + box.w / 2;
       const big = kind === 'desktop';
-      const iconH = big ? (area.h < 140 ? 24 : 48) : kind === 'portrait' ? 36 : 24;
+      // large words on a phone take the picture's room: a state of two lines must stay in its box
+      const iconH = big
+        ? area.h < 140
+          ? 24
+          : 48
+        : kind === 'portrait' && textScale() <= 1.15
+          ? 36
+          : 24;
       this.icon(slot.icon, m.icon, iconH / 24);
       slot.icon.setPosition(cx, box.y + iconH / 2 + 3);
       this.put(slot.num, `${m.number}`).setPosition(box.x + (big ? 8 : 3), box.y + 2);
@@ -557,9 +565,9 @@ export class Hud {
       // over the panel's top edge, so that it covers no pip
       const free = this.words('power.free', 12, '#14100a', {
         backgroundColor: '#ffd25a',
-        padding: { x: 5, y: 1 },
+        padding: { x: 5, y: 0 },
       });
-      this.put(free, lit ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(1, 0.5).setPosition(area.x + area.w - 4, area.y); // prettier-ignore
+      this.put(free, lit ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(0, 0).setPosition(area.x + 4, area.y); // prettier-ignore
       if (lit) this.layer.bringToTop(free);
     }
   }
@@ -588,7 +596,8 @@ export class Hud {
     const list = model.enemyWeapons;
     const s = Math.min(textScale(), 1.4);
     const short = this.lay.weapons.h < 140 * s;
-    const h = (kind === 'desktop' ? (short ? 34 : 42) : 30) * s;
+    // on a wide screen there is room to grow with the words; in a narrow box they are shrunk to fit
+    const h = (kind === 'desktop' ? (short ? 34 : 42) : 30) * (kind === 'desktop' ? s : Math.min(s, 1.1)); // prettier-ignore
     // on a wide screen they stand in the open space left of the enemy, clear of the ship below
     const column = kind === 'desktop';
     const w = column ? Math.min(280 * s, enemy.x - 24) : (enemy.w - 8) / Math.max(1, list.length);
@@ -606,8 +615,10 @@ export class Hud {
       this.g.fillStyle(m.urgent ? 0x4a1410 : 0x0d111e, 0.95).fillRect(x, y, w - 4, h);
       this.g.lineStyle(m.urgent ? 2 : 1, m.urgent ? 0xff6a55 : 0x31405e, 1).strokeRect(x, y, w - 4, h); // prettier-ignore
       this.put(title, m.title).setPosition(x + 4, y + 1);
+      fitText(title, w - 16);
       if (m.charge !== null) this.bar(x + 6 + title.width, y + title.height / 2, Math.max(8, w - title.width - 16), 4, m.charge, 0xd8e0f0); // prettier-ignore
       this.put(detail, m.detail).setColor(m.urgent ? '#ffd0c4' : '#93a0aa').setPosition(x + 4, y + h / 2); // prettier-ignore
+      fitText(detail, w - 10);
     }
   }
 

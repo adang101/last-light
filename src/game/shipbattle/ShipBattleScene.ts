@@ -65,6 +65,7 @@ import { EmberView } from './emberView';
 import { EnemyView } from './enemyView';
 import { emberGeometry, spotX, type EmberGeometry } from './geometry';
 import { Hud, type HudButton, type HudModel } from './hud';
+import { Overlay, type Trouble } from './overlay';
 import { battleLayout, type BattleLayout } from './layout';
 import { clock, driveAdvice, powerTakers } from './advice';
 import { BattleSession, type BattleHandover } from './session';
@@ -93,11 +94,6 @@ const SAVE_EVERY = 10;
 const POWER_KEYS: Readonly<Record<string, string>> = { z: 'flak', x: 'guns', c: 'engines', v: 'dawnbreaker' }; // prettier-ignore
 const HOLD_MS = 130;
 
-interface Arrow {
-  roomId: string;
-  text: Phaser.GameObjects.Text;
-}
-
 export class ShipBattleScene extends Phaser.Scene {
   private opts!: ShipBattleData;
   session!: BattleSession;
@@ -124,11 +120,9 @@ export class ShipBattleScene extends Phaser.Scene {
   private keysCard!: KeysCard;
   private aim!: Phaser.GameObjects.Graphics;
   private lesson!: Phaser.GameObjects.Graphics;
-  private hintText!: Phaser.GameObjects.Text;
-  private lineText!: Phaser.GameObjects.Text;
-  private readonly arrows: Arrow[] = [];
+  private overlay!: Overlay;
   /** The rooms in trouble off each side of the view: left, right, above, below. */
-  private readonly ways: { id: string; type: RoomTypeId; trouble: string; urgency: number }[][] = [[], [], [], []]; // prettier-ignore
+  private readonly ways: Trouble[][] = [[], [], [], []];
   private top!: Phaser.GameObjects.Container;
   private selWeapon: string | null = null;
   private selPerson: string | null = null;
@@ -184,7 +178,6 @@ export class ShipBattleScene extends Phaser.Scene {
     this.savedTick = this.savedLog = -1;
     this.shotInfo.clear();
     this.held.clear();
-    this.arrows.length = 0;
     this.carriedId = null;
     this.teach.show(null);
   }
@@ -308,28 +301,10 @@ export class ShipBattleScene extends Phaser.Scene {
       ['flak', 'guns', 'engines', 'dawnbreaker'],
     );
     this.lesson = this.add.graphics();
-    const words = (size: number, bg: string) =>
-      mute(
-        this.add
-          .text(0, 0, '', {
-            fontFamily: FONT_DISPLAY,
-            fontSize: fontPx(size),
-            fontStyle: 'bold',
-            color: '#ffffff',
-            backgroundColor: bg,
-            padding: { x: 10, y: 6 },
-            wordWrap: { width: Math.min(440, w - 40) },
-            align: 'center',
-          })
-          .setResolution(DPR)
-          .setVisible(false),
-      );
-    this.hintText = words(17, '#5a4300');
-    this.lineText = words(16, '#0d1426ee');
     this.hoverCard = new HoverCard(this);
     this.keysCard = new KeysCard(this);
-    for (let i = 0; i < 4; i++) this.makeArrow();
-    this.top.add([this.hud.layer, this.lesson, this.hintText, this.lineText]);
+    this.top.add([this.hud.layer, this.lesson]);
+    this.overlay = new Overlay(this, this.top, w, (id) => this.lookAt(id));
 
     // three cameras, each blind to the others' parts
     const main = this.cameras.main;
@@ -450,30 +425,6 @@ export class ShipBattleScene extends Phaser.Scene {
     const ids: string[] = EMBER_WEAPONS.map((w) => w.id);
     if (this.session.setup.wing > 0) ids.push('wing');
     return ids;
-  }
-
-  private makeArrow(): void {
-    const text = this.add
-      .text(0, 0, '', {
-        fontFamily: FONT_DISPLAY,
-        fontSize: fontPx(15),
-        fontStyle: 'bold',
-        color: '#ffffff',
-        backgroundColor: '#8c1d12',
-        padding: { x: 6, y: 5 },
-      })
-      .setResolution(DPR)
-      .setVisible(false);
-    text.setInteractive({
-      useHandCursor: true,
-      hitArea: new Phaser.Geom.Rectangle(0, -8, 240, 46),
-      hitAreaCallback: (area: Phaser.Geom.Rectangle, x: number, y: number) =>
-        x >= 0 && x <= text.width && Phaser.Geom.Rectangle.Contains(area, x, y),
-    });
-    const arrow: Arrow = { roomId: '', text };
-    text.on('pointerup', () => this.lookAt(arrow.roomId));
-    this.arrows.push(arrow);
-    this.top.add(text);
   }
 
   private setupCameraSteps(): void {
@@ -726,7 +677,10 @@ export class ShipBattleScene extends Phaser.Scene {
       : t('shipbattle.ui.enemy_sound', { percent: Math.round(room.integrity * 100) });
     this.hoverCard.show(
       {
-        title: `${t(`shipbattle.enemy_room.${room.kind}`)} · ${state}`,
+        title: t('shipbattle.ui.enemy_title', {
+          room: t(`shipbattle.enemy_room.${room.kind}`),
+          state,
+        }),
         lines: this.effectOf(i)
           .split('. ')
           .map((x, n, all) => (n < all.length - 1 ? `${x}.` : x)),
@@ -769,56 +723,33 @@ export class ShipBattleScene extends Phaser.Scene {
       // the middle of the room is off the view
       if (cx >= 6 && cx <= vp.w - 6 && cy >= 6 && cy <= vp.h - 6) continue;
       const way = cx < 6 ? 0 : cx > vp.w - 6 ? 1 : cy < 6 ? 2 : 3;
-      ways[way]!.push({ id: room.id, type: room.type as RoomTypeId, trouble, urgency: room.lance ? 0 : (room.warned ?? 1000) }); // prettier-ignore
+      ways[way]!.push({ id: room.id, name: roomName({ type: room.type as RoomTypeId }), trouble, urgency: room.lance ? 0 : (room.warned ?? 1000) }); // prettier-ignore
     }
-    ways.forEach((list, way) => {
-      const a = this.arrows[way]!;
-      if (list.length === 0) return void a.text.setVisible(false);
-      list.sort((p, q) => p.urgency - q.urgency);
-      const first = list[0]!;
-      // a tap goes to the most urgent
-      a.roomId = first.id;
-      const key = `${way} ${list.length} ${first.id} ${first.trouble}`;
-      if (a.text.getData('k') !== key) {
-        a.text.setData('k', key);
-        const what = `${roomName({ type: first.type })} · ${t(`shipbattle.ui.trouble.${first.trouble}`)}`;
-        const more = list.length > 1 ? ` +${list.length - 1}` : '';
-        a.text.setText(`${['◀', '▶', '▲', '▼'][way]} ${what}${more}`);
-      }
-      const x = way === 0 ? vp.x + 4 : way === 1 ? vp.x + vp.w - a.text.width - 4 : vp.x + (vp.w - a.text.width) / 2; // prettier-ignore
-      // along the top of the view, over the ship: the two side arrows share a line where both are short
-      const crowded = way === 1 && this.arrows[0]!.text.visible && this.arrows[0]!.text.width + a.text.width + 12 > vp.w; // prettier-ignore
-      const line = way >= 2 ? 1 : crowded ? 1 : 0;
-      const top = vp.y + (this.lay.kind === 'desktop' ? 90 : 2);
-      a.text.setPosition(x, top + line * (a.text.height + 2)).setVisible(true);
-    });
+    // along the top of the view, in the space over the ship
+    this.overlay.point(ways, vp, vp.y + (this.lay.kind === 'desktop' ? 90 : 2));
   }
 
   private drawTeach(): void {
     const g = this.lesson.clear();
     const hint = this.teach.hint;
-    const { w } = viewSize(this);
     const vp = this.lay.ember;
-    this.hintText.setVisible(!!hint && !this.hud.cardOpen);
+    const x = this.lay.kind === 'desktop' ? vp.x + vp.w / 2 : viewSize(this).w / 2;
     if (hint && !this.hud.cardOpen) {
-      const words = t(hint.textKey, hint.vars);
-      if (this.hintText.text !== words) this.hintText.setText(words);
-      this.hintText.setOrigin(0.5, 0).setPosition(this.lay.kind === 'desktop' ? vp.x + vp.w / 2 : w / 2, vp.y + 6); // prettier-ignore
+      this.overlay.hint(t(hint.textKey, hint.vars), x, vp.y + 6);
       const rect = hint.target ? this.targetRect(hint.target) : null;
       if (rect) this.hud.highlight(g, rect, performance.now());
-    }
+    } else this.overlay.hint(null);
     const line = this.teach.line;
-    this.lineText.setVisible(!!line && !this.hud.cardOpen);
-    if (line) {
+    if (line && !this.hud.cardOpen) {
       const said = t(line.textKey, line.vars);
-      const words = line.speakerKey ? `${t(line.speakerKey)}: ${said}` : said;
-      if (this.lineText.text !== words) {
-        this.lineText.setText(words);
-        announce(words, 'polite', Date.now());
-      }
       // over the fight, clear of the controls, and it takes no press
-      this.lineText.setOrigin(0.5, 1).setPosition(this.lay.kind === 'desktop' ? vp.x + vp.w / 2 : w / 2, this.lay.kind === 'desktop' ? vp.y + vp.h - 4 : (this.hud.actionsRect?.y ?? vp.y + vp.h) - 4); // prettier-ignore
-    }
+      const foot = this.lay.kind === 'desktop' ? vp.y + vp.h - 4 : (this.hud.actionsRect?.y ?? vp.y + vp.h) - 4; // prettier-ignore
+      this.overlay.line(
+        line.speakerKey ? t('shipbattle.ui.line', { who: t(line.speakerKey), said }) : said,
+        x,
+        foot,
+      );
+    } else this.overlay.line(null);
     if (this.teach.card && !this.hud.cardOpen) {
       const card = this.teach.card;
       this.hud.openCard(t(card.titleKey), [t(card.bodyKey)], [{ labelKey: card.buttonKey, primary: true, onClick: () => { this.hud.closeCard(); this.teach.dismiss(); } }]); // prettier-ignore
@@ -863,7 +794,9 @@ export class ShipBattleScene extends Phaser.Scene {
       if (w.ammo === 0) [state, tone] = [t('shipbattle.ui.weapon.empty'), 'bad'];
       else if (!w.powered) {
         const mount = EMBER_WEAPONS[i]!.mount;
-        state = w.kind === 'dawnbreaker' ? t(this.lay.kind === 'desktop' ? 'shipbattle.ui.weapon.no_power' : 'shipbattle.ui.weapon.no_power_short') : t('shipbattle.ui.weapon.needs_guns', { n: mount }); // prettier-ignore
+        // a narrow slot with large words has no room to name the system twice over
+        const tight = this.lay.kind !== 'desktop' && textScale() > 1.15;
+        state = w.kind === 'dawnbreaker' ? t(this.lay.kind === 'desktop' ? 'shipbattle.ui.weapon.no_power' : 'shipbattle.ui.weapon.no_power_short') : t(tight ? 'shipbattle.ui.weapon.needs_power' : 'shipbattle.ui.weapon.needs_guns', { n: mount }); // prettier-ignore
         tone = 'bad';
       } else if (w.held)
         [state, tone] = [t('shipbattle.ui.weapon.held', { target: target ?? '-' }), 'idle']; // prettier-ignore

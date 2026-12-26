@@ -347,12 +347,27 @@ export class EnemyView {
     const x = this.ox + (r.x + r.w / 2) * k;
     const under = this.oy + (r.y + r.h) * k + 2;
     const over = this.oy + r.y * k - h - 2;
-    const tries = [under, over, under + h, over - h, under + h * 2];
-    const clear = (y: number): boolean =>
-      this.placed.every((p) => Math.abs(p.x - x) >= (p.w + w) / 2 + 2 || Math.abs(p.y - y) >= h);
-    const y = tries.find(clear) ?? under;
-    this.placed.push({ x, y, w });
-    return (this.spots[i] = { x, y });
+    const a = this.area;
+    // the weapons' numbers have their places first, on the openings' top edges
+    if (this.placed.length === 0) {
+      for (const o of this.design.rooms)
+        this.placed.push({ x: this.ox + (o.x + o.w / 2) * k, y: this.oy + o.y * k - h / 2, w: h });
+    }
+    // under, over, and further off; then the same a little to either side; never off its own ground
+    const rows = [under, over, under + h, over - h, under + h * 2, over - h * 2];
+    const tries = [0, -w * 0.55, w * 0.55, -w, w, -w * 1.6, w * 1.6].flatMap((dx) =>
+      rows.map((y) => ({
+        x: Phaser.Math.Clamp(x + dx, a.x + w / 2, a.x + a.w - w / 2),
+        y: Phaser.Math.Clamp(y, a.y, a.y + a.h - h),
+      })),
+    );
+    const at =
+      tries.find(
+        (c) =>
+        this.placed.every((p) => Math.abs(p.x - c.x) >= (p.w + w) / 2 + 2 || Math.abs(p.y - c.y) >= h), // prettier-ignore
+      ) ?? tries[0]!;
+    this.placed.push({ x: at.x, y: at.y, w });
+    return (this.spots[i] = at);
   }
 }
 

@@ -67,9 +67,11 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
   const top = r(0, 0, w, 44 * s);
   const col = Math.min(300 * s, w * 0.36);
   const rest = w - col;
-  const power = r(rest, h - 72 * s, col, 72 * s);
-  const weapons = r(rest, power.y - 88 * s, col, 88 * s);
-  const enemy = r(rest, top.h, col, weapons.y - top.h - 30 * s);
+  // large text does not grow the bars here: the enemy would have no room left to be aimed at
+  const b = Math.min(s, 1.1);
+  const power = r(rest, h - 72 * b, col, 72 * b);
+  const weapons = r(rest, power.y - 88 * b, col, 88 * b);
+  const enemy = r(rest, top.h, col, weapons.y - top.h - 30 * b);
   const ember = r(0, top.h, rest, h - top.h);
   const actions = r(6, h - 52 * s - 4, rest - 12, 50 * s);
   return { kind: 'landscape', top, enemy, ember, weapons, power, actions };

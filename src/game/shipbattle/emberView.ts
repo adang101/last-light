@@ -28,7 +28,7 @@ import { DAWN_CHARGE, DAWN_CHARGE_STEPS } from '../pixel/shipbattle/emberHull';
 import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
 import { reducedMotion, loopFrame, wave } from '../motion';
 import { DPR } from '../ui/display';
-import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
+import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import type { RoomTypeId, Tier } from '../../shared/colony/types';
 import { cellBox, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
@@ -426,10 +426,12 @@ export class EmberView {
           .setText(says === '-' ? own : `${own} · ${t(says)}`)
           .setColor(state ? '#ffd9a0' : '#c9d4e4');
       }
-      v.name.setScale(label).setPosition(b.x + 6, b.y - 8);
+      // a name never runs into the next room's: large words give way, down to their ordinary size
+      const fits = Math.min(label, Math.max(label / textScale(), (b.w - 10) / v.name.width));
+      v.name.setScale(fits).setPosition(b.x + 6, b.y - 8);
       if (room.integrity < 1) {
         const w = Math.min(b.w - 24, 110);
-        const y = b.y - 8 + v.name.height * label + 2;
+        const y = b.y - 8 + v.name.height * fits + 2;
         g.fillStyle(0x05080d, 0.9).fillRect(b.x + 6, y, w, 9);
         const c = room.integrity <= 0.5 ? COLORS.danger : COLORS.amber;
         g.fillStyle(c, 1).fillRect(b.x + 8, y + 2, (w - 4) * room.integrity, 5);
@@ -448,7 +450,7 @@ export class EmberView {
         v.flash = Math.max(0, v.flash - s.dt / 260);
       }
       const warned = room.warned !== null || room.lance;
-      if (warned) this.drawWarning(g, b, pulse, v.name.width * label + 12);
+      if (warned) this.drawWarning(g, b, pulse, v.name.width * v.name.scaleX + 12);
       const alarm = room.lance ? -2 : (room.warned ?? -1);
       if (v.alarmFor !== alarm) {
         v.alarmFor = alarm;

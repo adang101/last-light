@@ -4167,5 +4167,9 @@
   "shipbattle.ui.pulls_away": "pulls away {time}",
   "shipbattle.ui.result.timed_out": "The fight breaks apart",
   "shipbattle.ui.result_line.timed_out": "Time ran out before either ship could finish it, and the Ember pulled away.",
-  "shipbattle.ui.prompt.failing": "The hull is failing. You can still break off."
+  "shipbattle.ui.prompt.failing": "The hull is failing. You can still break off.",
+  "shipbattle.ui.line": "{who}: {said}",
+  "shipbattle.ui.arrow": "{arrow} {what}{more}",
+  "shipbattle.ui.weapon.needs_power": "Needs {n} Power",
+  "shipbattle.ui.enemy_title": "{room} · {state}"
 }

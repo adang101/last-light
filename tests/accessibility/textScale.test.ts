@@ -117,10 +117,9 @@ describe('the wide story card', () => {
 /** Files that draw words and are not laid out above, each with the reason. */
 const ELSEWHERE: Record<string, string> = {
   'shipbattle/ShipBattleScene.ts':
-    'centred wrapped lines over the fight (hint, story, arrows), checked in the browser check',
-  'shipbattle/emberView.ts': 'room names and warnings on the pixel art, scaled with the camera',
-  'shipbattle/enemyView.ts': 'room names on the pixel art, placed so that they do not collide',
-  'shipbattle/effects.ts': 'short words rising from a shot, gone in a second',
+    'one centred loading line; the words over the fight are laid out as shipbattle/overlay.ts',
+  'shipbattle/emberView.ts':
+    'room names and warnings on the pixel art, sized from their rooms (checked in the browser check)',
   'ui/Button.ts': 'the button itself: laid out in every sheet above',
   'ui/TapScroll.ts': 'one button, placed by the list it pages',
   'battle/HudButton.ts': 'the button itself: laid out in the battle HUD',

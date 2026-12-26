@@ -165,10 +165,10 @@ export class Effects {
           o !== w &&
           o.text.visible &&
           Math.abs(o.text.x - x) < (o.text.width + w.text.width) / 2 &&
-          Math.abs(o.text.y - y) < (o.text.height + w.text.height) / 2 - 4,
+          Math.abs(o.text.y - y) < (o.text.height + w.text.height) / 2,
       );
       if (!hit) break;
-      y = hit.text.y + (hit.text.height + w.text.height) / 2 - 2;
+      y = hit.text.y + Math.ceil((hit.text.height + w.text.height) / 2) + 1;
     }
     w.t = 0;
     w.text.setPosition(x, y).setVisible(true).setAlpha(1);
