@@ -4,6 +4,7 @@ import { COLONY_VERSION } from '../../src/data/colony/balance';
 import {
   OPENING_STEPS,
   hangarSeed,
+  hangarSetup,
   openingBattleSetup,
   openingSeed,
 } from '../../src/shared/campaign';
@@ -16,6 +17,8 @@ import { processSync, parseSyncRequest } from '../../src/shared/colony/sync';
 import { autoShipBattle } from '../../src/shared/shipbattle';
 import { isInjured, integrityOf } from '../../src/shared/vault/rooms';
 import { playPrologue } from './prologuePlayer';
+import { applyAction as battleAct, createBattle } from '../../src/shared/battle';
+import { createFairPlayer } from '../battle/fairBot';
 
 const M = 1000;
 const at = (step: OpeningStep, seed = 7): ColonyState =>
@@ -178,4 +181,46 @@ describe('the opening (M4k part 3)', () => {
     const story = playPrologue(createColony(3, M), M).state;
     expect(migrateColony({ ...story, version: 13 })).toEqual({ ...story, version: COLONY_VERSION });
   }, 60_000);
+});
+
+describe('the hangar deck', () => {
+  it('takes a fought battle as its log, winnable by a scripted player, and hurts only the fallen', () => {
+    let wins = 0;
+    for (const seed of [7, 8, 9]) {
+      const s = at('hangar', seed);
+      let battle = createBattle(hangarSetup(s));
+      const player = createFairPlayer();
+      for (let i = 0; i < 600 && battle.outcome === 'ongoing'; i++) {
+        const action = player(battle) ?? { type: 'endTurn' as const };
+        const next = battleAct(battle, action);
+        if (!next.ok) break;
+        battle = next.state;
+      }
+      expect(battle.outcome).not.toBe('ongoing');
+      if (battle.outcome === 'victory') wins++;
+      const log = battle.actionLog.map((l) => l.action);
+      const done = ok(s, {
+        type: 'reportOpeningBattle',
+        battle: 'hangar',
+        seed: hangarSeed(s),
+        log,
+      });
+      expect(done.campaign.opening?.step).toBe('lances');
+      expect(done.colonists.length).toBe(s.colonists.length);
+      // one action short is not a finished battle
+      expect(
+        applyAction(
+          s,
+          {
+            type: 'reportOpeningBattle',
+            battle: 'hangar',
+            seed: hangarSeed(s),
+            log: log.slice(0, -1),
+          },
+          M,
+        ).ok,
+      ).toBe(false);
+    }
+    expect(wins).toBeGreaterThanOrEqual(2);
+  }, 120_000);
 });

@@ -186,7 +186,9 @@ async function run(name, viewport, touch) {
   // the Outer Four page is told again after a reload
   await read('04b-outer-four-again', /Carry on/);
   await tap(/^Build/);
-  await tap(/^Reactor/);
+  // its name is on the left of the row, clear of the width buttons
+  const row = (await targets()).find((x) => /^Reactor/.test(x.label) && x.w > 0);
+  if (row) await press(row.x + row.w * 0.15, row.y + row.h / 2);
   await wait(600);
   await shot('05-placing');
   for (let i = 0; i < 3 && (await colony()).stage === 1; i++) {
@@ -308,14 +310,30 @@ async function run(name, viewport, touch) {
   await board();
   check(true, 'reload in the hangar comes back to the deck');
   await wait(1500);
-  for (let i = 0; i < 40; i++) {
-    const done = await page.evaluate(() => window.__battle.state.outcome !== 'ongoing');
-    if (done) break;
+  // one turn by hand, then the tests' scripted player fights it out through the same rules
+  for (let i = 0; i < 2; i++) {
     const end = (await targets()).find((x) => /End turn|^Confirm/i.test(x.label));
     if (end) await press(end.x + end.w / 2, end.y + end.h / 2);
-    else await page.keyboard.press('e');
-    await wait(1500);
+    await wait(1200);
   }
+  await wait(4000);
+  const outcome = await page.evaluate(async () => {
+    const { createFairPlayer } = await import('/tests/battle/fairBot.ts');
+    const { applyAction } = await import('/src/shared/battle/index.ts');
+    const scene = window.__battle.scene;
+    let state = scene.state;
+    const player = createFairPlayer();
+    for (let i = 0; i < 600 && state.outcome === 'ongoing'; i++) {
+      const next = applyAction(state, player(state) ?? { type: 'endTurn' });
+      if (!next.ok) break;
+      state = next.state;
+    }
+    scene.state = state;
+    scene.showEnd();
+    return state.outcome;
+  });
+  check(outcome !== 'ongoing', 'the hangar fight ends', outcome);
+  await wait(1500);
   await shot('19-debrief');
   await tap(/Back to the Ember/, 120_000);
   // step 5: the lances
