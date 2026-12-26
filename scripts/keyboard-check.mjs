@@ -70,6 +70,8 @@ await page.waitForFunction(() => window.__colony, null, { timeout: 60000 });
 await wait(1500);
 const onward =
   /^(read on|go|continue|next|got it|skip tips|begin|onward|wake|take the watch|carry on|skip$)/i;
+// the first card comes a moment after the ship: painting takes as long as it takes here
+for (let i = 0; i < 40 && !(await labels()).some((l) => onward.test(l)); i++) await wait(300);
 for (let i = 0; i < 30 && (await press(onward, { optional: true })); i++);
 await shot('colony');
 console.log('    colony buttons:', (await labels()).join(' | '));

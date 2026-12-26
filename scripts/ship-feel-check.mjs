@@ -950,10 +950,19 @@ const started = Date.now();
     await page.waitForTimeout(400);
   } else check(false, 'touch: a person is on screen');
 
-  const bare = await h.bare();
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 500), window.__colony.scene.applyView()),
   );
+  await h.frames(1);
+  // a height with nobody under any of the touches below: a press on a person picks them up
+  const nobody = () =>
+    h.g(() => {
+      const c = window.__colony;
+      for (let y = 540; y > 270; y -= 12)
+      if ([60, 100, 140, 180, 220, 260, 300].every((x) => c.scene.hitTest(x, y)?.kind !== 'colonist')) return { x: 200, y }; // prettier-ignore
+      return { x: 200, y: 300 };
+    });
+  const bare = await nobody();
   const v0 = await h.view();
   const start = Date.now() / 1000;
   const stamped = (type, x, i) =>
@@ -976,7 +985,7 @@ const started = Date.now();
   await h.settle();
 
   const z0 = (await h.view()).zoom;
-  const mid = { x: 195, y: 500 };
+  const mid = { x: 195, y: (await nobody()).y };
   await touch('touchStart', [{ x: mid.x - 40, y: mid.y }]);
   await touch('touchStart', [
     { x: mid.x - 40, y: mid.y },
