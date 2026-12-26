@@ -79,10 +79,17 @@ export class Plater {
     }
   }
 
-  /** The pixels of a polygon, row by row. */
-  fill(pts: readonly Pt[], put: (x: number, y: number) => void): void {
+  /** The pixels of a polygon, row by row; `y0` to `y1` alone when given. */
+  fill(
+    pts: readonly Pt[],
+    put: (x: number, y: number) => void,
+    y0 = -Infinity,
+    y1 = Infinity,
+  ): void {
     const ys = pts.map((p) => p[1]);
-    for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++) {
+    const from = Math.max(y0, Math.floor(Math.min(...ys)));
+    const to = Math.min(y1, Math.ceil(Math.max(...ys)));
+    for (let y = from; y <= to; y++) {
       const v = y + 0.5;
       const xs: number[] = [];
       for (let i = 0; i < pts.length; i++) {
@@ -129,24 +136,43 @@ export class Plater {
     // how near each pixel is to the edge above, below, left and right
     const near = new Uint8Array(w * h).fill(200);
     const side = new Uint8Array(w * h);
-    const run = (i0: number, step: number, n: number, s: number): void => {
-      let d = 0;
-      for (let k = 0, i = i0; k < n; k++, i += step) {
-        if (!m[i]) {
-          d = 0;
-          continue;
-        }
-        if (d < (near[i] as number)) {
-          near[i] = d;
-          side[i] = s;
-        }
-        if (d < 199) d++;
+    // only the first `c` px matter; everything goes row by row, as the memory lies (a hull is millions of px)
+    const note = (i: number, d: number, s: number): void => {
+      if (d < c && d < (near[i] as number)) {
+        near[i] = d;
+        side[i] = s;
       }
     };
-    for (let x = 0; x < w; x++) run(x, w, h, 1);
-    for (let y = 0; y < h; y++) run(y * w, 1, w, 2);
-    for (let x = 0; x < w; x++) run((h - 1) * w + x, -w, h, 3);
-    for (let y = 0; y < h; y++) run(y * w + w - 1, -1, w, 4);
+    const down = new Uint8Array(w);
+    for (let i = 0, y = 0; y < h; y++)
+      for (let x = 0; x < w; x++, i++) {
+        const d = down[x] as number;
+        if (!m[i]) down[x] = 0;
+        else if (d < c) {
+          note(i, d, 1);
+          down[x] = d + 1;
+        }
+      }
+    for (let y = 0; y < h; y++)
+      for (let i = y * w, end = i + w, d = 0; i < end; i++) {
+        if (!m[i]) d = 0;
+        else if (d < c) note(i, d++, 2);
+      }
+    down.fill(0);
+    for (let i = w * h - 1; i >= 0;)
+      for (let x = w - 1; x >= 0; x--, i--) {
+        const d = down[x] as number;
+        if (!m[i]) down[x] = 0;
+        else if (d < c) {
+          note(i, d, 3);
+          down[x] = d + 1;
+        }
+      }
+    for (let y = 0; y < h; y++)
+      for (let end = y * w, i = end + w - 1, d = 0; i >= end; i--) {
+        if (!m[i]) d = 0;
+        else if (d < c) note(i, d++, 4);
+      }
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x;

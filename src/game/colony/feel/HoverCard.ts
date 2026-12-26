@@ -21,7 +21,8 @@ export class HoverCard {
   rect: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
   constructor(scene: Phaser.Scene) {
-    this.box = new HoloRect(scene, 'panel', true).setDepth(DEPTH);
+    // (not the box that keeps a press for itself: the next person along may stand under this card)
+    this.box = mute(new HoloRect(scene, 'panel')).setDepth(DEPTH);
     const text = (font: string, size: number, color: string, bold: boolean) =>
       mute(
         scene.add

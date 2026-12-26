@@ -7,7 +7,6 @@
 import { PixelBuffer } from '../buffer';
 import { toCanvas } from '../canvas';
 import { SPACE } from '../palette';
-import { backdrop } from '../ship/cells';
 import {
   KINDLING_NAMES,
   KINDLING_VIEWS,
@@ -123,18 +122,6 @@ export function runEmberLab(out: HTMLElement, q: URLSearchParams): void {
   );
   const kr = row(crash);
   for (let r = 0; r < 4; r++) cell(kr, kindlingCrashSite(3, r).buf, 3, `rotation ${r}`, true);
-
-  const hull = section(
-    'the cutaway: the outer hull over the decks (1x and the tower at 3x)',
-    'ember-hull',
-  );
-  const bd = backdrop(1100);
-  const strip = new PixelBuffer(1100, 260);
-  for (let y = 0; y < 260; y++) for (let x = 0; x < 1100; x++) strip.set(x, y, bd.get(x, y + 140));
-  cell(row(hull), strip, 1, 'backdrop band');
-  const tower = new PixelBuffer(360, 230);
-  for (let y = 0; y < 230; y++) for (let x = 0; x < 360; x++) tower.set(x, y, bd.get(x, y + 140));
-  cell(row(hull), tower, 3, 'tower and cradles');
 
   (window as unknown as Record<string, unknown>).labDone = performance.now() - t0;
 }

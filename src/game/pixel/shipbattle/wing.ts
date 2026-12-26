@@ -166,6 +166,10 @@ export interface WingPlace {
 export interface WingField {
   /** The gallery doors (`emberBattleLayout().doors`). */
   doors: readonly { x: number; y: number }[];
+  /** Craft fly past this x under the keel before they climb: the end of the rooms. */
+  past?: number;
+  /** The lowest a run at the enemy dips: the rooms begin under it. */
+  floor?: number;
   /** The middle of the space the wing holds, ahead of the bow, and how wide and tall it is. */
   cx: number;
   cy: number;
@@ -213,6 +217,20 @@ function station(i: number, ms: number, f: WingField, still: boolean): WingPlace
   };
 }
 
+/** The point `k` (0..1) of the way along a line of points, and which stretch it is on. */
+function along(
+  way: readonly { x: number; y: number }[],
+  k: number,
+): { x: number; y: number; leg: number } {
+  const len = way.slice(1).map((p, i) => Math.hypot(p.x - way[i]!.x, p.y - way[i]!.y));
+  let left = k * len.reduce((a, b) => a + b, 0);
+  let leg = 0;
+  while (leg < len.length - 1 && left > len[leg]!) left -= len[leg++]!;
+  const [a, b] = [way[leg]!, way[leg + 1]!];
+  const q = len[leg]! > 0 ? Math.min(1, left / len[leg]!) : 1;
+  return { x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q, leg };
+}
+
 /**
  * Where craft `i` is `ms` into a phase. `launch` ends on the station `screen` starts from (both take the battle's own clock
  * through `at`), `attack` leaves it and comes back to it, `break` scatters to it from close in, `fall` starts from it.
@@ -252,6 +270,20 @@ export function wingPlace(
       };
     }
     const e = ease((k - 0.25) / 0.75);
+    if (f.past !== undefined && low.x < f.past) {
+      // along under the keel, clear of the rooms, and up ahead of them
+      const way = [low, { x: f.past, y: low.y }, ...(post.x < f.past ? [{ x: f.past, y: post.y }] : []), post]; // prettier-ignore
+      const at = along(way, e);
+      const up = at.leg === 1;
+      const ahead = at.leg < 2;
+      return {
+        x: Math.round(at.x),
+        y: Math.round(at.y),
+        pose: up ? 'climb' : 'level1',
+        facing: ahead === (phase === 'launch') ? 1 : -1,
+        shown: true,
+      };
+    }
     return {
       x: Math.round(low.x + (post.x - low.x) * e),
       y: Math.round(low.y + (post.y - low.y) * e ** 1.7),
@@ -268,10 +300,13 @@ export function wingPlace(
     const side = i % 2 ? 1 : -1;
     return {
       x: Math.round(post.x + (f.enemy.x - post.x) * over ** 0.8),
-      y: Math.round(
-        post.y +
-          (f.enemy.y + side * (30 + (i % 4) * 18) - post.y) * over +
-          side * Math.sin(k * Math.PI * 2) * 40,
+      y: Math.min(
+        f.floor ?? Infinity,
+        Math.round(
+          post.y +
+            (f.enemy.y + side * (30 + (i % 4) * 18) - post.y) * over +
+            side * Math.sin(k * Math.PI * 2) * 40,
+        ),
       ),
       pose: k <= 0 || k >= 1 ? post.pose : side * (back ? -1 : 1) > 0 ? 'dive' : 'climb',
       facing: k <= 0 || k >= 1 || !back ? 1 : -1,

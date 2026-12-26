@@ -25,9 +25,10 @@ import {
 } from '../palette';
 import type { Pt } from '../shipbattle/sculpt';
 import { hash } from '../tiles';
-import { hullShape, type Bell, type HullShape } from './cutawayShape';
+import { gunScale, hullShape, type Bell, type HullShape } from './cutawayShape';
 import { cluster, fittings } from './fittings';
 import { stencil, stencilWidth, undyingFlame } from './marks';
+import { mount, outline } from './mount';
 import { G, Plater, tone, Z } from './plater';
 
 /** The pitch of the decks and the height of a room (src/game/colony/art.ts), repeated so this stays free of the scene. */
@@ -187,13 +188,6 @@ function gun(p: Plater, x: number, y: number, k: number): void {
   }
   p.box(x - u(68), y - u(5), u(12), u(6), 2);
   p.rect(x - u(74), y + u(8), u(8), 2, tone(ORANGE, 3));
-}
-
-/** A point-defence mount, small. */
-function mount(p: Plater, x: number, y: number): void {
-  p.box(x - 10, y - 6, 20, 7, 2);
-  p.box(x - 7, y - 14, 14, 9, 3);
-  p.tube(x + 6, x + 24, y - 11, 1);
 }
 
 export function paintHull(o: HullPaint): HullPicture {
@@ -424,7 +418,7 @@ export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
 
   yield;
   // --- the hole in her flank --------------------------------------------------------------------------------------------
-  cutaway(p, s, k, half);
+  yield* cutaway(p, s, k, half);
 
   yield;
   if (s.wreck) {
@@ -562,7 +556,7 @@ function detail(
     }
   const name = 'EMBER IN THE DARK';
   const nk = k > 1.3 ? 3 : 2;
-  stencilOn(p, name, R(iw * 0.5) + u(60), (T[1] as { y: number }).y + u(8), tone(IVORY, 4), Math.min(nk, stencilWidth(name, nk) > iw * 0.24 ? nk - 1 : nk)); // prettier-ignore
+  stencilOn(p, name, R(iw * 0.5) + u(60), (T[1] as { y: number }).y + u(5), tone(IVORY, 4), Math.min(nk, stencilWidth(name, nk) > iw * 0.24 ? nk - 1 : nk)); // prettier-ignore
   p.vent(u(6), t1 + u(16), u(46), u(20));
   for (const f of [0.13, 0.24, 0.33]) p.box(R(iw * f), t1 + u(38), u(30), u(12), 2);
   // the number on the bow, where everybody sees it
@@ -665,7 +659,7 @@ function scaffold(p: Plater, s: HullShape, k: number): void {
 }
 
 /** The hole, its lip and what is seen in it beside the rooms. */
-function cutaway(p: Plater, s: HullShape, k: number, half: boolean): void {
+function* cutaway(p: Plater, s: HullShape, k: number, half: boolean): Generator<void, void> {
   const { iw, live: ih } = s;
   // the lip: plate cut back in two steps, thicker plates left standing on some runs of it
   p.slab(opening(s, k, 13), { tone: 3, c: 2 });
@@ -678,7 +672,9 @@ function cutaway(p: Plater, s: HullShape, k: number, half: boolean): void {
     p.slab([[x0, y - 9], [x0 + 6, y - 14], [x1 - 6, y - 14], [x1, y - 9], [x1, y + 6], [x0, y + 6]], { tone: 3, c: 3, drop: 2 }); // prettier-ignore
     for (let x = x0 + 9; x < x1 - 6; x += 18) p.rect(x, y - 2, 2, 2, G(1));
   }
+  yield;
   p.slab(opening(s, k, 6), { tone: 2, c: 2 });
+  yield;
   // bolts in the ledge
   const dark = tone(HULL, 0);
   p.fill(opening(s, k, 0), (x, y) => p.put(x, y, dark, Z.recess));
@@ -705,7 +701,7 @@ function cutaway(p: Plater, s: HullShape, k: number, half: boolean): void {
     const y0 = l * PITCH;
     const floor = y0 + ROOM;
     p.fill(opening(s, k, 0), (x, y) => {
-      if (x < iw || y < y0 - 40 || y > floor + 44) return;
+      if (x < iw) return;
       const dx = x - iw;
       let c = tone(HULL, y > floor + 5 ? 0 : 1);
       if (y >= floor && y < floor + 6) c = tone(HULL, y === floor ? 5 : y < floor + 3 ? 3 : 1);
@@ -729,7 +725,7 @@ function cutaway(p: Plater, s: HullShape, k: number, half: boolean): void {
         }
       } else if ((x + y) % 22 < 3 || (x - y + 4400) % 22 < 3) c = tone(HULL, 2);
       p.put(x, y, c, Z.recess);
-    });
+    }, y0 - 40, floor + 44); // prettier-ignore
     if (w > 60) {
       const x = iw + 24;
       p.rect(x, y0 + 14, 8, 3, tone(LAMP, 2), Z.recess);
@@ -748,18 +744,3 @@ function lights(p: Plater, s: HullShape, k: number, bl: number, by0: number): vo
   p.rect(bl + 8, by0 + R(30 * k), 4, 4, tone(AMBER, 2));
   p.rect(s.iw * 0.02, (s.terraces[0] as { y: number }).y - 1, 4, 3, tone(AMBER, 2));
 }
-
-/** One dark px round everything. */
-function outline(p: Plater): void {
-  const { px } = p.b;
-  const { w, h } = p;
-  const add: number[] = [];
-  for (let i = 0; i < px.length; i++) {
-    if (px[i] !== TRANSPARENT) continue;
-    const x = i % w;
-    if ((x > 0 && px[i - 1]) || (x < w - 1 && px[i + 1]) || (i >= w && px[i - w]) || (i < w * (h - 1) && px[i + w])) add.push(i); // prettier-ignore
-  }
-  for (const i of add) px[i] = OUTLINE;
-}
-
-export const gunScale = (k: number): number => Math.min(1.5, 0.35 + 0.65 * k);

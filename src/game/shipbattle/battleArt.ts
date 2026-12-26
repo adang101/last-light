@@ -87,9 +87,10 @@ export async function prepareBattleArt(
   return live;
 }
 
-/** Forget battle textures, e.g. an enemy's when the battle is over. */
-export function dropBattleArt(scene: Phaser.Scene, keys: readonly string[]): void {
-  for (const k of keys) if (scene.textures.exists(k)) scene.textures.remove(k);
+/** Give back what a battle painted, once it is over; the few small icons stay. The next one paints its own. */
+export function dropBattleArt(scene: Phaser.Scene): void {
+  for (const k of scene.textures.getTextureKeys())
+    if (k.startsWith('shipbattle.') && !k.startsWith('shipbattle.icon.')) scene.textures.remove(k);
 }
 
 // the crew's loaders live where the ship can have them without the battle's art

@@ -1,11 +1,11 @@
 /**
- * What the Ember sees from inside slip nine, for the colony's cutaway (docs/prologue-script.md, step 1): stars, Steadfast
- * low behind them, and in front of both the dock's far wall with its ribs, gallery, stacked hull plates, tower and lamps.
- * Painted in the cutaway's own px as separate layers, so that the lamps can go out one after another and stars can be
- * taken away behind the dock; src/game/opening/OpeningSky.ts stacks and moves them. After the jump there is only the
- * dark (`darkTile`). DOM-free and deterministic; loaded with a dynamic import.
+ * What lies round the Ember in slip nine, for the colony's view of her (docs/prologue-script.md, step 1): Steadfast low
+ * behind her, and between them the dock: its far wall with gallery, stacked hull plates, tower and lamps, its ribs
+ * going on over and under her, the arms that hold her. Painted as separate layers, so that the lamps can go out one after
+ * another and stars can be taken away behind the dock; src/game/opening/OpeningSky.ts stacks and moves them. After the
+ * jump there is only the dark (`darkWindowTile`). DOM-free and deterministic; loaded with a dynamic import.
  *
- * World y as in src/game/pixel/ship/cells.ts: the hull's top edge is at 300, the hull ring's windows at 382 to 450.
+ * The far wall is painted from its own top; the hull ring's windows are at world y 382 to 450.
  */
 import { PixelBuffer } from '../buffer';
 import {
@@ -26,13 +26,13 @@ import {
 } from '../palette';
 import { stencil } from '../ember/marks';
 import { DARKER } from '../remap';
+import { LIMB_TOP } from '../ship/sky';
 import { SPACE_TILE } from '../ship/space';
 import { hash } from '../tiles';
 import { tn, vnoise } from './sculpt';
 import { slipLamp, slipTower, slipTruss } from './slip';
 
-/** The hull's top edge, and the band of the ring's windows (world y). */
-export const HULL_EDGE = 300;
+/** The band of the ring's windows (world y). */
 export const RING = { y: 378, h: 78 } as const;
 /** The dock repeats after this many px; a lamp hangs every LAMP_GAP, the first at LAMP_X. */
 export const DOCK = { w: 704, h: 304 } as const;
@@ -42,48 +42,29 @@ export const LAMP_X = 44;
 const TRUSS_Y = 168;
 const LAMP_Y = TRUSS_Y + 37;
 
-export const STAR_TILE = { w: 512, h: 480 } as const;
-/** The darkness that takes the stars: its left edge is ragged, the rest is empty sky. */
-export const VEIL = { w: 768, h: 480, edge: 190 } as const;
+/** The darkness that takes the stars: its left edge, this deep, is ragged; the rest is empty sky. */
+export const VEIL_EDGE = 190;
 
 const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => n / 16);
-/** The empty sky: every 4 px the same, so a veil laid on a multiple of 4 has no seam. */
-const night = (x: number, y: number): number =>
-  tn(SPACE, y + (B4[(x & 3) + ((y & 3) << 2)] as number) * 40 < 170 ? 0 : 1);
-
-export function starTile(): PixelBuffer {
-  const b = new PixelBuffer(STAR_TILE.w, STAR_TILE.h);
-  for (let y = 0; y < b.h; y++)
-    for (let x = 0; x < b.w; x++) {
-      const s = hash(x, y, 41);
-      b.px[y * b.w + x] = s < 0.011 ? tn(STAR, s < 0.0016 ? 2 : s < 0.0048 ? 1 : 0) : night(x, y);
-    }
-  // a few near ones, two px wide, so that their going is seen
-  for (let i = 0; i < 46; i++) {
-    const x = Math.floor(hash(i, 1, 42) * (b.w - 2));
-    const y = Math.floor(hash(i, 2, 42) * (b.h - 2));
-    b.rect(x, y, 2, 2, tn(STAR, i % 3 ? 1 : 2));
-  }
-  return b;
-}
 
 /** Sky with nothing in it: opaque right of a ragged edge, with lone patches running ahead of it. */
-export function starVeil(): PixelBuffer {
-  const b = new PixelBuffer(VEIL.w, VEIL.h);
+export function starVeil(w: number, h: number): PixelBuffer {
+  const b = new PixelBuffer(w, h);
   for (let y = 0; y < b.h; y++) {
     const edge =
-      VEIL.edge - 90 * vnoise(3, y, 62, 45) - 36 * vnoise(9, y, 19, 46) + 0.12 * (y - 200);
+      VEIL_EDGE - 90 * vnoise(3, y, 62, 45) - 36 * vnoise(9, y, 19, 46) + 0.05 * (y - h / 2);
     for (let x = 0; x < b.w; x++)
       if (x > edge || (x > edge - 90 && vnoise(x, y, 30, 47) > 0.72))
-        b.px[y * b.w + x] = night(x, y);
+        b.px[y * b.w + x] = tn(SPACE, 0);
   }
   return b;
 }
 
 /** Steadfast `d` px under its limb: grey-brown country and dull sea at dusk, towns lit, roads strung between them. */
 export function steadfastPixel(x: number, d: number, light: number, seed = 0): number {
-  const v = Math.sqrt(Math.max(0, d)) * 9;
-  const land = vnoise(x + seed, v, 74, 51) * 0.68 + vnoise(x + seed, v, 21, 52) * 0.32;
+  // pressed flat at the limb, looked down on further in
+  const v = d < 20 ? Math.sqrt(Math.max(0, d)) * 9 : 20 + d;
+  const land = vnoise(x + seed, v, 90, 51) * 0.68 + vnoise(x + seed, v, 21, 52) * 0.32;
   const rough = vnoise(x + seed, v, 9, 53);
   const t =
     light * 2.5 + (rough - 0.5) * 0.9 + ((B4[(x & 3) + ((d & 3) << 2)] as number) - 0.5) * 0.7;
@@ -91,7 +72,7 @@ export function steadfastPixel(x: number, d: number, light: number, seed = 0): n
   // towns: tight knots, and roads as strings of single lamps
   const town = vnoise(x + seed, v * 1.6, 38, 54) * 0.75 + vnoise(x + seed, v * 2.2, 11, 55) * 0.25;
   const q = hash(x, d, 56);
-  if (town > 0.7 && q < Math.min(0.42, (town - 0.68) * 4))
+  if (town > 0.73 && q < Math.min(0.36, (town - 0.71) * 4))
     return q < 0.04 ? tn(ORANGE, 4) : tn(LAMP, q < 0.14 ? 2 : 1);
   if (d > 6 && Math.abs(vnoise(x + seed, v, 52, 57) - 0.5) < 0.011 && q < 0.3) return tn(WARM, 4);
   if (land < 0.44) return tn(WARM, Math.max(0, Math.min(2.4, t)));
@@ -101,24 +82,29 @@ export function steadfastPixel(x: number, d: number, light: number, seed = 0): n
     : tn(SOIL, Math.min(2.4, t));
 }
 
-/** Steadfast over the hull: a long flat arc. `w` is the colony's width, `h` reaches down to the hull. */
-export function steadfastArc(w: number, h = 76): PixelBuffer {
+/** Steadfast behind her: a cap for the whole screen, as `edenCap` is (../ship/sky.ts), the last of the day on its left. */
+export function* steadfastCap(w: number, h: number): Generator<void, PixelBuffer> {
   const b = new PixelBuffer(w, h);
-  const r = w * 2.2;
-  const cx = w * 0.46;
-  for (let x = 0; x < w; x++) {
-    const top = Math.round(8 + r - Math.sqrt(Math.max(0, r * r - (x - cx) ** 2)));
-    // the last of the day lies on the left
-    const day = 1 - x / w;
-    for (let y = top; y < h; y++) {
-      const d = y - top;
+  const cx = w * 0.42;
+  const r = Math.max(w * 1.5, h * 1.7);
+  const cy = LIMB_TOP + r;
+  for (let y = LIMB_TOP; y < h; y++) {
+    const half = Math.sqrt(Math.max(0, r * r - (cy - y) ** 2));
+    for (
+      let x = Math.max(0, Math.ceil(cx - half));
+      x <= Math.min(w - 1, Math.floor(cx + half));
+      x++
+    ) {
+      const d = Math.floor(r - Math.hypot(x - cx, y - cy));
+      const day = 1 - x / w;
       b.px[y * w + x] =
-        d === 0
+        d < 1
           ? tn(day > 0.35 ? LAMP : WARM, day > 0.6 ? 2 : day > 0.35 ? 1 : 3)
-          : d === 1
+          : d < 2
             ? tn(WARM, day > 0.35 ? 4 : 2)
-            : steadfastPixel(x, d, 0.3 + day * 0.65);
+            : steadfastPixel(x, d, Math.max(0.04, 0.12 + day * 0.72 - d / (h * 0.7)));
     }
+    if (y % 12 === 0) yield;
   }
   return b;
 }
@@ -195,9 +181,8 @@ export function dockWall(lit: boolean): PixelBuffer {
   for (let x = 0; x < w; x += 176) {
     const c = x + 88;
     for (let y = 0; y < h; y++) {
-      const flare = y < 90 ? Math.round((90 - y) * 0.5) : 0;
-      const x0 = c - 9 - flare;
-      const x1 = c + 9 + flare;
+      const x0 = c - 9;
+      const x1 = c + 9;
       for (let i = x0; i <= x1; i++) {
         const e = i - x0;
         const web = e > 4 && x1 - i > 4;
@@ -208,6 +193,7 @@ export function dockWall(lit: boolean): PixelBuffer {
     b.line(c + 9, 150, c + 166, 262, tn(HULL, 1 + k));
     b.line(c + 166, 150, c + 9, 262, tn(HULL, 1 + k));
   }
+  column(b, k);
   // the gallery along the wall, with its rail and what the yard has stacked on it
   const g = 276;
   for (let x = 20; x < w; x += 44) b.line(x, g + 6, x + 22, h - 1, tn(HULL, 2 + k));
@@ -234,6 +220,106 @@ export function dockWall(lit: boolean): PixelBuffer {
         const X = x - 36 + i;
         if (c) b.set(((X % w) + w) % w, LAMP_Y + y, c);
       }
+  return b;
+}
+
+/** One of the slip's great columns, a repeat apart: they carry the dock when all of it is seen small. */
+function column(b: PixelBuffer, k: number): void {
+  const c = 440;
+  b.rect(c - 27, 0, 54, b.h, OUTLINE);
+  b.rect(c - 26, 0, 52, b.h, tn(HULL, 1 + k));
+  b.rect(c - 26, 0, 9, b.h, tn(HULL, 3 + k));
+  b.rect(c - 16, 0, 2, b.h, tn(HULL, 0));
+  b.rect(c + 15, 0, 2, b.h, tn(HULL, 0));
+  b.rect(c + 17, 0, 9, b.h, tn(HULL, 2));
+  for (let y = 24; y < b.h; y += 60) {
+    b.rect(c - 12, y, 24, 34, tn(HULL, 0));
+    b.rect(c - 12, y, 24, 2, tn(HULL, 2 + k));
+  }
+}
+
+/** The deck she stands over, and turned the gantry's top: keel blocks on a floor with lamps along its edge. */
+export const DECK = { h: 132, floor: 48 } as const;
+export function dockDeck(lit: boolean, blocks: boolean): PixelBuffer {
+  const { w } = DOCK;
+  const { h, floor } = DECK;
+  const b = new PixelBuffer(w, h);
+  const k = lit ? 1 : 0;
+  if (blocks)
+    for (let x = 0; x < w; x += 176) {
+      const c = x + 176;
+      for (let i = 0; i < 3; i++) {
+        const half = 30 - i * 7;
+        b.rect(c - half, floor - 16 * (i + 1), half * 2, 16, OUTLINE);
+        b.rect(c - half + 1, floor - 16 * (i + 1) + 1, half * 2 - 2, 14, tn(HULL, 1 + k));
+        b.rect(c - half + 1, floor - 16 * (i + 1) + 1, half * 2 - 2, 3, tn(HULL, 3 + k));
+      }
+    }
+  b.rect(0, floor, w, h - floor, OUTLINE);
+  b.rect(0, floor + 1, w, 22, tn(HULL, 2 + k));
+  b.rect(0, floor + 1, w, 4, tn(HULL, 4 + k));
+  for (let x = 0; x < w; x++)
+    if (((x + 4) >> 3) % 2) b.rect(x, floor + 14, 1, 6, tn(HAZARD, lit ? 2 : 0));
+  b.rect(0, floor + 24, w, 46, tn(HULL, 1));
+  for (let x = 0; x < w; x += 88) {
+    b.line(x, floor + 26, x + 44, floor + 68, tn(HULL, 2 + k));
+    b.line(x + 1, floor + 26, x + 45, floor + 68, tn(HULL, 2 + k));
+    b.line(x + 44, floor + 68, x + 87, floor + 26, tn(HULL, 2 + k));
+    b.rect(x + 34, floor + 34, 20, 9, lit ? tn(LAMP, 3) : tn(HULL, 0));
+  }
+  b.rect(0, floor + 70, w, 12, tn(HULL, 2 + k));
+  b.rect(0, floor + 70, w, 3, tn(HULL, 3 + k));
+  return b;
+}
+
+/** The dock over and under the far wall: its ribs going on, tied by beams, a walk with lamps now and then. One repeat. */
+export function dockRibs(lit: boolean): PixelBuffer {
+  const { w, h } = DOCK;
+  const b = new PixelBuffer(w, h);
+  const k = lit ? 1 : 0;
+  for (let x = 0; x < w; x += 176) {
+    const c = x + 88;
+    b.line(c + 9, 20, c + 166, 140, tn(HULL, k));
+    b.line(c + 166, 20, c + 9, 140, tn(HULL, k));
+    b.rect(c - 9, 0, 19, h, OUTLINE);
+    b.rect(c - 8, 0, 17, h, tn(HULL, 1));
+    b.rect(c - 8, 0, 4, h, tn(HULL, 3 + k));
+    b.rect(c + 6, 0, 3, h, tn(HULL, 2 + k));
+    for (let y = 8; y < h; y += 26) b.rect(c - 4, y, 10, 2, tn(HULL, 2 + k));
+  }
+  column(b, k);
+  // the beam that ties them, and under it the walk
+  b.rect(0, 150, w, 16, OUTLINE);
+  b.rect(0, 151, w, 14, tn(HULL, 1 + k));
+  b.rect(0, 151, w, 3, tn(HULL, 3 + k));
+  for (let x = 10; x < w; x += 22) b.rect(x, 157, 9, 5, tn(HULL, 0));
+  for (let x = LAMP_X; x < w; x += LAMP_GAP * 2) {
+    b.rect(x - 7, 166, 14, 4, OUTLINE);
+    b.rect(x - 6, 166, 12, 3, tn(HAZARD, k));
+    b.rect(x - 5, 169, 10, 2, lit ? tn(LAMP, 3) : tn(HULL, 1));
+    if (lit)
+      for (let y = 171; y < 224; y++) {
+        const half = 5 + (y - 171) * 0.34;
+        for (let i = -Math.round(half); i <= half; i++)
+          if ((i + y * 3 + 400) % (y < 190 ? 2 : 4) === 0) b.set(x + i, y, tn(LAMP, 0));
+      }
+  }
+  return b;
+}
+
+/** An arm of the dock, one repeat of its lattice: it comes down from over her and ends in a clamp (slip.ts `slipClamp`). */
+export const ARM = { w: 34, h: 40 } as const;
+export function dockArm(): PixelBuffer {
+  const { w, h } = ARM;
+  const b = new PixelBuffer(w, h);
+  b.line(6, 0, w - 7, h - 1, tn(HULL, 3));
+  b.line(w - 7, 0, 6, h - 1, tn(HULL, 3));
+  for (const x of [0, w - 8]) {
+    b.rect(x, 0, 8, h, OUTLINE);
+    b.rect(x + 1, 0, 6, h, tn(HULL, 3));
+    b.rect(x + 1, 0, 2, h, tn(HULL, 5));
+  }
+  b.rect(7, 0, w - 14, 4, tn(HAZARD, 1));
   return b;
 }
 
@@ -330,23 +416,23 @@ export function darkWindowTile(): PixelBuffer {
   return b;
 }
 
-/** The ship's lamps on her own back, between the stars: pools of light along the hull's edge, and nothing beyond. */
-export function hullGlow(w: number, h = 34): PixelBuffer {
+/** One of the ship's lamps on her own back, between the stars: a pool of light over the hull's edge, and nothing beyond. */
+export const GLOW = { w: 130, h: 34 } as const;
+export function hullGlow(): PixelBuffer {
+  const { w, h } = GLOW;
   const b = new PixelBuffer(w, h);
-  for (let c = 150; c < w; c += 240)
-    for (let y = 0; y < h; y++)
-      for (let x = -64; x <= 64; x++) {
-        const d = Math.hypot(x / 64, (h - y) / h);
-        if (d > 1) continue;
-        const v = (1 - d) * 1.6 + ((B4[(x & 3) + ((y & 3) << 2)] as number) - 0.5) * 0.9;
-        if (v > 0.55) b.set(c + x, y, v > 1.25 ? tn(WARM, 0) : tn(SPACE, 2));
-      }
-  // the lamps themselves, on short stalks
-  for (let c = 150; c < w; c += 240) {
-    b.vline(c, h - 7, h - 1, tn(HULL, 4));
-    b.rect(c - 2, h - 9, 5, 3, OUTLINE);
-    b.rect(c - 1, h - 8, 3, 2, tn(LAMP, 3));
-    b.set(c, h - 6, tn(AMBER, 2));
-  }
+  const c = w >> 1;
+  for (let y = 0; y < h; y++)
+    for (let x = -64; x <= 64; x++) {
+      const d = Math.hypot(x / 64, (h - y) / h);
+      if (d > 1) continue;
+      const v = (1 - d) * 1.6 + ((B4[(x & 3) + ((y & 3) << 2)] as number) - 0.5) * 0.9;
+      if (v > 0.55) b.set(c + x, y, v > 1.25 ? tn(WARM, 0) : tn(SPACE, 2));
+    }
+  // the lamp itself, on a short stalk
+  b.vline(c, h - 7, h - 1, tn(HULL, 4));
+  b.rect(c - 2, h - 9, 5, 3, OUTLINE);
+  b.rect(c - 1, h - 8, 3, 2, tn(LAMP, 3));
+  b.set(c, h - 6, tn(AMBER, 2));
   return b;
 }

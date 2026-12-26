@@ -58,6 +58,58 @@ async function readCards(page, press) {
   }
 }
 
+/** Out to all of her, by every way there is, and back to the rooms. */
+async function wholeShip(page, h, name, tapAt) {
+  await calm(page);
+  await h.home();
+  const near = await h.view();
+  await page.keyboard.press('f');
+  await h.settle();
+  const f = await h.feel();
+  const s = f.ship;
+  const hidden = f.chrome.filter(
+    (r) => r.x < s.x + s.w && r.x + r.w > s.x && r.y < s.y + s.h && r.y + r.h > s.y,
+  );
+  const vp = await h.g(() => ({ ...window.__colony.viewport }));
+  check(
+    f.whole && s.x >= vp.x && s.x + s.w <= vp.x + vp.w && s.y >= vp.y && s.y + s.h <= vp.y + vp.h,
+    `${name}: F steps out to all of the ship`,
+    `${Math.round(s.w)}x${Math.round(s.h)} at ${f.wholeZoom.toFixed(3)}x`,
+  );
+  check(hidden.length === 0, `${name}: nothing of her is under a bar or a button`, JSON.stringify(hidden)); // prettier-ignore
+  check(!f.words, `${name}: the words over the rooms are put away`);
+  await shot(page, `${name}-whole`);
+  await page.keyboard.press('f');
+  await h.settle();
+  const again = await h.view();
+  check(
+    again.zoom === near.zoom && Math.abs(again.scrollX - near.scrollX) < 1,
+    `${name}: and back to the rooms`,
+  );
+  const zoom = page.locator('#a11y-mirror button', { hasText: /zoom/i }).first();
+  await zoom.evaluate((e) => e.click());
+  await h.settle();
+  check((await h.feel()).whole, `${name}: so does the Zoom button`);
+  const room = await h.g(() => {
+    const c = window.__colony;
+    const r = c.state.rooms.find((x) => x.type === 'hydroponics');
+    return { id: r.id, ...c.roomPoint(r.id) };
+  });
+  await tapAt(room.x, room.y);
+  await h.settle();
+  const in1 = await h.g((id) => ({ at: window.__colony.roomPoint(id), sel: window.__colony.selection }), room.id); // prettier-ignore
+  check(
+    (await h.view()).zoom === near.zoom &&
+      in1.sel === null &&
+      in1.at.x > vp.x &&
+      in1.at.x < vp.x + vp.w &&
+      in1.at.y > vp.y &&
+      in1.at.y < vp.y + vp.h,
+    `${name}: a tap on a room from there goes in to it`,
+  );
+  await h.home();
+}
+
 /** Fill these rooms' trays to the brim (all of a type when a type is given). */
 const fillTrays = (page, ids, amount = 0) =>
   page.evaluate(
@@ -99,6 +151,18 @@ const calm = async (page) => {
         delete r.down;
       }
     });
+    // the ship lives on under the check: a fire that broke out between two steps would change every offer
+    const hush = () => {
+      const now = g.state;
+      if (now.vault.incidents.length === 0 && now.aegis.attacks.length === 0) return;
+      g.patch((s) => {
+        s.aegis.attacks = [];
+        s.vault.incidents = [];
+        s.vault.responders = [];
+        for (const r of s.rooms) delete r.down;
+      });
+    };
+    window.__hush ??= setInterval(hush, 40);
     g.closeReport();
     g.scene.select(null);
   });
@@ -123,9 +187,45 @@ const helpers = (page) => {
     await page.waitForFunction(() => window.__colony.feel().atRest, null, { timeout: 15000 });
     await page.waitForTimeout(120);
   };
+  /** Let the crew walk on a little, then stand again. */
+  const stroll = async () => {
+    await g(() => {
+      for (const a of window.__colony.scene.actors.values()) a.timer = 0;
+    });
+    await page.waitForTimeout(700);
+    await calm(page);
+  };
+  const sighted = (where) =>
+    g((where) => {
+      const c = window.__colony;
+      const clear = c.feel().clear;
+      const banner = c.missionUi()?.banner ?? null;
+      void banner;
+      for (const who of c.state.colonists) {
+        if (who.building || (where === 'idle' && who.roomId !== null)) continue;
+        if (where !== 'idle' && who.roomId === null) continue;
+        const p = c.colonistPoint(who.id);
+        if (!p || p.x < 60 || p.x > clear.x + clear.w - 420 || p.y < 200) continue;
+        if (p.y > clear.y + clear.h - 140) continue;
+        const hit = c.scene.hitTest(p.x, p.y);
+        // someone a room would take (soldiers walk the ship but hold no post)
+        if (hit?.kind === 'colonist' && c.scene.offers(hit.id).length > 0)
+          return { id: hit.id, ...p };
+      }
+      return null;
+    }, where);
   return {
     g,
     settle,
+    stroll,
+    /** The view the ship opens at (F, from there, steps out to all of her). */
+    home: async () => {
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press('f');
+        await settle();
+        if (!(await page.evaluate(() => window.__colony.feel().whole))) return;
+      }
+    },
     view: () => g(() => ({ ...window.__colony.view })),
     feel: () => g(() => window.__colony.feel()),
     state: () => g(() => window.__colony.state),
@@ -139,25 +239,15 @@ const helpers = (page) => {
         n,
       ),
     /** A person who is on screen and clear of the bars, with their point. */
-    person: (where) =>
-      g((where) => {
-        const c = window.__colony;
-        const clear = c.feel().clear;
-        const banner = c.missionUi()?.banner ?? null;
-        void banner;
-        for (const who of c.state.colonists) {
-          if (who.building || (where === 'idle' && who.roomId !== null)) continue;
-          if (where !== 'idle' && who.roomId === null) continue;
-          const p = c.colonistPoint(who.id);
-          if (!p || p.x < 60 || p.x > clear.x + clear.w - 420 || p.y < 200) continue;
-          if (p.y > clear.y + clear.h - 140) continue;
-          const hit = c.scene.hitTest(p.x, p.y);
-          // someone a room would take (soldiers walk the ship but hold no post)
-          if (hit?.kind === 'colonist' && c.scene.offers(hit.id).length > 0)
-            return { id: hit.id, ...p };
-        }
-        return null;
-      }, where ?? null),
+    person: async (where) => {
+      // they wander where they like: when nobody stands in sight, let them walk on a little and look again
+      for (let i = 0; i < 12; i++) {
+        const found = await sighted(where ?? null);
+        if (found) return found;
+        await stroll();
+      }
+      return null;
+    },
     /** A bare spot of the ship (no person, no tray) to take hold of. */
     bare: () =>
       g(() => {
@@ -302,13 +392,17 @@ const started = Date.now();
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await h.settle();
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 40), window.__colony.scene.applyView()),
   );
 
   // the edges give softly and spring back
+  const left = (await h.feel()).bounds.x;
+  await h.g(
+    (x) => ((window.__colony.scene.cam.view.scrollX = x + 40), window.__colony.scene.applyView()),
+    left,
+  );
   const edge = await h.bare();
   await page.mouse.move(edge.x, edge.y);
   await page.mouse.down();
@@ -321,14 +415,15 @@ const started = Date.now();
   await h.settle();
   const back = await h.view();
   check(
-    pulled.scrollX < -5 && pulled.scrollX > -95 / pulled.zoom && Math.abs(back.scrollX) < 1,
+    pulled.scrollX < left - 5 &&
+      pulled.scrollX > left - 95 / pulled.zoom &&
+      Math.abs(back.scrollX - left) < 1,
     'the edge gives and springs back',
     `${pulled.scrollX.toFixed(0)} then ${back.scrollX.toFixed(0)}`,
   );
 
   // wheel: continuous, towards the pointer, settling on a crisp step
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   const at = { x: 500, y: 520 };
   await page.mouse.move(at.x, at.y);
   const world = () =>
@@ -393,8 +488,7 @@ const started = Date.now();
     'a trackpad pinch zooms',
     `${t1.zoom} to ${(await h.view()).zoom}`,
   );
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
 
   // hover: the cursor and the card
   await calm(page);
@@ -428,8 +522,7 @@ const started = Date.now();
 
   // carry: picked up on the first movement, dropped to assign
   await calm(page);
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   // make one free post: somebody steps out of a room that is on screen
   const freed = await h.g(() => {
     const c = window.__colony;
@@ -478,29 +571,9 @@ const started = Date.now();
     await page.mouse.move(target.x, target.y, { steps: 4 });
     await h.frames(2);
     await shot(page, 'desk-carry');
-    const held = await h.g(
-      ([id, room]) => ({
-        label: window.__colony.scene.carryView.labelFor(room),
-        person: window.__colony.state.colonists.find((c) => c.id === id),
-        incidents: window.__colony.state.vault.incidents.map((i) => i.roomId),
-        line: null,
-      }),
-      [who.id, target.id],
-    );
     await page.mouse.up();
     await page.waitForTimeout(100);
     const now = (await h.state()).colonists.find((c) => c.id === who.id).roomId;
-    if (now !== target.id)
-      console.log(
-        '    DBG',
-        target.id,
-        JSON.stringify({
-          ...held,
-          after: (await h.state()).colonists.find((c) => c.id === who.id),
-          responders: (await h.state()).vault.responders,
-          under: await h.g((p) => window.__colony.scene.roomAtScreen(p.x, p.y)?.id, target),
-        }),
-      );
     check(now === target.id, 'the drop assigns them', `${who.id} into ${target.id}, now in ${now}`);
   } else {
     check(false, 'a room with a free post is on screen for the drop');
@@ -510,18 +583,24 @@ const started = Date.now();
 
   // a full room swaps out its weakest
   await calm(page);
-  const full = await h.g(() => {
-    const c = window.__colony;
-    const free = c.state.colonists.filter((x) => !x.building);
-    for (const who of free) {
-      const p = c.colonistPoint(who.id);
-      if (!p || p.x < 60 || p.x > 1000 || p.y < 200 || p.y > 760) continue;
-      if (c.scene.hitTest(p.x, p.y)?.id !== who.id) continue;
-      if (!c.scene.offers(who.id).some((o) => o.plan?.swapId)) continue;
-      return { id: who.id, ...p };
-    }
-    return null;
-  });
+  const swapper = () =>
+    h.g(() => {
+      const c = window.__colony;
+      const free = c.state.colonists.filter((x) => !x.building);
+      for (const who of free) {
+        const p = c.colonistPoint(who.id);
+        if (!p || p.x < 60 || p.x > 1000 || p.y < 200 || p.y > 760) continue;
+        if (c.scene.hitTest(p.x, p.y)?.id !== who.id) continue;
+        if (!c.scene.offers(who.id).some((o) => o.plan?.swapId)) continue;
+        return { id: who.id, ...p };
+      }
+      return null;
+    });
+  let full = await swapper();
+  for (let i = 0; i < 12 && !full; i++) {
+    await h.stroll();
+    full = await swapper();
+  }
   await page.mouse.move(full.x, full.y);
   await page.mouse.down();
   await page.mouse.move(full.x + 6, full.y - 6);
@@ -563,8 +642,7 @@ const started = Date.now();
 
   // a panel lies over the ship and moves no room
   await calm(page);
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   const still = await h.roomPoints();
   const click = await h.g(() => {
     const c = window.__colony;
@@ -692,8 +770,7 @@ const started = Date.now();
   // the keys
   await calm(page);
   await page.mouse.move(5, 300);
-  await page.keyboard.press('f');
-  await h.settle();
+  await h.home();
   const home = await h.view();
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 0), window.__colony.scene.applyView()),
@@ -727,8 +804,7 @@ const started = Date.now();
     ['q', 'e'],
     ['-', '+'],
   ]) {
-    await page.keyboard.press('f');
-    await h.settle();
+    await h.home();
     const z = (await h.view()).zoom;
     await page.keyboard.press(inn);
     await h.settle();
@@ -843,6 +919,7 @@ const started = Date.now();
       await page.mouse.up();
     }),
   );
+  await wholeShip(page, h, 'desk', (x, y) => page.mouse.click(x, y));
   await context.close();
 }
 
@@ -889,10 +966,19 @@ const started = Date.now();
     await page.waitForTimeout(400);
   } else check(false, 'touch: a person is on screen');
 
-  const bare = await h.bare();
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 500), window.__colony.scene.applyView()),
   );
+  await h.frames(1);
+  // a height with nobody under any of the touches below: a press on a person picks them up
+  const nobody = () =>
+    h.g(() => {
+      const c = window.__colony;
+      for (let y = 540; y > 270; y -= 12)
+      if ([60, 100, 140, 180, 220, 260, 300].every((x) => c.scene.hitTest(x, y)?.kind !== 'colonist')) return { x: 200, y }; // prettier-ignore
+      return { x: 200, y: 300 };
+    });
+  const bare = await nobody();
   const v0 = await h.view();
   const start = Date.now() / 1000;
   const stamped = (type, x, i) =>
@@ -915,7 +1001,7 @@ const started = Date.now();
   await h.settle();
 
   const z0 = (await h.view()).zoom;
-  const mid = { x: 195, y: 500 };
+  const mid = { x: 195, y: (await nobody()).y };
   await touch('touchStart', [{ x: mid.x - 40, y: mid.y }]);
   await touch('touchStart', [
     { x: mid.x - 40, y: mid.y },
@@ -938,9 +1024,8 @@ const started = Date.now();
   );
 
   // back to the opening view: after the pinch a room can be wider than the phone
-  await page.keyboard.press('f');
   await calm(page);
-  await h.settle();
+  await h.home();
   const room = await h.g(() => {
     const c = window.__colony;
     for (const r of c.state.rooms) {
@@ -981,6 +1066,7 @@ const started = Date.now();
       await touch('touchEnd', []);
     }),
   );
+  await wholeShip(page, h, 'phone', (x, y) => page.touchscreen.tap(x, y));
   await context.close();
 }
 

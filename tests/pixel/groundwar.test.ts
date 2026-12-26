@@ -199,7 +199,7 @@ describe('M4e the ground war: the cutaway', () => {
       if (t.key.startsWith('colony.icon.')) expect(pixelArtFor(t.key), t.key).not.toBeNull();
       else {
         expect(keys.has(t.key), t.key).toBe(true);
-        expect(pixelColonyKey(t.key, 0)).not.toBeNull();
+        expect(pixelColonyKey(t.key)).not.toBeNull();
       }
     }
     expect(colonyKeys.dropTube('launch', 2)).toBe('colony.ground.tube.launch.2');

@@ -32,7 +32,7 @@ export const LAYER_PITCH = CELL_H + SLAB_H;
 export const BOTTOM_MARGIN = 60;
 /** Width of the 10-cell grid. */
 export const GRID_W = GRID_WIDTH * CELL_W;
-/** The lift column, the grid and the rock margin on the right. */
+/** The lift column, the grid and a margin on the right: the cutaway by itself, without the ship round it. */
 export const WORLD_W = LIFT_W + GRID_W + SIDE_MARGIN_R;
 export const WORLD_H = BACKDROP_H + MAX_LAYERS * LAYER_PITCH + CELL_H + BOTTOM_MARGIN;
 
@@ -164,12 +164,22 @@ function clampAxis(scroll: number, world: number, viewport: number, zoom: number
 
 /** Keep the view inside the colony. */
 export function clampView(view: View, vp: Viewport): View {
+  const b = bounds(view.zoom, vp);
   return {
     zoom: view.zoom,
-    scrollX: clampAxis(view.scrollX, WORLD_W, vp.w, view.zoom),
-    scrollY: clampAxis(view.scrollY, WORLD_H, vp.h, view.zoom),
+    scrollX: b.x + clampAxis(view.scrollX - b.x, b.w, vp.w, view.zoom),
+    scrollY: b.y + clampAxis(view.scrollY - b.y, b.h, vp.h, view.zoom),
   };
 }
+
+/** What the view keeps to at a zoom: the cutaway, or what the scene says (the ship round it: ./shipHull.ts). */
+export type BoundsAt = (zoom: number, vp: Viewport) => Rect;
+const CUTAWAY: BoundsAt = () => ({ x: 0, y: 0, w: WORLD_W, h: WORLD_H });
+let bounds: BoundsAt = CUTAWAY;
+export function useBounds(next: BoundsAt | null): void {
+  bounds = next ?? CUTAWAY;
+}
+export const boundsNow: BoundsAt = (zoom, vp) => bounds(zoom, vp);
 
 /** Change the zoom while the world point under the screen point (sx, sy) stays where it is. */
 export function zoomAround(view: View, vp: Viewport, zoom: number, sx: number, sy: number): View {

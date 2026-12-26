@@ -58,7 +58,7 @@ import {
 import { EMBER_WEAPONS, MAX_TICKS } from '../../data/shipbattle/balance';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
-import { ensureBattleTexture, prepareBattleArt } from './battleArt';
+import { dropBattleArt, ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
 import { between, enemyArea, roomsView, roomsZoom, wholeView } from './wholeView';
 import { cue, type Cue } from './cues';
@@ -410,6 +410,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.events.off(BATTLE_EVENTS);
       this.shipInput.destroy();
       this.crewArt.destroy();
+      dropBattleArt(this);
     });
     this.built = true;
     // the enemy's end is painted behind the fight, so that it does not stall when it comes
@@ -744,11 +745,15 @@ export class ShipBattleScene extends Phaser.Scene {
     const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
     const doors = this.geo.hull.doors.map((d) => this.project(d.x, d.y));
     const e = this.lay.enemy;
+    // out of the gallery and forward: nobody flies across the rooms
+    const g = this.geo.hull.inner;
+    const past = this.project(g.x + g.w, g.y).x + 34;
+    const floor = this.project(g.x, g.y).y - 14;
     let field: WingField;
     if (this.lay.kind === 'desktop') {
       const c = this.enemy.centre();
       // the run goes under their rooms, not over them
-      field = { doors, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
+      field = { doors, past, floor, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
     } else {
       // in the open space over the Ember, under their weapon boxes: no run crosses anything
       const top = this.lay.ember.y;
@@ -756,7 +761,7 @@ export class ShipBattleScene extends Phaser.Scene {
       const cy = Math.max(top + 16, Math.min(hull - 14, top + 60));
       const cx = this.lay.ember.x + this.lay.ember.w / 2;
       const rx = Math.min(150, this.lay.ember.w * 0.36);
-      field = { doors, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
+      field = { doors, past, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
     }
     this.fx.wing(wing.launched ? wing.craft : 0, since, field, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
   }

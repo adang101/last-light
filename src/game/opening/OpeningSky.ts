@@ -1,36 +1,41 @@
 /**
- * The sky of the opening behind the colony's cutaway (states: ./skyState.ts, pictures: pixel/shipbattle/slipSky.ts).
- * While it stands the colony's backdrop is swapped for the same hull with an empty sky and empty panes, and these layers
- * lie behind it: stars, the darkness that takes them, Steadfast, the dock lit and unlit. `update` puts everything where
- * the state says; when the state has no more to show, `leave` gives the colony its own sky back and frees the textures.
- * Loaded with a dynamic import, so none of it is in the first download.
+ * The sky of the opening behind the colony's view of the Ember (states: ./skyState.ts, pictures: pixel/shipbattle/slipSky.ts).
+ * In the slip Steadfast stands where Eden will, and the dock is round her: its wall and ribs behind, lit and unlit, the
+ * arms that hold her in front. Between the stars there is nothing but her own lamps. The hull ring's wall is swapped
+ * for one with empty panes, so that the same shows through them. `update` puts everything where the state says; when
+ * the state has no more to show, `leave` gives the colony its own sky back and frees the textures. Loaded with a dynamic
+ * import, so none of it is in the first download.
  */
 import type Phaser from 'phaser';
-import { colonyKeys } from '../colony/art';
-import { WORLD_W } from '../colony/layout';
-import { SPACE_KEY } from '../colony/pixelArt';
+import type { ColonySky } from '../colony/ColonySky';
+import type { View, Viewport } from '../colony/layout';
+import { RING_KEY, SPACE_KEY } from '../colony/pixelArt';
+import { HULL_IW, HULL_Y, deckY, shipBox, shipShape } from '../colony/shipHull';
 import { loopFrame, reducedMotion } from '../motion';
 import type { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
-import { backdrop } from '../pixel/ship/cells';
-import { YARD, yardHand } from '../pixel/shipbattle/slip';
+import { ringWall } from '../pixel/ship/cells';
+import { CLAMP, YARD, slipClamp, yardHand } from '../pixel/shipbattle/slip';
 import {
+  ARM,
+  DECK,
   DOCK,
-  HULL_EDGE,
+  GLOW,
   LAMP_GAP,
   LAMP_X,
   RING,
-  STAR_TILE,
-  VEIL,
+  VEIL_EDGE,
   darkWindowTile,
+  dockArm,
   dockBand,
+  dockDeck,
+  dockRibs,
   dockWall,
   hullGlow,
   slipWindowTile,
-  starTile,
   starVeil,
-  steadfastArc,
   steadfastBand,
+  steadfastCap,
 } from '../pixel/shipbattle/slipSky';
 import { lampsLeft, type SkyState } from './skyState';
 
@@ -38,60 +43,82 @@ import { lampsLeft, type SkyState } from './skyState';
 const NEAREST = 1;
 const SLICE_MS = 8;
 const K = (name: string): string => `opening.sky.${name}`;
-/** The welders on the hull's edge (world x), and how each takes turns between work and looking at it. */
+/** The welders on her back (world x), and how each takes turns between work and looking at it. */
 const WELDERS = [
-  { x: 422, work: 2600, rest: 1500, from: 0 },
-  { x: 838, work: 3400, rest: 1100, from: 900 },
-  { x: 1262, work: 2200, rest: 1900, from: 2100 },
+  { x: 884, work: 2600, rest: 1500, from: 0 },
+  { x: 1262, work: 3400, rest: 1100, from: 900 },
+  { x: 1650, work: 2200, rest: 1900, from: 2100 },
+  { x: 2610, work: 3000, rest: 1300, from: 1500 },
 ] as const;
 /** They go on a little after the lamps are gone, and then stop. */
 const HAMMER_ON_MS = 3200;
 const FALL_MS = 9000;
+/** The dock: where its far wall's top is, and how far it reaches round her, in repeats. */
+const WALL_Y = -62;
+const LEFT = -2 * DOCK.w;
+const WIDE = 9 * DOCK.w;
+const OVER = 2;
+/** The arms that hold her: x, shares of her length from the stern; each has its number. */
+const ARMS = [0.035, 0.442, 0.585, 0.75, 0.9] as const;
+/** In the dark a hand or an arm of the dock is only seen against her. */
+const UNLIT = 0x5a6478;
+/** No more lamps than this go out one after another: from far off they go in bunches. */
+const LAMPS_MOST = 18;
 
 const PICTURES: readonly (readonly [string, () => PixelBuffer])[] = [
-  ['frame', () => backdrop(WORLD_W, true)],
-  ['glow', () => hullGlow(WORLD_W)],
+  ['frame', () => ringWall(HULL_IW, true)],
+  ['glow', hullGlow],
   ['pane.dark', darkWindowTile],
 ];
 const SLIP: readonly (readonly [string, () => PixelBuffer])[] = [
-  ['stars', starTile],
-  ['veil', starVeil],
-  ['arc', () => steadfastArc(WORLD_W)],
-  ['band', () => steadfastBand(WORLD_W)],
+  ['band', () => steadfastBand(HULL_IW)],
   ['dock.1', () => dockWall(true)],
   ['dock.0', () => dockWall(false)],
+  ['ribs.1', () => dockRibs(true)],
+  ['ribs.0', () => dockRibs(false)],
   ['ring.1', () => dockBand(true)],
   ['ring.0', () => dockBand(false)],
   ['pane.1', () => slipWindowTile(true)],
   ['pane.0', () => slipWindowTile(false)],
+  ['deck.1', () => dockDeck(true, true)],
+  ['deck.0', () => dockDeck(false, true)],
+  ['top.1', () => dockDeck(true, false)],
+  ['top.0', () => dockDeck(false, false)],
+  ['arm', dockArm],
+  ...ARMS.map((_, i) => [`clamp.${i}`, () => slipClamp(0, i + 1)] as const),
   ...[0, 1, 2, 3, 4].map((f) => [`yard.${f}`, () => yardHand(f)] as const),
 ];
 
-export interface SkyView {
-  scrollX: number;
-  zoom: number;
-  /** The viewport's width in screen px. */
-  width: number;
+/** What of the colony's view this sky stands in. */
+export interface SkyPlace {
+  /** The hull ring's wall. */
+  ring: Phaser.GameObjects.Image;
+  /** The windows of the rooms (the colony's own sprites). */
+  panes: Phaser.GameObjects.Container;
+  /** The stars and the planet, on the screen. */
+  sky: ColonySky;
+  /** The world's lowest layer, and the hull in it. */
+  behind: Phaser.GameObjects.Container;
+  hull: Phaser.GameObjects.Container;
+  layersOpen: number;
 }
 
 export class OpeningSky {
   private objs: Phaser.GameObjects.GameObject[] = [];
+  /** What is only in the slip. */
   private slip: (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] = [];
-  private stars!: Phaser.GameObjects.TileSprite;
-  private veil!: Phaser.GameObjects.Image;
-  private far: Phaser.GameObjects.Image[] = [];
   /** The lit dock, over the unlit: cut back as the lamps go out. */
-  private lit: Phaser.GameObjects.Image[] = [];
+  private lit: Phaser.GameObjects.TileSprite[] = [];
   private yard: Phaser.GameObjects.Image[] = [];
-  private glow!: Phaser.GameObjects.Image;
-  private bg!: Phaser.GameObjects.Image;
-  /** The windows of the rooms (the colony's own sprites). */
-  private panes!: Phaser.GameObjects.Container;
+  private arms: (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] = [];
+  private glow: Phaser.GameObjects.Image[] = [];
+  private veil: Phaser.GameObjects.Image | null = null;
+  private at!: SkyPlace;
   private time = 0;
   /** Ms since the power went; negative while it is on. */
   private outFor = -1;
   private fellFor = -1;
-  private cut = -1;
+  private cut = Infinity;
   private left = false;
 
   private constructor(
@@ -112,49 +139,91 @@ export class OpeningSky {
     return new OpeningSky(scene, was);
   }
 
-  /** Stand behind `bg`, the colony's backdrop, which is the first thing in `layer`. */
-  attach(
-    bg: Phaser.GameObjects.Image,
-    layer: Phaser.GameObjects.Container,
-    panes: Phaser.GameObjects.Container,
-  ): void {
+  attach(at: SkyPlace): void {
     const { scene, was } = this;
-    this.bg = bg;
-    this.panes = panes;
-    bg.setTexture(K('frame'));
-    const back: Phaser.GameObjects.GameObject[] = [];
-    const image = (name: string, x: number, y: number) => {
-      const o = scene.add.image(x, y, K(name)).setOrigin(0, 0);
-      back.push(o);
-      return o;
-    };
-    back.push(scene.add.rectangle(0, 0, WORLD_W, STAR_TILE.h, 0x05060c).setOrigin(0, 0));
-    this.glow = image('glow', 0, HULL_EDGE - 34);
-    if (was.place === 'slip') {
-      this.stars = scene.add.tileSprite(0, 0, WORLD_W, STAR_TILE.h, K('stars')).setOrigin(0, 0);
-      back.push(this.stars);
-      this.veil = image('veil', WORLD_W, 0);
-      this.far = [image('arc', 0, HULL_EDGE - 76), image('band', 0, RING.y)];
-      this.slip.push(this.stars, this.veil, ...this.far);
-      for (const lit of [0, 1])
-        for (let x = 0; x < WORLD_W; x += DOCK.w) {
-          const pair = [image(`dock.${lit}`, x, 0), image(`ring.${lit}`, x, RING.y)];
-          this.slip.push(...pair);
-          if (lit) this.lit.push(...pair);
-        }
+    this.at = at;
+    at.ring.setTexture(K('frame'));
+    const s = shipShape(at.layersOpen);
+    // her lamps on her back, terrace by terrace and out along the prow
+    const behind: Phaser.GameObjects.GameObject[] = [];
+    for (let x = 700; x < s.tip - 160; x += 262) {
+      const y = deckY(x, at.layersOpen) - GLOW.h + 6;
+      this.glow.push(scene.add.image(x - (GLOW.w >> 1), y, K('glow')).setOrigin(0, 0));
     }
-    layer.addAt(back, 0);
-    this.objs.push(...back);
+    behind.push(...this.glow);
     if (was.place === 'slip') {
-      this.yard = WELDERS.map((w) =>
-        scene.add.image(w.x - YARD.ax, HULL_EDGE + 1 - YARD.ay, K('yard.4')).setOrigin(0, 0),
-      );
-      layer.addAt(this.yard, layer.getIndex(bg) + 1);
-      this.slip.push(...this.yard);
-      this.objs.push(...this.yard);
-    }
+      behind.push(...this.dock(at.layersOpen));
+      const ring = [
+        scene.add.image(0, RING.y, K('band')).setOrigin(0, 0),
+        ...this.pair('ring', 0, RING.y, HULL_IW, RING.h),
+      ];
+      at.behind.addAt(ring, at.behind.getIndex(at.ring));
+      this.slip.push(...ring);
+      const front = this.front(at.layersOpen);
+      at.behind.addAt(front, at.behind.getIndex(at.hull) + 1);
+      this.slip.push(...front);
+      this.objs.push(...ring, ...front);
+      at.sky.show({ stars: true, cap: { key: K('steadfast'), paint: steadfastCap } });
+    } else at.sky.show({ stars: false, cap: null });
+    at.behind.addAt(behind, 0);
+    this.objs.push(...behind);
     if (!was.lamps) this.outFor = 60_000;
     if (was.fall) this.fellFor = FALL_MS;
+  }
+
+  /** A run of the dock, unlit with the lit one over it. */
+  private pair(
+    name: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): Phaser.GameObjects.TileSprite[] {
+    const two = [0, 1].map((lit) =>
+      this.scene.add.tileSprite(x, y, w, h, K(`${name}.${lit}`)).setOrigin(0, 0),
+    );
+    this.lit.push(two[1]!);
+    return two;
+  }
+
+  /** The dock behind her: the far wall over her back, its ribs over and under it, a floor and a roof. */
+  private dock(open: number): Phaser.GameObjects.TileSprite[] {
+    const h = DOCK.h;
+    const top = WALL_Y - OVER * h;
+    // she rests on the blocks: the floor lies under the lowest of her
+    const box = shipBox(open);
+    const foot = box.y + box.h - 6;
+    const all = [
+      ...this.pair('ribs', LEFT, top, WIDE, OVER * h),
+      ...this.pair('ribs', LEFT, WALL_Y + h, WIDE, foot + DECK.floor - WALL_Y - h),
+      ...this.pair('deck', LEFT, foot, WIDE, DECK.h),
+      ...this.pair('top', LEFT, top - DECK.h, WIDE, DECK.h),
+      ...this.pair('dock', LEFT, WALL_Y, WIDE, h),
+    ];
+    this.slip.push(...all);
+    return all;
+  }
+
+  /** Before her: the arms with their clamps on her back, and the hands at work. */
+  private front(open: number): (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] {
+    const { scene } = this;
+    const box = shipBox(open);
+    const s = shipShape(open);
+    const top = WALL_Y - OVER * DOCK.h;
+    ARMS.forEach((f, i) => {
+      const x = Math.round(box.x + box.w * f);
+      const y = x < -40 ? HULL_Y + (s.block[2] as readonly number[])[1]! : deckY(x, open);
+      const jaw = y + 12;
+      const up = jaw - CLAMP.ay + 8;
+      this.arms.push(
+        scene.add.tileSprite(x - (ARM.w >> 1), top, ARM.w, up - top, K('arm')).setOrigin(0, 0),
+        scene.add.image(x - CLAMP.ax, jaw - CLAMP.ay, K(`clamp.${i}`)).setOrigin(0, 0),
+      );
+    });
+    this.yard = WELDERS.map((w) =>
+      scene.add.image(w.x - YARD.ax, deckY(w.x, open) + 1 - YARD.ay, K('yard.4')).setOrigin(0, 0),
+    );
+    return [...this.arms, ...this.yard];
   }
 
   /** Is this still the opening's sky (false once the colony has its own again)? */
@@ -162,71 +231,90 @@ export class OpeningSky {
     return !this.left;
   }
 
-  update(dt: number, state: SkyState | null, view: SkyView): void {
+  update(dt: number, state: SkyState | null, view: View, vp: Viewport): void {
     if (this.left) return;
     if (!state) return this.leave();
     this.time += dt;
     const slip = state.place === 'slip' && this.slip.length > 0;
     for (const o of this.slip) if (o.visible !== slip) o.setVisible(slip);
-    if (this.glow.visible === slip) this.glow.setVisible(!slip);
-    if (!slip) return this.setPanes(() => K('pane.dark'));
-
-    const still = reducedMotion();
-    const x0 = Math.max(0, view.scrollX);
-    const x1 = Math.min(WORLD_W, view.scrollX + view.width / view.zoom);
-    // Steadfast and the stars are far off: they keep almost still while the ship is looked over
-    const drift = Math.round(((x0 + x1) / 2 - WORLD_W / 2) * 0.1);
-    if (this.far[0]!.x !== drift) {
-      for (const o of this.far) o.setX(drift);
-      this.stars.tilePositionX = -Math.round(drift * 1.4);
+    for (const o of this.glow) if (o.visible === slip) o.setVisible(!slip);
+    if (!slip) {
+      this.veil?.setVisible(false);
+      this.at.sky.show({ stars: false, cap: null });
+      return this.setPanes(() => K('pane.dark'));
     }
+    const still = reducedMotion();
+    const x0 = Math.max(LEFT, view.scrollX);
+    const x1 = Math.min(LEFT + WIDE, view.scrollX + vp.w / view.zoom);
     this.outFor = state.lamps ? -1 : this.outFor < 0 ? 0 : this.outFor + dt;
     this.fellFor = !state.fall ? -1 : this.fellFor < 0 ? 0 : this.fellFor + dt;
-    this.lamps(x1, still);
-    this.takeStars(x0, x1, still);
+    this.lamps(x0, x1, still);
+    this.takeStars(vp, still);
     this.weld(still);
   }
 
   /** The lamps in sight go out one by one, the far end (the right) first, and the dock's light with them. */
-  private lamps(right: number, still: boolean): void {
-    const n = Math.ceil((right - LAMP_X) / LAMP_GAP + 0.5);
-    const on = lampsLeft(n, this.outFor, still);
-    const to = this.outFor < 0 ? WORLD_W + DOCK.w : on * LAMP_GAP + (on > 0 ? LAMP_X / 2 : 0);
+  private lamps(from: number, right: number, still: boolean): void {
+    const bunch = Math.max(1, Math.ceil((right - from) / LAMP_GAP / LAMPS_MOST));
+    const n = Math.ceil(((right - LEFT - LAMP_X) / LAMP_GAP + 0.5) / bunch);
+    const on = lampsLeft(n, this.outFor, still) * bunch;
+    const to = this.outFor < 0 ? LEFT + WIDE : LEFT + on * LAMP_GAP + (on > 0 ? LAMP_X / 2 : 0);
     if (to !== this.cut) {
       this.cut = to;
       for (const o of this.lit) {
-        const w = Math.max(0, Math.min(DOCK.w, to - o.x));
-        o.setCrop(0, 0, w, o.height);
+        const w = Math.max(0, Math.min(o.x < 0 ? WIDE : HULL_IW, to - o.x));
+        o.setVisible(w > 0);
+        if (w > 0) o.setSize(w, o.height);
       }
     }
+    for (const o of this.lit) if (to <= o.x) o.setVisible(false);
     this.setPanes((x) => K(x < to ? 'pane.1' : 'pane.0'));
   }
 
   /** The Pale: nothing is seen of them but the stars they stand in front of. */
-  private takeStars(x0: number, x1: number, still: boolean): void {
+  private takeStars(vp: Viewport, still: boolean): void {
     const k = this.fellFor < 0 ? 0 : still ? 1 : Math.min(1, this.fellFor / FALL_MS);
-    this.veil.setVisible(k > 0);
-    const reach = VEIL.edge + (Math.min(VEIL.w - VEIL.edge, (x1 - x0) * 0.62) + 40) * k;
-    // whole steps of four px: the dither of the empty sky lies the same on both
-    this.veil.setX(Math.round((x1 + VEIL.edge * (1 - k) - reach) / 4) * 4);
+    if (k <= 0) return void this.veil?.setVisible(false);
+    const px = this.at.sky.pixel;
+    const h = Math.ceil(vp.h / px);
+    const deep = Math.ceil((vp.w * 0.62) / px) + 40;
+    const key = K('veil');
+    const had = this.veil?.texture.getSourceImage();
+    if (!had || had.height !== h || had.width !== deep + VEIL_EDGE) {
+      this.veil?.destroy();
+      if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+      this.scene.textures
+        .addCanvas(key, toCanvas(starVeil(deep + VEIL_EDGE, h), 1))
+        ?.setFilter(NEAREST);
+      this.veil = this.scene.add.image(0, vp.y, key).setOrigin(0, 0);
+      this.at.sky.overStars(this.veil);
+      this.objs.push(this.veil);
+    }
+    const reach = (VEIL_EDGE + deep) * k;
+    this.veil!.setVisible(true)
+      .setScale(px)
+      .setPosition(vp.x + vp.w - Math.round(reach) * px, vp.y);
   }
 
   private weld(still: boolean): void {
     const stopped = this.outFor > HAMMER_ON_MS || (still && this.outFor >= 0);
+    const tint = (o: Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite, dark: boolean) => {
+      if (dark !== o.isTinted) o[dark ? 'setTint' : 'clearTint'](UNLIT);
+    };
+    for (const o of this.arms) tint(o, this.outFor > 0 && o.x > this.cut);
     this.yard.forEach((o, i) => {
       const w = WELDERS[i]!;
       const at = (this.time + w.from) % (w.work + w.rest);
       const f = stopped || (!still && at > w.work) ? 4 : loopFrame(this.time, 180, 4, i + 1);
       const key = K(`yard.${f}`);
       if (o.texture.key !== key) o.setTexture(key);
-      const dark = this.outFor > 0 && f === 4;
-      if (dark !== o.isTinted) o[dark ? 'setTint' : 'clearTint'](0x5a6478);
+      tint(o, this.outFor > 0 && f === 4);
     });
   }
 
   /** The rooms' windows look out on the same place. */
   private setPanes(key: (x: number) => string): void {
-    for (const o of this.panes.list as Phaser.GameObjects.TileSprite[]) {
+    for (const o of this.at.panes.list as Phaser.GameObjects.TileSprite[]) {
       if (!o.texture || !(o.texture.key === SPACE_KEY || o.texture.key.startsWith(K('pane'))))
         continue;
       const k = key(o.x + o.width / 2);
@@ -238,10 +326,12 @@ export class OpeningSky {
   private leave(): void {
     this.left = true;
     this.setPanes(() => SPACE_KEY);
-    this.bg.setTexture(colonyKeys.backdrop);
+    this.at.ring.setTexture(RING_KEY);
+    this.at.sky.show(null);
     for (const o of this.objs) o.destroy();
-    this.objs = this.slip = this.far = this.lit = this.yard = [];
-    for (const [name] of [...PICTURES, ...SLIP])
+    this.objs = [];
+    this.slip = this.lit = this.yard = this.arms = this.glow = [];
+    for (const name of [...PICTURES, ...SLIP].map((p) => p[0]).concat('veil', 'steadfast'))
       if (this.scene.textures.exists(K(name))) this.scene.textures.remove(K(name));
   }
 }

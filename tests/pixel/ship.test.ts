@@ -8,7 +8,8 @@ import {
   ROOM_PAD_X,
   roomArtTiers,
 } from '../../src/game/colony/art';
-import { WORLD_W, ZOOM_LEVELS, pixelZoomLevels } from '../../src/game/colony/layout';
+import { colonyKeys } from '../../src/game/colony/art';
+import { ZOOM_LEVELS, pixelZoomLevels } from '../../src/game/colony/layout';
 import { pixelColonyKey } from '../../src/game/colony/pixelArt';
 import { placeholderSpecs } from '../../src/game/colony/placeholderArt';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
@@ -79,7 +80,9 @@ describe('P6 ship pixel art', () => {
       /^colony\.(cell|slab|backdrop|lift|construction|repair|wrecked|fx|shield|lab\.active|vigil|memorial|signal|ground|region)/;
     for (const spec of placeholderSpecs()) {
       if (spec.kind === 'room') continue;
-      const b = pixelColonyKey(spec.key, WORLD_W);
+      // the scene has the ship herself and her ring's wall for these
+      if (spec.key === colonyKeys.backdrop || spec.key === colonyKeys.liftHead) continue;
+      const b = pixelColonyKey(spec.key);
       if (!covered.test(spec.key)) {
         expect(b, spec.key).toBeNull();
         continue;
