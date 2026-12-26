@@ -67,7 +67,7 @@ export const GUN = {
   barrel: BARREL,
   /** The deck edges the hull paints itself: the bay's outer edges, over and under. */
   bay: { y0: BARREL.y - 54, y1: BARREL.y + BARREL.h + 55 },
-  breechBay: { y0: BREECH.y - 14, y1: BREECH.y + BREECH.h + 15 },
+  breechBay: { y0: BREECH.y - SLAB_H, y1: BREECH.y + BREECH.h + SLAB_H },
 } as const;
 
 /** The rooms' outline `e` px outside them, its outer corners cut by `c`: the top and bottom decks end two cells sooner. */

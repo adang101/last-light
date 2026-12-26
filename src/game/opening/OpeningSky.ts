@@ -10,10 +10,11 @@ import type Phaser from 'phaser';
 import type { ColonySky } from '../colony/ColonySky';
 import type { View, Viewport } from '../colony/layout';
 import { RING_KEY, SPACE_KEY } from '../colony/pixelArt';
-import { HULL_IW, deckY, shipBox, shipShape } from '../colony/shipHull';
+import { AFT_END, HULL_X, deckY, shipBox } from '../colony/shipHull';
 import { loopFrame, reducedMotion } from '../motion';
 import type { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
+import { PROW, STERN } from '../pixel/ember/shipPlan';
 import { ringWall } from '../pixel/ship/cells';
 import { CLAMP, YARD, slipClamp, yardHand } from '../pixel/shipbattle/slip';
 import {
@@ -49,12 +50,12 @@ const FAR = 4;
 const ofDock = (name: string): boolean => /^(dock|ribs|deck|top|prop)\./.test(name);
 const SLICE_MS = 8;
 const K = (name: string): string => `opening.sky.${name}`;
-/** The welders on her back (world x), and how each takes turns between work and looking at it. */
+/** The welders on her back (art px of her plan), and how each takes turns between work and looking at it. */
 const WELDERS = [
-  { x: 990, work: 2600, rest: 1500, from: 0 },
-  { x: 1706, work: 3400, rest: 1100, from: 900 },
-  { x: 2290, work: 2200, rest: 1900, from: 2100 },
-  { x: 3420, work: 3000, rest: 1300, from: 1500 },
+  { x: 1100, work: 2600, rest: 1500, from: 0 },
+  { x: 2200, work: 3400, rest: 1100, from: 900 },
+  { x: 3650, work: 2200, rest: 1900, from: 2100 },
+  { x: 4510, work: 3000, rest: 1300, from: 1500 },
 ] as const;
 /** They go on a little after the lamps are gone, and then stop. */
 const HAMMER_ON_MS = 3200;
@@ -64,20 +65,20 @@ const WALL_Y = -62;
 const LEFT = -3 * DOCK.w;
 const WIDE = 11 * DOCK.w;
 const OVER = 2;
-/** The arms that hold her, in shares of her length (cutawayShape.ts `X`), clear of bays, guns and badges; each has its number. */
-const ARMS = [0.06, 0.15, 0.53, 0.66, 0.79, 0.95] as const;
+/** The arms that hold her (art px of her plan), clear of bays, guns and scaffolds; each has its number. */
+const ARMS = [-330, 120, 1848, 2360, 2960, 3990, 4740] as const;
 /** In the dark a hand or an arm of the dock is only seen against her. */
 const UNLIT = 0x5a6478;
 /** No more lamps than this go out one after another: from far off they go in bunches. */
 const LAMPS_MOST = 18;
 
 const PICTURES: readonly (readonly [string, () => PixelBuffer])[] = [
-  ['frame', () => ringWall(HULL_IW, true)],
+  ['frame', () => ringWall(AFT_END, true)],
   ['glow', hullGlow],
   ['pane.dark', darkWindowTile],
 ];
 const SLIP: readonly (readonly [string, () => PixelBuffer])[] = [
-  ['band', () => steadfastBand(HULL_IW)],
+  ['band', () => steadfastBand(AFT_END)],
   ['dock.1', () => dockWall(true)],
   ['dock.0', () => dockWall(false)],
   ['ribs.1', () => dockRibs(true)],
@@ -168,10 +169,9 @@ export class OpeningSky {
     const { scene, was } = this;
     this.at = at;
     at.ring.setTexture(K('frame'));
-    const s = shipShape();
     // her lamps all along her back
     const behind: Phaser.GameObjects.GameObject[] = [];
-    for (let x = s.X(0.02); x < s.tip - 160; x += 262) {
+    for (let x = HULL_X + STERN + 110; x < HULL_X + PROW - 100; x += 262) {
       const y = deckY(x) - GLOW.h + 6;
       this.glow.push(scene.add.image(x - (GLOW.w >> 1), y, K('glow')).setOrigin(0, 0));
     }
@@ -180,7 +180,7 @@ export class OpeningSky {
       behind.push(...this.dock());
       const ring = [
         scene.add.image(0, RING.y, K('band')).setOrigin(0, 0),
-        ...this.pair('ring', 0, RING.y, HULL_IW, RING.h),
+        ...this.pair('ring', 0, RING.y, AFT_END, RING.h),
       ];
       at.behind.addAt(ring, at.behind.getIndex(at.ring));
       this.slip.push(...ring);
@@ -243,10 +243,9 @@ export class OpeningSky {
   /** Before her: the arms with their clamps on her back, and the hands at work. */
   private front(): (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] {
     const { scene } = this;
-    const s = shipShape();
     const top = WALL_Y - OVER * DOCK.h;
-    ARMS.forEach((f, i) => {
-      const x = s.X(f);
+    ARMS.forEach((at, i) => {
+      const x = HULL_X + at;
       const jaw = deckY(x) + 12;
       const up = jaw - CLAMP.ay + 8;
       this.arms.push(
@@ -255,7 +254,9 @@ export class OpeningSky {
       );
     });
     this.yard = WELDERS.map((w) =>
-      scene.add.image(w.x - YARD.ax, deckY(w.x) + 1 - YARD.ay, K('yard.4')).setOrigin(0, 0),
+      scene.add
+        .image(HULL_X + w.x - YARD.ax, deckY(HULL_X + w.x) + 1 - YARD.ay, K('yard.4'))
+        .setOrigin(0, 0),
     );
     return [...this.arms, ...this.yard];
   }
@@ -307,7 +308,7 @@ export class OpeningSky {
     if (to !== this.cut) {
       this.cut = to;
       for (const o of this.lit) {
-        const w = Math.max(0, Math.min(o.x < 0 ? WIDE : HULL_IW, to - o.x));
+        const w = Math.max(0, Math.min(o.x < 0 ? WIDE : AFT_END, to - o.x));
         o.setVisible(w > 0);
         if (w > 0) o.setSize(w, o.height);
       }

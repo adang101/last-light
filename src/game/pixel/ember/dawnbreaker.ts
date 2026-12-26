@@ -55,14 +55,14 @@ export function gunBay(p: Plater): void {
     put(x, a.y0 + 8, 10, a.y1 - a.y0 - 16, 1);
     put(x, a.y0 + 8, 2, a.y1 - a.y0 - 16, 2);
   }
-  const rail = (x0: number, x1: number, y: number): void => {
-    p.slab([[x0, y], [x1, y], [x1, y + 13], [x0, y + 13]], { tone: 3, c: 3 }); // prettier-ignore
-    for (let x = x0 + 6; x < x1; x += 22) p.rect(x, y + 5, 5, 4, G(1), Z.recess);
+  const rail = (x0: number, x1: number, y: number, thick = 13): void => {
+    p.slab([[x0, y], [x1, y], [x1, y + thick], [x0, y + thick]], { tone: 3, c: 3 }); // prettier-ignore
+    for (let x = x0 + 6; x < x1; x += 22) p.rect(x, y + (thick >> 1) - 1, 5, 4, G(1), Z.recess);
   };
   rail(B1, end, a.y0);
   rail(B1, end, a.y1 - 13);
-  rail(B0, B1, b.y0);
-  rail(B0, B1, b.y1 - 13);
+  rail(B0, B1, b.y0, 34);
+  rail(B0, B1, b.y1 - 34, 34);
   for (const [y0, y1] of [
     [b.y0, a.y0 + 13],
     [a.y1 - 13, b.y1],

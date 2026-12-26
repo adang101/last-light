@@ -55,7 +55,7 @@ import { toCanvas } from '../pixel/canvas';
 import { MOUNT, mountPicture } from '../pixel/ember/mount';
 import { hullBayRect, type HullBayId } from './hullBays';
 import { roomArtRect, roomRect } from './layout';
-import { deckY, HULL_IW, mountX } from './shipHull';
+import { deckY, HULL_X, mountX } from './shipHull';
 import { boardersInRoom, hasChapel } from '../../shared/vault';
 import {
   medbayBedAssignments,
@@ -472,7 +472,7 @@ export class IncidentFx {
     this.vigil.setVisible(frame >= 0);
     this.vigilState = frame < 0 ? 0 : (frame as 0 | 1);
     // in the open sky over her forward guns: neither the citadel nor a bay stands before it
-    this.vigil.setPosition(HULL_IW - 50, 26);
+    this.vigil.setPosition(HULL_X + 3400, 26);
     this.paintVigil(0);
   }
 

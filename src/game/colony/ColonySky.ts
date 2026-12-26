@@ -104,7 +104,7 @@ export class ColonySky {
     if (!had) return;
     if (this.planet.texture.key !== cap.key) this.planet.setTexture(cap.key);
     // over the ship's back in the rooms' view, half way down behind her in the other
-    const back = vp.y + (HULL_Y - 95 - view.scrollY) * view.zoom;
+    const back = vp.y + (HULL_Y - 184 - view.scrollY) * view.zoom;
     const near = vp.y + Math.max(8, (back - vp.y) * 0.3);
     const far = vp.y + vp.h * WHOLE_AT;
     const scale = Math.max(k, vp.w / had.width);

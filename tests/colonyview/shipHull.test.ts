@@ -14,16 +14,17 @@ import {
 import {
   boundsAt,
   bayX,
+  HULL_X,
   deckY,
-  hullKey,
+  hullSheets,
   hullLook,
   mountX,
   roomsBounds,
   seesWhole,
   shipBox,
-  shipWounds,
   wholeView,
 } from '../../src/game/colony/shipHull';
+import { BLOCK, WOUNDS } from '../../src/game/pixel/ember/shipPlan';
 import { createColony } from '../../src/shared/colony';
 import type { ColonyState } from '../../src/shared/colony';
 
@@ -93,7 +94,7 @@ describe('her looks, from the save alone', () => {
     const s = home();
     for (const step of ['slip', 'escape', 'eden'] as const) {
       s.campaign.opening = { step, stage: 0, t: 0 } as never;
-      expect(hullLook(s)).toMatchObject({ half: true, open: [] });
+      expect(hullLook(s)).toMatchObject({ half: true, gun: 'new', covers: ['flank'], open: [] });
     }
     delete s.campaign.opening;
     expect(hullLook(s).half).toBe(false);
@@ -103,6 +104,8 @@ describe('her looks, from the save alone', () => {
     const s = home();
     const count = (): number => hullLook(s).open.length;
     s.layersOpen = 2;
+    expect(count()).toBe(16);
+    s.sectionsOpen = 4;
     expect(count()).toBe(8);
     s.rooms[1]!.integrity = 0;
     for (let n = 3; n <= MAX_LAYERS; n++) {
@@ -118,15 +121,23 @@ describe('her looks, from the save alone', () => {
   it('never opens a wound that the painter does not have', () => {
     for (const open of OPEN)
       for (const i of hullLook({ ...home(), layersOpen: open }).open)
-        expect(shipWounds()[i]).toBeDefined();
+        expect(WOUNDS[i]).toBeDefined();
   });
 
   it('is painted again only when the yard’s ship is made whole, never for a deck', () => {
     const s = home();
-    const keys = [2, 3, 4, 5, 6].map((n) => hullKey(hullLook({ ...s, layersOpen: n })));
+    const keys = [2, 3, 4, 5, 6].map((n) => hullSheets(hullLook({ ...s, layersOpen: n })).join());
     expect(new Set(keys).size).toBe(1);
     s.campaign.opening = { step: 'slip', stage: 0, t: 0 } as never;
-    expect(hullKey(hullLook(s))).not.toBe(keys[0]);
+    expect(hullSheets(hullLook(s))[0]).not.toBe(hullSheets(hullLook(home()))[0]);
+  });
+
+  it('mends the gun a step with every section, and clears its wrecks and closes its wounds', () => {
+    const looks = [0, 1, 2, 3, 4].map((n) => hullLook({ ...home(), sectionsOpen: n }));
+    expect(looks.map((l) => l.gun)).toEqual([0, 1, 2, 3, 4]);
+    expect(looks.map((l) => l.covers.length)).toEqual([2, 1, 0, 0, 0]);
+    looks.slice(1).forEach((l, i) => expect(l.open.length).toBeLessThan(looks[i]!.open.length));
+    for (const l of looks) expect(hullSheets(l)[0]).toBe('hull.whole');
   });
 });
 
@@ -158,7 +169,7 @@ describe('how far one may look', () => {
     const { rooms, at } = setup(SCREENS[0]!);
     expect(at(1)).toEqual(rooms);
     expect(at(3)).toEqual(rooms);
-    expect(rooms.x + rooms.w - 1872).toBeLessThan(180);
+    expect(rooms.x + rooms.w - HULL_X - BLOCK.w).toBeLessThan(180);
   });
 
   it('flies out to all of her and back without an edge in the way', () => {

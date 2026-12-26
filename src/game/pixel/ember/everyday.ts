@@ -271,6 +271,7 @@ export interface HullJob {
 /** What comes back: a piece of a sheet, or the picture of one wound. */
 export type HullPart = { sheet: SheetId; kind: 'piece' | 'wound'; i: number } & Piece;
 
+const NOWHERE: Rect = { x: -1e6, y: -1e6, w: 1, h: 1 };
 /** All of it in steps: a part now and then, null between. */
 export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
   for (const sheet of o.sheets) {
@@ -279,7 +280,15 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
       for (const p of cutUp(pic, o.near)) yield { sheet, kind: 'piece', i: i++, ...p };
     };
     if (sheet === 'flank') {
-      for (const c of flankSteps()) if (c) yield* cut(c); else yield null; // prettier-ignore
+      // her plate over the forward half is up for one chapter only: half its size will do, but not for the hangars in it
+      let first = true;
+      for (const c of flankSteps()) {
+        if (!c) yield null;
+        else if (first) {
+          first = false;
+          for (const p of cutUp(c, NOWHERE)) yield { sheet, kind: 'piece', i: i++, ...p };
+        } else yield* cut(c);
+      }
     } else if (sheet.startsWith('wreck.')) {
       for (const c of wrecks(sheet.slice(6) as ForwardSectionId)) yield* cut(c);
     } else if (sheet.startsWith('gun.')) {

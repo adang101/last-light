@@ -27,7 +27,7 @@ import { defensePixelArt } from './defenseArt';
 import { signalPixelArt } from './signalArt';
 import { groundPixelArt } from './groundArt';
 import { regionPixelArt } from './regionArt';
-import { HULL_IW } from './shipHull';
+import { AFT_END } from './shipHull';
 import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
 import { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
@@ -239,7 +239,7 @@ export const pixelColonyArt: ColonyArtSource = {
   async load(scene, dpr) {
     let t0 = performance.now();
     register(scene, SPACE_KEY, spaceTile());
-    register(scene, RING_KEY, ringWall(HULL_IW));
+    register(scene, RING_KEY, ringWall(AFT_END));
     const flat: TextureSpec[] = [];
     for (const spec of placeholderSpecs()) {
       if (spec.kind === 'room') continue; // painted per room on demand (ensureRoomArt)

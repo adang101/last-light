@@ -1,70 +1,74 @@
 /**
- * The Ember round the colony's rooms (bible: "The Ember (redesign, M4j)", "Every day"): where her hull lies in the
- * cutaway's world, what stands on it and where, how she is seen whole, and which of her wounds are still open. Pure:
- * shape from src/game/pixel/ember/cutawayShape.ts, painted by src/game/pixel/ember/everyday.ts, shown by ./HullView.ts.
+ * The Ember round the colony's rooms (bible: "The Ember (redesign, M4j)", "The rooms follow the ship: 24 by 7 round the
+ * gun"): where her hull lies in the cutaway's world, what stands on it and where, how she is seen whole, which of her wounds
+ * are still open, how far her gun is mended and what covers her forward half. Pure: shape from
+ * src/game/pixel/ember/shipPlan.ts, painted by src/game/pixel/ember/everyday.ts, shown by ./HullView.ts.
  *
- * All seven decks lie inside her, open or sealed, so she never changes her outline: opening a deck clears wreckage out of rooms
+ * All her decks lie inside her, open or sealed, so she never changes her outline: opening one clears wreckage out of rooms
  * that were hers all along.
  */
-import { MAX_LAYERS } from '../../data/colony/balance';
+import type { ForwardSectionId } from '../../data/colony/shipGrid';
 import type { ColonyState } from '../../shared/colony';
+import { forwardSectionsOpen } from '../../shared/colony/grid';
 import { isWrecked } from '../../shared/vault/rooms';
+import type { GunState } from '../pixel/ember/dawnbreaker';
+import type { SheetId } from '../pixel/ember/everyday';
 import {
+  BLOCK,
+  BOX,
+  BULKHEAD,
   CITADEL,
-  gunScale,
-  hullShape,
-  hullWounds,
-  type HullShape,
-  type HullWound,
-} from '../pixel/ember/cutawayShape';
-import { GRID_X0, HULL_BAYS } from './art';
-import { GRID_W, LAYER_PITCH, layerTop, type Rect, type View, type Viewport } from './layout';
+  MASTS,
+  MOUNTS,
+  TURRET,
+  TURRETS,
+  WOUNDS,
+  dorsal,
+} from '../pixel/ember/shipPlan';
+import { HULL_BAYS } from './art';
+import { cellRect, layerTop, type Rect, type View, type Viewport } from './layout';
 
-/** The lift and the grid: the box of rooms she is built round. */
-export const HULL_IW = GRID_X0 + GRID_W;
-export const HULL_IH = MAX_LAYERS * LAYER_PITCH + 136;
-/** World y of the rooms' corner; its x is 0 (the lift's left edge). */
+/** The world's corner of the rooms: column 0 of the top deck. Everything of the ship's plan is measured from here. */
+export const HULL_X = cellRect(0, 0).x;
 export const HULL_Y = layerTop(0);
-
-export const shipShape = (): HullShape => hullShape(HULL_IW, HULL_IH);
+/** The world's x where the aft half of the rooms ends at the bulkhead: so far the hull ring's wall reaches. */
+export const AFT_END = HULL_X + BULKHEAD.x;
 
 // --- what stands on her ------------------------------------------------------------------------------------
 /** World y of her back at a world x: Skiffs clamp on here, and turrets and bays stand on it. */
-export const deckY = (x: number): number => HULL_Y + Math.round(shipShape().dorsal(x));
+export const deckY = (x: number): number => HULL_Y + Math.round(dorsal(x - HULL_X));
 
 export type HullBayId = 'cryo' | 'shuttle';
 /** The left edge of a bay's module: the shuttle's lies on the flat back before the citadel, the sleepers' right ahead of it. */
-export function bayX(id: HullBayId): number {
-  const s = shipShape();
-  const foot = Math.round(12 * s.k);
-  return id === 'shuttle'
-    ? s.X(CITADEL.x0) - foot - HULL_BAYS.shuttle.w - 60
-    : s.X(CITADEL.x1) + foot;
-}
+export const bayX = (id: HullBayId): number =>
+  HULL_X + (id === 'shuttle' ? CITADEL[0]!.a - 30 - HULL_BAYS.shuttle.w : CITADEL[0]!.b + 30);
 
 /**
  * x of a Point Defense room's mount on her back: over the room, on a flat place (the citadel's roofs are such) and off
  * whatever stands there already.
  */
 export function mountX(roomX: number): number {
-  const s = shipShape();
-  const gk = gunScale(s.k);
   const taken: [number, number][] = [
     ...(['shuttle', 'cryo'] as const).map((id): [number, number] => [
-      bayX(id) - 6,
-      bayX(id) + HULL_BAYS[id].w + 6,
+      bayX(id) - HULL_X - 6,
+      bayX(id) - HULL_X + HULL_BAYS[id].w + 6,
     ]),
-    ...s.guns.map((g): [number, number] => [g.x - 110 * gk, g.x + 8]),
-    ...s.masts.map((m): [number, number] => [m.x - 8, m.x + 8]),
+    ...TURRETS.filter((g) => !g.down).map((g): [number, number] => [
+      g.x - (TURRET.len + 12) * g.k,
+      g.x + 8,
+    ]),
+    ...MASTS.map((m): [number, number] => [m.x - 8, m.x + 8]),
+    ...MOUNTS.map(([x]): [number, number] => [x - 26, x + 26]),
   ];
   const half = 26;
   const free = (x: number): boolean =>
     taken.every(([a, b]) => x + half < a || x - half > b) &&
-    s.dorsal(x - half) === s.dorsal(x) &&
-    s.dorsal(x + half) === s.dorsal(x);
+    dorsal(x - half) === dorsal(x) &&
+    dorsal(x + half) === dorsal(x);
+  const at = roomX - HULL_X;
   for (let d = 0; d < 400; d += 4)
-    for (const x of [roomX - d, roomX + d])
-      if (x > 30 && x < HULL_IW + 90 && free(x)) return Math.round(x);
+    for (const x of [at - d, at + d])
+      if (x > 30 && x < BLOCK.w + 90 && free(x)) return Math.round(x + HULL_X);
   return Math.round(roomX);
 }
 
@@ -72,57 +76,86 @@ export function mountX(roomX: number): number {
 export interface HullLook {
   /** Half built, as the yard left her. */
   half: boolean;
-  /** The wounds still open: indices into `hullWounds`. */
+  gun: GunState;
+  /** What stands before her forward half: her own plate, or the wrecked hangars of the sections still sealed. */
+  covers: readonly SheetId[];
+  /** The wounds still open: indices into `WOUNDS`. */
   open: readonly number[];
 }
-/** The two pictures there are of her: as the yard left her, and whole. */
-export const hullKey = (l: { half: boolean }): string => (l.half ? 'half' : 'whole');
-
-export const shipWounds = (): readonly HullWound[] => hullWounds(shipShape());
+/** The pictures a look is made of, the hull first. */
+export const hullSheets = (l: HullLook): SheetId[] => [
+  l.half ? 'hull.half' : 'hull.whole',
+  ...l.covers,
+  `gun.${l.gun}`,
+];
 
 /**
- * Which wounds are open, from what the save already holds.
- * - In the slip and until the fight over Eden is done she is half built and has none.
- * - The big ones close with the decks: two with each deck restored below the two she starts with.
+ * How she looks, from what the save already holds.
+ * - In the slip and until the fight over Eden is done she is half built but closed: plate over her forward half, her
+ *   hangars open in it, the gun new.
+ * - Then her forward sections lie open to space, with what is left of the hangars in them until each is cleared.
+ * - Every section opened mends the gun a step.
+ * - Her big wounds close two with each deck restored below the two she starts with, and with each section.
  * - The small ones over the rooms are open while rooms lie Wrecked: one for each, three at most.
  */
-export function hullLook(s: Pick<ColonyState, 'layersOpen' | 'rooms' | 'campaign'>): HullLook {
+export function hullLook(
+  s: Pick<ColonyState, 'layersOpen' | 'rooms' | 'campaign' | 'sectionsOpen'>,
+): HullLook {
   const step = s.campaign.opening?.step;
   const slip = s.campaign.mode === 'unstarted' && step === undefined;
   if (slip || step === 'slip' || step === 'escape' || step === 'eden')
-    return { half: true, open: [] };
+    return { half: true, gun: 'new', covers: ['flank'], open: [] };
   const wrecked = s.rooms.filter(isWrecked).length;
-  const open = shipWounds().flatMap((w, i) =>
-    (w.deck === null ? w.nth < wrecked : s.layersOpen < w.deck) ? [i] : [],
-  );
-  return { half: false, open };
+  const cleared: readonly ForwardSectionId[] = forwardSectionsOpen(s);
+  const isOpen = (w: (typeof WOUNDS)[number]): boolean =>
+    w.by === null
+      ? w.nth < wrecked
+      : typeof w.by === 'number'
+        ? s.layersOpen < w.by
+        : !cleared.includes(w.by);
+  return {
+    half: false,
+    gun: Math.min(4, cleared.length) as GunState,
+    covers: (['upper_mid', 'lower_mid'] as const)
+      .filter((id) => !cleared.includes(id))
+      .map((id) => `wreck.${id}` as const),
+    open: WOUNDS.flatMap((w, i) => (isOpen(w) ? [i] : [])),
+  };
 }
 
 // --- how far one may look ----------------------------------------------------------------------------------
 /** What shows of her beyond the rooms while they are worked: aft, over, ahead and under. */
-const APRON = { aft: 84, ahead: 118, under: 36, over: 24 };
+const APRON = { aft: 84, ahead: 118, under: 60, over: 24 };
 
 /** The part of the world the camera keeps to at the rooms' zooms: they, and the plate right round them. */
 export function roomsBounds(): Rect {
-  const s = shipShape();
-  const x = -APRON.aft;
-  const y = Math.min(0, HULL_Y + s.y0 - APRON.over);
-  return { x, y, w: HULL_IW + APRON.ahead - x, h: HULL_Y + s.y1 + APRON.under - y };
+  const x = HULL_X - APRON.aft;
+  const y = Math.min(0, HULL_Y + BOX.y - APRON.over);
+  return {
+    x,
+    y,
+    w: BLOCK.w + APRON.aft + APRON.ahead,
+    h: HULL_Y + BOX.y + BOX.h + APRON.under - y,
+  };
 }
 
 /** What of her is ever seen close to, round the rooms' corner: the bounds above, and a little for a camera that springs. */
 export function nearPart(wide = 0): Rect {
   const b = roomsBounds();
-  const m = 60;
+  const m = 32;
   // a screen wider than the rooms sees more of her on both sides (`wide`: what it shows at the rooms' least zoom)
   const x = m + Math.max(0, (wide - b.w) / 2);
-  return { x: Math.floor(b.x - x), y: b.y - HULL_Y - m, w: Math.ceil(b.w + x * 2), h: b.h + m * 2 };
+  return {
+    x: Math.floor(b.x - HULL_X - x),
+    y: b.y - HULL_Y - m,
+    w: Math.ceil(b.w + x * 2),
+    h: b.h + m * 2,
+  };
 }
 
 /** All of her, world px. */
 export function shipBox(): Rect {
-  const s = shipShape();
-  return { x: s.x0, y: HULL_Y + s.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 };
+  return { x: HULL_X + BOX.x, y: HULL_Y + BOX.y, w: BOX.w, h: BOX.h };
 }
 
 /** She fits `free` (screen px, inside `vp`), with a little space round her. */
@@ -167,3 +200,6 @@ export function boundsAt(zoom: number, rooms: Rect, near: number, whole: View, v
 /** Is this the view of all of her (or on the way out to it)? */
 export const seesWhole = (zoom: number, whole: number, near: number): boolean =>
   zoom < Math.sqrt(whole * near);
+
+/** The box of her rooms, by share of its height (world px over HULL_Y): what the colony's sky ends at. */
+export const shipShape = (): { Y(f: number): number } => ({ Y: (f) => f * BLOCK.h });

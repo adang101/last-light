@@ -24,6 +24,7 @@ import {
   CITADEL,
   CUT_X,
   FOOT,
+  GUN,
   JAWS,
   KEEL,
   LIFT_WELL,
@@ -102,6 +103,10 @@ export function* hullSteps(o: HullPaint = {}): Generator<void, HullPicture> {
   yield;
   outline(p);
   for (const [x0, y0, x1, y1] of OPENINGS) p.rect(x0, y0, x1 - x0, y1 - y0, TRANSPARENT);
+  // the gun's bay comes with the gun
+  const { bay, breechBay } = GUN;
+  p.rect(F0, breechBay.y0 + 2, GUN.breech.w, breechBay.y1 - breechBay.y0 - 4, TRANSPARENT);
+  p.rect(GUN.barrel.x, bay.y0 + 2, IW + LIP - 2 - GUN.barrel.x, bay.y1 - bay.y0 - 4, TRANSPARENT);
   return { b: p.b, x: -HULL_BOX.x, y: -HULL_BOX.y };
 }
 export function paintHull(o: HullPaint = {}): HullPicture {
