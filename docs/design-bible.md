@@ -1327,6 +1327,8 @@ No trial is ever held. The *Ember* is a half-built ship in the Cradle, her trial
 
 The Pale still never land before Act V, and no longer "never fire on the *Ember*": one cutter does, once. Hale serves aboard from the start as the Marines' sergeant and leaves in K-03. The Anvil, the fleet exercise, the grades and live fire are cut. Saves in the old steps move to the nearest new one.
 
+**The *Ember*'s shape in play (owner's decision, Dec 26, 2026).** Wherever the player sees the *Ember*, she is the ship of the M4j design: engine block, stepped tower, terraces, long tapering bow with the split jaws, cryo keel. The first battle hull was a box round the rooms and is redrawn. The everyday view, where the rooms are managed, gets the same hull: the rooms are seen through a cutaway in her flank, keep their places and sizes, and the view opens on them; zooming out shows the whole ship. In the slip she is half built, after the arrival scarred, and whole as she is repaired.
+
 ### 4. The voice
 
 **Second direction (Dec 25, 2026).** The first rewrite had the right idea, people in scenes, but the owner found it "still quite rough and jarring" and asked for it to read more like the military science fiction novels _Halo: The Fall of Reach_ and _Halo: Ghosts of Onyx_. That means their **manner of telling**, never their names, places, technology, events or sentences. What was wrong: bare lines of dialogue with no narration around them, clipped fragments, a quip from everybody, and jumps with nothing to carry the reader across.
