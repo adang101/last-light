@@ -152,6 +152,14 @@ export class ShipInput {
     return this.press?.kind ?? null;
   }
 
+  /** A press or two fingers are still down on the ship: nothing may come up over it until they lift. */
+  get inHand(): boolean {
+    const input = this.scene.input;
+    if (this.pinch) return input.pointer1.isDown || input.pointer2.isDown;
+    const id = this.press?.pointer;
+    return input.manager.pointers.some((p) => p.id === id && p.isDown);
+  }
+
   /** Drop whatever is held (the tab changed, a sheet took over). */
   cancel(): void {
     if (this.press?.kind === 'carry') this.host.carryCancel();

@@ -3,28 +3,76 @@
 // An optional second argument is a folder for screenshots. Needs Playwright (`PLAYWRIGHT=/path/to/playwright` when it
 // is not installed here). Frame times in a browser without a GPU are far slower than on a device: compare, do not read
 // them as the game's frame rate.
-/* global window, requestAnimationFrame -- the functions handed to the page run in the browser */
+// The colony is the same every time: a fixed seed (`&storySeed=`, dev builds only), a fixed instant for the page's
+// clock, the colony's minute held still once she is loaded (no strike, card or minute's produce comes between a deed
+// and the look at it), and the crew standing at places of their own. Two browsers play at once: the desktop's pointer on one, its keys and then the
+// phone on the other.
+/* global window, document, requestAnimationFrame -- the functions handed to the page run in the browser */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
 const url = new URL(process.argv[2] ?? 'http://localhost:6601/');
 url.searchParams.set('backend', 'local');
 url.searchParams.set('story', 'act2');
+const SEED = 1;
+const AT = Date.UTC(2030, 0, 15, 12, 0);
+url.searchParams.set('storySeed', String(SEED));
 const shots = process.argv[3];
 
-const browser = await chromium.launch({
-  args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
-});
+/** Each part keeps its own lines, so the two read one after the other though they are played at once. */
+const output = new AsyncLocalStorage();
+const say = (...words) => output.getStore().lines.push(words.join(' '));
 const errors = [];
 let failed = 0;
-const check = (ok, what, detail = '') => {
+const check = async (page, ok, what, detail = '') => {
   if (!ok) failed++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `  (${detail})` : ''}`);
+  say(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `  (${detail})` : ''}`);
+  if (!ok && page) say(`     on screen: ${await onScreen(page)}`);
 };
 
+/** What was on screen, for a failed step. */
+const onScreen = (page) =>
+  page.evaluate(() => {
+    const c = window.__colony;
+    const f = c.feel();
+    const sc = c.scene;
+    return JSON.stringify({
+      minute: c.state.minute,
+      seed: c.state.seed,
+      dialog: f.dialog,
+      story: c.story(),
+      opening: c.opening(),
+      report: sc.report.isOpen,
+      people: sc.people.isOpen,
+      selection: c.selection,
+      mode: sc.mode.kind,
+      tab: c.tab,
+      view: c.view,
+      whole: f.whole,
+      hover: f.hover,
+      cursor: window.__game.canvas.style.cursor,
+      incidents: c.state.vault.incidents.map((i) => i.kind),
+      attacks: c.state.aegis.attacks.length,
+      a11y: [...document.querySelectorAll('#a11y-mirror button')]
+        .map((b) => b.textContent)
+        .slice(0, 30),
+      alert: document.querySelector('[role="alertdialog"]')?.textContent?.slice(0, 120) ?? null,
+    });
+  });
+
 async function open(viewport, touch) {
+  const browser = await chromium.launch({
+    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+  });
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
+  await context.addInitScript((at) => {
+    const real = Date.now.bind(Date);
+    const shift = at - real();
+    Date.now = () => real() + shift;
+  }, AT);
   const page = await context.newPage();
+  output.getStore().page = page;
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url.href);
   await page.waitForFunction(() => window.__game?.scene.isActive('Title'), null, {
@@ -41,13 +89,29 @@ async function open(viewport, touch) {
   await press(/new colony|continue colony/i);
   await page.waitForFunction(() => window.__colony, null, { timeout: 60000 });
   await page.waitForTimeout(1500);
-  // a throwaway run: nothing is sent to the save, so what the script stages is not overwritten by it
-  await page.evaluate(() => (window.__colony.scene.speed = 2));
+  const start = await page.evaluate(() => ({
+    seed: window.__colony.state.seed,
+    minute: window.__colony.state.minute,
+  }));
+  await check(
+    page,
+    start.seed === SEED && start.minute >= AT / 60000 && start.minute < AT / 60000 + 5,
+    'the fixed colony is the one in play',
+    `seed ${start.seed}, ${start.minute - AT / 60000} min on`,
+  );
+  // A throwaway run: nothing is sent to the save, so what the script stages is not overwritten by it. And the colony's
+  // minute stands still from here (the animations and the camera run on).
+  await page.evaluate(() => {
+    const { scene } = window.__colony;
+    scene.speed = 2;
+    const minute = scene.clock.nowMinute();
+    scene.clock = { nowMinute: () => minute };
+  });
   await page.evaluate(() => {
     window.__wheels = 0;
     window.addEventListener('wheel', () => window.__wheels++, { capture: true, passive: true });
   });
-  return { context, page, press };
+  return { browser, context, page, press };
 }
 
 /** Read the story cards away. */
@@ -71,25 +135,27 @@ async function wholeShip(page, h, name, tapAt) {
     (r) => r.x < s.x + s.w && r.x + r.w > s.x && r.y < s.y + s.h && r.y + r.h > s.y,
   );
   const vp = await h.g(() => ({ ...window.__colony.viewport }));
-  check(
+  await check(
+    page,
     f.whole && s.x >= vp.x && s.x + s.w <= vp.x + vp.w && s.y >= vp.y && s.y + s.h <= vp.y + vp.h,
     `${name}: F steps out to all of the ship`,
     `${Math.round(s.w)}x${Math.round(s.h)} at ${f.wholeZoom.toFixed(3)}x`,
   );
-  check(hidden.length === 0, `${name}: nothing of her is under a bar or a button`, JSON.stringify(hidden)); // prettier-ignore
-  check(!f.words, `${name}: the words over the rooms are put away`);
+  await check(page, hidden.length === 0, `${name}: nothing of her is under a bar or a button`, JSON.stringify(hidden)); // prettier-ignore
+  await check(page, !f.words, `${name}: the words over the rooms are put away`);
   await shot(page, `${name}-whole`);
   await page.keyboard.press('f');
   await h.settle();
   const again = await h.view();
-  check(
+  await check(
+    page,
     again.zoom === near.zoom && Math.abs(again.scrollX - near.scrollX) < 1,
     `${name}: and back to the rooms`,
   );
   const zoom = page.locator('#a11y-mirror button', { hasText: /zoom/i }).first();
   await zoom.evaluate((e) => e.click());
   await h.settle();
-  check((await h.feel()).whole, `${name}: so does the Zoom button`);
+  await check(page, (await h.feel()).whole, `${name}: so does the Zoom button`);
   const room = await h.g(() => {
     const c = window.__colony;
     const r = c.state.rooms.find((x) => x.type === 'hydroponics');
@@ -98,7 +164,8 @@ async function wholeShip(page, h, name, tapAt) {
   await tapAt(room.x, room.y);
   await h.settle();
   const in1 = await h.g((id) => ({ at: window.__colony.roomPoint(id), sel: window.__colony.selection }), room.id); // prettier-ignore
-  check(
+  await check(
+    page,
     (await h.view()).zoom === near.zoom &&
       in1.sel === null &&
       in1.at.x > vp.x &&
@@ -170,12 +237,25 @@ const calm = async (page) => {
   await page.waitForFunction(() => window.__colony.commuting().length === 0, null, {
     timeout: 30000,
   });
-  // and nobody strolling: the crew stand until the next quiet moment
+  // and nobody strolling: each stands at a place of their own in their room, the same every run (where they walk to
+  // is drawn from Math.random, and whoever stands in the way decides what a press finds)
   await page.evaluate(() => {
-    for (const a of window.__colony.scene.actors.values()) {
-      a.phase = 'stand';
-      a.tx = a.x;
-      a.timer = 1e9;
+    const turn = window.__turn ?? 0;
+    const rooms = new Map();
+    const actors = [...window.__colony.scene.actors.values()];
+    for (const a of actors.sort((x, y) => x.id.localeCompare(y.id))) {
+      const key = `${a.plan.layer}:${a.plan.x0}`;
+      rooms.set(key, [...(rooms.get(key) ?? []), a]);
+    }
+    for (const crew of rooms.values()) {
+      crew.forEach((a, i) => {
+        const at = ((i + 0.5) / crew.length + turn * 0.37) % 1;
+        a.x = a.plan.x0 + (a.plan.x1 - a.plan.x0) * at;
+        a.phase = 'stand';
+        a.tx = a.x;
+        a.timer = 1e9;
+        a.img.setX(a.x);
+      });
     }
   });
 };
@@ -187,13 +267,11 @@ const helpers = (page) => {
     await page.waitForFunction(() => window.__colony.feel().atRest, null, { timeout: 15000 });
     await page.waitForTimeout(120);
   };
-  /** Let the crew walk on a little, then stand again. */
+  /** The crew move along their rooms, the same way every run, and stand again. */
   const stroll = async () => {
-    await g(() => {
-      for (const a of window.__colony.scene.actors.values()) a.timer = 0;
-    });
-    await page.waitForTimeout(700);
+    await g(() => (window.__turn = (window.__turn ?? 0) + 1));
     await calm(page);
+    await page.waitForTimeout(120);
   };
   const sighted = (where) =>
     g((where) => {
@@ -214,9 +292,37 @@ const helpers = (page) => {
       }
       return null;
     }, where);
+  /** A point of a room where no person stands, so a press is the room's. */
+  const roomSpot = (id) =>
+    g((id) => {
+      const c = window.__colony;
+      const p = c.roomPoint(id);
+      const z = c.view.zoom;
+      for (const dy of [0, -20, 20]) {
+        for (const dx of [0, -30, 30, -55, 55]) {
+          const q = { x: p.x + dx * z, y: p.y + dy * z };
+          if (q.x < 60 || q.x > c.feel().clear.w - 60 || q.y < 170 || q.y > 780) continue;
+          const hit = c.scene.hitTest(q.x, q.y);
+          if (hit?.kind === 'room' && hit.id === id) return { id, ...q };
+        }
+      }
+      return null;
+    }, id);
   return {
     g,
     settle,
+    roomSpot,
+    /** Such a point in the first room that has one `fits` likes. */
+    emptyRoom: async (fits) => {
+      const rooms = await g(() =>
+        window.__colony.state.rooms.map((r) => ({ id: r.id, tray: r.tray })),
+      );
+      for (const { id, tray } of rooms) {
+        const q = await roomSpot(id);
+        if (q && fits({ ...q, tray })) return q;
+      }
+      return null;
+    },
     stroll,
     /** The view the ship opens at (F, from there, steps out to all of her). */
     home: async () => {
@@ -263,22 +369,6 @@ const helpers = (page) => {
         }
         return { x: clear.w / 2, y: clear.y + clear.h / 2 };
       }),
-    /** A point of a room where no person stands, so a press is the room's. */
-    roomSpot: (id) =>
-      g((id) => {
-        const c = window.__colony;
-        const p = c.roomPoint(id);
-        const z = c.view.zoom;
-        for (const dy of [0, -20, 20]) {
-          for (const dx of [0, -30, 30, -55, 55]) {
-            const q = { x: p.x + dx * z, y: p.y + dy * z };
-            if (q.x < 60 || q.x > c.feel().clear.w - 60 || q.y < 170 || q.y > 780) continue;
-            const hit = c.scene.hitTest(q.x, q.y);
-            if (hit?.kind === 'room' && hit.id === id) return { id, ...q };
-          }
-        }
-        return null;
-      }, id),
     /** A wheel step, seen by the game before anything looks (the mouse call does not wait for the page). */
     wheel: async (dx, dy) => {
       const count = () => g(() => window.__wheels);
@@ -320,8 +410,8 @@ async function frameTimes(page, drag) {
 
 // --- desktop: mouse and keyboard ---------------------------------------------------------------------------
 const started = Date.now();
-{
-  const { context, page, press } = await open({ width: 1440, height: 900 }, false);
+async function pointer() {
+  const { browser, context, page, press } = await open({ width: 1440, height: 900 }, false);
   const h = helpers(page);
   await shot(page, 'desk-story');
   await readCards(page, press);
@@ -329,9 +419,7 @@ const started = Date.now();
   await h.settle();
   await shot(page, 'desk-open');
   const opened = await h.view();
-  console.log(
-    `    opening zoom ${opened.zoom}, ${Math.round(1440 / opened.zoom / 176)} columns across`,
-  );
+  say(`    opening zoom ${opened.zoom}, ${Math.round(1440 / opened.zoom / 176)} columns across`);
 
   // a flick glides and stops. Each event waits for a frame, and without a GPU a large frame is so long that the
   // pointer would look stopped before it let go: the flick is made on a smaller window.
@@ -346,7 +434,8 @@ const started = Date.now();
   await page.mouse.move(bare.x - 60, bare.y);
   await h.frames(1);
   const followed = await h.view();
-  check(
+  await check(
+    page,
     Math.abs(followed.scrollX - before.scrollX - 60 / before.zoom) < 1.5,
     'the view follows the pointer exactly',
     `${(followed.scrollX - before.scrollX).toFixed(1)} world px for 60 screen px at ${before.zoom}x`,
@@ -376,7 +465,8 @@ const started = Date.now();
   const released = await h.view();
   await h.frames(3);
   const gliding = await h.view();
-  check(
+  await check(
+    page,
     gliding.scrollX > released.scrollX + 1,
     'a flick glides on',
     `${released.scrollX.toFixed(0)} to ${gliding.scrollX.toFixed(0)}`,
@@ -384,7 +474,8 @@ const started = Date.now();
   await h.settle();
   const rest = await h.view();
   await page.waitForTimeout(200);
-  check(
+  await check(
+    page,
     (await h.view()).scrollX === rest.scrollX,
     'and comes to a stop',
     `${rest.scrollX.toFixed(0)}`,
@@ -414,7 +505,8 @@ const started = Date.now();
   await page.mouse.up();
   await h.settle();
   const back = await h.view();
-  check(
+  await check(
+    page,
     pulled.scrollX < left - 5 &&
       pulled.scrollX > left - 95 / pulled.zoom &&
       Math.abs(back.scrollX - left) < 1,
@@ -456,13 +548,15 @@ const started = Date.now();
   const z1 = await world();
   const steps = (await h.feel()).steps;
   const between = new Set(zooms.filter((z) => z > z0.zoom && z < z1.zoom)).size;
-  check(
+  await check(
+    page,
     z1.zoom > z0.zoom && between >= 2,
     'a notch of the wheel zooms smoothly',
     `${z0.zoom} to ${z1.zoom} through ${between} values`,
   );
-  check(steps.includes(z1.zoom), 'and settles on a crisp step', String(z1.zoom));
-  check(
+  await check(page, steps.includes(z1.zoom), 'and settles on a crisp step', String(z1.zoom));
+  await check(
+    page,
     Math.hypot(z1.x - z0.x, z1.y - z0.y) < 3,
     'towards the pointer',
     `moved ${Math.hypot(z1.x - z0.x, z1.y - z0.y).toFixed(2)} world px`,
@@ -472,7 +566,8 @@ const started = Date.now();
   await h.wheel(30, 12);
   await h.frames(2);
   const t1 = await h.view();
-  check(
+  await check(
+    page,
     t1.zoom === t0.zoom && t1.scrollX > t0.scrollX,
     'a trackpad scroll pans',
     `${(t1.scrollX - t0.scrollX).toFixed(1)}, zoom ${t1.zoom}`,
@@ -483,7 +578,8 @@ const started = Date.now();
   await h.wheel(0, 12);
   await page.keyboard.up('Control');
   await h.settle();
-  check(
+  await check(
+    page,
     (await h.view()).zoom < t1.zoom,
     'a trackpad pinch zooms',
     `${t1.zoom} to ${(await h.view()).zoom}`,
@@ -497,27 +593,23 @@ const started = Date.now();
   const worker = await h.person();
   await page.mouse.move(worker.x, worker.y);
   await h.frames(3);
-  check((await cursor()) === 'grab', 'hovering a person shows the grab cursor', await cursor());
-  check((await h.feel()).hover !== null, 'and a card');
+  await check(
+    page,
+    (await cursor()) === 'grab',
+    'hovering a person shows the grab cursor',
+    await cursor(),
+  );
+  await check(page, (await h.feel()).hover !== null, 'and a card');
   await shot(page, 'desk-hover');
-  const roomSpot = await h.g(() => {
-    const c = window.__colony;
-    for (const r of c.state.rooms) {
-      const p = c.roomPoint(r.id);
-      if (
-        p.x > 60 &&
-        p.x < 1000 &&
-        p.y > 200 &&
-        p.y < 700 &&
-        c.scene.hitTest(p.x, p.y)?.kind === 'room'
-      )
-        return { id: r.id, ...p };
-    }
-    return null;
-  });
+  const roomSpot = await h.emptyRoom((q) => q.x < 1000 && q.y > 200 && q.y < 700);
   await page.mouse.move(roomSpot.x, roomSpot.y);
   await h.frames(3);
-  check((await cursor()) === 'pointer', 'hovering a room shows the hand', await cursor());
+  await check(
+    page,
+    (await cursor()) === 'pointer',
+    'hovering a room shows the hand',
+    await cursor(),
+  );
   await shot(page, 'desk-hover-room');
 
   // carry: picked up on the first movement, dropped to assign
@@ -552,12 +644,13 @@ const started = Date.now();
   await h.frames(1);
   // (the crew walk about: whoever was under the pointer at the press is the one in the hand)
   const carried = (await h.feel()).carrying;
-  check(carried !== null, 'a person is picked up on the first drag movement', '5 px');
+  await check(page, carried !== null, 'a person is picked up on the first drag movement', '5 px');
   who.id = carried ?? who.id;
-  check((await cursor()) === 'grabbing', 'with the grabbing cursor');
+  await check(page, (await cursor()) === 'grabbing', 'with the grabbing cursor');
   await h.frames(2);
   const offers = (await h.feel()).offers;
-  check(
+  await check(
+    page,
     offers.length > 0 && offers.every((o) => o.label),
     'every room that takes them lights with what they add',
     offers
@@ -574,9 +667,14 @@ const started = Date.now();
     await page.mouse.up();
     await page.waitForTimeout(100);
     const now = (await h.state()).colonists.find((c) => c.id === who.id).roomId;
-    check(now === target.id, 'the drop assigns them', `${who.id} into ${target.id}, now in ${now}`);
+    await check(
+      page,
+      now === target.id,
+      'the drop assigns them',
+      `${who.id} into ${target.id}, now in ${now}`,
+    );
   } else {
-    check(false, 'a room with a free post is on screen for the drop');
+    await check(page, false, 'a room with a free post is on screen for the drop');
     await page.mouse.up();
   }
   await page.waitForTimeout(900);
@@ -628,7 +726,8 @@ const started = Date.now();
     await page.mouse.up();
     await page.waitForTimeout(100);
     const is = await crew();
-    check(
+    await check(
+      page,
       is.includes(full.id) &&
         is.length === was.length &&
         was.filter((id) => !is.includes(id)).length === 1,
@@ -636,7 +735,7 @@ const started = Date.now();
       `${was.length} posts`,
     );
   } else {
-    check(false, 'a full room is on screen for the swap', `${swaps.length} offered`);
+    await check(page, false, 'a full room is on screen for the swap', `${swaps.length} offered`);
     await page.mouse.up();
   }
 
@@ -644,22 +743,7 @@ const started = Date.now();
   await calm(page);
   await h.home();
   const still = await h.roomPoints();
-  const click = await h.g(() => {
-    const c = window.__colony;
-    for (const r of c.state.rooms) {
-      const p = c.roomPoint(r.id);
-      if (
-        p.x > 60 &&
-        p.x < 900 &&
-        p.y > 250 &&
-        p.y < 700 &&
-        c.scene.hitTest(p.x, p.y)?.kind === 'room' &&
-        r.tray < 1
-      )
-        return p;
-    }
-    return null;
-  });
+  const click = await h.emptyRoom((q) => q.x < 900 && q.y > 250 && q.y < 700 && q.tray < 1);
   await page.mouse.click(click.x, click.y);
   await page.waitForTimeout(350);
   const panel = await h.g(() => ({
@@ -668,7 +752,8 @@ const started = Date.now();
   }));
   const after = await h.roomPoints();
   const worst = Math.max(...still.map((r, i) => Math.hypot(r.x - after[i].x, r.y - after[i].y)));
-  check(
+  await check(
+    page,
     panel.sel?.kind === 'room' && panel.cover.right > 300 && worst < 0.01,
     'opening a panel moves no room',
     `selected ${JSON.stringify(panel.sel)}, cover ${panel.cover.right}px, moved ${worst.toFixed(2)}px`,
@@ -676,7 +761,11 @@ const started = Date.now();
   await shot(page, 'desk-panel');
   await page.mouse.click(700, 400, { button: 'right' });
   await page.waitForTimeout(200);
-  check((await h.g(() => window.__colony.selection)) === null, 'a right click closes the panel');
+  await check(
+    page,
+    (await h.g(() => window.__colony.selection)) === null,
+    'a right click closes the panel',
+  );
 
   // select a person, right click a room: they are sent
   await calm(page);
@@ -696,7 +785,8 @@ const started = Date.now();
   for (const id of posts) if ((dest = await h.roomSpot(id))) break;
   await page.mouse.click(dest.x, dest.y, { button: 'right' });
   await page.waitForTimeout(250);
-  check(
+  await check(
+    page,
     (await h.state()).colonists.find((c) => c.id === send.id).roomId === dest.id,
     'select a person, right click a room: they go there',
   );
@@ -729,7 +819,8 @@ const started = Date.now();
   await page.waitForTimeout(250);
   // (what the store has no room for stays in the tray)
   const full1 = await trayOf(first.id);
-  check(
+  await check(
+    page,
     full1 < full0 - 1 && (await h.g(() => window.__colony.selection)) === null,
     'one tap on a room with a full tray collects it, no panel',
     `${full0.toFixed(0)} to ${full1.toFixed(0)}`,
@@ -758,14 +849,29 @@ const started = Date.now();
     }
     await page.mouse.up();
     await page.waitForTimeout(150);
-    let left = 0;
-    for (const id of rest2) if ((await trayOf(id)) >= 1) left++;
-    check(
-      left === 0 && (await h.view()).scrollX === view.scrollX,
+    const unswept = [];
+    for (const id of rest2) {
+      const tray = await trayOf(id);
+      if (tray >= 1) unswept.push(`${id} ${tray.toFixed(1)}`);
+    }
+    await check(
+      page,
+      unswept.length === 0 && (await h.view()).scrollX === view.scrollX,
       'a drag across full trays collects them all',
-      `${rest2.length} trays, the view stayed`,
+      `${rest2.length} trays, the view stayed; left: ${unswept.join(', ') || 'none'}`,
     );
-  } else check(false, 'two tray rooms are on screen', String(trayRooms.length));
+  } else await check(page, false, 'two tray rooms are on screen', String(trayRooms.length));
+
+  await browser.close();
+}
+
+// --- desktop: the keys, the pan and the whole ship ---------------------------------------------------------
+async function keys() {
+  const { browser, page, press } = await open({ width: 1440, height: 900 }, false);
+  const h = helpers(page);
+  await readCards(page, press);
+  await calm(page);
+  await h.settle();
 
   // the keys
   await calm(page);
@@ -783,7 +889,8 @@ const started = Date.now();
   await page.waitForTimeout(150);
   const coasted = await h.view();
   await h.settle();
-  check(
+  await check(
+    page,
     rolling.scrollX > home.scrollX && coasted.scrollX > rolling.scrollX,
     'D pans with a run-up and a glide',
     `${home.scrollX.toFixed(0)}, ${rolling.scrollX.toFixed(0)}, ${coasted.scrollX.toFixed(0)}`,
@@ -798,7 +905,7 @@ const started = Date.now();
     await page.waitForTimeout(300);
     await page.keyboard.up(key);
     await h.settle();
-    check(sign * ((await h.view())[axis] - was[axis]) > 0, `${key.toUpperCase()} pans`);
+    await check(page, sign * ((await h.view())[axis] - was[axis]) > 0, `${key.toUpperCase()} pans`);
   }
   for (const [out, inn] of [
     ['q', 'e'],
@@ -811,28 +918,34 @@ const started = Date.now();
     const up = (await h.view()).zoom;
     await page.keyboard.press(out);
     await h.settle();
-    check(up > z && (await h.view()).zoom === z, `${inn} zooms in and ${out} out`, `${z} ${up}`);
+    await check(
+      page,
+      up > z && (await h.view()).zoom === z,
+      `${inn} zooms in and ${out} out`,
+      `${z} ${up}`,
+    );
   }
   for (const key of ['f', 'Home']) {
     await page.keyboard.press('e');
     await h.settle();
     await page.keyboard.press(key);
     await h.settle();
-    check((await h.view()).zoom === home.zoom, `${key} frames the ship`);
+    await check(page, (await h.view()).zoom === home.zoom, `${key} frames the ship`);
   }
   await calm(page);
   await page.keyboard.press('b');
   await h.frames(2);
-  check((await h.feel()).buildOpen, 'B opens Build');
+  await check(page, (await h.feel()).buildOpen, 'B opens Build');
   await page.keyboard.press('b');
   await h.frames(2);
-  check(!(await h.feel()).buildOpen, 'B closes it');
+  await check(page, !(await h.feel()).buildOpen, 'B closes it');
   await calm(page);
   await fillTrays(page, ['hydroponics'], 20);
   await h.frames(2);
   await page.keyboard.press('c');
   await page.waitForTimeout(200);
-  check(
+  await check(
+    page,
     (await h.state()).rooms.every((r) => r.type !== 'hydroponics' || r.tray < 10),
     'C collects all',
   );
@@ -844,18 +957,23 @@ const started = Date.now();
   ]) {
     await page.keyboard.press(key);
     await page.waitForTimeout(key === '2' ? 1500 : 500);
-    check((await h.g(() => window.__colony.tab)) === tab, `${key} opens the ${tab} tab`);
+    await check(
+      page,
+      (await h.g(() => window.__colony.tab)) === tab,
+      `${key} opens the ${tab} tab`,
+    );
   }
   await page.keyboard.press('5');
   await page.waitForTimeout(400);
-  check((await h.feel()).dialog, '5 opens the Ship sheet');
+  await check(page, (await h.feel()).dialog, '5 opens the Ship sheet');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   await calm(page);
   await page.keyboard.press(' ');
   await h.settle();
   const jumped = await h.g(() => window.__colony.selection);
-  check(
+  await check(
+    page,
     jumped?.kind === 'colonist',
     'Space jumps to an idle person when nothing is worse',
     JSON.stringify(jumped),
@@ -865,17 +983,18 @@ const started = Date.now();
   await fillTrays(page, ['hydroponics']);
   await page.keyboard.press(' ');
   await h.settle();
-  check(
+  await check(
+    page,
     (await h.g(() => window.__colony.selection)) === null,
     'a full tray comes before them, shown not opened',
   );
   await page.keyboard.press('?');
   await h.frames(3);
-  check((await h.feel()).keys, '? lists the keys');
+  await check(page, (await h.feel()).keys, '? lists the keys');
   await shot(page, 'desk-keys');
   await page.keyboard.press('Escape');
   await h.frames(2);
-  check(!(await h.feel()).keys, 'Esc closes the list');
+  await check(page, !(await h.feel()).keys, 'Esc closes the list');
 
   // nothing fires while a dialog is open
   await calm(page);
@@ -896,7 +1015,8 @@ const started = Date.now();
     feel: window.__colony.feel(),
     sel: window.__colony.selection,
   }));
-  check(
+  await check(
+    page,
     JSON.stringify(now.v) === JSON.stringify(held.v) &&
       now.tab === held.tab &&
       !now.feel.buildOpen &&
@@ -908,7 +1028,7 @@ const started = Date.now();
 
   // frame times during a pan
   await page.waitForTimeout(300);
-  console.log(
+  say(
     '    desktop pan:',
     await frameTimes(page, async () => {
       await page.mouse.move(700, 600);
@@ -920,12 +1040,12 @@ const started = Date.now();
     }),
   );
   await wholeShip(page, h, 'desk', (x, y) => page.mouse.click(x, y));
-  await context.close();
+  await browser.close();
 }
 
 // --- phone: touch -------------------------------------------------------------------------------------------
-{
-  const { context, page, press } = await open({ width: 390, height: 844 }, true);
+async function phone() {
+  const { browser, context, page, press } = await open({ width: 390, height: 844 }, true);
   const h = helpers(page);
   await shot(page, 'phone-story');
   await readCards(page, press);
@@ -960,11 +1080,15 @@ const started = Date.now();
     await touch('touchStart', [who]);
     await touch('touchMove', [{ x: who.x + 12, y: who.y - 4 }]);
     await h.frames(3);
-    check((await h.feel()).carrying === who.id, 'touch: a person is picked up on the first drag');
+    await check(
+      page,
+      (await h.feel()).carrying === who.id,
+      'touch: a person is picked up on the first drag',
+    );
     await shot(page, 'phone-carry');
     await touch('touchEnd', []);
     await page.waitForTimeout(400);
-  } else check(false, 'touch: a person is on screen');
+  } else await check(page, false, 'touch: a person is on screen');
 
   await h.g(
     () => ((window.__colony.scene.cam.view.scrollX = 500), window.__colony.scene.applyView()),
@@ -993,7 +1117,8 @@ const started = Date.now();
   const v1 = await h.view();
   await h.frames(3);
   const v2 = await h.view();
-  check(
+  await check(
+    page,
     v1.scrollX > v0.scrollX && v2.scrollX > v1.scrollX,
     'touch: a flick pans and glides',
     `${v0.scrollX.toFixed(0)}, ${v1.scrollX.toFixed(0)}, ${v2.scrollX.toFixed(0)}`,
@@ -1017,7 +1142,8 @@ const started = Date.now();
   await touch('touchEnd', []);
   await h.settle();
   const z1 = (await h.view()).zoom;
-  check(
+  await check(
+    page,
     pinched > z0 && (await h.feel()).steps.includes(z1),
     'touch: a pinch zooms continuously and settles on a step',
     `${z0}, ${pinched.toFixed(3)} held, ${z1}`,
@@ -1045,18 +1171,19 @@ const started = Date.now();
     await page.waitForTimeout(400);
     const is = await h.roomPoints();
     const worst = Math.max(...was.map((r, i) => Math.hypot(r.x - is[i].x, r.y - is[i].y)));
-    check(
+    await check(
+      page,
       (await h.g(() => window.__colony.selection))?.kind === 'room' && worst < 0.01,
       'touch: the bottom sheet moves no room',
       `${worst.toFixed(2)}px`,
     );
     await shot(page, 'phone-panel');
-  } else check(false, 'touch: a room is on screen to tap');
+  } else await check(page, false, 'touch: a room is on screen to tap');
   await calm(page);
   await h.frames(3);
   const hover = await h.g(() => window.__colony.feel().hover);
-  check(hover === null, 'touch: no hover card');
-  console.log(
+  await check(page, hover === null, 'touch: no hover card');
+  say(
     '    phone pan:',
     await frameTimes(page, async () => {
       await touch('touchStart', [{ x: 200, y: bare.y }]);
@@ -1067,11 +1194,32 @@ const started = Date.now();
     }),
   );
   await wholeShip(page, h, 'phone', (x, y) => page.touchscreen.tap(x, y));
-  await context.close();
+  await browser.close();
 }
 
-await browser.close();
-check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
+/** Play one part and keep its lines; a part that throws is a failure, shown with its screen, and the others run. */
+async function run(part) {
+  const store = { lines: [], page: null };
+  await output.run(store, async () => {
+    try {
+      await part();
+    } catch (e) {
+      await check(store.page, false, `the ${part.name} part ran to its end`, e.stack);
+    }
+  });
+  return store.lines;
+}
+
+// two at once, no more
+const [first, second] = await Promise.all([
+  run(pointer),
+  run(keys).then(async (lines) => [...lines, ...(await run(phone))]),
+]);
+for (const line of [...first, ...second]) console.log(line);
+await output.run({ lines: [], page: null }, async () => {
+  await check(null, errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
+  console.log(output.getStore().lines[0]);
+});
 console.log(
   `${failed ? `${failed} FAILED` : 'all passed'} in ${Math.round((Date.now() - started) / 1000)} s`,
 );

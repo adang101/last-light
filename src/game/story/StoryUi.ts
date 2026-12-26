@@ -57,6 +57,8 @@ export interface StoryHost {
   closeOthers(): void;
   /** Something else covers the screen (a battle is starting, the after-action sheet), so a card must wait. */
   busy(): boolean;
+  /** The player's hand is on the ship (a drag or a carry): what would come up over it waits. */
+  handOn(): boolean;
   /** Any other sheet, list or mode is open: the chips would sit on top of it. */
   sheetOpen(): boolean;
   /** Show an act's ending; absent: the latest finished one. */
@@ -521,7 +523,7 @@ export class StoryUi {
 
   // --- the director ------------------------------------------------------------------------------------------
   private direct(): void {
-    if (this.card || this.host.busy()) return;
+    if (this.card || this.host.busy() || this.host.handOn()) return;
     const s = this.host.state;
     const card = nextCard(s, (id) => this.memory.has(id));
     if (card) {

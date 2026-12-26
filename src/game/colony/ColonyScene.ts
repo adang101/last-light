@@ -3144,6 +3144,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (scene.missionUi.afterOpen) scene.missionUi.closeAfter(); // two sheets never share the bottom
       },
       busy: () => scene.starting || !scene.ready,
+      handOn: () => !!scene.shipInput?.inHand,
       sheetOpen: () => scene.otherSheetKey() !== '' || scene.missionUi.afterOpen || scene.crowded(),
       openEnding: (act) => {
         const view = campaignView(scene.state);
