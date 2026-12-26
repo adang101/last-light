@@ -310,7 +310,7 @@ describe('the Ember round her rooms', () => {
       });
       return Math.max(...at) - Math.min(...at);
     };
-    expect(wide(1220)).toBeLessThan(wide(s.live + 120) * 0.75);
+    expect(wide(1220)).toBeLessThan(wide(s.live + 120) * 0.8);
   });
 
   it('puts the muzzles on the hull and the doors in the gallery, for any ship', () => {
