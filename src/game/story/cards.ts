@@ -6,7 +6,7 @@
  *  0  The Last Burn: the Ember over Eden's limb, the Vigil above, three lances striking at once.
  *  1  First Light: dawn over the canyon, the shuttle settling on the first hex.
  *  2  Eyes Out: dusk in the canyon, the squad's lamps finding the escape pod's blinker.
- *  3  Scrap and Steel: the broken lander on a ridge under smoke, Aegis drones keeping watch.
+ *  3  Scrap and Steel: the old lander on its ridge, drifted over with ash, Aegis drones keeping watch.
  *  4  The Canyon Mouth: the Sentinel line across the gap, the spire's red eye, the squad behind cover.
  *  5  Hold the Landfall: night, the base lit and walled, flares and tracers, the Aegis coming down.
  */
@@ -403,7 +403,7 @@ function scrapAndSteel(g: Ctx): void {
     24,
     (t) => Math.sin(t * Math.PI) ** 0.7 * 40,
   );
-  // The lander: two broken hull halves, a torn wing, fire and a smoke column.
+  // The lander: two broken hull halves and a torn wing. It fell years ago: cold, rusted, and half under the ash.
   g.fillStyle = rgba(0x6a7480);
   g.beginPath();
   g.moveTo(110, 276);
@@ -430,14 +430,48 @@ function scrapAndSteel(g: Ctx): void {
   g.fill();
   g.fillStyle = rgba(UTSC.orange, 0.9);
   g.fillRect(130, 252, 30, 3);
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = rgba(0x4a4440, 0.32 - i * 0.03);
+  // Rust run down from every seam, and holes the weather has been through.
+  for (let i = 0; i < 11; i++) {
+    const x = 122 + r() * 122;
+    if (x > 178 && x < 206) continue;
+    g.fillStyle = rgba(0x5a3222, 0.55);
+    g.fillRect(x, 250 + r() * 8, 1.5 + r() * 2, 10 + r() * 14);
+  }
+  g.fillStyle = rgba(0x14100f);
+  for (const [x, y, w] of [
+    [146, 260, 13],
+    [168, 256, 7],
+    [222, 262, 11],
+  ] as const)
+    g.fillRect(x, y, w, 6);
+  // The ash: laid along whatever faces up, and drifted against the hull on the side the wind comes from.
+  g.fillStyle = rgba(0xa39a90);
+  for (const [x0, y0, x1, y1] of [
+    [122, 244, 179, 240],
+    [203, 250, 251, 258],
+    [184, 200, 197, 204],
+  ] as const) {
     g.beginPath();
-    g.arc(190 + i * 8, 236 - i * 26, 12 + i * 5, 0, Math.PI * 2);
+    g.moveTo(x0, y0 + 2.5);
+    g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 - 5, x1, y1 + 2.5);
+    g.closePath();
     g.fill();
   }
-  glow(g, 190, 262, 34, 0xff7a3a, 0.8);
-  glow(g, 190, 264, 8, 0xffe0a0, 1);
+  for (const [x, w, h, c] of [
+    [128, 74, 20, 0x6e655e],
+    [214, 70, 17, 0x6e655e],
+    [112, 52, 13, 0x8d847b],
+    [198, 48, 12, 0x8d847b],
+    [168, 80, 9, 0x8d847b],
+  ] as const) {
+    g.fillStyle = rgba(c);
+    g.beginPath();
+    g.moveTo(x - w, 288);
+    g.quadraticCurveTo(x - w * 0.3, 284, x - w * 0.12, 284 - h);
+    g.quadraticCurveTo(x + w * 0.2, 280, x + w * 0.8, 290);
+    g.closePath();
+    g.fill();
+  }
   // The Aegis guard: drones keeping watch, a warden's silhouette on the ridge.
   drone(g, 96, 196, 7);
   drone(g, 268, 214, 6);

@@ -37,7 +37,7 @@ import { AEGIS_HARRIER } from './harrier';
 import { JUMP_FRAMES, jumpFrame } from './jump';
 import { PALE_CUTTER } from './paleCutter';
 import { ROOM_LOOKS, roomArt, type EnemyRoomKind, type RoomLook, type RoomSpot } from './rooms';
-import { SCREEN_FRAMES, screenLayer, type ScreenKind } from './screens';
+import { FLARE_FRAMES, SCREEN_FRAMES, screenFlare, screenLayer, type ScreenKind } from './screens';
 import {
   CLAMP_LOOKS,
   LAMP_LOOKS,
@@ -53,7 +53,15 @@ import {
 } from './slip';
 import { AEGIS_VIGIL } from './vigil';
 import { KINDLING_POSES, WING, kindlingSprite, type KindlingPose } from './wing';
-import { EDEN_STAGES, FALL_STAGES, OUTER_STATIONS, edenReveal, steadfastBelow } from './worlds';
+import {
+  EDEN_STAGES,
+  FALL_STAGES,
+  OUTER_STATIONS,
+  TOWN_BAND_COUNT,
+  edenReveal,
+  steadfastBelow,
+  steadfastTowns,
+} from './worlds';
 
 export * from './cards';
 export * from './emberHull';
@@ -96,6 +104,8 @@ export const shipbattleKeys = {
   fx: (name: FxName, frame: number) => `shipbattle.fx.${name}:${frame}`,
   screen: (kind: ScreenKind, h: number, frame: number, layer: number) =>
     `shipbattle.screen.${kind}.${h}.${frame}.${layer}`,
+  /** Where a layer is struck. */
+  flare: (kind: ScreenKind, frame: number) => `shipbattle.flare.${kind}.${frame}`,
   kindling: (i: number, pose: KindlingPose, facing: 1 | -1 = 1) =>
     `shipbattle.kindling.${i}.${pose}.${side(facing)}`,
   jump: (frame: number) => `shipbattle.jump.${frame}`,
@@ -110,6 +120,8 @@ export const shipbattleKeys = {
   /** `pale` in tenths. */
   steadfast: (stage: number, stations: number, pale = 0) =>
     `shipbattle.world.steadfast.${stage}.${stations}.${pale}`,
+  /** The lamps of one band of towns, over `steadfast(4, ..)`; 0 is the coast. */
+  towns: (band: number) => `shipbattle.world.towns.${band}`,
   eden: (stage: number, lights = 0) => `shipbattle.world.eden.${stage}.${lights}`,
   card: (id: CardId) => `shipbattle.card.${id}`,
   icon: (id: BattleIconId, size: BattleIconSize) => `shipbattle.icon.${id}.${size}`,
@@ -200,6 +212,10 @@ export function shipbattleArt(key: string): PixelBuffer | null {
         ? screenLayer(a as ScreenKind, h, f, l)
         : null;
     }
+    case 'flare': {
+      const f = whole(b, FLARE_FRAMES - 1);
+      return (a === 'lattice' || a === 'skin') && f !== null ? screenFlare(a, f) : null;
+    }
     case 'kindling': {
       const i = whole(a, WING - 1);
       return i !== null &&
@@ -219,6 +235,10 @@ export function shipbattleArt(key: string): PixelBuffer | null {
         const s = whole(b, EDEN_STAGES - 1);
         const l = whole(c, 31);
         return s === null || l === null ? null : edenReveal({ stage: s, lights: l });
+      }
+      if (a === 'towns') {
+        const band = whole(b, TOWN_BAND_COUNT - 1);
+        return band === null ? null : steadfastTowns(band);
       }
       const s = whole(b, FALL_STAGES - 1);
       const n = whole(c, OUTER_STATIONS);
@@ -303,6 +323,7 @@ export function battleKeys(o: BattleArtNeed): string[] {
     ...range(o.flak).flatMap((l) =>
       range(SCREEN_FRAMES).map((f) => K.screen('flak', o.layerHeight, f, l)),
     ),
+    ...range(FLARE_FRAMES).map((f) => K.flare(enemyScreen(o.enemy), f)),
     ...range(o.screen).flatMap((l) =>
       range(SCREEN_FRAMES).map((f) => K.screen(enemyScreen(o.enemy), o.layerHeight, f, l)),
     ),

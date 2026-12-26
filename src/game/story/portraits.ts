@@ -3,7 +3,7 @@
  * close (a head-and-shoulders crop of the colony figure in front-3/4), so they read as the same world as the
  * crew in the vault; each has a look of their own (bible: "The story"):
  *
- *  - Sgt. Kestrel Hale: the first Cinder. Close-cropped hair, a square jaw, a plate carrier over olive
+ *  - Sgt. Kestrel Hale: the first Cinder. Brown hair pinned up tight, a plate carrier over olive
  *    fatigues, a comms headset and the squad-blue armband.
  *  - Cmdr. Adaeze Okafor-Reyes: the executive officer. Hair in a long braid, going grey, a navy
  *    duty jacket with gold trim.
@@ -52,12 +52,12 @@ export const CAST_SPECS: Readonly<Record<Exclude<StoryCast, 'wren'>, ChibiSpec>>
     ...BASE,
     skin: 0xc48c62,
     build: 'sturdy',
-    jaw: 'square',
+    jaw: 'soft',
     eyes: 'narrow',
     eyeColor: 0x3a5a3a,
-    brows: 'thick',
+    brows: 'thin',
     nose: 'long',
-    hair: 'buzz',
+    hair: 'bun',
     hairColor: HAIR_COLORS.darkBrown,
     outfit: {
       base: 'tee',

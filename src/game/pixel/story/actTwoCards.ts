@@ -10,11 +10,11 @@
  *   chapter8     Glass and Ash: Takeda's camp among the shards, and one patch of green
  *   chapter9     The Long Convoy: the crawlers crossing the basin at evening, watched from the ridge
  *   plough       The Plough arrives
- *   sweep        Wren hears it: the sweep passing Harrow's limb
+ *   sweep        Wren hears it: the sweep passing Harrow's limb, seen by the stars it hides
  *   wreck        The probe's choice: the cutter's light on one side, the spade on the other
  *   drop         Hale's first drop: the pod open, the Cinders out
  *   boarding     The first boarding: a Skiff clamped to the Ember's hull
- *   cliffhanger  (ending) the sweep over Harrow itself, every construct still, the ash lit from under
+ *   cliffhanger  (ending) the sweep over Harrow itself, every construct still
  *   tbc          (ending) The Long Dark: one small ship, and what turns to look
  *
  * DOM-free and deterministic. No picture carries words.
@@ -278,31 +278,39 @@ export function cone(
   }
 }
 
-/** The Pale's sweep: a bright bile thread with a curtain hanging from it that thins as it falls. */
+/** A sky thick with stars, a pale road of them across it: what the Pale go by in front of. */
+function starSea(b: PixelBuffer, maxY: number, s: number, road: (x: number) => number): void {
+  for (let y = 0; y < maxY; y++)
+    for (let x = 0; x < b.w; x++) {
+      const d = Math.abs(y - road(x) + (noise(x, 19, s) - 0.5) * 26) / 46;
+      const thick = Math.max(0, 1 - d);
+      if (thick > 0.25 && (x + y) % 2 === 0 && hash(x >> 1, y >> 1, s + 3) < thick)
+        b.set(x, y, tn(SPACE, thick > 0.6 ? 3 : 2));
+      const q = hash(x, y, s + 5);
+      const many = 0.014 + thick * 0.07;
+      if (q < many) b.set(x, y, tn(STAR, q < many * 0.12 ? 2 : q < many * 0.45 ? 1 : 0));
+    }
+}
+/**
+ * The Pale's sweep: a long line of small dead probes, coasting. They give no light: what shows is a band across the stars
+ * where there are none, ragged at its edges, with here and there a star still between two of them.
+ */
 export function sweepBand(
   b: PixelBuffer,
   at: (x: number) => number,
-  fall: number,
+  wide: number,
   s: number,
-  x0 = 0,
-  x1 = b.w,
 ): void {
-  for (let x = x0; x < x1; x++) {
-    const y = Math.round(at(x));
-    const len = fall * (0.45 + 0.55 * noise(x, 5, s)) * (0.7 + 0.3 * noise(x, 23, s + 1));
-    for (let j = 1; j < len; j++) {
-      const k = j / len;
-      if (k > 0.35 && (x + (j >> 2)) % 2) continue;
-      if (k > 0.7 && (x + j) % 3) continue;
-      b.set(
-        x,
-        y + j,
-        k < 0.12 ? tn(BILE, 3) : k < 0.4 ? tn(BILE, 2) : k < 0.72 ? tn(BILE, 1) : tn(BILE, 0),
-      );
-    }
-    b.set(x, y, tn(BILE, BILE.length - 1));
-    if (hash(x, 1, s) < 0.5) b.set(x, y - 1, tn(BILE, 3));
-    if (hash(x, 2, s) < 0.18) b.set(x, y - 2 - Math.floor(hash(x, 3, s) * 4), tn(BILE, 1));
+  for (let x = 0; x < b.w; x++) {
+    const mid = at(x);
+    // probe by probe: each a thicker place in the line
+    const bead = 1 - Math.abs(((x + 400) % 23) / 11.5 - 1);
+    const knot = Math.min(9, wide * 0.26) * bead;
+    const ragged = Math.min(16, wide * 0.24);
+    const up = wide * 0.36 + knot + ragged * noise(x, 7, s);
+    const down = wide * 0.36 + knot + ragged * noise(x, 9, s + 1);
+    for (let y = Math.floor(mid - up); y <= mid + down; y++)
+      if (hash(x, y, s + 2) > 0.004) b.set(x, y, tn(SPACE, 0));
   }
 }
 
@@ -450,9 +458,10 @@ const card = (): PixelBuffer => new Sheet(CARD_PX.w, CARD_PX.h);
 function opening(): PixelBuffer {
   const b = card();
   sky(b, [...NIGHT, tn(VIOLET, 0), tn(FABRIC_NIGHT, 0)], [0, 0.25, 0.5, 0.72, 0.88, 0.96], 138);
-  stars(b, 150, 110, 21);
-  // the sweep, far out and turning away: a thread across the whole sky
-  sweepBand(b, (x) => 30 + ((x - 126) / 11) ** 2 * 0.5, 30, 31);
+  // the sweep, far out: a thread of nothing across the whole sky
+  const line = (x: number): number => 24 + x * 0.17;
+  starSea(b, 128, 21, (x) => line(x) + 6);
+  sweepBand(b, line, 17, 31);
   const e = emberSide(64, { charge: 0 });
   b.blit(e.buf, 14, 74);
   ridge(b, {
@@ -868,7 +877,8 @@ function plough(): PixelBuffer {
 function sweep(): PixelBuffer {
   const b = card();
   sky(b, [...NIGHT.slice(0, 2)], [0, 0.7], 168);
-  stars(b, 190, 168, 81);
+  const line = (x: number): number => 40 + x * 0.3;
+  starSea(b, 168, 81, line);
   // Harrow's night side along the foot, its limb lit
   disc(b, 96, 266, 170, 130, (x, y, k) => {
     if (k > 0.985) return tn(VISOR, 3);
@@ -877,7 +887,7 @@ function sweep(): PixelBuffer {
     return k > 0.9 ? tn(PLANET, n < 0.5 ? 1 : 2) : tn(PLANET, n < 0.62 ? 0 : 1);
   });
   // it goes by beyond the limb, and does not turn
-  sweepBand(b, (x) => 52 + (x - 40) * 0.32 + Math.sin(x * 0.05) * 5, 64, 87);
+  sweepBand(b, line, 40, 87);
   const e = emberSide(70, { charge: 0 });
   b.blit(e.buf, 92, 128);
   // her listening rings round the ship
@@ -1079,26 +1089,21 @@ function boarding(): PixelBuffer {
 function cliffhanger(): PixelBuffer {
   const b = new Sheet(ENDING_PX.w, ENDING_PX.h);
   const hz = 296;
-  sky(
-    b,
-    [tn(SPACE, 0), tn(SPACE, 1), tn(SPACE, 2), tn(GLASS, 2), tn(BILE, 0)],
-    [0, 0.4, 0.66, 0.86, 0.96],
-    hz,
-  );
-  stars(b, 130, 150, 141);
-  // over the world itself now: the curtain comes down to the ridge, the whole width of the sky
-  sweepBand(b, (x) => 176 + ((x - 70) / 13) ** 2 * 0.4 + Math.sin(x * 0.08) * 3, 122, 143);
+  sky(b, [tn(SPACE, 0), tn(SPACE, 1), tn(SPACE, 2), tn(SPACE, 3)], [0, 0.4, 0.72, 0.93], hz);
+  // over the world itself now: a third of the sky has no stars in it
+  starSea(b, hz, 141, (x) => 196 + x * 0.16);
+  sweepBand(b, (x) => 190 + x * 0.16, 118, 143);
   ridge(b, {
     y: hz + 2,
     amp: 30,
     cell: 41,
     s: 145,
-    rim: tn(BILE, 2),
+    rim: tn(STAR, 0),
     body: tn(GLASS, 0),
     fleck: tn(GLASS, 1),
     foot: hz + 14,
   });
-  // the ash, dune behind dune, every crest lit
+  // the ash, dune behind dune, its crests in what starlight is left
   for (let y = hz + 2; y < b.h; y++)
     for (let x = 0; x < b.w; x++) {
       const z = (y - hz) / (b.h - hz);
@@ -1106,11 +1111,11 @@ function cliffhanger(): PixelBuffer {
       b.set(
         x,
         y,
-        w > 0.93 ? tn(BILE, 1) : w > 0.6 ? tn(ROCK, 2) : w > -0.3 ? tn(ROCK, 1) : tn(ROCK, 0),
+        w > 0.93 ? tn(ROCK, 3) : w > 0.6 ? tn(ROCK, 2) : w > -0.3 ? tn(ROCK, 1) : tn(ROCK, 0),
       );
     }
   // every construct where it stood, its lights out
-  const still = [tn(VIOLET, 0), tn(PEARL, 0), tn(PEARL, 1), tn(PEARL, 2), tn(BILE, 2)] as const;
+  const still = [tn(VIOLET, 0), tn(PEARL, 0), tn(PEARL, 1), tn(PEARL, 2), tn(PEARL, 3)] as const;
   ploughAt(b, 138, 324, 'idle', still);
   unit(b, 'warden', 34, 330, { tint: still, facing: 1 });
   unit(b, 'sentry', 64, 322, { tint: still, facing: 0 });
@@ -1174,32 +1179,29 @@ function tbc(): PixelBuffer {
     const dy = (y - 196) / 74;
     return dx * dx + dy * dy < 0.8 + noise(Math.atan2(dy, dx) * 40 + 200, 6, 151) * 0.45;
   };
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 1500; i++) {
     const x = Math.floor(hash(i, 1, 153) * b.w);
     const y = Math.floor(hash(i, 2, 153) * b.h);
     if (inside(x, y)) continue;
     const t = hash(i, 3, 153);
     b.set(x, y, tn(STAR, t < 0.08 ? 2 : t < 0.4 ? 1 : 0));
   }
-  for (let y = 0; y < b.h; y++)
-    for (let x = 0; x < b.w; x++)
-      if (inside(x, y) && !inside(x, y - 1) && hash(x, y, 155) < 0.7) b.set(x, y, tn(SINEW, 2));
-  // and it opens its eyes, a few at a time
-  for (let i = 0; i < 26; i++) {
-    const a = hash(i, 1, 157) * Math.PI * 2;
-    const r = Math.sqrt(hash(i, 2, 157)) * 0.78;
-    const x = Math.round(98 + Math.cos(a) * 112 * r);
-    const y = Math.round(200 + Math.sin(a) * 66 * r);
-    const big = hash(i, 3, 157) < 0.3;
-    if (!inside(x, y) || !inside(x + 4, y + 4)) continue;
-    if (big) {
-      b.hline(x - 3, x + 3, y, tn(BILE, 2));
-      b.hline(x - 1, x + 1, y - 1, tn(BILE, 1));
-      b.hline(x - 1, x + 1, y + 1, tn(BILE, 1));
-      b.set(x, y, tn(BILE, BILE.length - 1));
-    } else {
-      b.hline(x - 1, x + 1, y, tn(BILE, 1));
-      b.set(x, y, tn(BILE, 3));
+  // it has no lamps and no eyes: only where the ship's own light reaches is there an edge to it, and it has turned
+  for (let i = 0; i < 9; i++) {
+    const x0 = 34 + i * 17 + hash(i, 1, 157) * 6;
+    const y0 = 236 + hash(i, 2, 157) * 16 - Math.abs(i - 4) * 5;
+    const long = 34 + hash(i, 3, 157) * 26;
+    const to = (98 - x0) * 0.3;
+    for (let j = 0; j < long; j++) {
+      const k = j / long;
+      // a hooked limb, reaching down and in
+      const x = x0 + to * k * k + Math.sin(k * 3.1) * (i < 4 ? -7 : 7);
+      const y = y0 + j;
+      const half = 3.2 * (1 - k) + 0.6;
+      for (let d = -half; d <= half; d++) b.set(Math.round(x + d), Math.round(y), tn(SPACE, 0));
+      const face = i < 4 ? half : -half;
+      if (k > 0.35)
+        b.set(Math.round(x + face), Math.round(y), tn(BONE, k > 0.8 ? 2 : k > 0.6 ? 1 : 0));
     }
   }
   // one ship under it, its lamps lit

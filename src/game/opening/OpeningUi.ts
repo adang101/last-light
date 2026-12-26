@@ -623,7 +623,6 @@ export class OpeningUi {
 const PICTURE: Readonly<Record<string, string>> = {
   clamp: 'pale',
   harrow: 'eden',
-  orbit: 'eden',
 };
 
 function hydro(s: ColonyState): { n: number; max: number } {
