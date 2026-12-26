@@ -1819,7 +1819,7 @@
   "campaign.event.faint_beacon.choice.0": "Send the shuttle (30 Alloys)",
   "campaign.event.faint_beacon.result.0": "The shuttle found one survivor, wedged into a crack in the rock out of the wind. They had slept with the battery against their skin to keep it warm, and they would not give it up until the hatch was shut.",
   "campaign.event.faint_beacon.choice.1": "Note the position",
-  "campaign.event.faint_beacon.result.1": "{wren} marked the ridge on your map. She sent the beacon a short reply on its own channel, so that whoever was wearing it would know they had been heard. It stopped before the end of the watch.",
+  "campaign.event.faint_beacon.result.1": "{wren} marked the ridge on your map. She sent the beacon a short reply on its own channel, so that whoever was wearing it would know they had been heard. An hour later the pulse changed. Somebody was tapping it on and off by hand, to say thank you.",
   "campaign.event.ash_rain.title": "Ash rain",
   "campaign.event.ash_rain.text": "Everybody at the Landfall Base was under a roof with a wet cloth over their mouth, by order of Dr. Takeda, and outside it was raining ash. The wind had lifted it off the canyon floor. It came straight down and made no sound at all. Nobody knew what it was, or what it did to a lung. “It’s probably harmless,” she told them. “I would like to be able to leave out probably before anyone breathes it.”",
   "campaign.event.ash_rain.choice.0": "Shelter and wait",
