@@ -34,6 +34,7 @@ import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import { ensureBattleTexture } from './battleArt';
+import { enemyNameSpot, enemyPlace, type NameSpot } from './enemyNames';
 import { WRECK_MENDED_AT } from '../../data/shipbattle/balance';
 
 const WRECK_AT = WRECK_MENDED_AT / 1000;
@@ -77,8 +78,7 @@ export class EnemyView {
   private knocked = -1;
   private knockFor = 0;
   private dying = -1;
-  private readonly spots: { x: number; y: number }[] = [];
-  private readonly placed: { x: number; y: number; w: number }[] = [];
+  private readonly spots: NameSpot[] = [];
   private bob = { dx: 0, dy: 0 };
 
   constructor(
@@ -90,13 +90,10 @@ export class EnemyView {
   ) {
     this.design = enemyDesign(view.enemy.id);
     const d = this.design;
-    const fit = Math.min(area.w / (d.w + 90), (area.h - 30) / d.h, 1.5);
-    // whole device px per art px when that costs little size
-    const crisp = Math.floor(fit * DPR * 2) / (DPR * 2);
-    this.scale = crisp > fit * 0.86 ? crisp : fit;
-    const k = this.scale;
-    this.ox = Math.round(area.x + (area.w - d.w * k) / 2 + 18 * k);
-    this.oy = Math.round(area.y + (area.h - 30 - d.h * k) / 2 + 8);
+    const place = enemyPlace(d, area, DPR);
+    const k = (this.scale = place.k);
+    this.ox = place.x;
+    this.oy = place.y;
     this.layer = scene.add.container(0, 0);
     this.ship = scene.add.container(this.ox, this.oy).setScale(k);
     this.layer.add(this.ship);
@@ -384,39 +381,17 @@ export class EnemyView {
     });
   }
 
-  /**
-   * Where a room's name hangs: under its opening, else over it, else further down, clear of the names already placed.
-   * Worked out once, with the widths the names have then.
-   */
-  private labelSpot(i: number, w: number, h: number): { x: number; y: number } {
-    const found = this.spots[i];
-    if (found) return found;
-    const r = d_(this.design.rooms, i);
+  /** Where a room's name hangs. Worked out once, with the widths the names have then. */
+  private labelSpot(i: number, w: number, h: number): NameSpot {
     const k = this.scale;
-    const x = this.ox + (r.x + r.w / 2) * k;
-    const under = this.oy + (r.y + r.h) * k + 2;
-    const over = this.oy + r.y * k - h - 2;
-    const a = this.area;
-    // the weapons' numbers have their places first, on the openings' top edges
-    if (this.placed.length === 0) {
-      for (const o of this.design.rooms)
-        this.placed.push({ x: this.ox + (o.x + o.w / 2) * k, y: this.oy + o.y * k - h / 2, w: h });
-    }
-    // under, over, and further off; then the same a little to either side; never off its own ground
-    const rows = [under, over, under + h, over - h, under + h * 2, over - h * 2];
-    const tries = [0, -w * 0.55, w * 0.55, -w, w, -w * 1.6, w * 1.6].flatMap((dx) =>
-      rows.map((y) => ({
-        x: Phaser.Math.Clamp(x + dx, a.x + w / 2, a.x + a.w - w / 2),
-        y: Phaser.Math.Clamp(y, a.y, a.y + a.h - h),
-      })),
-    );
-    const at =
-      tries.find(
-        (c) =>
-        this.placed.every((p) => Math.abs(p.x - c.x) >= (p.w + w) / 2 + 2 || Math.abs(p.y - c.y) >= h), // prettier-ignore
-      ) ?? tries[0]!;
-    this.placed.push({ x: at.x, y: at.y, w });
-    return (this.spots[i] = at);
+    return (this.spots[i] ??= enemyNameSpot(
+      this.design.rooms.map((r) => ({ x: this.ox + r.x * k, y: this.oy + r.y * k, w: r.w * k, h: r.h * k })), // prettier-ignore
+      i,
+      w,
+      h,
+      this.spots.slice(0, i),
+      this.area,
+    ));
   }
 }
 
