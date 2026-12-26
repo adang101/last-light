@@ -426,7 +426,7 @@ export class ShipBattleScene extends Phaser.Scene {
         fontStyle: 'bold',
         color: '#ffffff',
         backgroundColor: '#8c1d12',
-        padding: { x: 8, y: 12 },
+        padding: { x: 8, y: 7 },
       })
       .setResolution(DPR)
       .setVisible(false)
@@ -686,7 +686,8 @@ export class ShipBattleScene extends Phaser.Scene {
       const words = `${arrow} ${roomName({ type: room.type as RoomTypeId })} · ${t(`shipbattle.ui.trouble.${trouble}`)}`;
       if (a.text.text !== words) a.text.setText(words);
       const x = Phaser.Math.Clamp(vp.x + cx - a.text.width / 2, vp.x + 4, vp.x + vp.w - a.text.width - 4); // prettier-ignore
-      const y = Phaser.Math.Clamp(vp.y + cy - a.text.height / 2 + (n - 1) * 6, vp.y + 4, vp.y + vp.h - a.text.height - 4); // prettier-ignore
+      // along the top of the view, in the space over the ship: an arrow must not hide the people under it
+      const y = vp.y + (this.lay.kind === 'desktop' ? 90 : 4) + (n - 1) * (a.text.height + 4);
       a.text.setPosition(x, y).setVisible(true);
     }
     for (; n < this.arrows.length; n++) this.arrows[n]!.text.setVisible(false);
