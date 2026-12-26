@@ -15,7 +15,9 @@ import {
   OPENING_ROOM_FLOOR,
 } from '../../data/campaign/opening';
 import { STORY_START_RATIONS, VIGIL_GRACE_MINUTES, VIGIL_ID } from '../../data/campaign/balance';
-import { GRID_WIDTH, START_ROOMS } from '../../data/colony/balance';
+import { START_ROOMS } from '../../data/colony/balance';
+import { AFT_COLUMNS } from '../../data/colony/shipGrid';
+import { occupied, roomRect } from '../colony/grid';
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import { INJURY_BASE_MINUTES, MAX_RESPONDERS } from '../../data/vault/balance';
 import { MAX_LOG_ACTIONS, MAX_LOG_BYTES } from '../../data/missions/balance';
@@ -467,8 +469,8 @@ function skipSlip(s: ColonyState, op: OpeningState): void {
     const [, layer, , cells] = START_ROOMS.find(
       (r) => r[0] === 'reactor',
     ) as (typeof START_ROOMS)[number];
-    const x = [...Array(GRID_WIDTH).keys()].find(
-      (at) => !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x),
+    const x = [...Array(AFT_COLUMNS - cells + 1).keys()].find(
+      (at) => !occupied(s.rooms, roomRect({ type: 'reactor', layer, x: at, cells })),
     );
     if (x !== undefined) {
       const id = `r${s.nextId++}`;

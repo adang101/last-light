@@ -11,10 +11,9 @@ var SKILL_IDS = [
 ];
 
 // src/data/colony/balance.ts
-var COLONY_VERSION = 14;
+var COLONY_VERSION = 15;
 var EDEN_ACT_TWO_ROOMS = ["rec_deck", "precursor_vault_room"];
 var GROUND_WAR_ROOMS = ["drop_bay", "weapons_deck", "hangar"];
-var GRID_WIDTH = 10;
 var MAX_LAYERS = 6;
 var START_LAYERS_OPEN = 2;
 var STEP_MINUTES = 1;
@@ -1030,6 +1029,36 @@ function firstPass(seed, vigilId, minute) {
   return k;
 }
 
+// src/data/colony/shipGrid.ts
+var SHIP_COLUMNS = 24;
+var SHIP_DECKS = 7;
+var LIFT_BEFORE_COLUMN = 10;
+var AFT_COLUMNS = LIFT_BEFORE_COLUMN;
+var GUN_BREECH = { x: 10, deck: 2, cols: 3, decks: 3 };
+var GUN_BARREL = { x: 13, deck: 3, cols: 11, decks: 1 };
+var BOW_CUTS = [
+  { x: 22, deck: 0, cols: 2, decks: 1 },
+  { x: 22, deck: 6, cols: 2, decks: 1 }
+];
+var FORWARD_SECTIONS = [
+  { id: "upper_mid", x: 10, deck: 0, cols: 7, decks: 3, cost: 1e3, minutes: 4 * 60 },
+  { id: "lower_mid", x: 10, deck: 4, cols: 7, decks: 3, cost: 1500, minutes: 6 * 60 },
+  { id: "upper_bow", x: 17, deck: 0, cols: 7, decks: 3, cost: 2e3, minutes: 8 * 60 },
+  { id: "lower_bow", x: 17, deck: 4, cols: 7, decks: 3, cost: 2500, minutes: 10 * 60 }
+];
+var HANGAR_COLUMNS = 2;
+var HANGAR_DECKS = 3;
+var inside = (b, deck, x) => x >= b.x && x < b.x + b.cols && deck >= b.deck && deck < b.deck + b.decks;
+function isShipCell(deck, x) {
+  if (!Number.isInteger(deck) || !Number.isInteger(x)) return false;
+  if (deck < 0 || deck >= SHIP_DECKS || x < 0 || x >= SHIP_COLUMNS) return false;
+  return ![GUN_BREECH, GUN_BARREL, ...BOW_CUTS].some((b) => inside(b, deck, x));
+}
+function forwardSectionOf(deck, x) {
+  if (!isShipCell(deck, x)) return null;
+  return FORWARD_SECTIONS.find((f) => inside(f, deck, x))?.id ?? null;
+}
+
 // src/data/colony/rooms.ts
 var room = (def2) => ({
   ...def2,
@@ -1278,8 +1307,10 @@ var ROOMS = [
     id: "hangar",
     skill: "engineering",
     workersPerCell: 0,
-    minCells: 2,
-    maxCells: 2,
+    minCells: HANGAR_COLUMNS,
+    maxCells: HANGAR_COLUMNS,
+    decks: HANGAR_DECKS,
+    // one tall space: its cost, power and effects stay those of `cells` cells
     cost: 350,
     drawsPower: true,
     shutdownOrder: 6,
@@ -1586,15 +1617,56 @@ function trayResource(def2) {
   return p && p.resource !== "power" ? p.resource : void 0;
 }
 
+// src/shared/colony/grid.ts
+var decksOf = (type) => getRoomDef(type).decks ?? 1;
+var roomRect = (r) => ({
+  x: r.x,
+  deck: r.layer,
+  cols: r.cells,
+  decks: decksOf(r.type)
+});
+var columnsOverlap = (a2, b) => a2.x < b.x + b.cols && b.x < a2.x + a2.cols;
+var decksOverlap = (a2, b) => a2.deck < b.deck + b.decks && b.deck < a2.deck + a2.decks;
+var rectsOverlap = (a2, b) => columnsOverlap(a2, b) && decksOverlap(a2, b);
+var beside = (a2, b) => decksOverlap(a2, b) && (a2.x + a2.cols === b.x || b.x + b.cols === a2.x);
+var stacked = (a2, b) => columnsOverlap(a2, b) && (a2.deck + a2.decks === b.deck || b.deck + b.decks === a2.deck);
+var touching = (a2, b) => beside(a2, b) || stacked(a2, b);
+var straddlesLift = (x, cols) => x < LIFT_BEFORE_COLUMN && x + cols > LIFT_BEFORE_COLUMN;
+var sectionOpen = (s, id) => FORWARD_SECTIONS.findIndex((f) => f.id === id) < s.sectionsOpen;
+function cellOpen(s, deck, x) {
+  if (!isShipCell(deck, x)) return false;
+  if (x < LIFT_BEFORE_COLUMN) return deck <= s.layersOpen;
+  const section = forwardSectionOf(deck, x);
+  return section !== null && sectionOpen(s, section);
+}
+function placeRefusal(s, at) {
+  if (!Number.isInteger(at.x) || !Number.isInteger(at.deck)) return "bad_cells";
+  if (straddlesLift(at.x, at.cols)) return "bad_cells";
+  let closed = false;
+  for (let deck = at.deck; deck < at.deck + at.decks; deck++) {
+    for (let x = at.x; x < at.x + at.cols; x++) {
+      if (!isShipCell(deck, x)) return deck < 0 || deck > MAX_LAYERS ? "layer_closed" : "bad_cells";
+      if (!cellOpen(s, deck, x)) closed = true;
+    }
+  }
+  return closed ? "layer_closed" : null;
+}
+var occupied = (rooms, at, ignoreId) => rooms.some((r) => r.id !== ignoreId && rectsOverlap(roomRect(r), at));
+var nextSection = (s) => FORWARD_SECTIONS[s.sectionsOpen] ?? null;
+function sectionLock(s) {
+  if (!nextSection(s)) return "max_sections";
+  if (s.campaign.mode === "story") return s.campaign.act >= 2 ? null : "section_needs_act_two";
+  return s.layersOpen >= MAX_LAYERS ? null : "section_needs_decks";
+}
+
 // src/shared/vault/rooms.ts
 var integrityOf = (r) => r.integrity ?? MAX_INTEGRITY;
 var isWrecked = (r) => integrityOf(r) <= 0;
 var isHullRing = (r) => r.layer === 0;
 var isInjured = (c2, now) => (c2.injuredUntil ?? 0) > now;
 function neighboursOnDeck(s, room2) {
-  return s.rooms.filter(
-    (r) => r.id !== room2.id && r.layer === room2.layer && (r.x + r.cells === room2.x || room2.x + room2.cells === r.x)
-  ).sort((a2, b) => a2.x - b.x);
+  const own = roomRect(room2);
+  return s.rooms.filter((r) => r.id !== room2.id && beside(roomRect(r), own)).sort((a2, b) => a2.x - b.x || a2.layer - b.layer);
 }
 var incidentsIn = (s, roomId) => s.vault.incidents.filter((i) => i.roomId === roomId);
 function crewIn(s, roomId, now) {
@@ -4607,12 +4679,8 @@ var spotterBlock = (crew) => crew.some((c2) => flightRating(c2) > 0) ? SPOTTER_B
 // src/shared/vault/route.ts
 var numeric = (id) => Number(id.slice(1));
 function linked(s, room2) {
-  return s.rooms.filter((r) => {
-    if (r.id === room2.id) return false;
-    const overlap = r.x < room2.x + room2.cells && room2.x < r.x + r.cells;
-    if (r.layer === room2.layer) return r.x + r.cells === room2.x || room2.x + room2.cells === r.x;
-    return Math.abs(r.layer - room2.layer) === 1 && overlap;
-  });
+  const own = roomRect(room2);
+  return s.rooms.filter((r) => r.id !== room2.id && touching(roomRect(r), own));
 }
 function distanceToBridge(s) {
   const dist = /* @__PURE__ */ new Map();
@@ -6068,8 +6136,51 @@ var MIGRATIONS = {
   // be called (at whatever chapter or act), and a sandbox colony never has it.
   12: (save) => ({ ...save }),
   // v13 -> v14 (M4k): the new opening. A save in an old step moves to the nearest new one; others are untouched.
-  13: (save) => newOpening(save)
+  13: (save) => newOpening(save),
+  // v14 -> v15 (slice K7): the 24 by 7 ship. Rooms stay where they are; the Hangar, now tall, moves forward.
+  14: (save) => wideShip(save)
 };
+function hangarBerths() {
+  return FORWARD_SECTIONS.flatMap((f, section) => {
+    const out = [];
+    const first = f.x < GUN_BARREL.x ? GUN_BARREL.x : f.x;
+    for (let x = first; x + HANGAR_COLUMNS <= f.x + f.cols; x += HANGAR_COLUMNS) {
+      const at = { x, deck: f.deck, cols: HANGAR_COLUMNS, decks: HANGAR_DECKS };
+      if (placeRefusal({ layersOpen: MAX_LAYERS, sectionsOpen: section + 1 }, at) === null) {
+        out.push({ section, layer: f.deck, x });
+      }
+    }
+    return out;
+  });
+}
+function wideShip(save) {
+  const rooms = Array.isArray(save.rooms) ? save.rooms : [];
+  const layersOpen = typeof save.layersOpen === "number" ? save.layersOpen : 0;
+  const berths = hangarBerths();
+  let sectionsOpen = 0;
+  const placed = rooms.filter((r) => r.type !== "hangar");
+  const moved = /* @__PURE__ */ new Map();
+  for (const room2 of rooms.filter((r) => r.type === "hangar")) {
+    const berth = berths.shift();
+    if (berth) sectionsOpen = Math.max(sectionsOpen, berth.section + 1);
+    const at = berth ?? freeAft(placed, layersOpen, room2);
+    const next = { ...room2, ...at ? { layer: at.layer, x: at.x } : {} };
+    placed.push(next);
+    moved.set(room2.id, next);
+  }
+  return { ...save, rooms: rooms.map((r) => moved.get(r.id) ?? r), sectionsOpen };
+}
+function freeAft(rooms, layersOpen, room2) {
+  for (let layer = 0; layer <= layersOpen; layer++) {
+    for (let x = 0; x + room2.cells <= LIFT_BEFORE_COLUMN; x++) {
+      const at = roomRect({ ...room2, layer, x });
+      if (placeRefusal({ layersOpen, sectionsOpen: 0 }, at) === null && !rooms.some((r) => rectsOverlap(roomRect(r), at))) {
+        return { layer, x };
+      }
+    }
+  }
+  return void 0;
+}
 function markHome(state, k, minute) {
   k.status = "recovered";
   k.box = true;
@@ -6205,6 +6316,7 @@ function createColony(seed, minute) {
     colonists,
     rooms,
     layersOpen: START_LAYERS_OPEN,
+    sectionsOpen: 0,
     hungry: false,
     nextId,
     eden: generateEden(seed, minute),
@@ -7364,8 +7476,8 @@ function improve(s, a2) {
   const key5 = hexKey(h.q, h.r);
   if (!h.revealed) return fail2("colony.error.eden_not_revealed");
   if (isCentre(s.eden, key5)) return fail2("colony.error.eden_hex_blocked");
-  const beside = def2.id === "road" && h.improvement !== void 0 && h.improvement !== "road" && !h.road;
-  if (h.improvement !== void 0 && !beside) return fail2("colony.error.eden_improved");
+  const beside2 = def2.id === "road" && h.improvement !== void 0 && h.improvement !== "road" && !h.road;
+  if (h.improvement !== void 0 && !beside2) return fail2("colony.error.eden_improved");
   if (h.restoring !== void 0) return fail2("colony.error.eden_hex_blocked");
   if (s.eden.settlements.some((x) => x.job?.hex === key5))
     return fail2("colony.error.eden_hex_blocked");
@@ -7380,7 +7492,7 @@ function improve(s, a2) {
   if (def2.feature === "ruin" && h.feature === "ruin" && owner?.id !== settlement.id) {
     return fail2("colony.error.eden_ruin_not_held");
   }
-  if (def2.feature !== void 0 ? h.feature !== def2.feature : h.feature !== void 0 && !beside) {
+  if (def2.feature !== void 0 ? h.feature !== def2.feature : h.feature !== void 0 && !beside2) {
     return fail2("colony.error.eden_terrain");
   }
   if (def2.terrains && !def2.terrains.includes(h.terrain)) return fail2("colony.error.eden_terrain");
@@ -11908,7 +12020,8 @@ function canJoin(a2, b) {
   if (a2.type !== b.type || a2.tier !== b.tier || a2.layer !== b.layer) return false;
   if (a2.construction || b.construction) return false;
   const def2 = getRoomDef(a2.type);
-  return !def2.fixed && a2.cells + b.cells <= def2.maxCells;
+  if (def2.fixed || a2.cells + b.cells > def2.maxCells) return false;
+  return !straddlesLift(Math.min(a2.x, b.x), a2.cells + b.cells);
 }
 function absorb(state, keep, gone) {
   keep.x = Math.min(keep.x, gone.x);
@@ -11995,8 +12108,13 @@ function simulate(state, toMinute) {
     if (s.dig) {
       s.dig.remaining -= STEP_MINUTES;
       if (s.dig.remaining <= 0) {
-        s.layersOpen = s.dig.layer;
-        events.push({ type: "dig_done", minute: now, layer: s.dig.layer });
+        if (s.dig.section !== void 0) {
+          s.sectionsOpen++;
+          events.push({ type: "section_opened", minute: now, section: s.dig.section });
+        } else {
+          s.layersOpen = s.dig.layer;
+          events.push({ type: "dig_done", minute: now, layer: s.dig.layer });
+        }
         delete s.dig;
       }
     }
@@ -14868,8 +14986,8 @@ function stepSurvivors(state) {
     if (covered && zone) {
       path = pathTo(state, s.pos, (p) => inArea(zone, p), taken);
     } else {
-      const beside = (p) => soldiers.some((u) => chebyshev(u.pos, p) <= 1);
-      path = beside(s.pos) ? [] : pathTo(state, s.pos, beside, taken);
+      const beside2 = (p) => soldiers.some((u) => chebyshev(u.pos, p) <= 1);
+      path = beside2(s.pos) ? [] : pathTo(state, s.pos, beside2, taken);
     }
     const from = { ...s.pos };
     let at = from;
@@ -17526,8 +17644,8 @@ function skipSlip(s, op) {
     const [, layer, , cells] = START_ROOMS.find(
       (r) => r[0] === "reactor"
     );
-    const x = [...Array(GRID_WIDTH).keys()].find(
-      (at) => !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x)
+    const x = [...Array(AFT_COLUMNS - cells + 1).keys()].find(
+      (at) => !occupied(s.rooms, roomRect({ type: "reactor", layer, x: at, cells }))
     );
     if (x !== void 0) {
       const id = `r${s.nextId++}`;
@@ -17763,7 +17881,7 @@ function speedTimers(s) {
   }
   const dig2 = s.dig;
   if (dig2) {
-    const full = DIG_MINUTES_PER_LAYER * dig2.layer;
+    const full = dig2.section !== void 0 ? FORWARD_SECTIONS.find((f) => f.id === dig2.section).minutes : DIG_MINUTES_PER_LAYER * dig2.layer;
     out.push(
       countdown("dig", "dig", dig2.remaining, full, dig2.sped ?? 0, 1, (work, sped) => {
         dig2.remaining = work;
@@ -18230,13 +18348,11 @@ function paidFor(room2) {
   const def2 = getRoomDef(room2.type);
   return buildCost(def2, room2.cells) + (room2.tier >= 2 ? upgradeCost(def2, room2.cells) : 0) + (room2.tier >= 3 ? tier3Cost(def2, room2.cells) : 0);
 }
-function layerOpen(s, layer) {
-  return Number.isInteger(layer) && layer >= 0 && layer <= s.layersOpen;
-}
-function overlaps(s, layer, x, cells, ignoreId) {
-  return s.rooms.some(
-    (r) => r.id !== ignoreId && r.layer === layer && x < r.x + r.cells && r.x < x + cells
-  );
+function placeError(s, type, layer, x, cells, ignoreId) {
+  const at = roomRect({ type, layer, x, cells });
+  const refused = placeRefusal(s, at);
+  if (refused !== null) return `colony.error.${refused}`;
+  return occupied(s.rooms, at, ignoreId) ? "colony.error.occupied" : null;
 }
 function workersIn(s, roomId) {
   return s.colonists.filter((c2) => c2.roomId === roomId && !c2.building);
@@ -18273,15 +18389,12 @@ function build(s, a2) {
   if (def2.gate !== void 0 && !s.vault.unlocks.includes(def2.gate)) {
     return fail16("colony.error.room_locked");
   }
-  if (!layerOpen(s, a2.layer)) return fail16("colony.error.layer_closed");
   if (def2.hullRing && a2.layer !== 0) return fail16("colony.error.hull_ring_only");
   if (!Number.isInteger(a2.cells) || a2.cells < def2.minCells || a2.cells > def2.maxCells) {
     return fail16("colony.error.bad_cells");
   }
-  if (!Number.isInteger(a2.x) || a2.x < 0 || a2.x + a2.cells > GRID_WIDTH) {
-    return fail16("colony.error.bad_cells");
-  }
-  if (overlaps(s, a2.layer, a2.x, a2.cells)) return fail16("colony.error.occupied");
+  const refused = placeError(s, def2.id, a2.layer, a2.x, a2.cells);
+  if (refused !== null) return fail16(refused);
   const builder = checkBuilder(s, a2.builderId);
   if (typeof builder === "string") return fail16(builder);
   const salvage = def2.salvage ?? 0;
@@ -18360,11 +18473,9 @@ function move(s, a2) {
   if (getRoomDef(room2.type).fixed) return fail16("colony.error.fixed");
   if (room2.construction) return fail16("colony.error.room_busy");
   if (workersIn(s, room2.id).length > 0) return fail16("colony.error.not_empty");
-  if (!layerOpen(s, a2.layer)) return fail16("colony.error.layer_closed");
-  if (!Number.isInteger(a2.x) || a2.x < 0 || a2.x + room2.cells > GRID_WIDTH) {
-    return fail16("colony.error.bad_cells");
-  }
-  if (overlaps(s, a2.layer, a2.x, room2.cells, room2.id)) return fail16("colony.error.occupied");
+  if (getRoomDef(room2.type).hullRing && a2.layer !== 0) return fail16("colony.error.hull_ring_only");
+  const refused = placeError(s, room2.type, a2.layer, a2.x, room2.cells, room2.id);
+  if (refused !== null) return fail16(refused);
   room2.layer = a2.layer;
   room2.x = a2.x;
   return done();
@@ -18384,13 +18495,22 @@ function demolish(s, a2) {
   s.rooms.splice(s.rooms.indexOf(room2), 1);
   return done();
 }
-function dig(s) {
+function dig(s, forward) {
   if (s.dig) return fail16("colony.error.dig_busy");
+  if (forward) return openSection(s);
   const layer = s.layersOpen + 1;
   if (layer > MAX_LAYERS) return fail16("colony.error.max_layers");
   if (!deckOpen(s, layer)) return fail16("colony.error.deck_needs_research");
   if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail16("colony.error.cannot_afford");
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
+  return done();
+}
+function openSection(s) {
+  const lock2 = sectionLock(s);
+  if (lock2 !== null) return fail16(`colony.error.${lock2}`);
+  const next = nextSection(s);
+  if (!pay(s, next.cost)) return fail16("colony.error.cannot_afford");
+  s.dig = { section: next.id, remaining: next.minutes };
   return done();
 }
 function assign(s, a2) {
@@ -18550,7 +18670,7 @@ function performAny(s, action, minute) {
     case "demolish":
       return demolish(s, action);
     case "dig":
-      return dig(s);
+      return dig(s, action.forward === true);
     case "assign":
       return assign(s, action);
     case "autoAssign":
@@ -22596,12 +22716,12 @@ function poiTiles(pois) {
 }
 function buildingMasks(bp) {
   const { width, height } = bp;
-  const inside = new Uint8Array(width * height);
+  const inside2 = new Uint8Array(width * height);
   const nearDoor = new Uint8Array(width * height);
   for (const b of bp.buildings) {
     for (let y = b.y; y < b.y + b.h; y++) {
       for (let x = b.x; x < b.x + b.w; x++) {
-        inside[y * width + x] = 1;
+        inside2[y * width + x] = 1;
         const edge = x === b.x || y === b.y || x === b.x + b.w - 1 || y === b.y + b.h - 1;
         if (edge && !isSolidChar(bp.terrain[y]?.[x])) {
           for (let dy = -2; dy <= 2; dy++)
@@ -22614,13 +22734,13 @@ function buildingMasks(bp) {
       }
     }
   }
-  return { inside, nearDoor };
+  return { inside: inside2, nearDoor };
 }
 function dress(bp, seed) {
   const rng = new Rng(seed);
   const { width, height, terrain } = bp;
   const idx = (x, y) => y * width + x;
-  const { inside, nearDoor } = buildingMasks(bp);
+  const { inside: inside2, nearDoor } = buildingMasks(bp);
   const keep = new Uint8Array(width * height);
   const mark = (x, y, r = 0) => {
     for (let dy = -r; dy <= r; dy++)
@@ -22693,7 +22813,7 @@ function dress(bp, seed) {
         for (let x = rx; x < Math.min(width, rx + REGION); x++) {
           const ch = terrain[y]?.[x];
           if (ch === "h" || ch === "F" || ch === "D") cover++;
-          else if (!inside[idx(x, y)]) open2.push([x, y]);
+          else if (!inside2[idx(x, y)]) open2.push([x, y]);
           if (keep[idx(x, y)] && bp.landingZone.some((p) => p.x === x && p.y === y)) lz = true;
         }
       if (lz || open2.length < MIN_OUTDOOR_OPEN) continue;
@@ -23227,10 +23347,10 @@ function validateBlueprint(bp, opts = {}) {
     return (dist[c2.y * width + c2.x] ?? -1) >= FAR_TERMINAL_DIST;
   }))
     fail17.push(`no terminal socket is ${FAR_TERMINAL_DIST}+ steps from the landing zone`);
-  const inside = new Uint8Array(width * height);
+  const inside2 = new Uint8Array(width * height);
   for (const b of bp.buildings)
     for (let y = b.y; y < b.y + b.h; y++)
-      for (let x = b.x; x < b.x + b.w; x++) inside[y * width + x] = 1;
+      for (let x = b.x; x < b.x + b.w; x++) inside2[y * width + x] = 1;
   for (let ry = 0; ry < height; ry += REGION) {
     for (let rx = 0; rx < width; rx += REGION) {
       let cover = 0;
@@ -23240,7 +23360,7 @@ function validateBlueprint(bp, opts = {}) {
         for (let x = rx; x < Math.min(width, rx + REGION); x++) {
           const ch = terrain[y]?.[x];
           if (ch === "h" || ch === "F" || ch === "D") cover++;
-          else if (!inside[y * width + x]) outdoorOpen++;
+          else if (!inside2[y * width + x]) outdoorOpen++;
           if (bp.landingZone.some((p) => p.x === x && p.y === y)) lz = true;
         }
       const label = `region ${rx / REGION},${ry / REGION}`;
@@ -24765,6 +24885,9 @@ function buildColonyReport(before, after, events) {
       }
       case "dig_done":
         entries.push({ kind: "dig_done", minute: e2.minute, layer: e2.layer });
+        break;
+      case "section_opened":
+        entries.push({ kind: "section_opened", minute: e2.minute, section: e2.section });
         break;
       case "power_shortage":
         if (shortage) {

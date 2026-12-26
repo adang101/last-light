@@ -9,7 +9,7 @@ import { migrateColony } from '../../src/shared/colony/migrate';
 import { buildColonyReport } from '../../src/shared/colony/report';
 import { simulate } from '../../src/shared/colony/sim';
 import { deserializeColony, serializeColony } from '../../src/shared/colony/state';
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import type { ColonyAction, ColonyEvent, ColonyState } from '../../src/shared/colony/types';
 import { Rng } from '../../src/shared/rng';
 import { addSpike } from '../../src/shared/signal/spikes';
@@ -79,7 +79,7 @@ describe('split invariance', () => {
             (c) => !c.building && !c.locked && c.settlementId === null,
           );
           for (let layer = 1; layer <= s.layersOpen; layer++) {
-            for (let x = 0; x + 2 <= GRID_WIDTH; x++) {
+            for (let x = 0; x + 2 <= AFT_COLUMNS; x++) {
               if (!s.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + 2)) {
                 return {
                   type: 'build',

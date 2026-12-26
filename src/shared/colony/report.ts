@@ -4,6 +4,7 @@
  * rules; every number in it can be checked against the two states to the unit.
  */
 import type { ArchetypeId } from '../../data/calls';
+import type { ForwardSectionId } from '../../data/colony/shipGrid';
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { signalOn } from '../signal/state';
@@ -37,6 +38,7 @@ export type ReportEntry =
   | { kind: 'build_done'; minute: number; roomId: string; roomType: RoomTypeId }
   | { kind: 'upgrade_done'; minute: number; roomId: string; roomType: RoomTypeId }
   | { kind: 'dig_done'; minute: number; layer: number }
+  | { kind: 'section_opened'; minute: number; section: ForwardSectionId }
   /** A power shortage, with the minute it ended (null: still short at the end of the report). */
   | { kind: 'power_shortage'; minute: number; until: number | null; roomIds: string[] }
   /** Out of rations, with the minute the colony was fed again (null: still hungry). */
@@ -322,6 +324,9 @@ export function buildColonyReport(
       }
       case 'dig_done':
         entries.push({ kind: 'dig_done', minute: e.minute, layer: e.layer });
+        break;
+      case 'section_opened':
+        entries.push({ kind: 'section_opened', minute: e.minute, section: e.section });
         break;
       case 'power_shortage':
         if (shortage) {

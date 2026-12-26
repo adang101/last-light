@@ -158,6 +158,11 @@ export function entryText(
         text: t('colony.report.upgrade_done', { room: roomTypeName(e.roomType) }),
         warn: false,
       };
+    case 'section_opened':
+      return {
+        text: t('colony.report.section_opened', { section: t(`ship.section.${e.section}`) }),
+        warn: false,
+      };
     case 'dig_done':
       return { text: t('colony.report.dig_done', { layer: e.layer }), warn: false };
     case 'cryo_gift':

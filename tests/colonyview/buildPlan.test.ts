@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { ROOMS } from '../../src/data/colony/rooms';
 import { applyAction, canPerform, cloneState, createColony } from '../../src/shared/colony';
 import type { ColonyState, RoomTypeId } from '../../src/shared/colony';
@@ -114,7 +114,7 @@ describe('valid spots match canPerform exactly', () => {
           const set = new Set(spots.map((s) => `${s.layer}:${s.x}`));
           const builderId = pickBuilder(state) ?? 'none';
           for (let layer = -1; layer <= state.layersOpen + 1; layer++) {
-            for (let x = -1; x <= GRID_WIDTH; x++) {
+            for (let x = -1; x <= AFT_COLUMNS; x++) {
               const ok = canPerform(
                 state,
                 { type: 'build', roomType: def.id, layer, x, cells, builderId },
@@ -131,7 +131,7 @@ describe('valid spots match canPerform exactly', () => {
       for (const room of state.rooms) {
         const set = new Set(validMoveSpots(state, room.id).map((s) => `${s.layer}:${s.x}`));
         for (let layer = 0; layer <= state.layersOpen; layer++) {
-          for (let x = 0; x + room.cells <= GRID_WIDTH; x++) {
+          for (let x = 0; x + room.cells <= AFT_COLUMNS; x++) {
             if (layer === room.layer && x === room.x) continue;
             const ok = canPerform(
               state,

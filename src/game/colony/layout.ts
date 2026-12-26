@@ -3,7 +3,8 @@
  * pan and zoom view, and clamping to the colony bounds. World space is the cutaway at zoom 1 in CSS
  * pixels: x grows right, y grows down, y 0 is the top of the backdrop.
  */
-import { GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
+import { MAX_LAYERS } from '../../data/colony/balance';
+import { AFT_COLUMNS } from '../../data/colony/shipGrid';
 import {
   BACKDROP_H,
   BAY_INSET,
@@ -31,7 +32,7 @@ export const LAYER_PITCH = CELL_H + SLAB_H;
 /** Solid rock below the deepest layer. */
 export const BOTTOM_MARGIN = 60;
 /** Width of the 10-cell grid. */
-export const GRID_W = GRID_WIDTH * CELL_W;
+export const GRID_W = AFT_COLUMNS * CELL_W;
 /** The lift column, the grid and a margin on the right: the cutaway by itself, without the ship round it. */
 export const WORLD_W = LIFT_W + GRID_W + SIDE_MARGIN_R;
 export const WORLD_H = BACKDROP_H + MAX_LAYERS * LAYER_PITCH + CELL_H + BOTTOM_MARGIN;

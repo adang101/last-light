@@ -3,12 +3,8 @@
  * what the Build menu offers. Every answer comes from the shared rules (`canPerform`); nothing here changes
  * a rule.
  */
-import {
-  DIG_COST_PER_LAYER,
-  DIG_MINUTES_PER_LAYER,
-  GRID_WIDTH,
-  MAX_LAYERS,
-} from '../../data/colony/balance';
+import { DIG_COST_PER_LAYER, DIG_MINUTES_PER_LAYER, MAX_LAYERS } from '../../data/colony/balance';
+import { AFT_COLUMNS } from '../../data/colony/shipGrid';
 import { getRoomDef, ROOMS } from '../../data/colony/rooms';
 import { buildCost, canPerform, isCrew, isStriking } from '../../shared/colony';
 import type { ColonyErrorKey, ColonyState, RoomDef, RoomTypeId } from '../../shared/colony';
@@ -75,7 +71,7 @@ export function validBuildSpots(
   if (builderId === null) return [];
   const spots: BuildSpot[] = [];
   for (let layer = 0; layer <= state.layersOpen; layer++) {
-    for (let x = 0; x + cells <= GRID_WIDTH; x++) {
+    for (let x = 0; x + cells <= AFT_COLUMNS; x++) {
       const r = canPerform(
         state,
         { type: 'build', roomType, layer, x, cells, builderId },
@@ -93,7 +89,7 @@ export function validMoveSpots(state: ColonyState, roomId: string): { layer: num
   if (!room) return [];
   const spots: { layer: number; x: number }[] = [];
   for (let layer = 0; layer <= state.layersOpen; layer++) {
-    for (let x = 0; x + room.cells <= GRID_WIDTH; x++) {
+    for (let x = 0; x + room.cells <= AFT_COLUMNS; x++) {
       if (layer === room.layer && x === room.x) continue;
       if (canPerform(state, { type: 'move', roomId, layer, x }, state.minute).ok) {
         spots.push({ layer, x });
@@ -193,7 +189,7 @@ export interface DigModel {
 }
 
 export function digModel(state: ColonyState): DigModel {
-  if (state.dig) {
+  if (state.dig && state.dig.layer !== undefined) {
     const layer = state.dig.layer;
     const minutes = DIG_MINUTES_PER_LAYER * layer;
     return {

@@ -5,12 +5,12 @@
  */
 import { onTheRoad } from './colonists';
 import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { nextSection, occupied, placeRefusal, roomRect, sectionLock } from './grid';
 import {
   BUILD_MINUTES_BY_CELLS,
   DEMOLISH_REFUND,
   DIG_COST_PER_LAYER,
   DIG_MINUTES_PER_LAYER,
-  GRID_WIDTH,
   MAX_LAYERS,
   TIER3_COST_MULT,
   TIER3_MINUTES,
@@ -88,20 +88,19 @@ export function paidFor(room: Room): number {
   );
 }
 
-function layerOpen(s: ColonyState, layer: number): boolean {
-  return Number.isInteger(layer) && layer >= 0 && layer <= s.layersOpen;
-}
-
-function overlaps(
+/** Why a room of this type and width cannot stand at this deck and column, or null when it can. */
+function placeError(
   s: ColonyState,
+  type: Room['type'],
   layer: number,
   x: number,
   cells: number,
   ignoreId?: string,
-): boolean {
-  return s.rooms.some(
-    (r) => r.id !== ignoreId && r.layer === layer && x < r.x + r.cells && r.x < x + cells,
-  );
+): ColonyErrorKey | null {
+  const at = roomRect({ type, layer, x, cells });
+  const refused = placeRefusal(s, at);
+  if (refused !== null) return `colony.error.${refused}`;
+  return occupied(s.rooms, at, ignoreId) ? 'colony.error.occupied' : null;
 }
 
 function workersIn(s: ColonyState, roomId: string): Colonist[] {
@@ -144,15 +143,12 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
   if (def.gate !== undefined && !s.vault.unlocks.includes(def.gate)) {
     return fail('colony.error.room_locked');
   }
-  if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
   if (def.hullRing && a.layer !== 0) return fail('colony.error.hull_ring_only');
   if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
     return fail('colony.error.bad_cells');
   }
-  if (!Number.isInteger(a.x) || a.x < 0 || a.x + a.cells > GRID_WIDTH) {
-    return fail('colony.error.bad_cells');
-  }
-  if (overlaps(s, a.layer, a.x, a.cells)) return fail('colony.error.occupied');
+  const refused = placeError(s, def.id, a.layer, a.x, a.cells);
+  if (refused !== null) return fail(refused);
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
   // The Precursor Vault (M4f) also takes Precursor salvage.
@@ -243,11 +239,10 @@ function move(s: ColonyState, a: Extract<ColonyAction, { type: 'move' }>): Outco
   if (getRoomDef(room.type).fixed) return fail('colony.error.fixed');
   if (room.construction) return fail('colony.error.room_busy');
   if (workersIn(s, room.id).length > 0) return fail('colony.error.not_empty');
-  if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
-  if (!Number.isInteger(a.x) || a.x < 0 || a.x + room.cells > GRID_WIDTH) {
-    return fail('colony.error.bad_cells');
-  }
-  if (overlaps(s, a.layer, a.x, room.cells, room.id)) return fail('colony.error.occupied');
+  // A hull-ring room stays on the ring when it is moved too.
+  if (getRoomDef(room.type).hullRing && a.layer !== 0) return fail('colony.error.hull_ring_only');
+  const refused = placeError(s, room.type, a.layer, a.x, room.cells, room.id);
+  if (refused !== null) return fail(refused);
   room.layer = a.layer;
   room.x = a.x;
   return done();
@@ -270,13 +265,24 @@ function demolish(s: ColonyState, a: Extract<ColonyAction, { type: 'demolish' }>
   return done();
 }
 
-function dig(s: ColonyState): Outcome {
+function dig(s: ColonyState, forward: boolean): Outcome {
   if (s.dig) return fail('colony.error.dig_busy');
+  if (forward) return openSection(s);
   const layer = s.layersOpen + 1;
   if (layer > MAX_LAYERS) return fail('colony.error.max_layers');
   if (!deckOpen(s, layer)) return fail('colony.error.deck_needs_research'); // Deck Restoration (decks 4 to 6)
   if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail('colony.error.cannot_afford');
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
+  return done();
+}
+
+/** The next forward section, under the same one job as the aft decks. */
+function openSection(s: ColonyState): Outcome {
+  const lock = sectionLock(s);
+  if (lock !== null) return fail(`colony.error.${lock}`);
+  const next = nextSection(s)!;
+  if (!pay(s, next.cost)) return fail('colony.error.cannot_afford');
+  s.dig = { section: next.id, remaining: next.minutes };
   return done();
 }
 
@@ -463,7 +469,7 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
     case 'demolish':
       return demolish(s, action);
     case 'dig':
-      return dig(s);
+      return dig(s, action.forward === true);
     case 'assign':
       return assign(s, action);
     case 'autoAssign':

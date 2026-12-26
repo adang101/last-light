@@ -7,7 +7,8 @@
  * player for whole days and samples the colony every few minutes, so the gate and the balance report can
  * count hungry, blacked-out and striking minutes exactly. It uses only the public colony API.
  */
-import { GRID_WIDTH, TRAY_HOURS } from '../../src/data/colony/balance';
+import { TRAY_HOURS } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction, upgradeCost } from '../../src/shared/colony/actions';
 import {
@@ -67,7 +68,7 @@ function freeBuilder(s: ColonyState, rules: SessionRules) {
 
 function freeSpot(s: ColonyState, cells: number): { layer: number; x: number } | null {
   for (let layer = 1; layer <= s.layersOpen; layer++) {
-    for (let x = 0; x + cells <= GRID_WIDTH; x++) {
+    for (let x = 0; x + cells <= AFT_COLUMNS; x++) {
       const clash = s.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + cells);
       if (!clash) return { layer, x };
     }

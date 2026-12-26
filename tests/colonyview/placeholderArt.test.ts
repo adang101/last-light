@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { ROOMS } from '../../src/data/colony/rooms';
 import { RESOURCE_IDS, STOCK_IDS } from '../../src/shared/colony/types';
 import {
@@ -170,7 +170,7 @@ describe('placeholder colony art', () => {
     expect(byKey.get(colonyKeys.surface)).toMatchObject({ w: CELL_W, h: CELL_H });
     expect(byKey.get(colonyKeys.slab)).toMatchObject({ w: CELL_W, h: SLAB_H });
     expect(byKey.get(colonyKeys.backdrop)).toMatchObject({
-      w: LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R,
+      w: LIFT_W + AFT_COLUMNS * CELL_W + SIDE_MARGIN_R,
       h: BACKDROP_H + CELL_H,
     });
     const sheet = byKey.get(colonyKeys.colonist(0))!;

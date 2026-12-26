@@ -9,6 +9,8 @@ export const SHIP_DECKS = 7;
 
 /** Columns before the bulkhead that holds the ship's one lift: it stands between this column and the one before it. */
 export const LIFT_BEFORE_COLUMN = 10;
+/** The aft half's columns: the grid every ship had before the 24 by 7 one, opened deck by deck. */
+export const AFT_COLUMNS = LIFT_BEFORE_COLUMN;
 
 /** A block of cells; `cols` and `decks` count from `x` and `deck`. */
 export interface CellBlock {

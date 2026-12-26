@@ -468,6 +468,8 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.build_done', { room: room(e.roomId) });
     case 'upgrade_done':
       return t('colony.event.upgrade_done', { room: room(e.roomId) });
+    case 'section_opened':
+      return t('colony.event.section_opened', { section: t(`ship.section.${e.section}`) });
     case 'dig_done':
       return t('colony.event.dig_done', { layer: e.layer });
     case 'power_shortage':

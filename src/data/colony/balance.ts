@@ -25,7 +25,7 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * v12 (M4g): Act II's story (`campaign.act2`, its sites and the convoy). A story colony already in Act II gets it on
  * load, at chapter 5.
  */
-export const COLONY_VERSION = 14;
+export const COLONY_VERSION = 15;
 
 /** The rooms Act II opens for building besides the ground war's (M4f): their `RoomDef.gate`s. */
 export const EDEN_ACT_TWO_ROOMS: readonly string[] = ['rec_deck', 'precursor_vault_room'];
@@ -33,8 +33,7 @@ export const EDEN_ACT_TWO_ROOMS: readonly string[] = ['rec_deck', 'precursor_vau
 /** The rooms Act II opens for building besides the Dampener Core (M4e): their `RoomDef.gate`s. */
 export const GROUND_WAR_ROOMS: readonly string[] = ['drop_bay', 'weapons_deck', 'hangar'];
 
-/** Cells per layer and the deepest layer (0 is the surface row). */
-export const GRID_WIDTH = 10;
+/** The deepest deck (0 is the hull ring at the top). Columns, sections and the gun are in `shipGrid.ts`. */
 export const MAX_LAYERS = 6;
 export const START_LAYERS_OPEN = 2;
 

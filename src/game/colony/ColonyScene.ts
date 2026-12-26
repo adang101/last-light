@@ -30,7 +30,8 @@ import { RESEARCH_EVENT_H } from '../research/ResearchView';
 import { labAtWork, newsFor } from '../research/researchModel';
 import { storyMemory } from '../story/storyMemory';
 import { topStoryNews } from '../story/storyNews';
-import { DIG_MINUTES_PER_LAYER, GRID_WIDTH, MAX_LAYERS } from '../../data/colony/balance';
+import { DIG_MINUTES_PER_LAYER, MAX_LAYERS } from '../../data/colony/balance';
+import { AFT_COLUMNS } from '../../data/colony/shipGrid';
 import { hash2 } from '../art/draw';
 import { isWrecked } from '../../shared/vault/rooms';
 import { type Backend, createBackend } from '../../services/backend';
@@ -1340,7 +1341,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
       this.cellImages.push([]);
       this.cellKeys.push([]);
-      for (let x = 0; x < GRID_WIDTH; x++) {
+      for (let x = 0; x < AFT_COLUMNS; x++) {
         const r = cellRect(layer, x);
         const key = this.cellKey(layer, x);
         const img = this.add.image(r.x, r.y, key).setOrigin(0, 0).setDisplaySize(r.w, r.h);
@@ -1365,7 +1366,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.layerBg.add([rock, shaft]);
       if (layer < MAX_LAYERS) {
         this.slabs.push(
-          Array.from({ length: GRID_WIDTH }, (_, x) => {
+          Array.from({ length: AFT_COLUMNS }, (_, x) => {
             const s = slabRect(layer, x);
             return this.add.image(s.x, s.y, colonyKeys.slab).setOrigin(0, 0).setDisplaySize(s.w, s.h); // prettier-ignore
           }),
@@ -1443,7 +1444,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private syncCells(): void {
     const open = this.state.layersOpen;
     for (let layer = 1; layer <= MAX_LAYERS; layer++) {
-      for (let x = 0; x < GRID_WIDTH; x++) {
+      for (let x = 0; x < AFT_COLUMNS; x++) {
         const key = this.cellKey(layer, x);
         if (this.cellKeys[layer]![x] === key) continue;
         this.cellKeys[layer]![x] = key;
@@ -2086,7 +2087,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       g.fillStyle(COLORS.amber, 1).fillRect(r.x + 16, r.y + 8, (r.w - 32) * frac, 5);
     }
     const dig = this.state.dig;
-    if (dig) {
+    if (dig && dig.layer !== undefined) {
       const r = cellRect(dig.layer, 0);
       const total = DIG_MINUTES_PER_LAYER * dig.layer;
       const frac = Math.min(1, Math.max(0, 1 - dig.remaining / total));

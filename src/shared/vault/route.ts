@@ -3,6 +3,7 @@
  * rooms above and below that overlap), and unfought boarders cut into the neighbour nearest the Bridge.
  */
 import { BOARDERS_UNFOUGHT_MINUTES, PRESSURE_DOORS_MINUTES } from '../../data/vault/balance';
+import { roomRect, touching } from '../colony/grid';
 import type { ColonyEvent, ColonyState, Incident, Room } from '../colony/types';
 
 const numeric = (id: string): number => Number(id.slice(1));
@@ -10,14 +11,13 @@ const numeric = (id: string): number => Number(id.slice(1));
 /** What the decks' graph needs of a room (a ship battle's rooms have it too). */
 export type Footprint = Pick<Room, 'id' | 'type' | 'layer' | 'x' | 'cells'>;
 
-/** Rooms that can be reached from a room: the neighbours on its deck, and the rooms above and below that overlap it. */
+/**
+ * Rooms that can be reached from a room: the neighbours beside it (through the lift's bulkhead too), and the rooms
+ * above and below that overlap it. The gun holds no rooms, so nothing passes through it.
+ */
 export function linked<R extends Footprint>(s: { rooms: readonly R[] }, room: Footprint): R[] {
-  return s.rooms.filter((r) => {
-    if (r.id === room.id) return false;
-    const overlap = r.x < room.x + room.cells && room.x < r.x + r.cells;
-    if (r.layer === room.layer) return r.x + r.cells === room.x || room.x + room.cells === r.x;
-    return Math.abs(r.layer - room.layer) === 1 && overlap;
-  });
+  const own = roomRect(room);
+  return s.rooms.filter((r) => r.id !== room.id && touching(roomRect(r), own));
 }
 
 /** Steps from each room to the Bridge through the ship's decks (the Bridge is 0). Rooms with no way there are absent. */

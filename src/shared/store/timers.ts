@@ -7,6 +7,7 @@
  * A speed-up leaves at least a minute, so the simulation (never the action) finishes the timer: the split of time
  * does not matter, and nothing that happens at completion can happen early or twice.
  */
+import { FORWARD_SECTIONS } from '../../data/colony/shipGrid';
 import {
   BUILD_MINUTES_BY_CELLS,
   DIG_MINUTES_PER_LAYER,
@@ -152,7 +153,10 @@ export function speedTimers(s: ColonyState): TimerHandle[] {
 
   const dig = s.dig;
   if (dig) {
-    const full = DIG_MINUTES_PER_LAYER * dig.layer;
+    const full =
+      dig.section !== undefined
+        ? FORWARD_SECTIONS.find((f) => f.id === dig.section)!.minutes
+        : DIG_MINUTES_PER_LAYER * dig.layer;
     out.push(
       countdown('dig', 'dig', dig.remaining, full, dig.sped ?? 0, 1, (work, sped) => {
         dig.remaining = work;
