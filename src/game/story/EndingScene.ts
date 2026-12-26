@@ -15,7 +15,7 @@ import {
   pulsePixels,
 } from './endingLayout';
 import { ensureStoryArt, loadStoryArt, releaseStoryArt } from './artSource';
-import { motionTween, reducedMotion } from '../motion';
+import { motionTween, reducedMotion, wave } from '../motion';
 import { announce } from '../access/announce';
 import { mute } from '../access/model';
 import { fitPages, writtenPages } from './pages';
@@ -353,7 +353,8 @@ export class EndingScene extends Phaser.Scene {
     }
     this.rings = this.rings.filter((born) => time - born < RING_LIFE_MS);
     for (const born of this.rings) {
-      const u = Math.sin((((time - born) / RING_LIFE_MS) * Math.PI) / 2);
+      // a quarter of a wave: quick from the core, slowing as it spreads
+      const u = wave(time - born, (RING_LIFE_MS * 2) / Math.PI);
       g.fillStyle(u < 0.3 ? 0xc4fff0 : u < 0.6 ? 0x2fe0cc : 0x178a80, 0.9 - u * 0.5);
       for (const [x, y] of pulsePixels(u)) {
         const at = this.core.x + x * this.pixel;
