@@ -132,6 +132,7 @@ export const SHEETS: Record<string, Build> = {
       onBuild: () => {},
       onCollectAll: () => {},
       onDig: () => {},
+      onSection: () => {},
     });
     cluster.setVisible(true);
     cluster.update(runningColony(3));

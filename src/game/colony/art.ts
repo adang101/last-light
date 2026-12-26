@@ -9,9 +9,9 @@
  * (ribbed steel, a girder, cable trays) between them. Layer 0 is the hull ring, the outermost deck; the
  * backdrop (the outer hull against space, Eden turning below) sits above it.
  *
- * World x (bible: "Colony look and feel", slice M2c2): [0, LIFT_W) is the lift shaft column, the 10-cell
- * grid starts at GRID_X0 = LIFT_W, and SIDE_MARGIN_R of sealed hull closes the right edge. The lift is
- * scenery only: it takes no cell and the rules never see it.
+ * World x (bible: "The rooms follow the ship"): column 0 starts at GRID_X0, an armored bulkhead one cell wide stands
+ * between columns 9 and 10 with the lift shaft (LIFT_W) in the middle of it, and SIDE_MARGIN_R of sealed hull closes
+ * the right edge. The lift is scenery only: it takes no cell and the rules never see it.
  */
 import type {
   IncidentKind,
@@ -28,9 +28,10 @@ export const CELL_W = 176;
 export const CELL_H = 136;
 /** Deck floor between two layers: ribbed steel, a girder and cable trays (about a third of a room's height). */
 export const SLAB_H = 44;
-/** The lift shaft column on the left of the grid, and where the grid starts. */
+/** The lift shaft's width: it stands amidships, in the bulkhead between columns 9 and 10 (see ./layout.ts). */
 export const LIFT_W = 112;
-export const GRID_X0 = LIFT_W;
+/** World x of column 0, the aftmost. */
+export const GRID_X0 = 0;
 /** Sealed hull to the right of the grid. */
 export const SIDE_MARGIN_R = 56;
 /** The lift car (drawn inside the shaft; its floor lines up with a layer's floor when stopped). */

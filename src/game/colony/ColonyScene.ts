@@ -31,7 +31,15 @@ import { labAtWork, newsFor } from '../research/researchModel';
 import { storyMemory } from '../story/storyMemory';
 import { topStoryNews } from '../story/storyNews';
 import { DIG_MINUTES_PER_LAYER, MAX_LAYERS } from '../../data/colony/balance';
-import { AFT_COLUMNS } from '../../data/colony/shipGrid';
+import {
+  FORWARD_SECTIONS,
+  GUN_BARREL,
+  SHIP_COLUMNS,
+  forwardSectionOf,
+  isShipCell,
+} from '../../data/colony/shipGrid';
+import { cellOpen, decksOf, sectionLock, sectionOpen } from '../../shared/colony/grid';
+import { LADDER_X } from './commute';
 import { hash2 } from '../art/draw';
 import { isWrecked } from '../../shared/vault/rooms';
 import { type Backend, createBackend } from '../../services/backend';
@@ -105,6 +113,7 @@ import {
   BAY_INSET,
   CELL_H,
   CELL_W,
+  ROOM_PAD_TOP,
   COLONIST_H,
   COLONIST_W,
   GRID_X0,
@@ -218,7 +227,6 @@ import { demoReport } from './demoReport';
 import { lookupFrom, reportModel } from './reportText';
 import {
   DEFAULT_ZOOM_INDEX,
-  GRID_W,
   LAYER_PITCH,
   LIFT_BOARD_X,
   cellAt,
@@ -227,6 +235,15 @@ import {
   pixelZoomLevels,
   useZoomLevels,
   zoomLevels,
+  AFT_W,
+  BULKHEAD_W,
+  BULKHEAD_X,
+  LIFT_X,
+  columnX,
+  floorDeck,
+  hasSlab,
+  inRoom,
+  liftCarX,
   cellRect,
   colonistBounds,
   centerOn,
@@ -338,7 +355,9 @@ type Selection =
 
 interface RoomView {
   img: Phaser.GameObjects.Image;
-  scaffold: Phaser.GameObjects.Image;
+  scaffolds: Phaser.GameObjects.Image[];
+  /** In the viewport: its pictures are made and worked on only then. */
+  shown: boolean;
   glyph: Phaser.GameObjects.Image;
   tray: Phaser.GameObjects.Image;
   trayBase: number;
@@ -496,7 +515,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private opening!: OpeningUi;
   /** The opening's own sky (slip nine, then the dark), until the ship is over Eden. */
   private sky: OpeningSky | null = null;
-  private cellImages: Phaser.GameObjects.Image[][] = [];
+  private cellImages: (Phaser.GameObjects.Image | null)[][] = [];
+  private ladderG!: Phaser.GameObjects.Graphics;
   private cellKeys: string[][] = [];
   private roomViews = new Map<string, RoomView>();
   private actors = new Map<string, Actor>();
@@ -511,7 +531,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private liftShaft: Phaser.GameObjects.Image[] = [];
   private liftRock: Phaser.GameObjects.Image[] = [];
   private liftSlab: Phaser.GameObjects.Image[] = [];
-  private slabs: Phaser.GameObjects.Image[][] = [];
   private liftPit!: Phaser.GameObjects.Image;
   private idleHomes = new Map<string, string>();
   private lastTap: { at: number; x: number; y: number; roomId: string } | null = null;
@@ -582,6 +601,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     mode: Mode;
     spots: { layer: number; x: number; merges: boolean }[];
     width: number;
+    decks: number;
   } | null = null;
   private spotNotes: Phaser.GameObjects.Text[] = [];
   // --- end M2d build half: fields
@@ -688,7 +708,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.liftShaft = [];
     this.liftRock = [];
     this.liftSlab = [];
-    this.slabs = [];
     this.words = true;
     this.atWhole = false;
     this.idleHomes = new Map();
@@ -1191,13 +1210,21 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       y0 = Math.min(y0, r.y);
       y1 = Math.max(y1, r.y + r.h);
     }
-    if (x1 <= x0) [x0, x1, y0, y1] = [0, WORLD_W, layerTop(1), layerTop(1) + CELL_H];
-    const deck = GRID_X0 + GRID_W;
+    if (x1 <= x0) [x0, x1, y0, y1] = [0, AFT_W, layerTop(1), layerTop(1) + CELL_H];
+    // one screen is framed to the aft half: she is too long to work in whole
+    const deck = GRID_X0 + AFT_W;
     const vp = this.viewport;
     const zoom = openingZoom(deck, vp.w, zoomLevels(), zoomLevels()[DEFAULT_ZOOM_INDEX]!);
     this.openZoom = zoom;
     // the whole deck when it fits, otherwise the middle of what is built
-    const cx = deck * zoom <= vp.w ? deck / 2 : (x0 + x1) / 2;
+    const bridge = this.state.rooms.find((r) => r.type === 'command_bunker');
+    const fits = (x1 - x0) * zoom <= vp.w;
+    const cx =
+      deck * zoom <= vp.w && x1 <= deck
+        ? deck / 2
+        : fits || !bridge
+          ? (x0 + x1) / 2
+          : roomRect(bridge).x + roomRect(bridge).w / 2;
     return centerOn({ zoom, scrollX: 0, scrollY: 0 }, vp, cx, (y0 + y1) / 2);
   }
 
@@ -1341,7 +1368,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
       this.cellImages.push([]);
       this.cellKeys.push([]);
-      for (let x = 0; x < AFT_COLUMNS; x++) {
+      for (let x = 0; x < SHIP_COLUMNS; x++) {
+        // nothing is drawn where the gun runs or the bow is cut away: the hull is painted there
+        if (!isShipCell(layer, x)) {
+          this.cellImages[layer]!.push(null);
+          this.cellKeys[layer]!.push('');
+          continue;
+        }
         const r = cellRect(layer, x);
         const key = this.cellKey(layer, x);
         const img = this.add.image(r.x, r.y, key).setOrigin(0, 0).setDisplaySize(r.w, r.h);
@@ -1349,44 +1382,54 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.cellImages[layer]!.push(img);
         this.cellKeys[layer]!.push(key);
       }
-      // the lift column: shaft while open, solid rock below the deepest open layer
+      // the lift column: shaft as far as the ship is open, solid plate beyond
       const top = layerTop(layer);
       const shaft = this.tile(
         colonyKeys.liftShaft,
-        0,
+        LIFT_X,
         top - SLAB_H,
         LIFT_W,
         LAYER_PITCH,
         LIFT_W,
         LAYER_PITCH,
       );
-      const rock = this.tile(colonyKeys.rock(rockVariant(layer, -1)), 0, top, LIFT_W, CELL_H);
+      const rock = this.tile(colonyKeys.rock(rockVariant(layer, -1)), LIFT_X, top, LIFT_W, CELL_H);
       this.liftShaft.push(shaft);
       this.liftRock.push(rock);
       this.layerBg.add([rock, shaft]);
       if (layer < MAX_LAYERS) {
-        this.slabs.push(
-          Array.from({ length: AFT_COLUMNS }, (_, x) => {
-            const s = slabRect(layer, x);
-            return this.add.image(s.x, s.y, colonyKeys.slab).setOrigin(0, 0).setDisplaySize(s.w, s.h); // prettier-ignore
-          }),
+        for (let x = 0; x < SHIP_COLUMNS; x++) {
+          if (!hasSlab(layer, x)) continue;
+          const sr = slabRect(layer, x);
+          this.layerBg.add(
+            this.add.image(sr.x, sr.y, colonyKeys.slab).setOrigin(0, 0).setDisplaySize(sr.w, sr.h),
+          );
+        }
+        const slab = this.tile(
+          colonyKeys.slab,
+          LIFT_X,
+          top + CELL_H,
+          LIFT_W,
+          SLAB_H,
+          CELL_W,
+          SLAB_H,
         );
-        this.layerBg.add(this.slabs[layer]!);
-        const slab = this.tile(colonyKeys.slab, 0, top + CELL_H, LIFT_W, SLAB_H, CELL_W, SLAB_H);
         this.liftSlab.push(slab);
         this.layerBg.add(slab);
       }
     }
+    this.layerBg.add(this.bulkhead());
     this.liftPit = this.add
-      .image(0, 0, colonyKeys.liftPit)
+      .image(LIFT_X, 0, colonyKeys.liftPit)
       .setOrigin(0, 0)
       .setDisplaySize(LIFT_W, SLAB_H);
     this.layerBg.add(this.liftPit);
     this.carImg = this.add
-      .image((LIFT_W - LIFT_CAR_W) / 2, liftStopY(0), colonyKeys.liftCar)
+      .image(liftCarX(LIFT_CAR_W), liftStopY(0), colonyKeys.liftCar)
       .setOrigin(0, 0)
       .setDisplaySize(LIFT_CAR_W, LIFT_CAR_H);
     this.layerRooms.add(this.carImg);
+    this.layerRooms.add(this.ladders());
     this.fx = this.add.graphics();
     this.signG = this.add.graphics();
     this.ambientG = this.add.graphics();
@@ -1414,10 +1457,62 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     });
   }
 
+  /** The armored bulkhead's two faces beside the lift shaft, deck by deck. */
+  private bulkhead(): Phaser.GameObjects.Graphics {
+    const g = this.add.graphics();
+    const side = (BULKHEAD_W - LIFT_W) / 2;
+    const h = MAX_LAYERS * LAYER_PITCH + CELL_H;
+    for (const x of [BULKHEAD_X, LIFT_X + LIFT_W]) {
+      g.fillStyle(0x23282f, 1).fillRect(x, layerTop(0), side, h);
+      g.fillStyle(0x3c434d, 1).fillRect(x + 4, layerTop(0), side - 8, h);
+      g.fillStyle(0x0b0e12, 1).fillRect(x, layerTop(0), 2, h).fillRect(x + side - 2, layerTop(0), 2, h); // prettier-ignore
+      for (let layer = 0; layer <= MAX_LAYERS; layer++) {
+        // a door at every deck
+        g.fillStyle(0x15191f, 1).fillRect(x + 6, layerTop(layer) + CELL_H - 76, side - 12, 76);
+        g.fillStyle(0xc79a3a, 0.9).fillRect(x + 6, layerTop(layer) + CELL_H - 80, side - 12, 3);
+      }
+    }
+    return g;
+  }
+
+  /** The ladders beside the breech's forward end, from the decks that lead round it. */
+  private ladders(): Phaser.GameObjects.Graphics {
+    const g = this.add.graphics();
+    this.ladderG = g;
+    return g;
+  }
+
+  /** A ladder shows where the decks beside the breech are open. */
+  private drawLadders(): void {
+    const g = this.ladderG.clear();
+    for (const [from, to] of [
+      [1, 2],
+      [5, 4],
+    ] as const) {
+      const x = LADDER_X;
+      if (!cellOpen(this.state, from, GUN_BARREL.x) || !cellOpen(this.state, to, GUN_BARREL.x))
+        continue;
+      const y0 = Math.min(floorY(from), floorY(to)) - 60;
+      const y1 = Math.max(floorY(from), floorY(to));
+      g.fillStyle(0x0b0e12, 0.8)
+        .fillRect(x - 11, y0, 4, y1 - y0)
+        .fillRect(x + 7, y0, 4, y1 - y0);
+      g.fillStyle(0x8a929a, 1)
+        .fillRect(x - 10, y0, 2, y1 - y0)
+        .fillRect(x + 8, y0, 2, y1 - y0);
+      for (let y = y0 + 8; y < y1; y += 14) g.fillRect(x - 8, y, 16, 3);
+    }
+  }
+
   /** The hull ring's wall with its windows and the lift's landing. */
   private ringWall(): Phaser.GameObjects.Image[] {
     const y = layerTop(0);
-    if (this.pixel) return [this.add.image(0, y, RING_KEY).setOrigin(0, 0)];
+    // the bow's cut corner has no wall
+    const end = columnX(SHIP_COLUMNS - 2);
+    if (this.pixel) {
+      const img = this.add.image(0, y, RING_KEY).setOrigin(0, 0);
+      return [img.setCrop(0, 0, end, img.height)];
+    }
     // the other sources draw it at the foot of a taller picture, sky and all
     const band = (key: string, w: number, h: number) => {
       const img = this.add
@@ -1428,39 +1523,71 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       return img.setCrop(0, img.height * top, img.width, img.height * (1 - top));
     };
     return [
-      band(colonyKeys.backdrop, WORLD_W, layerTop(0) + CELL_H),
-      band(colonyKeys.liftHead, LIFT_W, LIFT_HEAD_H),
+      band(colonyKeys.backdrop, end, layerTop(0) + CELL_H),
+      band(colonyKeys.liftHead, LIFT_W, LIFT_HEAD_H).setX(LIFT_X),
     ];
   }
 
-  /** Cell texture: the surface strip, an open (excavated) cell, or one of the rock variants. */
+  /** Cell texture: the surface strip, an open (excavated) cell, or one of the rock variants (sealed). */
   private cellKey(layer: number, x: number): string {
-    if (layer === 0) return colonyKeys.surface;
-    return layer <= this.state.layersOpen
-      ? colonyKeys.empty
-      : colonyKeys.rock(rockVariant(layer, x));
+    if (!cellOpen(this.state, layer, x)) return colonyKeys.rock(rockVariant(layer, x));
+    return layer === 0 ? colonyKeys.surface : colonyKeys.empty;
+  }
+
+  /** The deepest deck the lift serves: the aft decks open, and the decks of the forward sections open. */
+  private liftReach(): number {
+    let reach = this.state.layersOpen;
+    for (const f of FORWARD_SECTIONS)
+      if (sectionOpen(this.state, f.id)) reach = Math.max(reach, f.deck + f.decks - 1);
+    return reach;
   }
 
   private syncCells(): void {
-    const open = this.state.layersOpen;
-    for (let layer = 1; layer <= MAX_LAYERS; layer++) {
-      for (let x = 0; x < AFT_COLUMNS; x++) {
+    for (let layer = 0; layer <= MAX_LAYERS; layer++) {
+      for (let x = 0; x < SHIP_COLUMNS; x++) {
+        const img = this.cellImages[layer]![x];
+        if (!img) continue;
         const key = this.cellKey(layer, x);
         if (this.cellKeys[layer]![x] === key) continue;
         this.cellKeys[layer]![x] = key;
-        this.cellImages[layer]![x]!.setTexture(key).setDisplaySize(CELL_W, CELL_H);
+        img.setTexture(key).setDisplaySize(CELL_W, CELL_H);
       }
     }
-    // the lift shaft reaches the deepest open layer; its pit sits under that layer
+    // the lift shaft reaches the deepest open deck; its pit sits under that deck
+    const reach = this.liftReach();
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
-      const isOpen = layer <= open;
-      // storeys are underground only (the surface row's lift column is open air under the tower)
+      const isOpen = layer <= reach;
+      // storeys are inside only (the surface row's lift column is open air under the tower)
       this.liftShaft[layer]!.setVisible(isOpen && layer >= 1);
       this.liftRock[layer]!.setVisible(!isOpen);
-      this.liftSlab[layer]?.setVisible(layer > open);
+      this.liftSlab[layer]?.setVisible(layer > reach);
     }
-    this.liftPit.setPosition(0, layerTop(open) + CELL_H).setVisible(open < MAX_LAYERS);
+    this.liftPit.setPosition(LIFT_X, layerTop(reach) + CELL_H).setVisible(reach < MAX_LAYERS);
+    this.drawLadders();
     this.hull.sync(hullLook(this.state));
+  }
+
+  /** Does a room show in the viewport (with a cell to spare)? Rooms that do not are not drawn or worked on. */
+  private inView(room: Room): boolean {
+    const v = this.view;
+    const vp = this.viewport;
+    const r = roomArtRect(room);
+    return (
+      r.x < v.scrollX + vp.w / v.zoom + CELL_W &&
+      r.x + r.w > v.scrollX - CELL_W &&
+      r.y < v.scrollY + vp.h / v.zoom + CELL_H &&
+      r.y + r.h > v.scrollY - CELL_H
+    );
+  }
+
+  /** The camera moved: draw the rooms that came into view and put away those that left. */
+  private cullRooms(): void {
+    const changed = this.state.rooms.some(
+      (r) => this.inView(r) !== (this.roomViews.get(r.id)?.shown ?? false),
+    );
+    if (!changed) return;
+    this.syncRooms();
+    this.drawFx();
   }
 
   private syncRooms(): void {
@@ -1468,6 +1595,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     for (const room of this.state.rooms) {
       seen.add(room.id);
       let v = this.roomViews.get(room.id);
+      if (!this.inView(room)) {
+        // nothing is made for a room never seen; one that left the screen is hidden
+        if (v) this.showRoom(v, false);
+        continue;
+      }
       const art = roomArtRect(room);
       const rect = roomRect(room);
       const tiers = roomArtTiers(getRoomDef(room.type));
@@ -1476,6 +1608,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         Math.min(room.tier, tiers[tiers.length - 1]!) as Tier,
         room.cells,
       );
+      const decks = decksOf(room.type);
       if (this.pixel) ensureRoomArt(this, artKey);
       const dim = !room.powered && !room.construction;
       // pixel art has a lights-out variant; the 3D bake is tinted
@@ -1483,7 +1616,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       if (!v) {
         v = {
           img: this.add.image(0, 0, key).setOrigin(0, 0),
-          scaffold: this.add.image(0, 0, colonyKeys.construction(room.cells)).setOrigin(0, 0),
+          // one scaffold a deck: a tall room's is as many as it has decks
+          scaffolds: Array.from({ length: decks }, () =>
+            this.add.image(0, 0, colonyKeys.construction(room.cells)).setOrigin(0, 0),
+          ),
+          shown: true,
           glyph: this.add.image(0, 0, UI_POWEROFF_KEY).setDisplaySize(28, 28),
           tray: this.add.image(0, 0, colonyKeys.tray('rations')).setOrigin(0.5, 1),
           trayBase: 0,
@@ -1506,7 +1643,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
           signText: '',
         };
         v.tray.setScale(1 / DPR).setVisible(false);
-        this.layerRooms.add([v.img, v.scaffold, v.glyph, v.tray]);
+        this.layerRooms.add([v.img, ...v.scaffolds, v.glyph, v.tray]);
         this.layerNotes.add(v.sign);
         this.roomViews.set(room.id, v);
       }
@@ -1517,14 +1654,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const scaffoldKey = colonyKeys.construction(room.cells);
       if (v.scaffoldKey !== scaffoldKey) {
         v.scaffoldKey = scaffoldKey;
-        v.scaffold.setTexture(scaffoldKey);
+        for (const sc of v.scaffolds) sc.setTexture(scaffoldKey);
       }
       const building = room.construction?.kind === 'build';
       v.img.setPosition(art.x, art.y).setDisplaySize(art.w, art.h).setVisible(!building);
-      v.scaffold
-        .setPosition(art.x, art.y)
-        .setDisplaySize(art.w, art.h)
-        .setVisible(room.construction !== undefined);
+      v.scaffolds.forEach((sc, i) =>
+        sc
+          .setPosition(art.x, art.y + i * LAYER_PITCH)
+          .setDisplaySize(art.w, CELL_H + ROOM_PAD_TOP)
+          .setVisible(room.construction !== undefined),
+      );
+      v.shown = true;
       if (this.pixel)
         this.syncRoomDepth(v, artKey, art, !building, !building && !isWrecked(room), dim);
       if (dim !== v.dim) {
@@ -1565,12 +1705,21 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       v.img.destroy();
       v.fg?.destroy();
       for (const w of v.wins) w.destroy();
-      v.scaffold.destroy();
+      for (const sc of v.scaffolds) sc.destroy();
       v.glyph.destroy();
       v.tray.destroy();
       v.sign.destroy();
       this.roomViews.delete(id);
     }
+  }
+
+  private showRoom(v: RoomView, shown: boolean): void {
+    if (v.shown === shown) return;
+    v.shown = shown;
+    if (shown) return;
+    for (const o of [v.img, v.glyph, v.tray, v.sign, ...v.scaffolds, ...v.wins])
+      o.setVisible(false);
+    v.fg?.setVisible(false);
   }
 
   /** P6: a pixel room's window starfield and foreground layer (made when its art key changes). */
@@ -1823,7 +1972,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (a.fall) continue;
         if (a.route) {
           // on a trip already: a new destination re-plans from where they are (unless in the car)
-          if (moved && a.route.stage !== 'ride') this.startCommute(a, true);
+          const climbing = a.route.steps[a.route.i]?.kind === 'climb';
+          if (moved && a.route.stage !== 'ride' && !climbing) this.startCommute(a, true);
           continue;
         }
         if (moved && !reducedMotion() && this.ready && this.commuteOk(a)) {
@@ -1934,7 +2084,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   private roomAtWorld(layer: number, x: number): Room | undefined {
     return this.state.rooms.find((r) => {
-      if (r.layer !== layer) return false;
+      if (layer < r.layer || layer > floorDeck(r)) return false;
       const rr = roomRect(r);
       return x >= rr.x && x < rr.x + rr.w;
     });
@@ -2025,6 +2175,18 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.lift.request(a.id, step.from, step.to);
         return;
       }
+      if (step.kind === 'climb') {
+        const goal = floorY(step.to, a.plan.depth);
+        const up = (RUN_SPEED * dt) / 1000;
+        if (Math.abs(goal - a.y) <= up) {
+          a.y = goal;
+          a.layer = step.to;
+          r.i++;
+          if (r.i >= r.steps.length) this.endRoute(a);
+        } else a.y += Math.sign(goal - a.y) * up;
+        if (a.route) a.img.setPosition(a.x, a.y);
+        return;
+      }
       const dx = step.x - a.x;
       const mv = (RUN_SPEED * dt) / 1000;
       if (Math.abs(dx) <= mv) {
@@ -2086,25 +2248,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       g.fillStyle(0x05080d, 0.92).fillRect(r.x + 14, r.y + 6, r.w - 28, 9);
       g.fillStyle(COLORS.amber, 1).fillRect(r.x + 16, r.y + 8, (r.w - 32) * frac, 5);
     }
-    const dig = this.state.dig;
-    if (dig && dig.layer !== undefined) {
-      const r = cellRect(dig.layer, 0);
-      const total = DIG_MINUTES_PER_LAYER * dig.layer;
-      const frac = Math.min(1, Math.max(0, 1 - dig.remaining / total));
-      // the band covers the grid (the lift column stays solid rock until the layer is open)
-      const gx = GRID_X0;
-      g.fillStyle(0x05080d, 0.85).fillRect(gx, r.y + CELL_H / 2 - 24, GRID_W, 48);
-      g.fillStyle(COLORS.amber, 1).fillRect(
-        gx + 20,
-        r.y + CELL_H / 2 + 12,
-        (GRID_W - 40) * frac,
-        6,
-      );
-      this.digLabel
-        .setText(t('ui.colony.digging', { layer: dig.layer, percent: Math.floor(frac * 100) }))
-        .setPosition(gx + GRID_W / 2, r.y + CELL_H / 2 - 6)
-        .setVisible(true);
-    } else this.digLabel.setVisible(false);
+    this.drawJob(g);
     this.drawProduction(g);
     this.drawSigns();
     const sel = this.selection;
@@ -2122,11 +2266,35 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.drawModeGlow(g); // M2d build half
   }
 
+  /** The band over what is being opened: an aft deck's cells, or a forward section's. */
+  private drawJob(g: Phaser.GameObjects.Graphics): void {
+    const dig = this.state.dig;
+    if (!dig) return void this.digLabel.setVisible(false);
+    const section = FORWARD_SECTIONS.find((f) => f.id === dig.section);
+    const total = section ? section.minutes : DIG_MINUTES_PER_LAYER * dig.layer!;
+    const frac = Math.min(1, Math.max(0, 1 - dig.remaining / total));
+    const x = section ? columnX(section.x) : GRID_X0;
+    const w = section ? section.cols * CELL_W : AFT_W;
+    const deck = section ? section.deck + 1 : dig.layer!;
+    const mid = layerTop(deck) + CELL_H / 2;
+    g.fillStyle(0x05080d, 0.85).fillRect(x, mid - 24, w, 48);
+    g.fillStyle(COLORS.amber, 1).fillRect(x + 20, mid + 12, (w - 40) * frac, 6);
+    const percent = Math.floor(frac * 100);
+    this.digLabel
+      .setText(
+        section
+          ? t('ui.colony.opening_section', { section: t(`ship.section.${section.id}`), percent })
+          : t('ui.colony.digging', { layer: dig.layer!, percent }),
+      )
+      .setPosition(x + w / 2, mid - 6)
+      .setVisible(true);
+  }
+
   /** A slim bar along the floor edge of each producing room, filling toward a full tray. */
   private drawProduction(g: Phaser.GameObjects.Graphics): void {
     for (const room of this.state.rooms) {
       const st = this.statuses.get(room.id);
-      if (!st || st.fill === null || !st.resource) continue;
+      if (!st || st.fill === null || !st.resource || !this.inView(room)) continue;
       const r = roomRect(room);
       const x = r.x + BAY_INSET + 6;
       const w = r.w - 2 * BAY_INSET - 12;
@@ -2147,7 +2315,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     g.clear();
     for (const room of this.state.rooms) {
       const st = this.statuses.get(room.id);
-      if (!st) continue;
+      if (!st || !this.inView(room)) continue;
       const r = roomRect(room);
       const px = r.x + r.w / 2 - SIGN_W / 2;
       const py = r.y + 3;
@@ -2380,6 +2548,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       // while a deck is being dug the button is the dig's own: it opens its speed-up (with a store to show)
       onDig: () =>
         this.state.dig ? this.storeUi.openSpeed('dig') : void this.dispatch({ type: 'dig' }),
+      onSection: () =>
+        this.state.dig
+          ? this.storeUi.openSpeed('dig')
+          : void this.dispatch({ type: 'dig', forward: true }),
     });
     this.banner = new ModeBanner(this, () => this.cancelMode());
     this.buildMenu = new BuildMenu(
@@ -3724,6 +3896,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       for (const rv of this.roomViews.values()) this.parallaxRoom(rv);
     }
     this.world.setScale(v.zoom).setPosition(wx, wy);
+    if (this.ready && this.state) this.cullRooms();
     this.incidentFx?.setZoom(v.zoom);
     if (this.space) this.lookOut(v, vp);
     const mini = v.zoom < PIPS_MIN_ZOOM;
@@ -3763,12 +3936,16 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       return { label, rect: { ...from, w: box.w * z, h: box.h * z } };
     };
     const placing = (): boolean => this.mode.kind === 'place' || this.mode.kind === 'move';
+    /** The whole rectangle a spot would give the room being placed. */
+    const spotRect = (s: { layer: number; x: number }): Rect => {
+      const { width, decks } = this.modeSpots();
+      const first = cellRect(s.layer, s.x);
+      return { ...first, w: first.w * width, h: (decks - 1) * LAYER_PITCH + first.h };
+    };
     const cellSpot = (): CursorSpot | null => {
       if (!cell || !placing()) return null;
-      const first = cellRect(cell.layer, cell.x);
-      const w = first.w * this.modeSpots().width;
       return boxSpot(
-        { ...first, w },
+        spotRect(cell),
         t('ui.access.spot', { deck: cell.layer + 1, column: cell.x + 1 }),
       );
     };
@@ -3808,17 +3985,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (placing()) {
           const spots = this.modeSpots().spots;
           const centre = (s: { layer: number; x: number }) => {
-            const r = cellRect(s.layer, s.x);
+            const r = spotRect(s);
             return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
           };
           const from = spots.find((s) => s.layer === cell?.layer && s.x === cell.x) ?? null;
           const first = spots[0] ? centre(spots[0]) : { x: 0, y: 0 };
           cell = step(spots, from, centre, dx, dy, first) ?? from;
           const here = cellSpot();
-          if (cell) {
-            const r = cellRect(cell.layer, cell.x);
-            this.reveal({ ...r, w: r.w * this.modeSpots().width });
-          }
+          if (cell) this.reveal(spotRect(cell));
           return here;
         }
         const list = rooms();
@@ -4348,7 +4522,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!reducedMotion()) {
       if (room && takes) {
         const r = roomRect(room);
-        a.layer = room.layer;
+        a.layer = floorDeck(room);
         a.x = Math.min(r.x + r.w - COLONIST_W / 2, Math.max(r.x + COLONIST_W / 2, w.x));
       } else {
         // nowhere to go: back to their own floor, under the hand's release only if that is their room
@@ -4527,10 +4701,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
     }
     if (best) return { kind: 'colonist', id: best.id };
-    const room = this.state.rooms.find((r) => {
-      const rect = roomRect(r);
-      return w.x >= rect.x && w.x < rect.x + rect.w && w.y >= rect.y && w.y < rect.y + rect.h;
-    });
+    const room = this.state.rooms.find((r) => inRoom(r, w.x, w.y));
     return room ? { kind: 'room', id: room.id } : null;
   }
 
@@ -4622,9 +4793,28 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.select({ kind: 'bay', id: bay }, false);
         return;
       }
+      this.saySealed(sx, sy);
     }
     // tapped where it is seen: nothing moves
     this.select(hit, false);
+  }
+
+  /** A tap on a sealed part of the forward half says what it is and why it is shut. */
+  private saySealed(sx: number, sy: number): void {
+    const cell = this.cellAtScreen(sx, sy);
+    const id = cell ? forwardSectionOf(cell.layer, cell.x) : null;
+    if (!id || sectionOpen(this.state, id)) return;
+    const lock = sectionLock(this.state);
+    const why =
+      lock === 'section_needs_act_two'
+        ? 'act'
+        : lock === 'section_needs_decks'
+          ? 'decks'
+          : 'button';
+    this.eventLine.show(
+      t(`ui.colony.section.sealed_${why}`, { section: t(`ship.section.${id}`) }),
+      this.time.now,
+    );
   }
 
   /** Double-tap: zoom to the closest level centred on the room; at the closest level, back to the opening one. */
@@ -4782,13 +4972,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   private roomAtScreen(sx: number, sy: number): Room | null {
-    const cell = this.cellAtScreen(sx, sy);
-    if (!cell) return null;
-    return (
-      this.state.rooms.find(
-        (r) => r.layer === cell.layer && cell.x >= r.x && cell.x < r.x + r.cells,
-      ) ?? null
-    );
+    if (!this.inViewport(sx, sy)) return null;
+    const w = screenToWorld(this.view, this.viewport, sx, sy);
+    return this.state.rooms.find((r) => inRoom(r, w.x, w.y)) ?? null;
   }
 
   /** The room whose floating tray icon is at a screen point, if any. */
@@ -4808,23 +4994,30 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   /** Valid spots of the current place or move mode (cached per colony state and mode). */
-  private modeSpots(): { spots: { layer: number; x: number; merges: boolean }[]; width: number } {
+  private modeSpots(): {
+    spots: { layer: number; x: number; merges: boolean }[];
+    width: number;
+    decks: number;
+  } {
     const m = this.mode;
     const c = this.spotCache;
     if (c && c.state === this.state && c.mode === m) return c;
     let spots: { layer: number; x: number; merges: boolean }[] = [];
     let width = 1;
+    let decks = 1;
     if (m.kind === 'place') {
       spots = validBuildSpots(this.state, m.roomType, m.cells);
       width = m.cells;
+      decks = decksOf(m.roomType);
     } else if (m.kind === 'move') {
       const room = this.state.rooms.find((r) => r.id === m.roomId);
       if (room) {
         spots = validMoveSpots(this.state, m.roomId).map((s) => ({ ...s, merges: false }));
         width = room.cells;
+        decks = decksOf(room.type);
       }
     }
-    this.spotCache = { state: this.state, mode: m, spots, width };
+    this.spotCache = { state: this.state, mode: m, spots, width, decks };
     return this.spotCache;
   }
 
@@ -4840,7 +5033,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (m.kind === 'browse') return;
     const cell = this.cellAtScreen(sx, sy);
     const sp = this.modeSpots();
-    const spot = cell ? pickSpot(sp.spots, sp.width, cell.layer, cell.x) : null;
+    const spot = cell ? pickSpot(sp.spots, sp.width, cell.layer, cell.x, sp.decks) : null;
     if (!spot) {
       this.cancelMode();
       return;
@@ -4892,11 +5085,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const sp = this.modeSpots();
       const drawn = new Set<string>();
       for (const spot of sp.spots) {
-        for (let i = 0; i < sp.width; i++) {
-          const key = `${spot.layer}:${spot.x + i}`;
-          if (drawn.has(key)) continue;
-          drawn.add(key);
-          glow(cellRect(spot.layer, spot.x + i));
+        for (let d = 0; d < sp.decks; d++) {
+          for (let i = 0; i < sp.width; i++) {
+            const key = `${spot.layer + d}:${spot.x + i}`;
+            if (drawn.has(key)) continue;
+            drawn.add(key);
+            glow(cellRect(spot.layer + d, spot.x + i));
+          }
         }
         if (spot.merges) notes.add(`${spot.layer}:${spot.x}`);
       }
@@ -5041,7 +5236,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     g.clear();
     let idx = 0;
     for (const room of this.state.rooms) {
-      if (room.construction || !room.powered) continue;
+      if (room.construction || !room.powered || !this.inView(room)) continue;
       const r = roomRect(room);
       if (room.type === 'reactor') {
         const k = 0.5 + 0.5 * wave(time, 900, idx);
@@ -5486,7 +5681,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         };
       },
       /** Screen centre of a HUD button: build, collectAll, dig, cancel. */
-      hudPoint(name: 'build' | 'collectAll' | 'dig' | 'cancel') {
+      hudPoint(name: 'build' | 'collectAll' | 'dig' | 'section' | 'cancel') {
         const b =
           name === 'build'
             ? scene.cluster.build
@@ -5494,7 +5689,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
               ? scene.cluster.collectAll
               : name === 'dig'
                 ? scene.cluster.dig
-                : null;
+                : name === 'section'
+                  ? scene.cluster.section
+                  : null;
         if (b) return { x: b.x, y: b.y };
         const r = scene.banner.rect;
         return { x: r.x + r.w - 48, y: r.y + r.h / 2 };

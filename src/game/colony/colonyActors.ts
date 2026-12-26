@@ -6,7 +6,7 @@ import { isAboard, isStriking } from '../../shared/colony';
 import type { Colonist, ColonyState, Room } from '../../shared/colony';
 import { hash2 } from '../art/draw';
 import { BAY_INSET, COLONIST_W, GRID_X0 } from './art';
-import { GRID_W, roomRect } from './layout';
+import { AFT_W, floorDeck, roomRect } from './layout';
 
 export interface ActorPlan {
   roomId: string | null;
@@ -120,7 +120,7 @@ function planOne(
     const { x0, x1 } = rangeIn(struck);
     return {
       roomId: struck.id,
-      layer: struck.layer,
+      layer: floorDeck(struck),
       x0,
       x1,
       depth,
@@ -135,7 +135,7 @@ function planOne(
     const x = x0 + (x1 - x0) * (0.2 + 0.6 * unit(c.id, 2));
     return {
       roomId: room.id,
-      layer: room.layer,
+      layer: floorDeck(room),
       x0: x,
       x1: x,
       depth,
@@ -146,19 +146,27 @@ function planOne(
   if (room) {
     const { x0, x1 } = rangeIn(room);
     const working = !isStriking(c) && room.powered && !room.construction;
-    return { roomId: room.id, layer: room.layer, x0, x1, depth, active: working, wander: true };
+    return {
+      roomId: room.id,
+      layer: floorDeck(room),
+      x0,
+      x1,
+      depth,
+      active: working,
+      wander: true,
+    };
   }
   const homeId = homes.get(c.id);
   const home = homeId === undefined ? undefined : rooms.get(homeId);
   if (home) {
     const { x0, x1 } = rangeIn(home);
-    return { roomId: home.id, layer: home.layer, x0, x1, depth, active: false, wander: true };
+    return { roomId: home.id, layer: floorDeck(home), x0, x1, depth, active: false, wander: true };
   }
   return {
     roomId: null,
     layer: 0,
     x0: GRID_X0 + MARGIN,
-    x1: GRID_X0 + GRID_W - MARGIN,
+    x1: GRID_X0 + AFT_W - MARGIN,
     depth,
     active: false,
     wander: true,

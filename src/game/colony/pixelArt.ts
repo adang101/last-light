@@ -35,6 +35,7 @@ import { shiftTable } from '../pixel/remap';
 import * as P from '../pixel/palette';
 import { shipRoom, type ShipRoomType } from '../pixel/ship/rooms';
 import { SPACE_TILE, spaceTile } from '../pixel/ship/space';
+import { tallHangar } from '../pixel/ship/tallHangar';
 import {
   emptyCell,
   liftCar,
@@ -182,7 +183,11 @@ export function ensureRoomArt(scene: Phaser.Scene, key: string): boolean {
   if (scene.textures.exists(key) && (windowsOf.has(key) || !isPixelColony(scene))) return true;
   const m = /^colony\.room\.([a-z_]+)\.(\d)\.(\d)$/.exec(key);
   if (!m) return scene.textures.exists(key);
-  const art = shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
+  // the Hangar is three decks tall: its picture is its own
+  const art =
+    m[1] === 'hangar'
+      ? tallHangar(Number(m[2]))
+      : shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
   register(scene, key, art.base);
   register(scene, roomOffKey(key), art.base, UNLIT);
   register(scene, roomFgKey(key), art.fg);

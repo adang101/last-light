@@ -102,7 +102,9 @@ export function timerName(state: ColonyState, timer: Pick<Timer, 'key' | 'kind'>
       return t(`ui.store.timer.${timer.kind}`, { name: room ? roomName(room) : '' });
     }
     case 'dig':
-      return t('ui.store.timer.dig', { layer: state.dig?.layer ?? 0 });
+      return state.dig?.section !== undefined
+        ? t('ui.store.timer.section', { section: t(`ship.section.${state.dig.section}`) })
+        : t('ui.store.timer.dig', { layer: state.dig?.layer ?? 0 });
     case 'eden_build':
       return t('ui.store.timer.eden_build', {
         name: settlementName(id, state.eden.settlements),

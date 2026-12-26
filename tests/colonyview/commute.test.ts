@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIFT_W } from '../../src/game/colony/art';
+import { CELL_W } from '../../src/game/colony/art';
 import {
   CROWD_LIMIT,
   LIFT_CAPACITY,
@@ -11,10 +11,10 @@ import {
   walkLength,
 } from '../../src/game/colony/commute';
 import type { Spot } from '../../src/game/colony/commute';
-import { LAYER_PITCH, LIFT_BOARD_X, doorX, roomRect } from '../../src/game/colony/layout';
+import { LAYER_PITCH, LIFT_BOARD_X, columnX, doorX, roomRect } from '../../src/game/colony/layout';
 
-const roomA = { layer: 1, x: 3, cells: 2 };
-const roomB = { layer: 3, x: 5, cells: 1 };
+const roomA = { type: 'quarters' as const, layer: 1, x: 3, cells: 2 };
+const roomB = { type: 'quarters' as const, layer: 3, x: 5, cells: 1 };
 
 function spotIn(room: typeof roomA, frac: number): Spot {
   const r = roomRect(room);
@@ -27,12 +27,14 @@ describe('commute path planning', () => {
     const to = spotIn(roomB, 0.5);
     const steps = planCommute(from, to);
     expect(steps.map((s) => s.kind)).toEqual(['walk', 'walk', 'ride', 'walk', 'walk']);
-    expect(steps[0]).toEqual({ kind: 'walk', layer: 1, x: doorX(roomA, 'left') });
+    expect(steps[0]).toEqual({ kind: 'walk', layer: 1, x: doorX(roomA, 'right') });
     expect(steps[1]).toEqual({ kind: 'walk', layer: 1, x: LIFT_BOARD_X });
     expect(steps[2]).toEqual({ kind: 'ride', from: 1, to: 3 });
-    expect(steps[3]).toEqual({ kind: 'walk', layer: 3, x: doorX(roomB, 'left') });
+    expect(steps[3]).toEqual({ kind: 'walk', layer: 3, x: doorX(roomB, 'right') });
     expect(steps[4]).toEqual({ kind: 'walk', layer: 3, x: to.x });
-    expect(LIFT_BOARD_X).toBeLessThan(LIFT_W);
+    // the lift stands amidships, between columns 9 and 10
+    expect(LIFT_BOARD_X).toBeGreaterThan(columnX(9) + CELL_W);
+    expect(LIFT_BOARD_X).toBeLessThan(columnX(10));
   });
 
   it('starts at the lift when the colonist stands in the open', () => {
@@ -42,7 +44,7 @@ describe('commute path planning', () => {
   });
 
   it('stays on the layer between two rooms of one layer, through their doors', () => {
-    const other = { layer: 1, x: 7, cells: 1 };
+    const other = { type: 'quarters' as const, layer: 1, x: 7, cells: 1 };
     const steps = planCommute(spotIn(roomA, 0.5), spotIn(other, 0.5));
     expect(steps.some((s) => s.kind === 'ride')).toBe(false);
     expect(steps[0]).toEqual({ kind: 'walk', layer: 1, x: doorX(roomA, 'right') });

@@ -23,6 +23,7 @@ import {
   shipBox,
   shipWounds,
   wholeView,
+  HULL_IW,
 } from '../../src/game/colony/shipHull';
 import { createColony } from '../../src/shared/colony';
 import type { ColonyState } from '../../src/shared/colony';
@@ -158,7 +159,7 @@ describe('how far one may look', () => {
     const { rooms, at } = setup(SCREENS[0]!);
     expect(at(1)).toEqual(rooms);
     expect(at(3)).toEqual(rooms);
-    expect(rooms.x + rooms.w - 1872).toBeLessThan(180);
+    expect(rooms.x + rooms.w - HULL_IW).toBeLessThan(180);
   });
 
   it('flies out to all of her and back without an edge in the way', () => {

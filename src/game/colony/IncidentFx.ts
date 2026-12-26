@@ -18,6 +18,7 @@ import {
   BREACH_FRAMES,
   CELL_H,
   CELL_W,
+  ROOM_H,
   FIRE_FRAMES,
   FX_H,
   FLAK_FRAMES,
@@ -54,7 +55,8 @@ import {
 import { toCanvas } from '../pixel/canvas';
 import { MOUNT, mountPicture } from '../pixel/ember/mount';
 import { hullBayRect, type HullBayId } from './hullBays';
-import { roomArtRect, roomRect } from './layout';
+import { LAYER_PITCH, roomArtRect, roomRect } from './layout';
+import { decksOf } from '../../shared/colony/grid';
 import { deckY, HULL_IW, mountX } from './shipHull';
 import { boardersInRoom, hasChapel } from '../../shared/vault';
 import {
@@ -141,7 +143,7 @@ export function planDefenseFx(state: ColonyState): FxItem[] {
       layer: 'under',
       flip: bridge !== undefined && roomCentre(bridge) < roomCentre(room),
       x: roomX(room, Math.floor(room.cells / 2)),
-      y: art.y,
+      y: art.y + art.h - FX_H, // on the room's floor
       w: FX_W,
       h: FX_H,
       keys: frames.map((f) => colonyKeys.boarders(f)),
@@ -239,29 +241,29 @@ export function planFx(state: ColonyState): FxItem[] {
     const art = roomArtRect(room);
     const wrecked = isWrecked(room);
     if (wrecked) {
-      items.push({
-        id: `${room.id}:wrecked`,
-        layer: 'under',
-        x: art.x,
-        y: art.y,
-        w: art.w,
-        h: art.h,
-        keys: [colonyKeys.wrecked(room.cells)],
-        ms: 0,
-        phase: 0,
-      });
-      if (room.construction?.kind === 'repair') {
-        items.push({
-          id: `${room.id}:repair`,
-          layer: 'under',
+      // one overlay a deck: a tall room is wrecked top to bottom
+      for (let d = 0; d < decksOf(room.type); d++) {
+        const over = {
+          layer: 'under' as const,
           x: art.x,
-          y: art.y,
+          y: art.y + d * LAYER_PITCH,
           w: art.w,
-          h: art.h,
-          keys: [colonyKeys.repair(room.cells)],
+          h: ROOM_H,
           ms: 0,
           phase: 0,
+        };
+        const tag = d === 0 ? '' : `:${d}`;
+        items.push({
+          ...over,
+          id: `${room.id}:wrecked${tag}`,
+          keys: [colonyKeys.wrecked(room.cells)],
         });
+        if (room.construction?.kind === 'repair')
+          items.push({
+            ...over,
+            id: `${room.id}:repair${tag}`,
+            keys: [colonyKeys.repair(room.cells)],
+          });
       }
     }
     if (room.type === 'shield_array' && !room.construction && !wrecked && room.cells === 2) {
@@ -313,18 +315,20 @@ export function planFx(state: ColonyState): FxItem[] {
       });
       continue;
     }
-    for (let c = 0; c < room.cells; c++) {
-      items.push({
-        id: `${tag}:${c}`,
-        layer: 'under',
-        x: roomX(room, c),
-        y: art.y,
-        w: FX_W,
-        h: FX_H,
-        keys: Array.from({ length: frames.n }, (_, i) => frames.key(i)),
-        ms: frames.ms,
-        phase: (c * 2 + 1) % frames.n,
-      });
+    for (let d = 0; d < decksOf(room.type); d++) {
+      for (let c = 0; c < room.cells; c++) {
+        items.push({
+          id: d === 0 ? `${tag}:${c}` : `${tag}:${c}:${d}`,
+          layer: 'under',
+          x: roomX(room, c),
+          y: art.y + d * LAYER_PITCH,
+          w: FX_W,
+          h: FX_H,
+          keys: Array.from({ length: frames.n }, (_, i) => frames.key(i)),
+          ms: frames.ms,
+          phase: (c * 2 + d + 1) % frames.n,
+        });
+      }
     }
   }
   // Medbay beds: the patients the staffed Medbay treats

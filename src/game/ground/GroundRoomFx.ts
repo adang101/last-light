@@ -13,7 +13,7 @@ import {
   CHARGE_FRAMES,
   WEAPONS_FIRE_FRAMES,
 } from '../colony/art';
-import { HANGAR_UNIT_H, HANGAR_UNIT_W } from '../colony/art';
+import { HANGAR_UNIT_H, ROOM_H, HANGAR_UNIT_W } from '../colony/art';
 import { roomArtRect } from '../colony/layout';
 import { DROP_BAY, HANGAR } from '../pixel/ship/groundRooms';
 import { dropsInDay } from '../../shared/ground/rules';
@@ -106,7 +106,11 @@ export class GroundRoomFxLayer {
         const slot = HANGAR.slots[fx.slot];
         if (!slot) continue;
         e.img
-          .setPosition(art.x + slot.x - HANGAR_UNIT_W / 2, art.y + slot.y - (HANGAR_UNIT_H - 2))
+          // the units stand on the floor of the Hangar's lowest deck
+          .setPosition(
+            art.x + slot.x - HANGAR_UNIT_W / 2,
+            art.y + art.h - ROOM_H + slot.y - (HANGAR_UNIT_H - 2),
+          )
           .setDisplaySize(HANGAR_UNIT_W, HANGAR_UNIT_H);
       }
       e.img.setVisible(true);

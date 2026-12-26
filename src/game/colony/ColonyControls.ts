@@ -11,7 +11,7 @@ import { DPR } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_MONO, fontPx } from '../ui/theme';
 import { HUD_DEPTH } from './ColonyHud';
-import { collectAllModel, digModel } from './buildPlan';
+import { collectAllModel, digModel, sectionModel, type SectionModel } from './buildPlan';
 import { resourceName } from './colonyText';
 import type { ColonyState } from '../../shared/colony';
 import type { Rect } from './layout';
@@ -23,16 +23,22 @@ export interface ClusterHandlers {
   onBuild: () => void;
   onCollectAll: () => void;
   onDig: () => void;
+  onSection: () => void;
 }
 
-/** Build, Collect all and Dig. Bottom-right of the viewport on phones, bottom-left in the wide layout. */
+/** Build, Collect all, Dig and the forward half's Open section. Bottom-right of the viewport on phones, bottom-left in the wide layout. */
 export class ActionCluster {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
   readonly build: Button;
   readonly collectAll: Button;
   readonly dig: Button;
+  readonly section: Button;
   private collectEnabled = false;
   private digEnabled = false;
+  private sectionEnabled = false;
+  /** Which of the two ways to open more of the ship has something to say. */
+  private digShown = true;
+  private sectionShown = false;
   private shown = true;
   /** Screen rectangle of the cluster (zero size while hidden). */
   rect: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -49,7 +55,12 @@ export class ActionCluster {
     this.dig = mk('ui.colony.action.dig', { layer: 3, amount: 0, resource: '', minutes: 0 }, () =>
       handlers.onDig(),
     );
-    this.objects.push(this.build, this.collectAll, this.dig);
+    this.section = mk(
+      'ui.colony.action.section',
+      { section: '', cells: 0, amount: 0, resource: '', hours: 0 },
+      () => handlers.onSection(),
+    );
+    this.objects.push(this.build, this.collectAll, this.dig, this.section);
   }
 
   /** Refresh labels and enabled states from the colony. */
@@ -81,6 +92,38 @@ export class ActionCluster {
     // with a store, the button of a running dig opens the dig's speed-up
     if (store && d.progress !== undefined) this.digEnabled = true;
     this.dig.setEnabled(this.digEnabled);
+    const open = sectionModel(state);
+    this.updateSection(open, store);
+    // with every aft deck restored the deck button has nothing left to say: the section's takes its place
+    const aftDone = d.reasonKey === 'colony.error.max_layers' && d.progress === undefined;
+    const digShown = !(aftDone && open !== null) && state.dig?.section === undefined;
+    const sectionShown = open !== null && state.dig?.layer === undefined;
+    if (digShown !== this.digShown || sectionShown !== this.sectionShown) {
+      this.digShown = digShown;
+      this.sectionShown = sectionShown;
+      this.setVisible(this.shown);
+    }
+  }
+
+  private updateSection(m: SectionModel | null, store: boolean): void {
+    this.sectionEnabled = m !== null && (m.enabled || (store && m.progress !== undefined));
+    if (!m) return;
+    const section = t(`ship.section.${m.id}`);
+    if (m.progress !== undefined) {
+      this.section.setLabel('ui.colony.opening_section', {
+        section,
+        percent: Math.floor(m.progress * 100),
+      });
+    } else {
+      this.section.setLabel('ui.colony.action.section', {
+        section,
+        cells: m.cells,
+        amount: m.cost,
+        resource: resourceName('alloys'),
+        hours: m.minutes / 60,
+      });
+    }
+    this.section.setEnabled(this.sectionEnabled);
   }
 
   /** Build alone (the opening): nothing to collect or restore yet. */
@@ -89,12 +132,16 @@ export class ActionCluster {
   setVisible(v: boolean): void {
     this.shown = v;
     for (const o of this.objects) {
-      (o as unknown as Phaser.GameObjects.Image).setVisible(v && (!this.lone || o === this.build));
+      const wanted = (o !== this.dig || this.digShown) && (o !== this.section || this.sectionShown);
+      (o as unknown as Phaser.GameObjects.Image).setVisible(
+        v && wanted && (!this.lone || o === this.build),
+      );
     }
     if (!v) this.rect = { x: 0, y: 0, w: 0, h: 0 };
   }
 
-  isEnabled(id: 'collectAll' | 'dig'): boolean {
+  isEnabled(id: 'collectAll' | 'dig' | 'section'): boolean {
+    if (id === 'section') return this.sectionShown && this.sectionEnabled;
     return id === 'collectAll' ? this.collectEnabled : this.digEnabled;
   }
 
@@ -110,15 +157,34 @@ export class ActionCluster {
       this.rect = { x: x - this.build.width / 2, y: y - this.build.height / 2, w: this.build.width, h: this.build.height }; // prettier-ignore
       return;
     }
-    for (const b of [this.build, this.collectAll, this.dig]) {
+    for (const b of [this.build, this.collectAll, this.dig, this.section]) {
       b.setWrap(undefined);
       if (b.width > widest) b.setWrap(widest);
     }
+    // the third button is the deck's, or once the decks are done the section's; with both, the section sits on top
+    const third = this.digShown || !this.sectionShown ? this.dig : this.section;
+    const extra = this.digShown && this.sectionShown ? this.section : null;
+    this.layoutThree(vp, right, third);
+    if (!extra) return;
+    const y = this.rect.y - GAP - extra.height;
+    const x = right ? vp.x + vp.w - EDGE - extra.width : vp.x + EDGE;
+    extra.setPosition(x + extra.width / 2, y + extra.height / 2);
+    const left = Math.min(this.rect.x, x);
+    this.rect = {
+      x: left,
+      y,
+      w: Math.max(this.rect.x + this.rect.w, x + extra.width) - left,
+      h: this.rect.y + this.rect.h - y,
+    };
+  }
+
+  private layoutThree(vp: Rect, right: boolean, third: Button): void {
+    const widest = vp.w - EDGE * 2;
     const bw = this.build.width;
     const cw = this.collectAll.width;
-    const dw = this.dig.width;
+    const dw = third.width;
     const bh = this.build.height;
-    const dh = this.dig.height;
+    const dh = third.height;
     const oneRow = bw + cw + dw + GAP * 2 <= vp.w - EDGE * 2 && !right;
     const rowH = Math.max(bh, this.collectAll.height, oneRow ? dh : 0);
     const totalW = oneRow ? bw + cw + dw + GAP * 2 : Math.max(bw + cw + GAP, dw);
@@ -129,7 +195,7 @@ export class ActionCluster {
       b.setPosition(x + b.width / 2, y + rowHeight / 2);
     if (!oneRow && bw + cw + GAP > widest) {
       let y = vp.y + vp.h - EDGE;
-      for (const b of [this.dig, this.collectAll, this.build]) {
+      for (const b of [third, this.collectAll, this.build]) {
         y -= b.height;
         put(b, right ? vp.x + vp.w - EDGE - b.width : vp.x + EDGE, y, b.height);
         y -= GAP;
@@ -146,14 +212,14 @@ export class ActionCluster {
     if (oneRow) {
       put(this.build, x0, y0, rowH);
       put(this.collectAll, x0 + bw + GAP, y0, rowH);
-      put(this.dig, x0 + bw + cw + GAP * 2, y0, rowH);
+      put(third, x0 + bw + cw + GAP * 2, y0, rowH);
     } else {
       // two rows, each right-aligned to the cluster's edge on phones
       const row1W = bw + cw + GAP;
       const r1 = right ? x0 + totalW - row1W : x0;
       put(this.build, r1, y0, rowH);
       put(this.collectAll, r1 + bw + GAP, y0, rowH);
-      put(this.dig, right ? x0 + totalW - dw : x0, y0 + rowH + GAP, dh);
+      put(third, right ? x0 + totalW - dw : x0, y0 + rowH + GAP, dh);
     }
     this.rect = { x: x0, y: y0, w: totalW, h: totalH };
   }
