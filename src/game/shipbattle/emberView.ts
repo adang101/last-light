@@ -131,7 +131,7 @@ export class EmberView {
     view: ShipBattleView,
     private readonly crewArt: CrewArt,
     named: Readonly<Record<string, string>>,
-    /** Those with no post: the ones to send where it burns. They wear hard hats' marks. */
+    /** Those with no post: the ones to send where it burns. They wear hard hats. */
     private readonly party: ReadonlySet<string>,
   ) {
     this.layer = scene.add.container(0, 0);
@@ -166,7 +166,7 @@ export class EmberView {
     this.add(this.charge, DEPTH.screen);
     for (const p of view.ember.crew) {
       const room = view.ember.rooms.find((r) => r.id === p.roomId);
-      const outfit = outfitFor(room?.type, p.soldier);
+      const outfit = this.party.has(p.id) ? 'hardhat' : outfitFor(room?.type, p.soldier);
       const who = { id: p.id, ...(named[p.id] ? { named: named[p.id] } : {}) };
       const sheet = ensureColonistArt(scene, who, outfit);
       const img = scene.add.image(0, 0, sheet, 'idle0').setOrigin(0.5, 1);
@@ -653,15 +653,6 @@ export class EmberView {
       }
       const low = act === 'brace' || act === 'cover';
       const top = y - (p.down ? 30 : low ? 56 : 68);
-      if (this.party.has(p.id) && !p.down) {
-        // a hard hat: the damage party, to be sent where it is needed
-        // on the head, under the health bar when there is one
-        const hy = y - (low ? 40 : 52);
-        g.fillStyle(0x05080d, 1).fillRect(b.x - 10, hy - 10, 20, 11);
-        g.fillStyle(0xffb23e, 1)
-          .fillRect(b.x - 6, hy - 8, 12, 6)
-          .fillRect(b.x - 9, hy - 3, 18, 3);
-      }
       if (p.health < 0.99) {
         g.fillStyle(0x05080d, 0.95).fillRect(b.x - 13, top, 26, 6);
         const c = p.health < 0.4 ? COLORS.danger : p.health < 0.7 ? COLORS.amber : 0x8fdc84;

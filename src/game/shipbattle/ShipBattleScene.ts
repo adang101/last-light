@@ -249,7 +249,8 @@ export class ShipBattleScene extends Phaser.Scene {
     for (const p of setup.crew) {
       const room = setup.rooms.find((r) => r.id === p.roomId);
       const named = this.opts.named?.[p.id] ?? p.named;
-      ensureColonistArt(this, { id: p.id, ...(named ? { named } : {}) }, outfitFor(room?.type, p.soldier)); // prettier-ignore
+      const outfit = room?.type === 'quarters' ? 'hardhat' : outfitFor(room?.type, p.soldier);
+      ensureColonistArt(this, { id: p.id, ...(named ? { named } : {}) }, outfit);
       await new Promise((r) => setTimeout(r, 0));
       if (!live) return false;
     }
