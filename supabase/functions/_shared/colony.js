@@ -1618,7 +1618,8 @@ function trayResource(def2) {
 }
 
 // src/shared/colony/grid.ts
-var decksOf = (type) => getRoomDef(type).decks ?? 1;
+var TALL = new Map(ROOMS.map((r) => [r.id, r.decks ?? 1]));
+var decksOf = (type) => TALL.get(type) ?? 1;
 var roomRect = (r) => ({
   x: r.x,
   deck: r.layer,
@@ -12992,7 +12993,7 @@ var MAX_ORDERS = 2e3;
 var MAX_ID_LENGTH = 32;
 var SPARE_HANDS = 4;
 var MAX_CREW = 40;
-var MAX_ROOMS = 40;
+var MAX_ROOMS = 144;
 var FULL = 1e3;
 var ROOM_ROLE = {
   command_bunker: "bridge",
@@ -13077,7 +13078,9 @@ var INJURED_BELOW = 500;
 var WALK_PER_TICK = 16;
 var LIFT_PER_TICK = 10;
 var CARRY_WALK_PER_TICK = 8;
-var LIFT_X = -50;
+var BULKHEAD_PX = 100;
+var LIFT_X = LIFT_BEFORE_COLUMN * 100 + BULKHEAD_PX / 2;
+var LADDER_IN_PX = 7;
 var FIRE_START = 500;
 var FIRE_GROW = 2;
 var FIRE_ANSWER = 7;
@@ -16351,10 +16354,34 @@ var ENEMIES2 = {
 // src/shared/shipbattle/ship.ts
 var enemyDef = (s) => ENEMIES2[s.enemyId];
 var roomById = (s, id) => s.rooms.find((r) => r.id === id);
+var columnPx = (x) => x * 100 + (x >= LIFT_BEFORE_COLUMN ? BULKHEAD_PX : 0);
 var roomSpot = (r) => ({
-  px: r.x * 100 + r.cells * 50,
-  py: r.layer * 100
+  px: columnPx(r.x) + r.cells * 50,
+  py: (r.layer + (decksOf(r.type) - 1) / 2) * 100
 });
+var LADDER_PX = columnPx(GUN_BARREL.x) + LADDER_IN_PX;
+var behindBreech = (px, py) => px >= LADDER_PX && py > (GUN_BREECH.deck - 1) * 100 && py < (GUN_BREECH.deck + GUN_BREECH.decks) * 100;
+var BARREL_PY = GUN_BARREL.deck * 100;
+var roundBreech = (py) => py < BARREL_PY ? (GUN_BREECH.deck - 1) * 100 : (GUN_BREECH.deck + GUN_BREECH.decks) * 100;
+function nextLeg(p, spot) {
+  const out = behindBreech(p.px, p.py);
+  const inward = behindBreech(spot.px, spot.py);
+  if (out) {
+    if (inward && p.py < BARREL_PY === spot.py < BARREL_PY) {
+      if (p.py !== spot.py) return { axis: "py", to: spot.py, climbs: true };
+    } else if (p.px !== LADDER_PX) return { axis: "px", to: LADDER_PX, climbs: false };
+    else return { axis: "py", to: roundBreech(p.py), climbs: true };
+  } else {
+    const deck = inward ? roundBreech(spot.py) : spot.py;
+    if (p.py !== deck) {
+      return p.px !== LIFT_X && p.py % 100 === 0 ? { axis: "px", to: LIFT_X, climbs: false } : { axis: "py", to: deck, climbs: true };
+    }
+    if (inward) {
+      return p.px !== LADDER_PX ? { axis: "px", to: LADDER_PX, climbs: false } : { axis: "py", to: spot.py, climbs: true };
+    }
+  }
+  return p.px === spot.px ? null : { axis: "px", to: spot.px, climbs: false };
+}
 function arrived(s, p) {
   const r = roomById(s, p.roomId);
   if (!r) return false;
@@ -16607,13 +16634,11 @@ function walk(s) {
   for (const p of s.crew) {
     const room2 = roomById(s, p.roomId);
     if (!room2) continue;
-    const spot = roomSpot(room2);
-    const speed = p.down ? CARRY_WALK_PER_TICK : WALK_PER_TICK;
-    const toward = (from, to, step) => from < to ? Math.min(to, from + step) : Math.max(to, from - step);
-    if (p.py !== spot.py) {
-      if (p.px !== LIFT_X && p.py % 100 === 0) p.px = toward(p.px, LIFT_X, speed);
-      else p.py = toward(p.py, spot.py, p.down ? CARRY_WALK_PER_TICK : LIFT_PER_TICK);
-    } else if (p.px !== spot.px) p.px = toward(p.px, spot.px, speed);
+    const leg = nextLeg(p, roomSpot(room2));
+    if (!leg) continue;
+    const step = p.down ? CARRY_WALK_PER_TICK : leg.climbs ? LIFT_PER_TICK : WALK_PER_TICK;
+    const from = p[leg.axis];
+    p[leg.axis] = from < leg.to ? Math.min(leg.to, from + step) : Math.max(leg.to, from - step);
   }
 }
 function charge(s) {
@@ -17086,8 +17111,14 @@ function parseOrder(value) {
 var hasHazard = (r) => r.fire > 0 || r.breach > 0 || r.boarders > 0;
 function walkTicks(p, room2) {
   const spot = roomSpot(room2);
-  if (p.py === spot.py) return Math.ceil(Math.abs(p.px - spot.px) / WALK_PER_TICK);
-  return Math.ceil(Math.abs(p.px - LIFT_X) / WALK_PER_TICK) + Math.ceil(Math.abs(p.py - spot.py) / LIFT_PER_TICK) + Math.ceil(Math.abs(spot.px - LIFT_X) / WALK_PER_TICK);
+  const at = { px: p.px, py: p.py };
+  let ticks = 0;
+  for (let leg = nextLeg(at, spot); leg; leg = nextLeg(at, spot)) {
+    const step = leg.climbs ? LIFT_PER_TICK : WALK_PER_TICK;
+    ticks += Math.ceil(Math.abs(at[leg.axis] - leg.to) / step);
+    at[leg.axis] = leg.to;
+  }
+  return ticks;
 }
 function answerers2(s, room2) {
   const space = ANSWER_SEND - s.crew.filter((p) => p.roomId === room2.id && !p.down).length;

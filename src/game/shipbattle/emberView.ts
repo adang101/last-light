@@ -37,7 +37,10 @@ import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import type { RoomTypeId, Tier } from '../../shared/colony/types';
-import { cellBox, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
+import { AFT_COLUMNS, isShipCell } from '../../data/colony/shipGrid';
+import { decksOf } from '../../shared/colony/grid';
+import { hasSlab } from '../colony/layout';
+import { cellBox, columnLeft, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
 import { BEAT_MS, HURRY_MS, bearing } from './underFire';
 import { BOARDER_FRAMES, BREACH_FRAMES, FIRE_FRAMES, KEY } from './art';
 import { ensureBattleTexture } from './battleArt';
@@ -51,7 +54,7 @@ interface RoomSprites {
   img: Phaser.GameObjects.Image;
   key: string;
   offKey: string;
-  wreck: Phaser.GameObjects.Image;
+  wrecks: Phaser.GameObjects.Image[];
   fires: Phaser.GameObjects.Image[];
   breach: Phaser.GameObjects.Image;
   boarders: Phaser.GameObjects.Image;
@@ -162,16 +165,19 @@ export class EmberView {
       const img = scene.add.image(b.x + 4, b.y, '__DEFAULT').setVisible(false);
       this.plumes.push(this.add(img, DEPTH.far));
     }
-    const { x0, y0 } = geo;
+    const { y0 } = geo;
     const taken = new Set<string>();
     for (const r of view.ember.rooms)
-      for (let i = 0; i < r.cells; i++) taken.add(`${r.layer}.${r.x + i}`);
+      for (let d = 0; d < decksOf(r.type as RoomTypeId); d++)
+        for (let i = 0; i < r.cells; i++) taken.add(`${r.layer + d}.${r.x + i}`);
+    const liftX = columnLeft(geo, AFT_COLUMNS) - DECK.lift;
     for (let layer = 0; layer < geo.layers; layer++) {
-      const shaft = fixed(KEY.lift, x0 - DECK.lift, y0 + layer * DECK.pitch, DEPTH.cell);
+      const shaft = fixed(KEY.lift, liftX, y0 + layer * DECK.pitch, DEPTH.cell);
       // it ends with the last deck
       if (layer === geo.layers - 1) shaft.setCrop(0, 0, DECK.lift, DECK.room);
       for (let x = 0; x < geo.cells; x++) {
-        if (taken.has(`${layer}.${x}`)) continue;
+        // the gun and the bow's cut corners are the hull's
+        if (!isShipCell(layer, x) || taken.has(`${layer}.${x}`)) continue;
         const b = cellBox(geo, layer, x);
         this.add(scene.add.image(b.x, b.y, KEY.cell).setOrigin(0, 0), DEPTH.cell);
       }
@@ -179,7 +185,8 @@ export class EmberView {
     for (let layer = 0; layer + 1 < geo.layers; layer++) {
       // the deck between two rows of rooms; the lift goes through it
       const y = y0 + layer * DECK.pitch + DECK.room;
-      for (let x = 0; x < geo.cells; x++) fixed(KEY.slab, x0 + x * DECK.cell, y, DEPTH.cell);
+      for (let x = 0; x < geo.cells; x++)
+        if (hasSlab(layer, x)) fixed(KEY.slab, columnLeft(geo, x), y, DEPTH.cell);
     }
     for (const r of view.ember.rooms) this.addRoom(r);
     this.screenHeight = flakHeight(geo);
@@ -261,8 +268,12 @@ export class EmberView {
 
   private addRoom(r: EmberRoomView): void {
     const scene = this.scene;
-    const rect = cellBox(this.geo, r.layer, r.x, r.cells);
     const type = r.type as RoomTypeId;
+    const decks = decksOf(type);
+    const rect = cellBox(this.geo, r.layer, r.x, r.cells, decks);
+    // overlays are one deck high: a tall room takes them deck by deck, its floor the lowest
+    const top = rect.y - ROOM_PAD_TOP;
+    const floor = top + (decks - 1) * DECK.pitch;
     const tiers = roomArtTiers(getRoomDef(type));
     const key = colonyKeys.room(
       type,
@@ -279,17 +290,19 @@ export class EmberView {
       img,
       key,
       offKey: scene.textures.exists(roomOffKey(key)) ? roomOffKey(key) : key,
-      wreck: image(KEY.wrecked(r.cells), rect.x, rect.y - ROOM_PAD_TOP, DEPTH.over),
-      fires: Array.from({ length: r.cells }, (_, i) =>
-        image(KEY.fire(0), rect.x + i * DECK.cell, rect.y - ROOM_PAD_TOP, DEPTH.over),
+      wrecks: Array.from({ length: decks }, (_, d) =>
+        image(KEY.wrecked(r.cells), rect.x, top + d * DECK.pitch, DEPTH.over),
       ),
-      breach: image(
-        KEY.breach(0),
-        rect.x + (r.cells - 1) * DECK.cell,
-        rect.y - ROOM_PAD_TOP,
-        DEPTH.over,
+      fires: Array.from({ length: r.cells * decks }, (_, i) =>
+        image(
+          KEY.fire(0),
+          rect.x + (i % r.cells) * DECK.cell,
+          top + Math.floor(i / r.cells) * DECK.pitch,
+          DEPTH.over,
+        ),
       ),
-      boarders: image(KEY.boarders(0), rect.x, rect.y - ROOM_PAD_TOP, DEPTH.crew),
+      breach: image(KEY.breach(0), rect.x + (r.cells - 1) * DECK.cell, floor, DEPTH.over),
+      boarders: image(KEY.boarders(0), rect.x, floor, DEPTH.crew),
       name: this.add(this.label(12, '#c9d4e4').setOrigin(0, 0), DEPTH.names),
       alarm: this.add(this.label(15, '#ffffff').setOrigin(0.5, 0.5).setVisible(false), DEPTH.names),
       name_: '',
@@ -444,7 +457,7 @@ export class EmberView {
       const dead = room.wrecked || room.venting;
       const key = dead ? v.offKey : v.key;
       if (v.img.texture.key !== key) v.img.setTexture(key);
-      v.wreck.setVisible(room.wrecked);
+      for (const w of v.wrecks) w.setVisible(room.wrecked);
       const frame = loopFrame(s.time, 120, FIRE_FRAMES);
       v.fires.forEach((f, i) => {
         f.setVisible(room.fire > 0);

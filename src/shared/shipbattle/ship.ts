@@ -25,7 +25,12 @@ import {
   SHED_ORDER,
   WING_SIZE,
   WING_SLOW_PERCENT,
+  BULKHEAD_PX,
+  LADDER_IN_PX,
+  LIFT_X,
 } from '../../data/shipbattle/balance';
+import { GUN_BARREL, GUN_BREECH, LIFT_BEFORE_COLUMN } from '../../data/colony/shipGrid';
+import { decksOf } from '../colony/grid';
 import { POWER_SYSTEMS } from './types';
 import type {
   PersonState,
@@ -42,13 +47,71 @@ export const enemyDef = (s: Pick<ShipBattleState, 'enemyId'>): EnemyDef => ENEMI
 export const roomById = (s: ShipBattleState, id: string): RoomState | undefined =>
   s.rooms.find((r) => r.id === id);
 
-/** Where a person stands when they are in a room. */
+/** Where a column begins along a deck, in hundredths of a cell: the lift's bulkhead stands amidships. */
+export const columnPx = (x: number): number =>
+  x * 100 + (x >= LIFT_BEFORE_COLUMN ? BULKHEAD_PX : 0);
+
+/** Where a person stands when they are in a room: the middle of its cells. */
 export const roomSpot = (
-  r: Pick<RoomState, 'x' | 'cells' | 'layer'>,
+  r: Pick<RoomState, 'type' | 'x' | 'cells' | 'layer'>,
 ): { px: number; py: number } => ({
-  px: r.x * 100 + r.cells * 50,
-  py: r.layer * 100,
+  px: columnPx(r.x) + r.cells * 50,
+  py: (r.layer + (decksOf(r.type) - 1) / 2) * 100,
 });
+
+export const LADDER_PX = columnPx(GUN_BARREL.x) + LADDER_IN_PX;
+
+/** Forward of the breech on a deck it fills (or on the ladder between such a deck and the one round it). */
+export const behindBreech = (px: number, py: number): boolean =>
+  px >= LADDER_PX &&
+  py > (GUN_BREECH.deck - 1) * 100 &&
+  py < (GUN_BREECH.deck + GUN_BREECH.decks) * 100;
+
+const BARREL_PY = GUN_BARREL.deck * 100;
+/** The deck that leads round the breech from a height: the one just above it, or just below. */
+const roundBreech = (py: number): number =>
+  py < BARREL_PY ? (GUN_BREECH.deck - 1) * 100 : (GUN_BREECH.deck + GUN_BREECH.decks) * 100;
+
+/** One straight part of a walk: along a deck to `to`, or up or down to it. */
+export interface Leg {
+  axis: 'px' | 'py';
+  to: number;
+  /** By the lift or the ladder. */
+  climbs: boolean;
+}
+
+/**
+ * The next part of the way from where somebody is to a spot, or null when they are there: along the deck to the lift
+ * and by it to the other deck. The gun is never walked through: a deck beside the breech is reached forward of it from
+ * the deck above or below the breech, by the ladder at its forward end.
+ */
+export function nextLeg(
+  p: { px: number; py: number },
+  spot: { px: number; py: number },
+): Leg | null {
+  const out = behindBreech(p.px, p.py);
+  const inward = behindBreech(spot.px, spot.py);
+  if (out) {
+    if (inward && p.py < BARREL_PY === spot.py < BARREL_PY) {
+      if (p.py !== spot.py) return { axis: 'py', to: spot.py, climbs: true };
+    } else if (p.px !== LADDER_PX) return { axis: 'px', to: LADDER_PX, climbs: false };
+    else return { axis: 'py', to: roundBreech(p.py), climbs: true };
+  } else {
+    const deck = inward ? roundBreech(spot.py) : spot.py;
+    if (p.py !== deck) {
+      // between decks there is nowhere to go but on
+      return p.px !== LIFT_X && p.py % 100 === 0
+        ? { axis: 'px', to: LIFT_X, climbs: false }
+        : { axis: 'py', to: deck, climbs: true };
+    }
+    if (inward) {
+      return p.px !== LADDER_PX
+        ? { axis: 'px', to: LADDER_PX, climbs: false }
+        : { axis: 'py', to: spot.py, climbs: true };
+    }
+  }
+  return p.px === spot.px ? null : { axis: 'px', to: spot.px, climbs: false };
+}
 
 /** Has the person reached the room they belong to? */
 export function arrived(s: ShipBattleState, p: PersonState): boolean {

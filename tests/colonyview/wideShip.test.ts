@@ -85,8 +85,7 @@ describe('walks', () => {
     const spot = (layer: number, x: number): Spot => ({ layer, x: columnX(x) + 60, room: null });
     expect(
       planCommute(spot(2, 4), spot(2, 15))
-        .filter((s) => s.kind !== 'walk')
-        .map((s) => [s.kind, s.kind === 'walk' ? 0 : s.from, s.kind === 'walk' ? 0 : s.to]),
+        .flatMap((s) => (s.kind === 'walk' ? [] : [[s.kind, s.from, s.to]])),
     ).toEqual([
       ['ride', 2, 1],
       ['climb', 1, 2],
