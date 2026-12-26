@@ -185,7 +185,7 @@ export const INCIDENT_ICONS: readonly IncidentIcon[] = [
 ];
 /**
  * The Vigil overhead (VIGIL_W x VIGIL_H): the Aegis orbital platform's silhouette, drawn in the backdrop's
- * space band above the hull (between y 40 and BACKDROP_H - 140). Frames: 0 watching, 1 charging (the lance
+ * in the space over the hull's terraces. Frames: 0 watching, 1 charging (the lance
  * focus lit), 2 firing (the focus and a beam stub pointing down).
  */
 export const VIGIL_W = 260;
@@ -254,18 +254,16 @@ export const BOARDERS_IDLE: readonly number[] = [0, 1];
 export const BOARDERS_ATTACK: readonly number[] = [2, 3];
 /**
  * The Skiff clamped to the outer hull above the boarded room (SKIFF_W x SKIFF_H). Its nose meets the hull at
- * SKIFF_ANCHOR: put that point at (the room's centre x, layerTop(0) - HULL_TOP_ABOVE), so it sits on the outer hull
+ * SKIFF_ANCHOR: put that point at (the room's centre x, her back there: shipHull.ts `deckY`), so it sits on the outer hull
  * whatever deck the room is on. Loop the SKIFF_FRAMES cutting-glow frames ~140 ms. Drawn in the backdrop band.
  */
 export const SKIFF_W = 160;
 export const SKIFF_H = 112;
 export const SKIFF_ANCHOR = { x: 80, y: 100 } as const;
 export const SKIFF_FRAMES = 3;
-/** How far above the hull ring's top (layerTop(0)) the outer hull's surface is in the backdrop. */
-export const HULL_TOP_ABOVE = 60;
 /**
  * Point Defense firing (FLAK_W x FLAK_H): tracers climbing from the hull and flak bursts. Draw it with its bottom
- * centre on the hull surface over a Point Defense room (x = room centre, y = layerTop(0) - HULL_TOP_ABOVE); loop the
+ * centre at the turret over a Point Defense room (shipHull.ts `mountX`, `deckY`); loop the
  * FLAK_FRAMES ~90 ms while a boarding craft is engaged, or while the shuttle flies with Covering fire.
  */
 export const FLAK_W = 192;
@@ -431,10 +429,10 @@ export const CRYO_THAW_FRAMES = 3;
 export const BAY_STATES = ['home', 'lost'] as const;
 export type BayState = (typeof BAY_STATES)[number];
 export const HULL_BAY_SINK = 6;
-/** World x and size of each hull bay (the Skiffs clamp on in front of them). */
+/** The size of each hull bay (where they stand: shipHull.ts `bayX`; the Skiffs clamp on in front of them). */
 export const HULL_BAYS = {
-  cryo: { x: 196, w: 200, h: 78 },
-  shuttle: { x: 496, w: 264, h: 86 },
+  cryo: { w: 200, h: 78 },
+  shuttle: { w: 264, h: 86 },
 } as const;
 /** Act II icons (REGION_ICON nominal px square): see src/game/pixel/icons/regionIcons.ts for the ids. */
 export const REGION_ICON = 32;
@@ -529,7 +527,8 @@ export const colonyKeys = {
   /**
    * Space, Eden and the outer hull, with the hull ring's inner wall and its windows in the lower CELL_H band:
    * (LIFT_W + grid + SIDE_MARGIN_R) x (BACKDROP_H + CELL_H), drawn from world y 0, so it also shows behind the
-   * hull ring (`surface` is transparent above its deck floor).
+   * hull ring (`surface` is transparent above its deck floor). The scene shows only that band of it: the hull and the sky
+   * are the same whichever source draws the rooms, and the pixel source paints the band alone (pixelArt.ts RING_KEY).
    */
   backdrop: 'colony.backdrop',
   /**
@@ -541,7 +540,7 @@ export const colonyKeys = {
   liftPit: 'colony.lift.pit',
   /** The lift car, LIFT_CAR_W x LIFT_CAR_H; riders are drawn on top of it. */
   liftCar: 'colony.lift.car',
-  /** The lift housing (hull-ring landing and the winch house on the outer hull), LIFT_W x LIFT_HEAD_H. */
+  /** The lift housing (hull-ring landing and the winch house on the outer hull), LIFT_W x LIFT_HEAD_H: only the landing is shown. */
   liftHead: 'colony.lift.head',
   /** Spritesheet per variant; frame names `${pose}${index}` (e.g. walk2), facing right. Flip for left. */
   colonist: (variant: number) => `colony.colonist.${variant}`,

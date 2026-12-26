@@ -32,10 +32,15 @@ export interface Span {
   hi: number;
 }
 
+/** What the camera keeps to, world px; its corner is 0, 0 unless it says otherwise. */
 export interface World {
+  x?: number;
+  y?: number;
   w: number;
   h: number;
 }
+/** The same, where it depends on how near the view is. */
+export type WorldAt = (zoom: number) => World;
 
 /** What a sheet lies over, at the viewport's right and bottom (screen px): the view may scroll that much further. */
 export interface Cover {
@@ -45,10 +50,10 @@ export interface Cover {
 
 export const NO_COVER: Cover = { right: 0, bottom: 0 };
 
-function span(world: number, viewport: number, zoom: number, cover: number): Span {
+function span(from: number, world: number, viewport: number, zoom: number, cover: number): Span {
   const visible = viewport / zoom;
-  const lo = world <= visible ? -(visible - world) / 2 : 0;
-  const hi = world <= visible ? lo : world - visible;
+  const lo = from + (world <= visible ? -(visible - world) / 2 : 0);
+  const hi = world <= visible ? lo : from + world - visible;
   return { lo, hi: hi + cover / zoom };
 }
 
@@ -60,8 +65,8 @@ export function limits(
   cover: Cover = NO_COVER,
 ): { x: Span; y: Span } {
   return {
-    x: span(world.w, vp.w, zoom, cover.right),
-    y: span(world.h, vp.h, zoom, cover.bottom),
+    x: span(world.x ?? 0, world.w, vp.w, zoom, cover.right),
+    y: span(world.y ?? 0, world.h, vp.h, zoom, cover.bottom),
   };
 }
 
@@ -163,6 +168,8 @@ interface ZoomGoal {
   /** A finger still holds it (pinch): do not settle yet. */
   held: boolean;
   settled: boolean;
+  /** Where the view is to stand once it is there (a flight that an edge has bent). */
+  end?: Goal;
 }
 
 /** Where the camera is going by itself (a jump to a room, the F key). */
@@ -305,6 +312,7 @@ export function flyTo(cam: Camera, to: View, vp: Viewport, still: boolean): void
     idle: 0,
     held: false,
     settled: true,
+    end: { scrollX: to.scrollX, scrollY: to.scrollY },
   };
   cam.goal = null;
 }
@@ -316,11 +324,12 @@ export function flyTo(cam: Camera, to: View, vp: Viewport, still: boolean): void
 export function stepCamera(
   cam: Camera,
   dtMs: number,
-  world: World,
+  bounds: World | WorldAt,
   vp: Viewport,
   steps: readonly number[],
   opts: { still: boolean; held: boolean; cover?: Cover },
 ): boolean {
+  const world: WorldAt = typeof bounds === 'function' ? bounds : () => bounds;
   const before = cam.view;
   let v = { ...before };
   const z = cam.zoom;
@@ -333,12 +342,16 @@ export function stepCamera(
     const k = opts.still ? 1 : 1 - Math.exp(-dtMs / ZOOM_TAU_MS);
     let next = Math.exp(Math.log(v.zoom) + (Math.log(z.target) - Math.log(v.zoom)) * k);
     if (Math.abs(next - z.target) < z.target * 0.002) next = z.target;
-    if (next !== v.zoom) v = clampScroll(zoomAt(v, vp, next, z.sx, z.sy), world, vp, opts.cover);
-    if (z.settled && next === z.target) cam.zoom = null;
+    if (next !== v.zoom)
+      v = clampScroll(zoomAt(v, vp, next, z.sx, z.sy), world(next), vp, opts.cover);
     cam.goal = null;
+    if (z.settled && next === z.target) {
+      cam.zoom = null;
+      if (z.end) cam.goal = { ...z.end };
+    }
   }
   if (!opts.held) {
-    const l = limits(v.zoom, world, vp, opts.cover);
+    const l = limits(v.zoom, world(v.zoom), vp, opts.cover);
     if (cam.goal) {
       const k = opts.still ? 1 : 1 - Math.exp(-dtMs / 70);
       const gx = within(cam.goal.scrollX, l.x);

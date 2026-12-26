@@ -357,3 +357,51 @@ export function hullShape(
     tip,
   };
 }
+
+/** How large the deck guns are drawn. */
+export const gunScale = (k: number): number => Math.min(1.5, 0.35 + 0.65 * k);
+
+// --- where she was hurt ---------------------------------------------------------------------------------------
+export interface HullWound {
+  /** Its middle, round the rooms' corner, and its size. */
+  x: number;
+  y: number;
+  r: number;
+  /** The deck whose restoration closes it, or null: it is open while rooms lie Wrecked, `nth` of three. */
+  deck: number | null;
+  nth: number;
+}
+
+/** What the fight over Eden did to her, seen every day until it is made good (rule: src/game/colony/shipHull.ts). */
+export function hullWounds(s: HullShape): HullWound[] {
+  const { iw, k, live: ih, gap } = s;
+  const bow = s.tip - iw;
+  const J = (f: number): number => iw + bow * f;
+  const bl = (s.block[0] as Pt)[0];
+  const br = (s.block[4] as Pt)[0];
+  const by0 = (s.block[2] as Pt)[1];
+  const by1 = (s.block[6] as Pt)[1];
+  const at = (x: number, y: number, r: number, deck: number | null, nth = 0): HullWound => ({
+    x: R(x),
+    y: R(y),
+    r: R(r * k),
+    deck,
+    nth,
+  });
+  const foot = (s.keel[4] as Pt)[1];
+  return [
+    // small ones, over the rooms
+    at(iw * 0.4, -56 * k, 15, null, 0),
+    at(iw * 0.94, -22 * k, 13, null, 1),
+    at(30 * k + 190 * k, -122 * k, 14, null, 2),
+    // the big ones, two to a deck
+    at(J(0.285), ih * 0.24, 40, 3),
+    at(bl + (br - bl) * 0.44, by0 + (by1 - by0) * 0.74, 38, 3),
+    at(J(0.6), s.dorsal(J(0.6)) + (gap.y0 - s.dorsal(J(0.6))) * 0.42, 30, 4),
+    at(iw * 0.42, foot - 24 * k, 17, 4),
+    at(J(0.21), ih * 0.86, 34, 5),
+    at(bl + (br - bl) * 0.82, by0 + (by1 - by0) * 0.2, 24, 5),
+    at(J(0.87), s.dorsal(J(0.87)) + 26 * k, 17, 6),
+    at(J(0.42), gap.y1 + (s.belly(J(0.42)) - gap.y1) * 0.62, 26, 6),
+  ];
+}

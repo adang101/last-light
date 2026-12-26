@@ -12,13 +12,13 @@ import { t } from '../../src/i18n';
 import {
   BOARDERS_ATTACK,
   BOARDERS_IDLE,
-  HULL_TOP_ABOVE,
   SKIFF_ANCHOR,
   colonyKeys,
 } from '../../src/game/colony/art';
 import { armRows, boarderRows, togglePin } from '../../src/game/colony/boardersModel';
 import { planFx } from '../../src/game/colony/IncidentFx';
-import { layerTop, roomRect } from '../../src/game/colony/layout';
+import { roomRect } from '../../src/game/colony/layout';
+import { deckY } from '../../src/game/colony/shipHull';
 import { roomPanelActions } from '../../src/game/colony/roomActions';
 import { roomSheetRows } from '../../src/game/colony/roomSheet';
 import type { ColonyUiHost } from '../../src/game/colony/interaction';
@@ -155,7 +155,7 @@ describe('boarders in the cutaway', () => {
     expect(skiff.layer).toBe('sky');
     const r = roomRect(room);
     expect(skiff.x + SKIFF_ANCHOR.x).toBe(r.x + r.w / 2);
-    expect(skiff.y + SKIFF_ANCHOR.y).toBe(layerTop(0) - HULL_TOP_ABOVE);
+    expect(skiff.y + SKIFF_ANCHOR.y).toBe(deckY(r.x + r.w / 2, s.layersOpen));
   });
 
   it('draws nothing for a ship with no boarders', () => {

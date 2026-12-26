@@ -46,7 +46,6 @@ import { OUTLINE, PALETTE, TRANSPARENT } from '../../src/game/pixel/palette';
 import type { PixelBuffer } from '../../src/game/pixel/buffer';
 import { COMMS, DAMPENER, shipRoom } from '../../src/game/pixel/ship/rooms';
 import * as SS from '../../src/game/pixel/ship/signal';
-import { WORLD_W } from '../../src/game/colony/layout';
 
 const inPalette = (b: PixelBuffer): boolean => b.px.every((c) => c < PALETTE.length);
 const lit = (b: PixelBuffer): number => [...b.px].filter((c) => c !== TRANSPARENT).length;
@@ -133,9 +132,9 @@ describe('M4d the Signal: colony textures and icons', () => {
       expect(lit(b!), t.key).toBeGreaterThan(10);
       if (icon) {
         expect([t.w, t.h]).toEqual([SIGNAL_ICON, SIGNAL_ICON]);
-        expect(pixelColonyKey(t.key, WORLD_W), t.key).toBeNull();
+        expect(pixelColonyKey(t.key), t.key).toBeNull();
         expect(pixelArtFor(t.key), t.key).not.toBeNull();
-      } else expect(pixelColonyKey(t.key, WORLD_W), t.key).not.toBeNull();
+      } else expect(pixelColonyKey(t.key), t.key).not.toBeNull();
       expect(eager.has(t.key), t.key).toBe(true);
       expect(specs.has(t.key), t.key).toBe(true);
       expect(jobs.has(t.key), t.key).toBe(true);

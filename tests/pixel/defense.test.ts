@@ -36,7 +36,6 @@ import { OUTLINE, PALETTE, TRANSPARENT } from '../../src/game/pixel/palette';
 import { colonistLook, colonistSheet } from '../../src/game/pixel/ship/colonist';
 import * as D from '../../src/game/pixel/ship/defense';
 import { MEMORIAL_PLATES, shipRoom } from '../../src/game/pixel/ship/rooms';
-import { WORLD_W } from '../../src/game/colony/layout';
 
 describe('M4c ship defense art', () => {
   it('lists every defense texture once, and the pixel art paints each at its contract size', () => {
@@ -67,9 +66,9 @@ describe('M4c ship defense art', () => {
       ).toBe(true);
       // the pixel source registers the overlays as they are; the icons go through P3 (painted, then replaced)
       if (icon) {
-        expect(pixelColonyKey(t.key, WORLD_W), t.key).toBeNull();
+        expect(pixelColonyKey(t.key), t.key).toBeNull();
         expect(pixelArtFor(t.key), t.key).not.toBeNull();
-      } else expect(pixelColonyKey(t.key, WORLD_W), t.key).not.toBeNull();
+      } else expect(pixelColonyKey(t.key), t.key).not.toBeNull();
     }
     const eager = new Set(pixelColonyKeys());
     for (const k of keys) expect(eager.has(k), k).toBe(true);

@@ -10,8 +10,8 @@
 import { PixelBuffer } from '../buffer';
 import { EMBER, FLASH, HULL, TRANSPARENT } from '../palette';
 import { PLATE } from '../ember/side';
-import { dawnMuzzle, gunScale, hullSteps, pictureSize } from '../ember/cutaway';
-import { hullScale, hullShape } from '../ember/cutawayShape';
+import { dawnMuzzle, hullSteps, pictureSize } from '../ember/cutaway';
+import { gunScale, hullScale, hullShape } from '../ember/cutawayShape';
 import { tn } from './sculpt';
 import { holes, type Wound } from './wounds';
 

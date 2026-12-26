@@ -13,7 +13,6 @@ import { isWrecked } from '../../shared/colony';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_MONO } from '../ui/theme';
 import {
-  BACKDROP_H,
   BOARDERS_ATTACK,
   BOARDERS_IDLE,
   BREACH_FRAMES,
@@ -25,9 +24,6 @@ import {
   FLAK_H,
   FLAK_W,
   FX_W,
-  HULL_TOP_ABOVE,
-  HULL_BAYS,
-  HULL_BAY_SINK,
   CRYO_THAW_FRAMES,
   INJ,
   KILL_FRAMES,
@@ -55,7 +51,11 @@ import {
   medbayBeds,
   memorialStep,
 } from './art';
-import { WORLD_W, layerTop, roomArtRect, roomRect } from './layout';
+import { toCanvas } from '../pixel/canvas';
+import { MOUNT, mountPicture } from '../pixel/ember/mount';
+import { hullBayRect, type HullBayId } from './hullBays';
+import { WORLD_W, roomArtRect, roomRect } from './layout';
+import { deckY, mountX } from './shipHull';
 import { boardersInRoom, hasChapel } from '../../shared/vault';
 import {
   medbayBedAssignments,
@@ -76,6 +76,8 @@ const WARN_BLINK_MS = 500;
 /** Warning markers are drawn at least this large on screen (a zoomed-out phone view would shrink them to nothing). */
 const WARN_MIN_PX = 1.15;
 const WARN_MAX_SCALE = 2.4;
+/** Over the whole ship they are small signs that keep their size. */
+const WARN_FAR_PX = 0.5;
 
 /** One thing the plan puts in the cutaway. */
 export interface FxItem {
@@ -112,8 +114,10 @@ const KILL_LINGER_MS = 600;
 
 const roomCentre = (room: Room): number => roomRect(room).x + roomRect(room).w / 2;
 
-/** World y of the outer hull's surface (where Skiffs clamp and flak climbs from). */
-const hullY = (): number => layerTop(0) - HULL_TOP_ABOVE;
+const pointDefense = (state: ColonyState): Room[] =>
+  state.rooms.filter((r) => r.type === 'point_defense' && !r.construction && !r.down);
+/** The turret's picture (pixel/ember/mount.ts). */
+export const MOUNT_KEY = 'colony.hull.mount';
 
 /** Is somebody fighting the party: crew stand in the room (at their posts or sent) to answer it. */
 const fighting = (state: ColonyState, roomId: string): boolean =>
@@ -149,7 +153,7 @@ export function planDefenseFx(state: ColonyState): FxItem[] {
         id: `${room.id}:skiff`,
         layer: 'sky',
         x: roomCentre(room) - SKIFF_ANCHOR.x,
-        y: hullY() - SKIFF_ANCHOR.y,
+        y: deckY(roomCentre(room), state.layersOpen) - SKIFF_ANCHOR.y,
         w: SKIFF_W,
         h: SKIFF_H,
         keys: Array.from({ length: SKIFF_FRAMES }, (_, i) => colonyKeys.skiff(i)),
@@ -188,18 +192,30 @@ const CRYO_THAW_MS = 420;
  */
 export function planHullFx(state: ColonyState): FxItem[] {
   const { cryo_bay: cryo, shuttle_bay: bay } = state.military.hull;
-  const place = (b: { x: number; w: number; h: number }) => ({
+  const place = (id: HullBayId) => ({
     layer: 'hull' as const,
-    x: b.x,
-    y: hullY() + HULL_BAY_SINK - b.h,
-    w: b.w,
-    h: b.h,
+    ...hullBayRect(id, state.layersOpen),
     phase: 0,
   });
   return [
+    // a turret over every standing Point Defense room: this is what the flak climbs from
+    ...pointDefense(state).map((r) => {
+      const x = mountX(roomCentre(r), state.layersOpen);
+      return {
+        id: `${r.id}:mount`,
+        layer: 'hull' as const,
+        x: x - MOUNT.ax,
+        y: deckY(x, state.layersOpen) - MOUNT.ay,
+        w: MOUNT.w,
+        h: MOUNT.h,
+        keys: [MOUNT_KEY],
+        ms: 0,
+        phase: 0,
+      };
+    }),
     {
       id: 'hull:cryo',
-      ...place(HULL_BAYS.cryo),
+      ...place('cryo'),
       keys: cryo.thawing
         ? Array.from({ length: CRYO_THAW_FRAMES }, (_, i) =>
             colonyKeys.cryoBay(cryo.tier, 'thaw', i),
@@ -209,7 +225,7 @@ export function planHullFx(state: ColonyState): FxItem[] {
     },
     {
       id: 'hull:shuttle',
-      ...place(HULL_BAYS.shuttle),
+      ...place('shuttle'),
       keys: [colonyKeys.shuttleBay(bay.tier, state.eden.shuttle.destroyed ? 'lost' : 'home')],
       ms: 0,
     },
@@ -388,6 +404,8 @@ export class IncidentFx {
   private readonly vigil: Phaser.GameObjects.Image;
   private readonly flash: Phaser.GameObjects.Graphics;
   private zoom = 1;
+  private far = false;
+  private readonly notes: Phaser.GameObjects.Container;
   private vigilState: 0 | 1 | 2 = 0;
   private vigilFireUntil = 0;
   private prologueRooms: string[] = [];
@@ -408,18 +426,32 @@ export class IncidentFx {
       .setVisible(false);
     this.sky.add(this.vigil);
     this.flash = scene.add.graphics();
-    this.over.add(this.flash);
+    this.notes = scene.add.container(0, 0);
+    this.over.add([this.flash, this.notes]);
+    if (!scene.textures.exists(MOUNT_KEY)) {
+      // Phaser.Textures.FilterMode.NEAREST
+      scene.textures.addCanvas(MOUNT_KEY, toCanvas(mountPicture(), 1))?.setFilter(1);
+    }
+  }
+
+  /** Badges on rooms and people are put away when all of the ship is seen; the warnings stay. */
+  setWords(on: boolean): void {
+    this.notes.setVisible(on);
+    this.far = !on;
+    for (const m of this.markers.values()) this.scaleMarker(m);
   }
 
   /** The cutaway's zoom changed: warning markers keep a readable size. */
   setZoom(zoom: number): void {
-    if (Math.abs(zoom - this.zoom) < 0.01) return;
+    if (Math.abs(zoom / this.zoom - 1) < 0.01) return;
     this.zoom = zoom;
     for (const m of this.markers.values()) this.scaleMarker(m);
   }
 
   private scaleMarker(m: MarkerSprite): void {
-    const k = Math.min(WARN_MAX_SCALE, Math.max(1, WARN_MIN_PX / this.zoom));
+    const k = this.far
+      ? WARN_FAR_PX / this.zoom
+      : Math.min(WARN_MAX_SCALE, Math.max(1, WARN_MIN_PX / this.zoom));
     m.box.setScale(k);
   }
 
@@ -440,7 +472,7 @@ export class IncidentFx {
     this.vigil.setVisible(frame >= 0);
     this.vigilState = frame < 0 ? 0 : (frame as 0 | 1);
     const x = WORLD_W * 0.62;
-    this.vigil.setPosition(x, 40 + Math.max(0, (BACKDROP_H - 140 - 40 - VIGIL_H) / 2));
+    this.vigil.setPosition(x, 40);
     this.paintVigil(0);
   }
 
@@ -578,7 +610,7 @@ export class IncidentFx {
           .setOrigin(0.5)
           .setResolution(DPR * 2);
         const box = this.scene.add.container(0, 0, [img, label]);
-        this.over.add(box);
+        this.notes.add(box);
         b = { box, img, label, roomId, n: -1 };
         this.badges.set(roomId, b);
       }
@@ -611,7 +643,7 @@ export class IncidentFx {
         .image(0, 0, colonyKeys.injured)
         .setOrigin(0.5, 1)
         .setDisplaySize(INJ, INJ);
-      this.over.add(img);
+      this.notes.add(img);
       this.hurt.set(id, img);
     }
     for (const [id, img] of this.hurt) {
@@ -650,9 +682,11 @@ export class IncidentFx {
 
   /** Flak climbs from every standing Point Defense room; a craft it stopped breaks up over the first one. */
   playFlak(state: ColonyState, time: number, stopped: boolean): void {
-    const guns = state.rooms.filter(
-      (r) => r.type === 'point_defense' && !r.construction && !r.down,
-    );
+    const guns = pointDefense(state);
+    const at = (r: Room): { x: number; y: number } => {
+      const x = mountX(roomCentre(r), state.layersOpen);
+      return { x: x + 10, y: deckY(x, state.layersOpen) - 10 };
+    };
     if (guns.length === 0) return;
     const add = (
       x: number,
@@ -674,13 +708,13 @@ export class IncidentFx {
     };
     const flak = Array.from({ length: FLAK_FRAMES }, (_, i) => colonyKeys.flak(i));
     for (const g of guns) {
-      add(roomCentre(g), hullY(), FLAK_W, FLAK_H, flak, FLAK_MS, [0.5, 1], FLAK_PLAY_MS, false);
+      add(at(g).x, at(g).y, FLAK_W, FLAK_H, flak, FLAK_MS, [0.5, 1], FLAK_PLAY_MS, false);
     }
     if (stopped) {
       const kill = Array.from({ length: KILL_FRAMES }, (_, i) => colonyKeys.skiffDown(i));
       add(
-        roomCentre(guns[0]!) + 36,
-        hullY() - 120,
+        at(guns[0]!).x + 36,
+        at(guns[0]!).y - 110,
         KILL_W,
         KILL_H,
         kill,

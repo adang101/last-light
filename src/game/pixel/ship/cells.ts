@@ -1,8 +1,8 @@
 /**
  * P6: the cutaway around the rooms, in the rooms' pixel style: sealed hull cells (dark, emergency light, frost and
  * drifting debris), restored empty bays (an unlit perspective bay, the same box the rooms are painted in), the hull
- * ring's open deck, the thick deck floors between layers, the lift (shaft storeys, pit, car and the housing on the
- * outer hull) and the backdrop (space, Eden's limb, the carrier's outer hull and the hull ring's inner wall).
+ * ring's open deck and its inner wall, the thick deck floors between layers, and the lift (shaft storeys, pit and
+ * car). What is round them is the ship herself (../ember/everyday.ts) and the sky (./sky.ts).
  * Sizes follow the colony's contract (src/game/colony/art.ts).
  */
 import { PixelBuffer } from '../buffer';
@@ -16,25 +16,19 @@ import {
   LAMP,
   OLIVE,
   OUTLINE,
-  PLANET,
   SCREEN,
-  SPACE,
   STAR,
   SUIT,
 } from '../palette';
 import { shiftTable } from '../remap';
 import { hash } from '../tiles';
 import { CELL_H, CELL_W, ROOM_PAD_TOP, fillPoly, finishBox, roomBox, tn } from './box';
-import { SPACE_TILE, edenPixel, spaceTile } from './space';
-import { paintOuterHull } from '../ember/hull';
-import { HULL_TOP_ABOVE } from '../../colony/art';
+import { SPACE_TILE, spaceTile } from './space';
 
 export const SLAB_H = 44;
 export const LIFT_W = 112;
 export const LIFT_CAR_W = 88;
 export const LIFT_CAR_H = 104;
-export const LIFT_HEAD_H = 250;
-export const BACKDROP_H = 360;
 
 const DARK1 = shiftTable(1, 0, false);
 const DARK2 = shiftTable(2, 0, false);
@@ -69,9 +63,6 @@ export function emptyCell(): PixelBuffer {
     }
   return cellOf(b);
 }
-
-/** A 4x4 ordered dither threshold in [0, 1). */
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => n / 16);
 
 /** A sealed, unrestored hull cell (variant 0..2): dark plate, frost, an emergency lamp, floating debris. */
 export function rockCell(v: number): PixelBuffer {
@@ -304,119 +295,21 @@ export function liftCar(): PixelBuffer {
   return b;
 }
 
-/** The lift housing: the hull-ring landing (bottom CELL_H) and the armoured winch house above it. */
-export function liftHead(): PixelBuffer {
-  const W = LIFT_W;
-  const H = LIFT_HEAD_H;
-  const b = new PixelBuffer(W, H);
-  const ringTop = H - CELL_H;
-  // the landing inside the hull ring
-  shaftWall(b, ringTop, H);
-  b.rect(16, H - 4, W - 32, 2, tn(HAZARD, 1));
-  // the winch house: an armoured block with a sloped roof, a sheave and running lights
-  const top = 20;
-  fillPoly(
-    b,
-    [
-      [6, ringTop],
-      [6, top + 26],
-      [22, top],
-      [W - 22, top],
-      [W - 6, top + 26],
-      [W - 6, ringTop],
-    ],
-    OUTLINE,
-  );
-  fillPoly(
-    b,
-    [
-      [7, ringTop],
-      [7, top + 27],
-      [23, top + 1],
-      [W - 23, top + 1],
-      [W - 7, top + 27],
-      [W - 7, ringTop],
-    ],
-    tn(HULL, 2),
-  );
-  b.line(7, top + 27, 23, top + 1, tn(HULL, 4));
-  b.hline(23, W - 23, top + 1, tn(HULL, 5));
-  for (let y = top + 34; y < ringTop; y += 16) b.hline(8, W - 8, y, tn(HULL, 1));
-  for (let x = 20; x < W - 16; x += 24) b.vline(x, top + 30, ringTop - 1, tn(HULL, 1));
-  // sheave window
-  b.rect(W / 2 - 18, top + 20, 36, 26, OUTLINE);
-  b.rect(W / 2 - 17, top + 21, 34, 24, tn(HULL, 0));
-  for (let j = -9; j <= 9; j++)
-    for (let i = -9; i <= 9; i++) {
-      const d = Math.hypot(i, j);
-      if (d < 9 && d > 6) b.set(W / 2 + i, top + 33 + j, tn(OLIVE, 3));
-      if (d < 2) b.set(W / 2 + i, top + 33 + j, tn(HULL, 4));
-    }
-  b.vline(W / 2 - 9, top + 33, ringTop, tn(SUIT, 3));
-  b.vline(W / 2 + 9, top + 33, ringTop, tn(SUIT, 3));
-  // stencil band and running lights
-  for (let x = 8; x < W - 8; x++)
-    b.set(x, top + 52, ((x >> 2) & 1) === 0 ? tn(HAZARD, 1) : tn(SUIT, 1));
-  b.rect(10, top + 24, 3, 3, tn(ALERT, 2));
-  b.rect(W - 13, top + 24, 3, 3, tn(SCREEN, 3));
-  // antenna mast
-  b.vline(W - 30, 2, top, tn(HULL, 4));
-  b.rect(W - 32, 0, 5, 2, tn(ALERT, 1));
-  return b;
-}
-
-// --- the backdrop ----------------------------------------------------------------------------------------------
+// --- the hull ring's wall -----------------------------------------------------------------------------------------
 /**
- * Space, Eden and the carrier's outer hull above the hull ring (BACKDROP_H), with the hull ring's inner wall and its
- * big windows in the lower CELL_H band: `w` wide (the whole colony width). `open` leaves the sky and the panes of the
- * windows empty, for a sky that is not Eden's to stand behind (the opening's: src/game/opening/OpeningSky.ts).
+ * The hull ring's inner wall with its big windows, CELL_H high and `w` wide, the lift's landing at its left end. `open`
+ * leaves the panes empty, for a sky that is not Eden's to stand behind (the opening's: src/game/opening/OpeningSky.ts).
  */
-export function backdrop(w: number, open = false): PixelBuffer {
-  const H = BACKDROP_H + CELL_H;
-  const b = new PixelBuffer(w, H);
+export function ringWall(w: number, open = false): PixelBuffer {
+  const b = new PixelBuffer(w, CELL_H);
   const tile = open ? null : spaceTile();
-  // space and Eden: the planet's limb as a big arc low in the sky band
-  const cx = w * 0.62;
-  const R = w * 1.1;
-  const cy = BACKDROP_H + R - 150;
-  for (let y = 0; y < (open ? 0 : BACKDROP_H + 20); y++)
-    for (let x = 0; x < w; x++) {
-      const d = Math.hypot(x - cx, (y - cy) * 1.0);
-      if (d < R) {
-        const e = R - d;
-        if (e < 1.5) {
-          b.set(x, y, tn(SCREEN, 3));
-          continue;
-        }
-        if (e < 3) {
-          b.set(x, y, tn(PLANET, 4));
-          continue;
-        }
-        // day side toward the upper left, night on the right
-        const lit = ((cx - x) / w) * 1.8 + 0.5 - e / 300;
-        b.set(x, y, edenPixel(x, Math.round(e), lit));
-        continue;
-      }
-      // deep space: darker overhead, a faint nebula wave, a scatter of stars in three tones
-      const band = Math.abs(y - 130 - 24 * Math.sin((x / w) * Math.PI * 3));
-      // tone steps dithered over a few rows (no hard seam across the sky)
-      const k = BAYER4[(x & 3) + ((y & 3) << 2)]!;
-      const c = y + k * 10 < 95 ? 0 : y + k * 10 < 215 ? 1 : 2;
-      b.set(x, y, tn(SPACE, band < 14 && hash(x >> 1, y >> 1, 8) < 0.45 - band / 40 ? 2 : c));
-      const st = hash(x, y, 4);
-      if (st < 0.008) b.set(x, y, tn(STAR, st < 0.0015 ? 2 : st < 0.004 ? 1 : 0));
-    }
-  // the outer hull (P7): the Ember's port flank amidships, the tower over the lift, the empty Kindling cradles
-  paintOuterHull(b, w, BACKDROP_H - HULL_TOP_ABOVE, BACKDROP_H, 4, LIFT_W + 60);
-  // the hull ring's inner wall and its windows, in the lower CELL_H band
-  const y0 = BACKDROP_H;
-  b.rect(0, y0, w, CELL_H, tn(HULL, 2));
-  b.hline(0, w - 1, y0, OUTLINE);
-  b.rect(0, y0 + 1, w, 6, tn(HULL, 1));
-  for (let x = 0; x < w; x += 6) b.set(x, y0 + 3, tn(HULL, 3));
+  b.rect(0, 0, w, CELL_H, tn(HULL, 2));
+  b.hline(0, w - 1, 0, OUTLINE);
+  b.rect(0, 1, w, 6, tn(HULL, 1));
+  for (let x = 0; x < w; x += 6) b.set(x, 3, tn(HULL, 3));
   for (let x = 30; x + 120 < w; x += 176) {
     const wx = x + 20;
-    const wy = y0 + 22;
+    const wy = 22;
     const ww = 120;
     const wh = 68;
     b.rect(wx - 4, wy - 4, ww + 8, wh + 8, OUTLINE);
@@ -432,9 +325,14 @@ export function backdrop(w: number, open = false): PixelBuffer {
     b.vline(wx + ww / 2 - 1, wy, wy + wh - 1, tn(HULL, 5));
     b.line(wx + 4, wy + 10, wx + 14, wy + 2, tn(STAR, 0));
   }
-  // conduit along the bottom of the inner wall
-  b.hline(0, w - 1, y0 + CELL_H - 20, tn(OLIVE, 4));
-  b.rect(0, y0 + CELL_H - 19, w, 3, tn(OLIVE, 2));
-  b.hline(0, w - 1, y0 + CELL_H - 16, OUTLINE);
+  // conduit along the bottom of the wall
+  b.hline(0, w - 1, CELL_H - 20, tn(OLIVE, 4));
+  b.rect(0, CELL_H - 19, w, 3, tn(OLIVE, 2));
+  b.hline(0, w - 1, CELL_H - 16, OUTLINE);
+  // the lift's landing
+  const land = new PixelBuffer(LIFT_W, CELL_H);
+  shaftWall(land, 0, CELL_H);
+  land.rect(16, CELL_H - 4, LIFT_W - 32, 2, tn(HAZARD, 1));
+  b.blit(land, 0, 0);
   return b;
 }

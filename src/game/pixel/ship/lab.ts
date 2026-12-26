@@ -19,7 +19,7 @@ import {
   skiff,
   skiffDown,
 } from './defense';
-import { backdrop } from './cells';
+import { HULL, SPACE } from '../palette';
 import { DEFENSE_ICON_IDS, defenseIcon } from '../icons/defenseIcons';
 import { scaleUp } from '../icons/sheet';
 import { COLONIST_W, colonistFrame, colonistLook, type ColonistPose } from './colonist';
@@ -95,11 +95,12 @@ export function runShipLab(
       { name: 'in point defense (attack)', buf: inRoom('point_defense', 2) },
     ],
   });
-  // the hull band: a slice of the backdrop with the Skiff clamped and flak over it
+  // the hull band: a strip of her back with the Skiff clamped and flak over it
   const hull = (f: number, withFlak: boolean) => {
-    const bd = backdrop(420);
     const out = new PixelBuffer(420, 360);
-    out.blit(bd, 0, 0);
+    out.rect(0, 0, 420, 360, SPACE[1]!);
+    out.rect(0, 300, 420, 60, HULL[2]!);
+    out.rect(0, 300, 420, 2, HULL[4]!);
     if (withFlak) out.blit(flak(f), 120 - 96, 300 - 240);
     const sk = skiff(f % SKIFF_FRAMES);
     out.blit(sk, 300 - 80, 300 - 100);

@@ -14,7 +14,7 @@ import { tn } from './box';
 export const SPACE_TILE = { w: 256, h: 160, horizon: 112 } as const;
 
 /** Smooth value noise in [0, 1) on a `cell` px lattice; wraps every `period` px in x when given. */
-function vnoise(x: number, y: number, cell: number, seed: number, period = 0): number {
+export function vnoise(x: number, y: number, cell: number, seed: number, period = 0): number {
   const gx = x / cell;
   const gy = y / cell;
   const x0 = Math.floor(gx);
