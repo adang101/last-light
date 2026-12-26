@@ -1,14 +1,17 @@
 /**
- * The Ember as the colony shows her every day: the hull of `cutaway.ts` round the box of rooms, her wounds as small
- * pictures over the plate, and all of it cut into pieces no larger than they need be. What is only ever seen from far
+ * The Ember as the colony shows her every day: the hull round the rooms (hull.ts), her wounds as small pictures over the
+ * plate, the gun and what covers her forward half before them, all of it cut into pieces no larger than they need be. What is only ever seen from far
  * off (the engines, the prow) is kept at half its size. DOM-free and deterministic; loaded with a dynamic import.
  */
 import { PixelBuffer } from '../buffer';
 import { EMBER, HULL, OUTLINE, PALETTE, RUST, TRANSPARENT, rgba } from '../palette';
 import { tn } from '../shipbattle/sculpt';
 import { holes, type Wound } from '../shipbattle/wounds';
-import { hullSteps, type HullPaint, type HullPicture } from './cutaway';
-import type { HullWound, Rect } from './cutawayShape';
+import type { ForwardSectionId } from '../../../data/colony/shipGrid';
+import { GUN_BOX, gunSteps, type GunState } from './dawnbreaker';
+import { flankSteps, wrecks } from './forward';
+import { hullSteps, type HullPicture } from './hull';
+import type { HullWound, Rect } from './shipPlan';
 import { PLATE } from './side';
 import { hash } from '../tiles';
 
@@ -71,10 +74,11 @@ function develop(b: PixelBuffer, r: Rect, step: 1 | 2): Omit<Piece, 'x' | 'y'> {
           const q = X < b.w && Y < b.h ? (b.px[Y * b.w + X] as number) : TRANSPARENT;
           if (q === TRANSPARENT) continue;
           const c = LUT[q]!;
-          cr += c[0];
-          cg += c[1];
-          cb += c[2];
-          ca++;
+          const f = c[3] / 255;
+          cr += c[0] * f;
+          cg += c[1] * f;
+          cb += c[2] * f;
+          ca += f;
         }
       if (!ca) continue;
       px[o] = cr / ca;
@@ -85,33 +89,30 @@ function develop(b: PixelBuffer, r: Rect, step: 1 | 2): Omit<Piece, 'x' | 'y'> {
   return { step, w, h, px };
 }
 
+/** Where a picture's px lie, and where the ship is seen close to. */
+export interface Placed {
+  b: PixelBuffer;
+  /** Its corner, round the rooms' corner. */
+  x: number;
+  y: number;
+}
+
 /**
- * The hull cut up round the box of rooms. Inside `near` (round the rooms' corner) it is kept as it is painted; what lies
- * beyond is never seen close to and is kept at half the size.
+ * A picture cut up for the screen's memory: inside `near` it is kept as it is painted; what lies beyond is never seen close
+ * to and is kept at half the size. Empty tiles are left out, the rest cut to what is painted.
  */
-export function* hullPieces(
-  pic: HullPicture,
-  iw: number,
-  ih: number,
-  near: Rect,
-): Generator<Piece, void> {
-  // prettier-ignore
-  const { b } = pic;
+export function* cutUp({ b, x, y }: Placed, near: Rect): Generator<Piece, void> {
   const clamp = (v: number, hi: number): number => Math.max(0, Math.min(hi, v));
-  const n0 = clamp(pic.x + near.x, b.w);
-  const n1 = clamp(pic.x + near.x + near.w, b.w);
-  const m0 = clamp(pic.y + near.y, b.h);
-  const m1 = clamp(pic.y + near.y + near.h, b.h);
-  const [x, y, x2, y2] = [pic.x, pic.y, pic.x + iw, pic.y + ih];
+  const n0 = clamp(near.x - x, b.w);
+  const n1 = clamp(near.x + near.w - x, b.w);
+  const m0 = clamp(near.y - y, b.h);
+  const m1 = clamp(near.y + near.h - y, b.h);
   const strips: readonly (readonly [number, number, number, number, 1 | 2])[] = [
+    [n0, m0, n1, m1, 1],
     [0, 0, n0, b.h, 2],
     [n1, 0, b.w, b.h, 2],
     [n0, 0, n1, m0, 2],
     [n0, m1, n1, b.h, 2],
-    [n0, m0, n1, y, 1],
-    [n0, y, x, y2, 1],
-    [x2, y, n1, y2, 1],
-    [n0, y2, n1, m1, 1],
   ];
   for (const [x0, y0, x1, y1, step] of strips) {
     if (x1 <= x0 || y1 <= y0) continue;
@@ -124,16 +125,49 @@ export function* hullPieces(
     for (let i = 0; i < nx * ny; i++) {
       const a = x0 + (i % nx) * pw;
       const c = y0 + Math.floor(i / nx) * ph;
-      const r = painted(b, a, c, Math.min(x1, a + pw), Math.min(y1, c + ph));
-      if (!r) continue;
-      if (step === 2) {
-        // back onto the grid of two
-        const [dx, dy] = [(r.x - a) % 2, (r.y - c) % 2];
-        Object.assign(r, { x: r.x - dx, y: r.y - dy, w: r.w + dx, h: r.h + dy });
+      if (a >= x1 || c >= y1) continue;
+      for (const r of tight(b, a, c, Math.min(x1, a + pw), Math.min(y1, c + ph))) {
+        if (step === 2) {
+          // back onto the grid of two
+          const [dx, dy] = [(r.x - a) % 2, (r.y - c) % 2];
+          Object.assign(r, { x: r.x - dx, y: r.y - dy, w: r.w + dx, h: r.h + dy });
+        }
+        yield { x: r.x + x, y: r.y + y, ...develop(b, r, step) };
       }
-      yield { x: r.x - pic.x, y: r.y - pic.y, ...develop(b, r, step) };
     }
   }
+}
+
+/** A tile's painted parts: split where a run of empty rows or columns of some size goes through it, as the rooms' hole does. */
+function tight(b: PixelBuffer, x0: number, y0: number, x1: number, y1: number, turn = 0): Rect[] {
+  const r = painted(b, x0, y0, x1, y1);
+  if (!r) return [];
+  const GAP = 24;
+  const flat = turn % 2 === 0;
+  const [from, to] = flat ? [r.y, r.y + r.h] : [r.x, r.x + r.w];
+  const empty = (q: number): boolean => {
+    if (flat) {
+      for (let k = q * b.w + r.x; k < q * b.w + r.x + r.w; k++) if (b.px[k]) return false;
+    } else for (let v = r.y; v < r.y + r.h; v++) if (b.px[v * b.w + q]) return false;
+    return true;
+  };
+  for (let q = from, n = 0; q < to; q++) {
+    n = empty(q) ? n + 1 : 0;
+    if (n < GAP) continue;
+    let e = q + 1;
+    while (e < to && empty(e)) e++;
+    const cut = q + 1 - n;
+    return flat
+      ? [
+          ...tight(b, r.x, r.y, r.x + r.w, cut, turn),
+          ...tight(b, r.x, e, r.x + r.w, r.y + r.h, turn),
+        ]
+      : [
+          ...tight(b, r.x, r.y, cut, r.y + r.h, turn),
+          ...tight(b, e, r.y, r.x + r.w, r.y + r.h, turn),
+        ];
+  }
+  return turn < 2 ? tight(b, r.x, r.y, r.x + r.w, r.y + r.h, turn + 1) : [r];
 }
 
 /**
@@ -221,26 +255,48 @@ export function hullWound(pic: HullPicture, w: HullWound, near?: Rect): Piece {
   return { x: px, y: py, ...develop(now, r, far ? 2 : 1) };
 }
 
-// --- by the picture's name, for the worker ----------------------------------------------------------------------
-export interface HullJob extends HullPaint {
+// --- by the pictures' names, for the worker ---------------------------------------------------------------------
+/**
+ * One picture of her, by its name: the hull as the yard left it or whole; the gun, so far mended; her plate over the forward
+ * half before the Fall; the wrecked hangars of a section.
+ */
+export type SheetId = 'hull.half' | 'hull.whole' | `gun.${GunState}` | 'flank' | `wreck.${ForwardSectionId}`; // prettier-ignore
+export interface HullJob {
+  sheets: readonly SheetId[];
   /** What is seen close to, round the rooms' corner. */
   near: Rect;
-  /** The wounds to paint, each under its number. */
+  /** The wounds to paint with the whole hull, each under its number. */
   wounds: readonly (HullWound & { i: number })[];
 }
-/** What comes back: a piece of the hull, or the picture of one wound. */
-export type HullPart = { kind: 'piece' | 'wound'; i: number } & Piece;
+/** What comes back: a piece of a sheet, or the picture of one wound. */
+export type HullPart = { sheet: SheetId; kind: 'piece' | 'wound'; i: number } & Piece;
 
 /** All of it in steps: a part now and then, null between. */
 export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
-  const steps = hullSteps(o);
-  let r = steps.next();
-  while (!r.done) {
-    yield null;
-    r = steps.next();
+  for (const sheet of o.sheets) {
+    let i = 0;
+    const cut = function* (pic: Placed): Generator<HullPart, void> {
+      for (const p of cutUp(pic, o.near)) yield { sheet, kind: 'piece', i: i++, ...p };
+    };
+    if (sheet === 'flank') {
+      for (const c of flankSteps()) if (c) yield* cut(c); else yield null; // prettier-ignore
+    } else if (sheet.startsWith('wreck.')) {
+      for (const c of wrecks(sheet.slice(6) as ForwardSectionId)) yield* cut(c);
+    } else if (sheet.startsWith('gun.')) {
+      const n = sheet.slice(4);
+      const p = yield* steps(gunSteps(n === 'new' ? n : (Number(n) as GunState)));
+      yield* cut({ b: p.b, x: GUN_BOX.x, y: GUN_BOX.y });
+    } else {
+      const pic = yield* steps(hullSteps({ half: sheet === 'hull.half' }));
+      yield* cut({ b: pic.b, x: -pic.x, y: -pic.y });
+      if (sheet === 'hull.whole')
+        for (const w of o.wounds) yield { sheet, kind: 'wound', i: w.i, ...hullWound(pic, w, o.near) }; // prettier-ignore
+    }
   }
-  const pic = r.value;
-  let i = 0;
-  for (const p of hullPieces(pic, o.iw, o.ih, o.near)) yield { kind: 'piece', i: i++, ...p };
-  for (const w of o.wounds) yield { kind: 'wound', i: w.i, ...hullWound(pic, w, o.near) };
+}
+function* steps<T>(g: Generator<void, T>): Generator<null, T> {
+  for (let r = g.next(); ; r = g.next()) {
+    if (r.done) return r.value;
+    yield null;
+  }
 }

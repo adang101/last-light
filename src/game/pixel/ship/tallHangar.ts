@@ -1,0 +1,320 @@
+/**
+ * The Hangar as the 24 by 7 ship has it (bible: "The rooms follow the ship: 24 by 7 round the gun"): two cells wide, three
+ * decks tall, one open space. A great door in the back wall with the hangar's number over it, a crane under the roof,
+ * galleries and ladders on both sides at the deck lines. What it holds stands on berths, two to a level, from the
+ * floor up: a level more with each tier (`berthsAt`, `stow`); the craft are pictures of their own (./hangarCraft.ts).
+ * The same space is scenery twice: as the yard fitted it for the wing, and as the fight over Eden left it.
+ * DOM-free and deterministic.
+ */
+import { HANGAR_COLUMNS, HANGAR_DECKS } from '../../../data/colony/shipGrid';
+import { PixelBuffer } from '../buffer';
+import { ALERT, AMBER, DECK, GREEN, HAZARD, HULL, IVORY, LAMP, OLIVE, ORANGE, OUTLINE, RUST, SCREEN } from '../palette'; // prettier-ignore
+import { stencil, stencilWidth, tn } from '../ember/marks';
+import { shiftTable } from '../remap';
+import { hash } from '../tiles';
+import { CELL_H, CELL_W } from './box';
+import { SLAB_H } from './cells';
+import { parkedKindling, parkedLantern, parkedSpark, parkedUnit, rackedKindling, type Craft, type KindlingState } from './hangarCraft'; // prettier-ignore
+import type { HangarUnit } from './groundwar';
+
+const W = HANGAR_COLUMNS * CELL_W;
+const H = (HANGAR_DECKS - 1) * (CELL_H + SLAB_H) + CELL_H;
+/** The picture's size, and where things stand in it. */
+export const TALL_HANGAR = {
+  w: W,
+  h: H,
+  /** The floor a crew's feet and a craft's legs rest on. */
+  floor: H - 9,
+  /** The galleries' floors, at the deck lines, and how far they reach in from each side. */
+  galleries: [CELL_H + 14, CELL_H * 2 + SLAB_H + 14],
+  reach: 46,
+  /** The levels craft stand on, the floor first. */
+  levels: [H - 14, 330, 186],
+} as const;
+
+/** What may stand in a Hangar, and the berths it takes (bible: "Two Kindlings, never sixteen"). */
+export type Load =
+  | { kind: 'kindling'; n: 1 | 2; state: KindlingState }
+  | { kind: 'spark' }
+  | { kind: 'lantern' }
+  | { kind: HangarUnit };
+export const LOAD_BERTHS = {
+  kindling: 4,
+  lantern: 2,
+  spark: 1,
+  drone: 1,
+  turret_kit: 1,
+  mule: 1,
+  bulldog: 1,
+} as const satisfies Record<Load['kind'], number>;
+export const berthsAt = (tier: number): number => Math.max(1, Math.min(3, tier)) * 2;
+
+export interface Stowed {
+  load: Load;
+  /** The craft's foot in the room. */
+  x: number;
+  y: number;
+}
+/**
+ * Where each thing stands: the largest first, from the floor up. A Kindling takes the two lowest levels to herself, a
+ * Lantern a level, the rest half of one. What does not fit is left out.
+ */
+export function stow(tier: number, loads: readonly Load[]): Stowed[] {
+  const out: Stowed[] = [];
+  const free = berthsAt(tier);
+  let at = 0;
+  for (const load of [...loads].sort((a, b) => LOAD_BERTHS[b.kind] - LOAD_BERTHS[a.kind])) {
+    const n = LOAD_BERTHS[load.kind];
+    if (at + n > free) continue;
+    const level = TALL_HANGAR.levels[at >> 1]!;
+    out.push({
+      load,
+      x: n > 1 ? W >> 1 : at % 2 ? W - 98 : 98,
+      y: level - (n === 4 ? CRADLE : 0),
+    });
+    at += n;
+  }
+  return out;
+}
+export function craftOf(load: Load, i = 0): Craft {
+  if (load.kind === 'kindling') return parkedKindling(load.n, load.state);
+  if (load.kind === 'spark') return parkedSpark(i);
+  if (load.kind === 'lantern') return parkedLantern();
+  return parkedUnit(load.kind);
+}
+
+const DIM = shiftTable(1, 0, false);
+
+/** The space itself: walls, door, number, crane, galleries, floor. */
+function shell(no: string, dark: boolean): PixelBuffer {
+  const b = new PixelBuffer(W, H);
+  const r = (x: number, y: number, w: number, h: number, c: number): void => b.rect(x, y, w, h, c);
+  const stripes = (x: number, y: number, w: number, h: number, c: number): void => {
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) b.set(x + i, y + j, ((i + j) >> 3) % 2 ? c : OUTLINE);
+  };
+  // the back wall: tall frames, plates between them
+  r(0, 0, W, H, tn(HULL, 2));
+  for (let y = 0; y < H; y += 62) r(0, y, W, 1, tn(HULL, 1));
+  for (let x = 14; x < W; x += 54) {
+    r(x, 0, 1, H, tn(HULL, 1));
+    r(x + 1, 0, 1, H, tn(HULL, 3));
+  }
+  // the door
+  const [dx, dy, dw, dh] = [54, 116, W - 108, H - 174];
+  r(dx - 10, dy - 10, dw + 20, dh + 10, tn(HULL, 4));
+  r(dx - 10, dy - 10, dw + 20, 2, tn(HULL, 5));
+  r(dx - 2, dy - 2, dw + 4, dh + 2, OUTLINE);
+  for (let y = dy; y < dy + dh; y += 13) {
+    r(dx, y, dw, 12, tn(HULL, 2));
+    r(dx, y, dw, 2, tn(HULL, 3));
+    r(dx, y + 10, dw, 2, tn(HULL, 1));
+  }
+  stripes(dx, dy, dw, 14, tn(ORANGE, dark ? 1 : 3));
+  for (const x of [dx - 8, dx + dw + 3]) stripes(x, dy, 5, dh, tn(HAZARD, 1));
+  // the lamps under the roof and what they light
+  if (!dark)
+    for (const x of [44, 132, 220, 308]) {
+      for (let j = 0; j < 90; j++)
+        for (let i = -6 - (j >> 2); i <= 6 + (j >> 2); i++) {
+          const t = HULL.indexOf(b.get(x + i, 14 + j));
+          if (t > 0 && (j < 50 || (i + j) % 2)) b.set(x + i, 14 + j, tn(HULL, t + 1));
+        }
+      r(x - 12, 8, 24, 6, tn(HULL, 5));
+      r(x - 10, 13, 20, 3, tn(LAMP, 2));
+    }
+  // the crane, its trolley over the middle of the floor
+  const c = (t: number): number => tn(HAZARD, dark ? 0 : t);
+  r(0, 22, W, 18, OUTLINE);
+  r(0, 23, W, 16, c(1));
+  r(0, 23, W, 3, c(2));
+  r(0, 35, W, 4, tn(HAZARD, 0));
+  for (let x = 8; x < W; x += 24) r(x, 29, 10, 4, OUTLINE);
+  const tx = dark ? 286 : 74;
+  r(tx - 22, 16, 44, 32, OUTLINE);
+  r(tx - 21, 17, 42, 30, tn(HULL, 5));
+  r(tx - 14, 26, 28, 12, tn(HULL, 2));
+  r(tx - 1, 48, 2, 26, tn(HULL, 5));
+  r(tx - 6, 73, 12, 8, OUTLINE);
+  r(tx - 5, 74, 10, 5, c(2));
+  // the number, on its own plate over the door
+  const k = 9;
+  const nw = stencilWidth(no, k);
+  const nx = (W - nw) >> 1;
+  r(nx - 16, 46, nw + 32, 59, OUTLINE);
+  r(nx - 15, 47, nw + 30, 57, tn(HULL, 3));
+  r(nx - 15, 47, nw + 30, 2, tn(HULL, 5));
+  stencil(b, no, nx, 53, tn(IVORY, dark ? 1 : 5), k);
+  // the floor
+  const f = H - 50;
+  r(0, f, W, 50, tn(DECK, 2));
+  r(0, f, W, 2, tn(DECK, 4));
+  for (let y = f + 10; y < H - 8; y += 11) r(0, y, W, 1, tn(DECK, 1));
+  stripes(0, H - 8, W, 5, tn(HAZARD, 1));
+  r(0, H - 3, W, 3, tn(HULL, 1));
+  // galleries and ladders
+  const { galleries, reach } = TALL_HANGAR;
+  for (const x of [10, W - 24])
+    for (const [y0, y1] of [
+      [galleries[0], galleries[1]],
+      [galleries[1], H - 16],
+    ] as const) {
+      r(x, y0, 2, y1 - y0, tn(HULL, 5));
+      r(x + 12, y0, 2, y1 - y0, tn(HULL, 4));
+      for (let y = y0 + 14; y < y1; y += 8) r(x, y, 14, 2, tn(HULL, 5));
+    }
+  for (const y of galleries)
+    for (const x0 of [0, W - reach]) {
+      r(x0, y, reach, 12, OUTLINE);
+      r(x0, y + 1, reach, 5, tn(OLIVE, 3));
+      r(x0, y + 1, reach, 2, tn(OLIVE, 4));
+      r(x0, y + 6, reach, 4, tn(OLIVE, 1));
+      for (let x = x0 + 4; x < x0 + reach - 4; x += 10) r(x, y + 7, 5, 2, OUTLINE);
+      for (let x = x0; x < x0 + reach; x += 18) r(x, y - 24, 2, 24, tn(HAZARD, 0));
+      r(x0, y - 24, reach, 2, c(1));
+      r(x0, y - 13, reach, 1, tn(HAZARD, 0));
+    }
+  // consoles by the galleries, the door's lamps
+  for (const x of [20, W - 40]) {
+    r(x, galleries[0] - 40, 18, 14, OUTLINE);
+    r(x + 1, galleries[0] - 39, 16, 10, tn(SCREEN, dark ? 0 : 2));
+    if (!dark) r(x + 3, galleries[0] - 36, 9, 1, tn(SCREEN, 3));
+  }
+  for (const x of [dx - 8, dx + dw + 3]) r(x, dy - 8, 5, 5, dark ? tn(HULL, 1) : tn(GREEN, 3));
+  // the walls at each end stand nearer, a bar of shade under the roof
+  for (const x of [0, W - 9]) {
+    r(x, 0, 9, H, tn(HULL, 3));
+    r(x, 0, 2, H, tn(HULL, 5));
+    r(x + 8, 0, 1, H, OUTLINE);
+    for (let y = 10; y < H; y += 24) r(x + 4, y, 2, 4, tn(HULL, 1));
+  }
+  r(0, 0, W, 8, tn(HULL, 3));
+  r(0, 7, W, 1, OUTLINE);
+  return b;
+}
+
+/** A rack across the hangar at a level, hung from the roof. */
+function rack(b: PixelBuffer, y: number): void {
+  const [x0, x1] = [48, W - 48];
+  for (const x of [58, W >> 1, W - 64]) {
+    const from = x === W >> 1 ? 106 : 40;
+    b.rect(x, from, 5, y - from, OUTLINE);
+    b.rect(x + 1, from, 2, y - from, tn(HULL, 5));
+  }
+  b.rect(x0, y, x1 - x0, 10, OUTLINE);
+  b.rect(x0 + 1, y + 1, x1 - x0 - 2, 4, tn(HAZARD, 1));
+  b.rect(x0 + 1, y + 5, x1 - x0 - 2, 4, tn(HAZARD, 0));
+}
+/** How high over the floor a Kindling stands in her cradle, so that hands can work under her. */
+const CRADLE = 54;
+/** The cradle: two trestles with a bar each. */
+function cradle(b: PixelBuffer, x: number, floor: number, half: number): void {
+  const y = floor - CRADLE + 4;
+  for (const s of [-1, 1]) {
+    const at = x + s * Math.round(half * 0.6);
+    b.rect(at - 16, y - 12, 32, 7, OUTLINE);
+    b.rect(at - 15, y - 11, 30, 4, tn(HAZARD, 1));
+    for (const q of [-13, 7]) {
+      b.rect(at + q, y - 5, 7, CRADLE + 6, OUTLINE);
+      b.rect(at + q + 1, y - 5, 3, CRADLE + 5, tn(HULL, 5));
+    }
+    b.rect(at - 12, y + 20, 24, 4, OUTLINE);
+    b.rect(at - 12, y + 21, 24, 2, tn(HULL, 4));
+  }
+}
+
+/** A Hangar the player has built, by its number and tier, empty but for its racks; a Kindling in it leaves the second level clear. */
+export function tallHangar(no: string, tier: number, kindling = false): PixelBuffer {
+  const b = shell(no, false);
+  const { levels } = TALL_HANGAR;
+  if (tier >= 2 && !kindling) rack(b, levels[1]);
+  if (tier >= 3) rack(b, levels[2]);
+  if (kindling) cradle(b, W >> 1, levels[0], 130);
+  // carts and bottles along the wall
+  const x0 = (W >> 1) - 20;
+  b.rect(x0, H - 48, 40, 16, OUTLINE);
+  b.rect(x0 + 1, H - 47, 38, 6, tn(ALERT, 1));
+  b.rect(x0 + 1, H - 41, 38, 8, tn(HULL, 3));
+  for (const x of [x0 + 5, x0 + 30]) b.rect(x, H - 34, 6, 5, OUTLINE);
+  return b;
+}
+/** A Hangar with its craft in it, for pictures and tests: the game draws them apart. */
+export function fullHangar(no: string, tier: number, loads: readonly Load[]): PixelBuffer {
+  const b = tallHangar(no, tier, loads.some((l) => l.kind === 'kindling')); // prettier-ignore
+  stow(tier, loads).forEach((s, i) => {
+    const c = craftOf(s.load, i);
+    b.blit(c.buf, s.x - c.ax, s.y - c.ay);
+  });
+  return b;
+}
+
+/** One of the wing's four hangars as the yard fitted them: four Kindlings nose out, two to a rack, `first` the lowest number. */
+export function wingHangar(no: string, first: number): PixelBuffer {
+  const b = shell(no, false);
+  const at = [
+    [98, 306],
+    [W - 98, 306],
+    [98, H - 14],
+    [W - 98, H - 14],
+  ] as const;
+  rack(b, 304);
+  at.forEach(([x, y], i) => {
+    const c = rackedKindling(first + i);
+    b.blit(c.buf, x - c.ax, y - c.ay);
+  });
+  return b;
+}
+
+/** What the fight over Eden left of one of them; `lost` is the Kindling that lies burnt in it. */
+export function wreckedHangar(no: string, lost?: 1 | 2): PixelBuffer {
+  const b = shell(no, true);
+  const seed = no.charCodeAt(0);
+  b.px.forEach((c, i) => {
+    if (c) b.px[i] = DIM[c]!;
+  });
+  const r = (x: number, y: number, w: number, h: number, c: number): void => b.rect(x, y, w, h, c);
+  // the door blown in, space through it
+  const [hx, hy] = [seed % 2 ? 214 : 138, lost ? 214 : 262];
+  for (let j = -60; j <= 60; j++)
+    for (let i = -72; i <= 72; i++) {
+      const d = Math.hypot(i * 0.85, j) + 16 * hash(Math.round(Math.atan2(j, i) * 5), seed, 4);
+      if (d >= 58) continue;
+      const c = d > 53 ? tn(HULL, i + j < 0 ? 1 : 5) : hash(i, j, seed) > 0.988 ? tn(IVORY, 3) : OUTLINE; // prettier-ignore
+      b.set(hx + i, hy + j, c);
+    }
+  // a rack come down at one end, a roof beam across it
+  const beam = (x0: number, y0: number, x1: number, y1: number, w: number): void => {
+    for (let q = 0; q <= y1 - y0; q++) {
+      const x = Math.round(x0 + ((x1 - x0) * q) / (y1 - y0));
+      r(x, y0 + q, w, 1, OUTLINE);
+      r(x + 1, y0 + q, w >> 1, 1, tn(HULL, 5));
+      r(x + (w >> 1), y0 + q, (w >> 1) - 1, 1, tn(HULL, 2));
+    }
+  };
+  if (lost) {
+    const c = parkedKindling(lost, 'burnt');
+    // she lies on her belly, off her trestles
+    b.blit(c.buf, 176 - c.ax, H - 10 - c.ay);
+    beam(258, 180, 312, H - 16, 12);
+  } else {
+    beam(seed % 4 ? 250 : 96, 170, seed % 4 ? 150 : 210, H - 16, 13);
+    beam(60, 330, 96, H - 14, 9);
+  }
+  // rubble along the floor
+  for (let i = 0; i < 34; i++) {
+    const x = 14 + Math.round(hash(i, seed, 5) * 300);
+    const w = 8 + Math.round(hash(i, seed, 7) * 26);
+    const y = H - 17 - (i % 3) * 6 + (lost ? 6 : 0);
+    r(x, y, w, 7, OUTLINE);
+    r(x + 1, y + 1, w - 2, 3, i % 4 ? tn(HULL, 3) : tn(RUST, 2));
+  }
+  // one lamp still burns
+  const lx = seed % 2 ? 96 : 250;
+  r(lx - 7, 12, 14, 5, tn(AMBER, 2));
+  for (let j = 0; j < 130; j++)
+    for (let i = -6 - (j >> 2); i <= 6 + (j >> 2); i++) {
+      const t = HULL.indexOf(b.get(lx + i, 17 + j));
+      if (t >= 0 && t < 4 && (i + j) % 2) b.set(lx + i, 17 + j, tn(HULL, t + 1));
+    }
+  return b;
+}

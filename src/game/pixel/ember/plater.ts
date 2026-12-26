@@ -27,6 +27,25 @@ export interface SlabOpt {
   bare?: boolean;
 }
 
+const NO_RUN: readonly number[] = [];
+/** The px of a row with nothing of the shape right of them or under them, left to right. */
+function bareEdge(r: readonly number[], under: readonly number[], put: (x: number) => void): void {
+  for (let k = 0; k < r.length; k += 2) {
+    const e = r[k + 1] as number;
+    for (let x = r[k] as number; x < e; x++) {
+      if (x < e - 1) {
+        const i = under.findIndex((v, j) => j % 2 === 0 && x >= v && x < (under[j + 1] as number));
+        if (i >= 0) {
+          // on to the end of what lies under it
+          x = Math.min(e - 1, under[i + 1] as number) - 1;
+          continue;
+        }
+      }
+      put(x);
+    }
+  }
+}
+
 export class Plater {
   readonly b: PixelBuffer;
   readonly zone: Uint8Array;
@@ -62,8 +81,15 @@ export class Plater {
     if (i >= 0 && this.zone[i] === Z.plate) this.b.px[i] = c;
   }
   rect(x: number, y: number, w: number, h: number, c: number, z: number = Z.detail): void {
-    for (let j = R(y); j < R(y) + h; j++)
-      for (let i = R(x); i < R(x) + w; i++) this.put(i, j, c, z);
+    // `put` for every px of it, in one stroke a row
+    const x0 = Math.max(0, R(x) + this.ox);
+    const x1 = Math.min(this.w, R(x) + this.ox + Math.max(0, Math.ceil(w)));
+    const y1 = Math.min(this.h, R(y) + this.oy + Math.max(0, Math.ceil(h)));
+    if (x1 <= x0) return;
+    for (let j = Math.max(0, R(y) + this.oy); j < y1; j++) {
+      this.b.px.fill(c, j * this.w + x0, j * this.w + x1);
+      this.zone.fill(c === TRANSPARENT ? Z.none : z, j * this.w + x0, j * this.w + x1);
+    }
   }
   /** A shade up or down, on plate. */
   shade(x: number, y: number, d: number): void {
@@ -107,99 +133,151 @@ export class Plater {
     const t = o.tone ?? 3;
     const c = o.c ?? 3;
     const ramp = o.ramp ?? ROCK;
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    const x0 = Math.floor(Math.min(...xs)) - 1;
-    const y0 = Math.floor(Math.min(...ys)) - 1;
-    const w = Math.ceil(Math.max(...xs)) - x0 + 3;
-    const h = Math.ceil(Math.max(...ys)) - y0 + 3;
-    const m = new Uint8Array(w * h);
-    this.fill(pts, (x, y) => (m[(y - y0) * w + x - x0] = 1));
+    const { px } = this.b;
+    const { zone } = this;
+    // the shape as runs, row by row: [from, to) pairs. Its middle is laid in one stroke, only its rim is worked out
+    const rows = this.runs(pts);
+    const y0 = rows.from;
+    const h = rows.runs.length;
+    const row = (y: number): readonly number[] => rows.runs[y - y0] ?? NO_RUN;
+    // nearly every row is one run: its ends in a list of their own
+    const lo = new Int32Array(h + 2);
+    const hi = new Int32Array(h + 2);
+    const split = new Uint8Array(h + 2);
+    rows.runs.forEach((r, i) => {
+      if (r.length > 2) split[i + 1] = 1;
+      else if (r.length) [lo[i + 1], hi[i + 1]] = [r[0] as number, r[1] as number];
+    });
+    const on = (x: number, y: number): boolean => {
+      const i = Math.max(0, Math.min(h + 1, y - y0 + 1));
+      if (!split[i]) return x >= (lo[i] as number) && x < (hi[i] as number);
+      const r = row(y);
+      for (let k = 0; k < r.length; k += 2)
+        if (x >= (r[k] as number) && x < (r[k + 1] as number)) return true;
+      return false;
+    };
+    /** The px of row `y` with nothing of the shape at (x + dx, y + dy), left to right. */
+    const bare = (y: number, dy: number, dx: number, put: (x: number) => void): void => {
+      const r = row(y);
+      const q = row(y + dy);
+      for (let k = 0; k < r.length; k += 2) {
+        const [a, e] = [r[k] as number, r[k + 1] as number];
+        const over = q.length === 2 && dx === 0;
+        for (let x = a; x < e; x++) {
+          if (over && x === q[0]) x = Math.min(e, q[1] as number);
+          if (x < e && !on(x + dx, y + dy)) put(x);
+        }
+      }
+    };
     // the hard shadow, down and to the right
     const drop = o.drop ?? 0;
     if (drop > 0)
-      for (let y = h - 1; y >= 0; y--)
-        for (let x = 0; x < w; x++) {
-          if (!m[y * w + x]) continue;
-          const edge = !m[(y + 1) * w + x] || !m[y * w + x + 1];
-          if (!edge) continue;
+      for (let y = y0 + h - 1; y >= y0; y--)
+        bareEdge(row(y), row(y + 1), (x) => {
           for (let d = 1; d <= drop; d++) {
             const X = x + (d >> 1);
             const Y = y + d;
-            if (Y < h && X < w && m[Y * w + X]) continue;
-            const i = this.at(X + x0, Y + y0);
-            if (i < 0 || this.zone[i] !== Z.plate) continue;
-            const g = ROCK.indexOf(this.b.px[i] as number);
-            if (g > 1) this.b.px[i] = G(d <= 2 ? 1 : g - 1);
+            if (on(X, Y)) continue;
+            const i = this.at(X, Y);
+            if (i < 0 || zone[i] !== Z.plate) continue;
+            const g = ROCK.indexOf(px[i] as number);
+            if (g > 1) px[i] = G(d <= 2 ? 1 : g - 1);
           }
-        }
-    // how near each pixel is to the edge above, below, left and right
-    const near = new Uint8Array(w * h).fill(200);
-    const side = new Uint8Array(w * h);
-    // only the first `c` px matter; everything goes row by row, as the memory lies (a hull is millions of px)
-    const note = (i: number, d: number, s: number): void => {
-      if (d < c && d < (near[i] as number)) {
-        near[i] = d;
-        side[i] = s;
-      }
+        });
+    // the joint round it, where it lies on something
+    const joint = (x: number, y: number): void => {
+      const j = this.at(x, y);
+      if (j >= 0 && px[j] !== TRANSPARENT) px[j] = G(0);
     };
-    const down = new Uint8Array(w);
-    for (let i = 0, y = 0; y < h; y++)
-      for (let x = 0; x < w; x++, i++) {
-        const d = down[x] as number;
-        if (!m[i]) down[x] = 0;
-        else if (d < c) {
-          note(i, d, 1);
-          down[x] = d + 1;
+    if (!o.bare)
+      for (let y = y0; y < y0 + h; y++) {
+        const r = row(y);
+        for (let k = 0; k < r.length; k += 2) {
+          joint((r[k] as number) - 1, y);
+          joint(r[k + 1] as number, y);
+        }
+        bare(y, -1, 0, (x) => joint(x, y - 1));
+        bare(y, 1, 0, (x) => joint(x, y + 1));
+      }
+    const lit = tone(ramp, Math.max(1, t));
+    // how near a px of the rim is to the edge above, left, below and right decides its tone
+    const rim = (x: number, y: number): void => {
+      const i = this.at(x, y);
+      if (i < 0) return;
+      let d = 0;
+      let s = 0;
+      for (; d < c; d++) {
+        if (!on(x, y - d - 1)) s = 1;
+        else if (!on(x - d - 1, y)) s = 2;
+        else if (!on(x, y + d + 1)) s = 3;
+        else if (!on(x + d + 1, y)) s = 4;
+        if (s) break;
+      }
+      let v = t;
+      if (s === 1) v = d === 0 ? t + 2 : t + 1;
+      else if (s === 2) v = d < c / 2 ? t + 1 : t;
+      else if (s) v = t - 1;
+      px[i] = tone(ramp, Math.max(1, v));
+      zone[i] = Z.plate;
+    };
+    for (let y = y0; y < y0 + h; y++) {
+      const Y = y + this.oy;
+      if (Y < 0 || Y >= this.h) continue;
+      // where every row as far as the chamfer reaches is there, and no end is near
+      let [m0, m1] = [-Infinity, Infinity];
+      for (let q = -c; q <= c; q++) {
+        const r = row(y + q);
+        if (r.length !== 2) m1 = -Infinity;
+        else {
+          m0 = Math.max(m0, r[0] as number);
+          m1 = Math.min(m1, r[1] as number);
         }
       }
-    for (let y = 0; y < h; y++)
-      for (let i = y * w, end = i + w, d = 0; i < end; i++) {
-        if (!m[i]) d = 0;
-        else if (d < c) note(i, d++, 2);
-      }
-    down.fill(0);
-    for (let i = w * h - 1; i >= 0;)
-      for (let x = w - 1; x >= 0; x--, i--) {
-        const d = down[x] as number;
-        if (!m[i]) down[x] = 0;
-        else if (d < c) {
-          note(i, d, 3);
-          down[x] = d + 1;
-        }
-      }
-    for (let y = 0; y < h; y++)
-      for (let end = y * w, i = end + w - 1, d = 0; i >= end; i--) {
-        if (!m[i]) d = 0;
-        else if (d < c) note(i, d++, 4);
-      }
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        if (!m[i]) {
-          if (o.bare) continue;
-          // the joint round it, where it lies on something
-          if (
-            (x > 0 && m[i - 1]) ||
-            (x < w - 1 && m[i + 1]) ||
-            (y > 0 && m[i - w]) ||
-            (y < h - 1 && m[i + w])
-          ) {
-            const j = this.at(x + x0, y + y0);
-            if (j >= 0 && this.b.px[j] !== TRANSPARENT) this.b.px[j] = G(0);
-          }
+      m0 += c;
+      m1 -= c;
+      const r = row(y);
+      for (let k = 0; k < r.length; k += 2) {
+        const [a, e] = [r[k] as number, r[k + 1] as number];
+        if (m1 <= m0) {
+          for (let x = a; x < e; x++) rim(x, y);
           continue;
         }
-        const d = near[i] as number;
-        let v = t;
-        if (d < c) {
-          const s = side[i];
-          if (s === 1) v = d === 0 ? t + 2 : t + 1;
-          else if (s === 2) v = d < c / 2 ? t + 1 : t;
-          else v = t - 1;
-        }
-        this.put(x + x0, y + y0, tone(ramp, Math.max(1, v)), Z.plate);
+        for (let x = a; x < m0; x++) rim(x, y);
+        for (let x = m1; x < e; x++) rim(x, y);
+        const from = Math.max(0, Math.min(this.w, m0 + this.ox)) + Y * this.w;
+        const to = Math.max(0, Math.min(this.w, m1 + this.ox)) + Y * this.w;
+        px.fill(lit, from, to);
+        zone.fill(Z.plate, from, to);
       }
+    }
+  }
+  /** A polygon as runs of px, [from, to) pairs row by row from row `from` down. */
+  private runs(pts: readonly Pt[]): { from: number; runs: number[][] } {
+    const ys = pts.map((p) => p[1]);
+    const from = Math.floor(Math.min(...ys));
+    const to = Math.ceil(Math.max(...ys));
+    const runs: number[][] = [];
+    for (let y = from; y <= to; y++) {
+      const v = y + 0.5;
+      const xs: number[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i] as Pt;
+        const d = pts[(i + 1) % pts.length] as Pt;
+        if (a[1] <= v !== d[1] <= v) xs.push(a[0] + ((v - a[1]) / (d[1] - a[1])) * (d[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      const r: number[] = [];
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const a = Math.ceil((xs[k] as number) - 0.5);
+        const e = Math.ceil((xs[k + 1] as number) - 0.5);
+        if (e <= a) continue;
+        if (r.length && a <= (r[r.length - 1] as number))
+          r[r.length - 1] = Math.max(e, r[r.length - 1] as number); // prettier-ignore
+        else r.push(a, e);
+      }
+      runs.push(r);
+    }
+    return { from, runs };
   }
 
   /** A joint in the plating along a line: dark, with a worn light edge beside it. */
