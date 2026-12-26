@@ -1,6 +1,6 @@
 /**
  * A ship battle of the opening, played over the sleeping colony: the battle screen with the director teaching it and,
- * at Steadfast, the harbour behind it. Reached only by a dynamic import, so the first download does not grow.
+ * at Steadfast, the harbour behind it, and at Eden the world. Reached only by a dynamic import, so the first download does not grow.
  */
 import type Phaser from 'phaser';
 import type { ColonyState } from '../../shared/colony';
@@ -11,6 +11,7 @@ import { fullName, roomName } from '../colony/colonyText';
 import { prepareBattleArt } from '../shipbattle/battleArt';
 import { emberGeometry } from '../shipbattle/geometry';
 import { BATTLE_EVENTS, ShipBattleScene, type ShipBattleData } from '../shipbattle/ShipBattleScene';
+import { edenBehind } from './edenBackdrop';
 import { harbour, paintHarbour } from './harbour';
 import { Director, escapeEnding, type Said } from './director';
 
@@ -60,7 +61,9 @@ export function fightOpeningBattle(
     half: true,
     ...(battle === 'escape'
       ? { backdrop: (scene, back) => (tick = harbour(scene, back, painted!)) }
-      : {}),
+      : battle === 'eden'
+        ? { backdrop: edenBehind }
+        : {}),
     onReady: (scene) => {
       const session = scene.session;
       director = new Director(

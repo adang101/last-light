@@ -7,6 +7,9 @@ import {
   tugFlash,
   tugPushes,
 } from '../../src/game/opening/harbour';
+import { EDEN_DIM, edenPlace } from '../../src/game/opening/edenBackdrop';
+import { EDEN_TOP, edenReveal } from '../../src/game/pixel/shipbattle/worlds';
+import { battleLayout } from '../../src/game/shipbattle/layout';
 import { LAMP_ROW_MS, lampsLeft, openingSky } from '../../src/game/opening/skyState';
 import { MIN_CHANGE_MS } from '../../src/game/motion';
 import type { CampaignState } from '../../src/shared/colony';
@@ -64,5 +67,37 @@ describe('the harbour behind the escape', () => {
       on = tugFlash(p);
     }
     expect(changes).toBe(4);
+  });
+});
+
+describe('Eden behind the fight over her', () => {
+  it('has her horizon in the open sky between the ships, reaches the foot of their view, and is dim', () => {
+    for (const [w, h, text] of [
+      [390, 844, 1],
+      [360, 640, 1],
+      [390, 844, 1.4],
+      [1440, 900, 1],
+      [1920, 1080, 1],
+      [844, 390, 1],
+    ] as const) {
+      const lay = battleLayout(w, h, text);
+      const at = edenPlace(w, h, text);
+      const name = `${w}x${h}`;
+      expect(Number.isInteger(at.s), name).toBe(true);
+      expect(at.gw * at.s, name).toBeGreaterThanOrEqual(w);
+      const horizon = at.y + at.gh * EDEN_TOP * at.s;
+      expect(horizon, name).toBeGreaterThan(lay.enemy.y);
+      expect(horizon, name).toBeLessThan(lay.view.y + lay.view.h * 0.6);
+      const foot = lay.kind === 'landscape' ? h : lay.weapons.y;
+      expect(at.y + at.gh * at.s, name).toBeGreaterThanOrEqual(foot - 1);
+    }
+    expect(EDEN_DIM).toBeLessThan(0.5);
+  });
+  it('is the world alone: nothing of the sky round it covers the stars', () => {
+    const b = edenReveal({ w: 200, h: 120, bare: true });
+    expect(b.get(2, 2)).toBe(0);
+    expect(b.get(100, 5)).toBe(0);
+    expect(b.get(100, 100)).not.toBe(0);
+    expect(edenReveal({ w: 200, h: 120 }).get(2, 2)).not.toBe(0);
   });
 });

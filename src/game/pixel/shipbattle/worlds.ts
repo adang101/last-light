@@ -235,7 +235,11 @@ export interface EdenOpt {
   stage?: number;
   /** Which of the five canyon lights are on (bits). */
   lights?: number;
+  /** The world and its air alone, on nothing: to lie behind something else. */
+  bare?: boolean;
 }
+/** Where the top of the world is in a picture of Eden, in parts of its height. */
+export const EDEN_TOP = 0.27;
 
 /** How far (in parts of the width) a point is from the canyon's floor: a long crack through the five lights. */
 function canyon(x: number, y: number): number {
@@ -256,10 +260,10 @@ export function edenReveal(o: EdenOpt = {}): PixelBuffer {
   const stage = o.stage ?? 2;
   const u = w / 720;
   const b = new PixelBuffer(w, h);
-  sky(b, 760);
+  if (!o.bare) sky(b, 760);
   const r = 560 * u;
   const cx = w * 0.47;
-  const cy = h * 0.27 + r;
+  const cy = h * EDEN_TOP + r;
   const lx = -0.42;
   const ly = -0.6;
   const lz = 0.68;
