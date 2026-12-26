@@ -57,6 +57,8 @@ export interface ShipBattleSetup {
   wing: number;
   /** A story's forced end to the wing: see `EDEN_COLLAPSE`. */
   collapse?: WingCollapse;
+  /** A story escape: with the hull down to this, the drive catches and she is gone. */
+  catchAtHull?: number;
 }
 
 export interface WingCollapse {
@@ -170,6 +172,7 @@ export interface ShipBattleState {
   /** Wear on the craft that will be lost next (the scripted fight). */
   wingWear: number;
   collapse?: WingCollapse;
+  catchAtHull?: number;
   dawnShots: number;
   lancesAt: number | null;
   lanceRooms: string[];

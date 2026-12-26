@@ -69,20 +69,37 @@ describe('the opening (M4k part 3)', () => {
       applyAction(s, { type: 'reportOpeningBattle', battle: 'escape', seed, log, ...a }, M);
     expect(report({ seed: seed + 1 }).ok).toBe(false);
     expect(report({ log: [[0, { type: 'vent', roomId: 'nowhere', open: true }]] }).ok).toBe(false);
-    expect(report({ log: [[5, { type: 'wing' }], [1, { type: 'wing' }]] }).ok).toBe(false);
+    expect(
+      report({
+        log: [
+          [5, { type: 'wing' }],
+          [1, { type: 'wing' }],
+        ],
+      }).ok,
+    ).toBe(false);
     const good = report({});
     expect(good.ok).toBe(true);
     expect(good.state.campaign.opening?.step).toBe('eden');
     // sent again, nothing happens twice
-    const again = applyAction(good.state, { type: 'reportOpeningBattle', battle: 'escape', seed, log }, M);
+    const again = applyAction(
+      good.state,
+      { type: 'reportOpeningBattle', battle: 'escape', seed, log },
+      M,
+    );
     expect(again.ok).toBe(true);
     expect(again.state.campaign.opening).toEqual(good.state.campaign.opening);
     expect(again.state.colonists).toEqual(good.state.colonists);
     // a later battle cannot be claimed early, and the hangar needs a finished fight
-    expect(applyAction(s, { type: 'reportOpeningBattle', battle: 'eden', seed, log }, M).ok).toBe(false);
+    expect(applyAction(s, { type: 'reportOpeningBattle', battle: 'eden', seed, log }, M).ok).toBe(
+      false,
+    );
     const h = at('hangar');
     expect(
-      applyAction(h, { type: 'reportOpeningBattle', battle: 'hangar', seed: hangarSeed(h), log: [] }, M).ok,
+      applyAction(
+        h,
+        { type: 'reportOpeningBattle', battle: 'hangar', seed: hangarSeed(h), log: [] },
+        M,
+      ).ok,
     ).toBe(false);
   }, 60_000);
 
@@ -97,7 +114,12 @@ describe('the opening (M4k part 3)', () => {
     expect(() => parseSyncRequest(body(base))).not.toThrow();
     expect(() => parseSyncRequest(body({ ...base, battle: 'x' }))).toThrow();
     expect(() => parseSyncRequest(body({ ...base, log: Array(2001).fill([0, {}]) }))).toThrow();
-    const row = { state: serializeColony(at('escape')), minute: M, seq: 0, version: COLONY_VERSION };
+    const row = {
+      state: serializeColony(at('escape')),
+      minute: M,
+      seq: 0,
+      version: COLONY_VERSION,
+    };
     const s = at('escape');
     const seed = openingSeed(s, 'escape');
     const { log } = autoShipBattle(openingBattleSetup(s, 'escape'), seed);

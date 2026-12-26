@@ -190,6 +190,7 @@ export function createShipBattle(setup: ShipBattleSetup, seed: number): ShipBatt
     wingWear: 0,
     dawnShots: 0,
     ...(setup.collapse ? { collapse: { ...setup.collapse } } : {}),
+    ...(setup.catchAtHull !== undefined ? { catchAtHull: setup.catchAtHull } : {}),
     lancesAt: null,
     lanceRooms: [],
     enemy: {
@@ -697,6 +698,7 @@ function end(s: ShipBattleState, result: BattleResultId): void {
 function finish(s: ShipBattleState): void {
   const def = enemyDef(s);
   if (s.hull <= 0) return end(s, 'lost');
+  if (s.catchAtHull !== undefined && s.hull <= s.catchAtHull) return end(s, 'escaped');
   if (s.enemy.hull <= 0) return end(s, 'won');
   if (s.lancesAt !== null && s.tick >= s.lancesAt) return end(s, 'ambush');
   if (!def.script) {

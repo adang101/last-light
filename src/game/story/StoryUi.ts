@@ -96,6 +96,8 @@ type View =
   | { kind: 'convoy'; step: ConvoyStep };
 
 const CARD_DEPTH = HUD_DEPTH + 40;
+/** A story picture's scale: whole device px per art px where it fits, so the pixel art stays crisp. */
+const pictureScale = (fit: number): number => (fit * DPR >= 1 ? Math.floor(fit * DPR) / DPR : fit);
 const EDGE = 8;
 /** From this width (and wider than tall) a card is laid out in two columns, its words at one of these sizes. */
 const WIDE_CARD_W = 820;
@@ -625,6 +627,39 @@ export class StoryUi {
     }
   }
 
+  /** Skip leaves the scene, or goes to the choices the scene ends in. */
+  private skipCard(): void {
+    if (!this.card?.choices) return this.dismissCard();
+    this.page = this.pages - 1;
+    this.drawCard(this.card, this.cardShare);
+    this.readPage();
+  }
+
+  private choice(
+    add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
+    card: CardModel,
+    c: NonNullable<CardModel['choices']>[number],
+    i: number,
+    x: number,
+    y: number,
+    width: number,
+  ): void {
+    add(
+      new Button(this.scene, x, y, {
+        labelKey: c.labelKey,
+        fontSize: 15,
+        width: Math.min(width, 320),
+        primary: i === 0,
+        onClick: () => {
+          // the card goes first, then what was chosen
+          const chosen = card.choices?.[i] ?? c;
+          this.replayed = () => chosen.run();
+          this.dismissCard();
+        },
+      }).setDepth(CARD_DEPTH + 3),
+    );
+  }
+
   private clearCard(): void {
     for (const o of this.cardObjs) o.destroy();
     this.cardObjs = [];
@@ -727,7 +762,21 @@ export class StoryUi {
     // a wide screen (M4k): the picture large on one side, the words beside it
     if (w >= WIDE_CARD_W && w > h) return this.drawWideCard(card, add, text, high, w, h);
     let kicker: Phaser.GameObjects.Text;
-    if (card.kind === 'chapter') {
+    if (card.kind === 'picture') {
+      const src = scene.textures.exists(card.art) ? scene.textures.get(card.art).getSourceImage() : { width: 320, height: 180 }; // prettier-ignore
+      const maxH = h * (large ? 0.22 : 0.34);
+      const k = pictureScale(Math.min(w / src.width, maxH / src.height));
+      add(
+        scene.add
+          .image((w - src.width * k) / 2, 0, card.art)
+          .setOrigin(0, 0)
+          .setDisplaySize(src.width * k, src.height * k)
+          .setDepth(CARD_DEPTH + 1),
+      );
+      kicker = text(left, src.height * k + 8, card.kicker, 12, COLORS.textDim, col);
+      const title = text(left, kicker.y + kicker.height + 2, card.title, 22, COLORS.text, col, FONT_DISPLAY); // prettier-ignore
+      y = title.y + title.height + 8;
+    } else if (card.kind === 'chapter') {
       // large text: a smaller picture leaves the words their room
       const maxH = h * (large ? Math.min(artShare, ART_SHARE_MIN) : artShare);
       const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
@@ -791,21 +840,22 @@ export class StoryUi {
     const who = card.speaker;
     const speakerKey = portraitKey(who, 'neutral', card.act);
     ensureStoryArt(scene, speakerKey, DPR);
-    const pw = 64; // the pixel portrait at 1x
+    const pw = card.faceless ? 0 : 64; // the pixel portrait at 1x
     const ph = (pw * PORTRAIT.h) / PORTRAIT.w;
-    add(
-      scene.add
-        .image(left, y + 2, speakerKey)
-        .setOrigin(0, 0)
-        .setDisplaySize(pw, ph)
-        .setDepth(CARD_DEPTH + 1),
-    );
-    const tx = left + pw + 10;
-    const tw = col - pw - 10;
+    if (!card.faceless)
+      add(
+        scene.add
+          .image(left, y + 2, speakerKey)
+          .setOrigin(0, 0)
+          .setDisplaySize(pw, ph)
+          .setDepth(CARD_DEPTH + 1),
+      );
+    const tx = card.faceless ? left : left + pw + 10;
+    const tw = col - (tx - left);
     const name = text(
       tx,
       y,
-      card.place ?? speakerName(who),
+      card.faceless ? '' : (card.place ?? speakerName(who)),
       12,
       `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`,
       tw,
@@ -858,6 +908,14 @@ export class StoryUi {
     );
     const by = Math.min(h - Math.max(30, btn.height / 2 + 4), end + 34);
     btn.setPosition(w / 2, by);
+    if (last && card.choices) {
+      // the choices take the button's place, one under another, kept on the screen
+      btn.destroy();
+      const step = Math.max(48, btn.height + 4);
+      const from = Math.min(by, h - 28 - step * (card.choices.length - 1));
+      card.choices.forEach((c, i) => this.choice(add, card, c, i, w / 2, from + i * step, col));
+      return;
+    }
     if (this.pages === 1) return;
     const mark = t('ui.story.page', { n: this.page + 1, of: this.pages });
     if (large) {
@@ -874,7 +932,7 @@ export class StoryUi {
         fontSize: 12,
         minHeight: 44,
         padX: 14,
-        onClick: () => this.dismissCard(),
+        onClick: () => this.skipCard(),
       }).setDepth(CARD_DEPTH + 3),
     );
     const room = left + col - (w / 2 + btn.width / 2);
@@ -915,19 +973,28 @@ export class StoryUi {
   ): void {
     const scene = this.scene;
     const gap = Math.round(Math.max(24, w * 0.035));
-    const chapter = card.kind === 'chapter';
-    const nominal = chapter ? CHAPTER_CARD : PORTRAIT;
+    const picture_ = card.kind === 'picture';
+    const chapter = card.kind === 'chapter' || (picture_ && !card.faceless);
+    const nominal = picture_
+      ? scene.textures.exists(card.art)
+        ? { w: scene.textures.get(card.art).getSourceImage().width, h: scene.textures.get(card.art).getSourceImage().height } // prettier-ignore
+        : { w: 320, h: 180 }
+      : chapter
+        ? CHAPTER_CARD
+        : PORTRAIT;
     const fit = Math.min(
-      (w * (chapter ? 0.46 : 0.36)) / nominal.w,
+      (w * (card.kind === 'portrait' ? 0.36 : 0.46)) / nominal.w,
       (h - 32) / nominal.h,
-      chapter ? 2 : 7,
+      picture_ ? 4 : chapter ? 2 : 7,
     );
     // whole device px per art px, so the pixel art stays crisp
-    const k = !chapter
-      ? Math.max(1, Math.floor(fit * DPR)) / DPR
-      : isPixelCard(card.art)
-        ? pixelCardScale(fit, DPR)
-        : fit;
+    const k = picture_
+      ? pictureScale(fit)
+      : !chapter
+        ? Math.max(1, Math.floor(fit * DPR)) / DPR
+        : isPixelCard(card.art)
+          ? pixelCardScale(fit, DPR)
+          : fit;
     const aw = nominal.w * k;
     const ah = nominal.h * k;
     const col = Math.round(Math.min(560, w - aw - gap * 3));
@@ -1005,6 +1072,13 @@ export class StoryUi {
     }
     const by = top + end + 14 + button.height / 2;
     button.setPosition(left + button.width / 2, by);
+    if (last && card.choices) {
+      button.destroy();
+      const step = button.height + 6;
+      const from = Math.min(by, h - 28 - step * (card.choices.length - 1));
+      card.choices.forEach((c, i) => this.choice(add, card, c, i, left + col / 2, from + i * step, col)); // prettier-ignore
+      return;
+    }
     if (this.pages === 1) return;
     let x = left + button.width + 12;
     if (!last) {
@@ -1013,7 +1087,7 @@ export class StoryUi {
         fontSize: 14,
         minHeight: 44,
         padX: 16,
-        onClick: () => this.dismissCard(),
+        onClick: () => this.skipCard(),
       }).setDepth(CARD_DEPTH + 3);
       add(skip);
       skip.setPosition(x + skip.width / 2, by);

@@ -23,7 +23,6 @@ import { actTwoPicture } from '../story/actTwoCards';
 import { regionIcon } from './regionIcons';
 import { storeIcon } from './storeIcons';
 import { storeHeader } from '../story/storeCard';
-import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
   abilityIcon,
@@ -105,7 +104,6 @@ export function pixelArtFor(key: string): PixelBuffer | null {
     if (kind === 'icon' && a === 'signal' && b) return signalIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'ground' && b) return groundIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'region' && b) return regionIcon(p.slice(3).join('.'));
-    if (kind === 'icon' && a === 'engagement' && b) return engagementIcon(p.slice(3).join('.'));
   }
   return null;
 }

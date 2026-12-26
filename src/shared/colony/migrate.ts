@@ -33,8 +33,7 @@ export type Migration = (save: Record<string, unknown>) => Record<string, unknow
 function newOpening(save: Record<string, unknown>): Record<string, unknown> {
   const campaign = save.campaign as Record<string, unknown> | undefined;
   const old = campaign?.opening as
-    | { step?: string; stage?: number; t?: number; engagement?: { last?: boolean } }
-    | undefined;
+    { step?: string; stage?: number; t?: number; engagement?: { last?: boolean } } | undefined;
   if (!campaign || !old) return save;
   const t = Number(old.t) || 0;
   let step = 'slip';

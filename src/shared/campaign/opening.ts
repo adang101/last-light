@@ -7,6 +7,7 @@
  */
 import {
   EDEN_COLLAPSE,
+  ESCAPE_CATCH_HULL,
   HANGAR_CLASSES,
   OPENING_MAX_INJURED,
   OPENING_ROOM_FLOOR,
@@ -124,7 +125,9 @@ export const openingSeed = (s: Pick<ColonyState, 'seed'>, battle: ShipStep): num
 /** The ship battle this colony fights at this step: what the screen plays and the server replays. */
 export function openingBattleSetup(s: ColonyState, battle: ShipStep): ShipBattleSetup {
   const setup = shipBattleSetup(s, ENEMY[battle]);
-  return battle === 'eden' ? { ...setup, collapse: EDEN_COLLAPSE } : setup;
+  return battle === 'eden'
+    ? { ...setup, collapse: EDEN_COLLAPSE }
+    : { ...setup, catchAtHull: ESCAPE_CATCH_HULL };
 }
 
 /** A ship battle's consequences, clamped: nobody starts chapter 1 in a hopeless state. */
@@ -134,7 +137,10 @@ function shipAftermath(s: ColonyState, state: ShipBattleState): void {
   const hurtAlready = s.colonists.filter((c) => (c.injuredUntil ?? 0) > s.minute).length;
   const next = applyShipBattleOutcome(s, {
     ...out,
-    rooms: out.rooms.map((r) => ({ id: r.id, integrity: Math.max(OPENING_ROOM_FLOOR, r.integrity) })),
+    rooms: out.rooms.map((r) => ({
+      id: r.id,
+      integrity: Math.max(OPENING_ROOM_FLOOR, r.integrity),
+    })),
     injured: out.injured.slice(0, Math.max(0, OPENING_MAX_INJURED - hurtAlready)),
   });
   // only what a battle can change: the campaign (and `opening`, held by the caller) stays
@@ -210,7 +216,9 @@ function reportBattle(
   const op = s.campaign.opening;
   // Sent again after it was taken (or after the opening ended): nothing happens twice.
   if (!op) {
-    return s.campaign.mode === 'story' ? { ok: true, events } : fail('colony.error.prologue_not_started');
+    return s.campaign.mode === 'story'
+      ? { ok: true, events }
+      : fail('colony.error.prologue_not_started');
   }
   const at = OPENING_STEPS.indexOf(op.step);
   const of = OPENING_STEPS.indexOf(a.battle);
@@ -268,7 +276,11 @@ function finishConstructions(s: ColonyState): void {
 function isStartingReactor(r: ColonyState['rooms'][number]): boolean {
   const start = START_ROOMS.find((x) => x[0] === 'reactor');
   return (
-    start !== undefined && r.layer === start[1] && r.x === start[2] && r.cells === start[3] && r.tier === 1
+    start !== undefined &&
+    r.layer === start[1] &&
+    r.x === start[2] &&
+    r.cells === start[3] &&
+    r.tier === 1
   );
 }
 
@@ -420,19 +432,35 @@ function skipSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void
   }
   s.vault.responders = [];
   if (!s.rooms.some((r) => r.type === 'reactor')) {
-    const [, layer, x, cells] = START_ROOMS.find((r) => r[0] === 'reactor') as (typeof START_ROOMS)[number];
+    const [, layer, x, cells] = START_ROOMS.find(
+      (r) => r[0] === 'reactor',
+    ) as (typeof START_ROOMS)[number];
     const free = (at: number): boolean =>
       !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x);
     const at = free(x) ? x : [...Array(GRID_WIDTH).keys()].find(free);
     if (at !== undefined) {
-      s.rooms.push({ id: `r${s.nextId++}`, type: 'reactor', tier: 1, layer, x: at, cells, tray: 0, powered: true });
+      s.rooms.push({
+        id: `r${s.nextId++}`,
+        type: 'reactor',
+        tier: 1,
+        layer,
+        x: at,
+        cells,
+        tray: 0,
+        powered: true,
+      });
     }
   }
   const hydro = s.rooms.find((r) => r.type === 'hydroponics');
   if (hydro) {
     const n = slotsOf(getRoomDef('hydroponics'), hydro.cells);
     const have = s.colonists.filter((c) => c.roomId === hydro.id).length;
-    const spare = pickIdle(s, Math.min(MAX_RESPONDERS, Math.max(0, n - have)), 'agriculture', openingNow(s, op));
+    const spare = pickIdle(
+      s,
+      Math.min(MAX_RESPONDERS, Math.max(0, n - have)),
+      'agriculture',
+      openingNow(s, op),
+    );
     for (const c of spare) c.roomId = hydro.id;
   }
   autoAssignColonists(s);
@@ -510,7 +538,10 @@ export function performOpening(s: ColonyState, a: ColonyAction, real: number): O
       break;
     case 'skipOpening': {
       const to = a.to ?? 'orbit';
-      if (!OPENING_STEPS.includes(to) || OPENING_STEPS.indexOf(to) < OPENING_STEPS.indexOf(op.step)) {
+      if (
+        !OPENING_STEPS.includes(to) ||
+        OPENING_STEPS.indexOf(to) < OPENING_STEPS.indexOf(op.step)
+      ) {
         return fail('colony.error.prologue_wrong_step');
       }
       skip(s, to, events);

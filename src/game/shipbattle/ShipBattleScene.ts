@@ -81,6 +81,8 @@ export interface ShipBattleData {
    * `scene.events.on(BATTLE_EVENTS, (events, view) => ...)` tells what happens.
    */
   onReady?(scene: ShipBattleScene): void;
+  /** Scenery between the stars and the ships (the harbour at Steadfast); added to `back`. */
+  backdrop?(scene: ShipBattleScene, back: Phaser.GameObjects.Container): void;
 }
 
 /** Sent on the scene's events with what happened and the view it happened in. */
@@ -254,6 +256,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.view = shipBattleView(this.session.state);
     const back = this.add.container(0, 0);
     back.add(this.add.image(0, 0, starField(this, Math.ceil(w), Math.ceil(h))).setOrigin(0, 0));
+    this.opts.backdrop?.(this, back);
     const vp = this.lay.ember;
     this.zoneObj = this.add.zone(vp.x, vp.y, vp.w, vp.h).setOrigin(0, 0).setInteractive();
     back.add(mute(this.zoneObj));
@@ -486,6 +489,11 @@ export class ShipBattleScene extends Phaser.Scene {
     const v = this.cam.view;
     const vp = this.lay.ember;
     return { x: (x - vp.x) / v.zoom + v.scrollX, y: (y - vp.y) / v.zoom + v.scrollY };
+  }
+
+  /** The view on screen, for whoever teaches over it. */
+  shownView(): ShipBattleView {
+    return this.view;
   }
 
   /** Bring a room to the middle of the Ember's view. */

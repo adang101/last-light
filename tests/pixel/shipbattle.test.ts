@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROOMS, takesCrew } from '../../src/data/colony/rooms';
-import { ANVIL_RANGE, HANGAR_DECK } from '../../src/data/maps';
+import { HANGAR_DECK } from '../../src/data/maps';
 import { HANGAR_SITES } from '../../src/data/maps/hangar_deck';
 import { propPiece } from '../../src/game/pixel/boardProps';
 import { PixelBoard } from '../../src/game/pixel/board';
@@ -339,12 +339,9 @@ describe('K3 the hangar deck', () => {
   const tiles = parseMap(HANGAR_DECK).tiles;
   const at = (x: number, y: number): TileType | undefined => tiles[y]?.[x];
 
-  it("is a legal map of the Anvil range's size", () => {
+  it('is a legal map, 32 by 20', () => {
     expect(validateMap(HANGAR_DECK)).toEqual([]);
-    expect([HANGAR_DECK.width, HANGAR_DECK.height]).toEqual([
-      ANVIL_RANGE.width,
-      ANVIL_RANGE.height,
-    ]);
+    expect([HANGAR_DECK.width, HANGAR_DECK.height]).toEqual([32, 20]);
   });
 
   it('stands its hole, boats and loader on the tiles the rules know', () => {

@@ -23,7 +23,7 @@ import { colonyKeys } from '../../src/game/colony/art';
 /** The ambush's last volley: three lances in flight, the crew yet to choose. */
 const prologue = (): ColonyState =>
   playPrologue(createColony(11, 0), 0, {
-    until: (s) => s.campaign.opening?.engagement?.last === true,
+    until: (s) => s.campaign.opening?.step === 'lances',
   }).state;
 const host = (s: ColonyState) => {
   const sent: ColonyAction[] = [];

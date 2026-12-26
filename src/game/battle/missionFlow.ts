@@ -17,10 +17,10 @@ import type { SavedBattle } from './battleSave';
 import { buildMissionMap, holdNight } from './missionBattle';
 import { prepareMission, type MissionHost } from './missionHandoff';
 import type { MissionBattleStart } from './BattleScene';
-import { LIVE_FIRE_CLASSES } from '../../shared/campaign';
-import { rangeTheme } from '../pixel/boardThemes';
+import { hangarTheme } from '../pixel/boardThemes';
 import { missionTheme } from './groundWar';
-import { rangeMap, type RangeBattleStart } from './rangeBattle';
+import { HANGAR_DECK } from '../../data/maps/hangar_deck';
+import type { HangarBattleStart } from './hangarBattle';
 import { isModal, mute } from '../access/model';
 
 export type StartResult =
@@ -95,13 +95,10 @@ export async function startMissionBattle(
   return { ok: true };
 }
 
-/**
- * The prologue's live-fire range (M4j): the Anvil map under its P7 theme, the Marines against range drones. Nothing is
- * opened on the colony (the range is not a mission) and nothing is kept: the scene files its result on this device.
- */
-export async function startRangeBattle(
+/** The opening's hangar deck (M4k): the Ember's own hangar. Nothing is opened on the colony; the scene keeps its log. */
+export async function startHangarBattle(
   scene: Phaser.Scene,
-  range: RangeBattleStart,
+  hangar: HangarBattleStart,
   current: () => boolean = () => scene.sys.isActive(),
 ): Promise<StartResult> {
   const { w, h } = viewSize(scene);
@@ -112,7 +109,7 @@ export async function startRangeBattle(
     .setInteractive();
   isModal(mute(cover));
   const label = scene.add
-    .text(w / 2, h / 2, t('ui.prologue.range.preparing'), {
+    .text(w / 2, h / 2, t('ui.opening.ui.preparing'), {
       fontFamily: FONT_DISPLAY,
       fontSize: fontPx(22),
       color: COLORS.textDim,
@@ -122,18 +119,16 @@ export async function startRangeBattle(
     .setDepth(5001);
   await new Promise((r) => setTimeout(r, 40));
   if (!current()) return { ok: false, cancelled: true };
-  const map = rangeMap();
   await prepareBattleArt({
     scene,
-    map,
-    squadClasses: LIVE_FIRE_CLASSES,
-    theme: { id: 'range', def: rangeTheme() },
-    rangeDrones: true,
+    map: HANGAR_DECK,
+    squadClasses: hangar.squad.map((m) => m.classId),
+    theme: { id: 'hangar', def: hangarTheme() },
     onProgress: (f) => label.setText(t('ui.battle.preparing_pct', { pct: Math.round(f * 100) })),
   });
   if (!current()) return { ok: false, cancelled: true };
   cover.destroy();
   label.destroy();
-  scene.scene.start('Battle', { range });
+  scene.scene.start('Battle', { hangar });
   return { ok: true };
 }

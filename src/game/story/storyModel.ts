@@ -362,7 +362,11 @@ export interface CardModel {
   /** The picture: a chapter card key, or a portrait. */
   art: string;
   /** Portrait-format card art fills the screen; a portrait card is a small panel. */
-  kind: 'chapter' | 'portrait';
+  kind: 'chapter' | 'portrait' | 'picture';
+  /** No portrait beside the words (a scene seen by somebody with no face in the game). */
+  faceless?: boolean;
+  /** Buttons on the last page instead of the one; Skip leads to them. */
+  choices?: { labelKey: string; run(): void }[];
   /** Whose scene it is, or who speaks the lines (their small portrait sits beside them on a chapter card). */
   speaker: StoryCast;
   /** Where a narrated scene takes place: shown over the words instead of the speaker's name. */

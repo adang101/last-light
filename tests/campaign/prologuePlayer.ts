@@ -63,7 +63,14 @@ export function playPrologue(
           for (let i = 0; i < r.cells; i++) taken.add(r.x + i);
         }
         const x = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].find((v) => !taken.has(v))!;
-        act({ type: 'build', roomType: 'reactor', layer: 1, x, cells: 1, builderId: idle()[0]!.id });
+        act({
+          type: 'build',
+          roomType: 'reactor',
+          layer: 1,
+          x,
+          cells: 1,
+          builderId: idle()[0]!.id,
+        });
       } else if (op.stage === 2) {
         const fire = s.vault.incidents.find((i) => i.source === 'drill')!;
         const ids = idle().slice(0, 2);

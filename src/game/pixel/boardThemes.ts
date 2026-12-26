@@ -1,14 +1,13 @@
 /**
  * P7 board themes: what a map whose look is not just its biome lays over the biome's board (board.ts `PixelBoard`
  * takes one): the Kindling crash site (a Kindling recovery map's wreck parcel, src/data/mapgen/parcels/crashsite.ts)
- * and the Anvil range (src/data/maps/anvil_range.ts). A theme picks surfaces and pieces for the tiles it claims and
- * leaves the rest to the biome; its frames live in the `wreck` and `range` sets (`setsForTheme`, tileAtlas.ts).
+ * and the hangar deck. A theme picks surfaces and pieces for the tiles it claims and
+ * leaves the rest to the biome; its frames live in the `wreck` and `hangar` sets (`setsForTheme`, tileAtlas.ts).
  *
  * The crash site claims the hull (the full-cover tiles joined to the wreck's cockpit socket: a run of broken hull, one
  * tile torn open, the band behind the nose), the half cover round it (the sheared wing, debris, the engine pod thrown
  * clearest) and the scorched furrow. The objective sprites (the cockpit with the black box, the cargo crate, the
  * survivors' camp and the survivors themselves) are drawn by the screens on the map's sockets: `crashSiteSprite`.
- * The range claims every tile: gravel floor with painted target lanes, hazard barriers, blast walls and pop-up targets.
  * DOM-free and deterministic.
  */
 import type { ArchetypeId } from '../../data/calls';
@@ -30,19 +29,6 @@ export interface BoardTheme {
 const prop = (k: string, rot: Rotation, along = false): PieceRef => ({
   frame: `p:${k}:${(rot + (along ? 1 : 0)) % 4}`,
 });
-
-/** The Anvil range: every tile on the range floor, a target lane every 5 rows, range cover in place of the biome's. */
-export function rangeTheme(): BoardTheme {
-  return {
-    surface: (_x, y) => (y % 5 === 2 ? 'range_lane' : 'range_floor'),
-    piece: (type, x, y, rot) => {
-      if (type === 'half') return prop('range_barrier', rot, alongOf(x, y));
-      if (type === 'full') return prop('range_wall', rot, alongOf(x, y));
-      if (type === 'destructible') return prop('range_target', rot);
-      return null;
-    },
-  };
-}
 
 /**
  * The hangar deck (src/data/maps/hangar_deck.ts): every tile is the ship's own. The outer door and its hole on the back row,

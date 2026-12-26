@@ -4,6 +4,9 @@ import type { ClassId } from '../../shared/types';
 /** The three Marines of the hangar deck, in spawn order: two riflemen and a heavy. */
 export const HANGAR_CLASSES: readonly ClassId[] = ['rifleman', 'rifleman', 'heavy'];
 
+/** At Steadfast, with the hull this low the drive catches early (the cutter's own floor). */
+export const ESCAPE_CATCH_HULL = 2;
+
 /** What a battle may leave on the ship: no room below this (0 to 100), and no more than this many hurt. */
 export const OPENING_ROOM_FLOOR = 70;
 export const OPENING_MAX_INJURED = 3;
