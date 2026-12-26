@@ -4163,5 +4163,9 @@
   "shipbattle.ui.out.screen": "Their screen is out until mended to 30%.",
   "shipbattle.ui.out.drive": "Their drive is out until mended to 30%: they cannot dodge.",
   "shipbattle.ui.mended": "Their {room} works again.",
-  "shipbattle.ui.weapon.no_power_short": "Needs Power"
+  "shipbattle.ui.weapon.no_power_short": "Needs Power",
+  "shipbattle.ui.pulls_away": "pulls away {time}",
+  "shipbattle.ui.result.timed_out": "The fight breaks apart",
+  "shipbattle.ui.result_line.timed_out": "Time ran out before either ship could finish it, and the Ember pulled away.",
+  "shipbattle.ui.prompt.failing": "The hull is failing. You can still break off."
 }

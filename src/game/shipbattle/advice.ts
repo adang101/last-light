@@ -2,7 +2,7 @@
  * What the screen can tell a player about their choices (no Phaser): where a free Power pip would do something, and
  * what holds the jump drive back. Read from the view; the rules are not repeated, only asked.
  */
-import { EMBER_WEAPONS, EVASION_MAX, JUMP_HANDS } from '../../data/shipbattle/balance';
+import { EMBER_WEAPONS, EVASION_MAX, JUMP_HANDS, MAX_TICKS } from '../../data/shipbattle/balance';
 import { POWER_SYSTEMS, type PowerSystem, type ShipBattleView } from '../../shared/shipbattle';
 
 /** The systems a free pip would change something in. Empty: nothing is free, or nothing would use it. */
@@ -31,6 +31,8 @@ export type DriveHelp = 'bridge' | 'engines' | 'reactor' | null;
 export interface DriveAdvice {
   /** Seconds left at this rate, or null: it has stopped. */
   seconds: number | null;
+  /** The fight ends before the drive would be ready: these are the seconds until it does. */
+  timeUp: number | null;
   /** What slows it now. */
   cause: DriveCause;
   /** What would speed it. */
@@ -62,7 +64,9 @@ export function driveAdvice(view: ShipBattleView): DriveAdvice {
           : reactorHurt
             ? 'reactor'
             : null;
-  return { seconds: secondsLeft, cause, help };
+  const rest = Math.ceil((MAX_TICKS - view.tick) / 10);
+  const timeUp = secondsLeft === null || secondsLeft > rest ? rest : null;
+  return { seconds: secondsLeft, timeUp, cause, help };
 }
 
 export const clock = (seconds: number): string =>

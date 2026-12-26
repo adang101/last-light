@@ -53,7 +53,7 @@ import {
   type ShipBattleView,
   type WeaponId,
 } from '../../shared/shipbattle';
-import { EMBER_WEAPONS } from '../../data/shipbattle/balance';
+import { EMBER_WEAPONS, MAX_TICKS } from '../../data/shipbattle/balance';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
 import { ensureBattleTexture, prepareBattleArt } from './battleArt';
@@ -127,6 +127,8 @@ export class ShipBattleScene extends Phaser.Scene {
   private hintText!: Phaser.GameObjects.Text;
   private lineText!: Phaser.GameObjects.Text;
   private readonly arrows: Arrow[] = [];
+  /** The rooms in trouble off each side of the view: left, right, above, below. */
+  private readonly ways: { id: string; type: RoomTypeId; trouble: string; urgency: number }[][] = [[], [], [], []]; // prettier-ignore
   private top!: Phaser.GameObjects.Container;
   private selWeapon: string | null = null;
   private selPerson: string | null = null;
@@ -326,7 +328,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.lineText = words(16, '#0d1426ee');
     this.hoverCard = new HoverCard(this);
     this.keysCard = new KeysCard(this);
-    for (let i = 0; i < 6; i++) this.makeArrow();
+    for (let i = 0; i < 4; i++) this.makeArrow();
     this.top.add([this.hud.layer, this.lesson, this.hintText, this.lineText]);
 
     // three cameras, each blind to the others' parts
@@ -458,11 +460,16 @@ export class ShipBattleScene extends Phaser.Scene {
         fontStyle: 'bold',
         color: '#ffffff',
         backgroundColor: '#8c1d12',
-        padding: { x: 8, y: 7 },
+        padding: { x: 6, y: 5 },
       })
       .setResolution(DPR)
-      .setVisible(false)
-      .setInteractive({ useHandCursor: true });
+      .setVisible(false);
+    text.setInteractive({
+      useHandCursor: true,
+      hitArea: new Phaser.Geom.Rectangle(0, -8, 240, 46),
+      hitAreaCallback: (area: Phaser.Geom.Rectangle, x: number, y: number) =>
+        x >= 0 && x <= text.width && Phaser.Geom.Rectangle.Contains(area, x, y),
+    });
     const arrow: Arrow = { roomId: '', text };
     text.on('pointerup', () => this.lookAt(arrow.roomId));
     this.arrows.push(arrow);
@@ -476,7 +483,8 @@ export class ShipBattleScene extends Phaser.Scene {
     const boxH = g.h + 100;
     const fit = Math.min(vp.w / boxW, vp.h / boxH);
     // the ship whole where that stays readable, else near enough to read, and panned
-    const floor = this.lay.kind === 'desktop' ? 0.75 : 0.55;
+    // three decks on a short screen are seen whole rather than large
+    const floor = this.lay.kind === 'desktop' ? (this.geo.layers > 2 ? 0.5 : 0.62) : 0.55;
     const open = Math.min(1.5, Math.max(floor, fit));
     const least = Math.min(open, Math.max(0.3, fit));
     this.steps = [...new Set([least, open, 0.75, 1, 1.5, 2])].filter((z) => z >= least).sort((a, b) => a - b); // prettier-ignore
@@ -749,27 +757,41 @@ export class ShipBattleScene extends Phaser.Scene {
 
   private drawArrows(): void {
     const vp = this.lay.ember;
-    let n = 0;
     const v = this.cam.view;
+    const ways = this.ways;
+    for (const w of ways) w.length = 0;
     for (const room of this.view.ember.rooms) {
       const trouble = room.warned !== null || room.lance ? 'incoming' : room.fire > 0 ? 'fire' : room.boarders > 0 ? 'boarders' : room.breach > 0 ? 'breach' : null; // prettier-ignore
       const r = this.ember.roomRect(room.id);
-      if (!trouble || !r || n >= this.arrows.length || this.hud.cardOpen) continue;
+      if (!trouble || !r || this.hud.cardOpen) continue;
       const cx = (r.x + r.w / 2 - v.scrollX) * v.zoom;
       const cy = (r.y + r.h / 2 - v.scrollY) * v.zoom;
       // the middle of the room is off the view
       if (cx >= 6 && cx <= vp.w - 6 && cy >= 6 && cy <= vp.h - 6) continue;
-      const arrow = cx < 6 ? '◀' : cx > vp.w - 6 ? '▶' : cy < 6 ? '▲' : '▼';
-      const a = this.arrows[n++]!;
-      a.roomId = room.id;
-      const words = `${arrow} ${roomName({ type: room.type as RoomTypeId })} · ${t(`shipbattle.ui.trouble.${trouble}`)}`;
-      if (a.text.text !== words) a.text.setText(words);
-      const x = Phaser.Math.Clamp(vp.x + cx - a.text.width / 2, vp.x + 4, vp.x + vp.w - a.text.width - 4); // prettier-ignore
-      // along the top of the view, in the space over the ship: an arrow must not hide the people under it
-      const y = vp.y + (this.lay.kind === 'desktop' ? 90 : 4) + (n - 1) * (a.text.height + 4);
-      a.text.setPosition(x, y).setVisible(true);
+      const way = cx < 6 ? 0 : cx > vp.w - 6 ? 1 : cy < 6 ? 2 : 3;
+      ways[way]!.push({ id: room.id, type: room.type as RoomTypeId, trouble, urgency: room.lance ? 0 : (room.warned ?? 1000) }); // prettier-ignore
     }
-    for (; n < this.arrows.length; n++) this.arrows[n]!.text.setVisible(false);
+    ways.forEach((list, way) => {
+      const a = this.arrows[way]!;
+      if (list.length === 0) return void a.text.setVisible(false);
+      list.sort((p, q) => p.urgency - q.urgency);
+      const first = list[0]!;
+      // a tap goes to the most urgent
+      a.roomId = first.id;
+      const key = `${way} ${list.length} ${first.id} ${first.trouble}`;
+      if (a.text.getData('k') !== key) {
+        a.text.setData('k', key);
+        const what = `${roomName({ type: first.type })} · ${t(`shipbattle.ui.trouble.${first.trouble}`)}`;
+        const more = list.length > 1 ? ` +${list.length - 1}` : '';
+        a.text.setText(`${['◀', '▶', '▲', '▼'][way]} ${what}${more}`);
+      }
+      const x = way === 0 ? vp.x + 4 : way === 1 ? vp.x + vp.w - a.text.width - 4 : vp.x + (vp.w - a.text.width) / 2; // prettier-ignore
+      // along the top of the view, over the ship: the two side arrows share a line where both are short
+      const crowded = way === 1 && this.arrows[0]!.text.visible && this.arrows[0]!.text.width + a.text.width + 12 > vp.w; // prettier-ignore
+      const line = way >= 2 ? 1 : crowded ? 1 : 0;
+      const top = vp.y + (this.lay.kind === 'desktop' ? 90 : 2);
+      a.text.setPosition(x, top + line * (a.text.height + 2)).setVisible(true);
+    });
   }
 
   private drawTeach(): void {
@@ -939,7 +961,13 @@ export class ShipBattleScene extends Phaser.Scene {
     if (!jump.shown) return null;
     const a = driveAdvice(this.view);
     const percent = Math.floor(jump.progress * 100);
-    const left = a.seconds === null ? t('shipbattle.ui.stopped_drive') : clock(a.seconds);
+    // where the clock ends the fight first, it is the clock that is shown
+    const left =
+      a.timeUp !== null
+        ? t('shipbattle.ui.pulls_away', { time: clock(a.timeUp) })
+        : a.seconds === null
+          ? t('shipbattle.ui.stopped_drive')
+          : clock(a.seconds);
     const cause = a.cause ? t(`shipbattle.ui.drive_cause.${a.cause}`) : null;
     const help = a.help ? t(`shipbattle.ui.drive_help.${a.help}`) : null;
     const note =
@@ -950,11 +978,14 @@ export class ShipBattleScene extends Phaser.Scene {
     return {
       // a narrow bar has no line for the note: what is wrong takes the name's place
       name: this.lay.kind === 'landscape' && cause ? cause : t('shipbattle.ui.drive'),
-      value: narrow
-        ? this.lay.kind === 'portrait'
+      value:
+        a.timeUp !== null
           ? left
-          : t('shipbattle.ui.drive_short', { percent, left })
-        : t('shipbattle.ui.drive_value', { percent, left }),
+          : narrow
+            ? this.lay.kind === 'portrait'
+              ? left
+              : t('shipbattle.ui.drive_short', { percent, left })
+            : t('shipbattle.ui.drive_value', { percent, left }),
       share: jump.progress,
       note: this.lay.kind === 'portrait' && cause ? cause : note,
       trend: this.trendFor > 0 ? this.trend : null,
@@ -1019,6 +1050,7 @@ export class ShipBattleScene extends Phaser.Scene {
     const idle = e.weapons.find((w) => w.powered && w.charge >= 1 && w.target === null && !w.held && w.ammo !== 0); // prettier-ignore
     if (idle && !this.session.auto)
       return { prompt: t('shipbattle.ui.prompt.idle', { weapon: t(`shipbattle.weapon.${idle.id}`) }), actions: [] }; // prettier-ignore
+    if (e.canBreakOff && e.hull <= e.hullMax * 0.3 && e.breakingOff === null && !this.session.auto) return { prompt: t('shipbattle.ui.prompt.failing'), actions: [{ key: 'breakoff', labelKey: 'shipbattle.ui.break_off', hot: 'K', danger: true }] }; // prettier-ignore
     if (this.session.paused) return { prompt: this.freeWords() || t('shipbattle.ui.prompt.paused'), actions: [] }; // prettier-ignore
     return none;
   }
@@ -1235,6 +1267,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.play(events);
       this.hud.toast(t(s.auto ? 'shipbattle.ui.auto_took' : 'shipbattle.ui.auto_back'), false);
     } else if (key === 'menu') this.menu();
+    else if (key === 'breakoff') this.breakOff();
     else if (key === 'cancel') this.select({});
     else if (key === 'hold' && this.selWeapon) {
       const w = this.view.ember.weapons.find((x) => x.id === this.selWeapon)!;
@@ -1624,15 +1657,18 @@ export class ShipBattleScene extends Phaser.Scene {
     const hurt = s.crew.filter((p) => p.hurt || p.health < 500).map((p) => this.personName(p.id));
     const kinds = s.enemy.rooms.filter((r) => r.integrity <= 0).map((r) => t(`shipbattle.enemy_room.${r.kind}`)); // prettier-ignore
     const none = t('shipbattle.ui.results.none');
+    // nobody ordered it: the fight simply ran out
+    const timed = s.tick >= MAX_TICKS && s.breakOffAt === null && s.result !== 'ambush';
+    const ending = timed ? 'timed_out' : s.result;
     const lines = [
-      t(`shipbattle.ui.result_line.${s.result}`),
+      t(`shipbattle.ui.result_line.${ending}`),
       t('shipbattle.ui.results.time', { time: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` }), // prettier-ignore
       t('shipbattle.ui.results.hull', { hull: s.hull, max: s.hullMax }),
       t('shipbattle.ui.results.enemy', { name: t(view.enemy.nameKey), hull: s.enemy.hull, max: view.enemy.hullMax, rooms: kinds.join(', ') || none }), // prettier-ignore
       t('shipbattle.ui.results.rooms', { rooms: rooms.join(', ') || none }),
       t('shipbattle.ui.results.hurt', { names: hurt.join(', ') || none }),
     ];
-    this.hud.openCard(t(`shipbattle.ui.result.${s.result}`), lines, [
+    this.hud.openCard(t(`shipbattle.ui.result.${ending}`), lines, [
       { labelKey: 'shipbattle.ui.continue', primary: true, onClick: () => this.finish() },
     ]);
   }

@@ -497,7 +497,7 @@ export class Hud {
       const color = m.tone === 'bad' ? 0x6b748a : full ? 0x7fd6a0 : COLORS.accent;
       const cx = box.x + box.w / 2;
       const big = kind === 'desktop';
-      const iconH = big ? 48 : kind === 'portrait' ? 36 : 24;
+      const iconH = big ? (area.h < 140 ? 24 : 48) : kind === 'portrait' ? 36 : 24;
       this.icon(slot.icon, m.icon, iconH / 24);
       slot.icon.setPosition(cx, box.y + iconH / 2 + 3);
       this.put(slot.num, `${m.number}`).setPosition(box.x + (big ? 8 : 3), box.y + 2);
@@ -587,7 +587,8 @@ export class Hud {
     const { enemy, kind } = this.lay;
     const list = model.enemyWeapons;
     const s = Math.min(textScale(), 1.4);
-    const h = (kind === 'desktop' ? 42 : 30) * s;
+    const short = this.lay.weapons.h < 140 * s;
+    const h = (kind === 'desktop' ? (short ? 34 : 42) : 30) * s;
     // on a wide screen they stand in the open space left of the enemy, clear of the ship below
     const column = kind === 'desktop';
     const w = column ? Math.min(280 * s, enemy.x - 24) : (enemy.w - 8) / Math.max(1, list.length);
@@ -601,7 +602,7 @@ export class Hud {
         continue;
       }
       const x = column ? 10 : enemy.x + 4 + w * i;
-      const y = column ? enemy.y + 26 + i * (h + 5) : enemy.y + enemy.h - 2;
+      const y = column ? enemy.y + 26 + i * (h + (short ? 2 : 5)) : enemy.y + enemy.h - 2;
       this.g.fillStyle(m.urgent ? 0x4a1410 : 0x0d111e, 0.95).fillRect(x, y, w - 4, h);
       this.g.lineStyle(m.urgent ? 2 : 1, m.urgent ? 0xff6a55 : 0x31405e, 1).strokeRect(x, y, w - 4, h); // prettier-ignore
       this.put(title, m.title).setPosition(x + 4, y + 1);

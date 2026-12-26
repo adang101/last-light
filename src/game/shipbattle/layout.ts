@@ -31,15 +31,16 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
   if (w >= 900 * s && h >= 560 * s) {
     // weapons and Power along the foot, so the Ember has the whole width and her people can be read
     const top = r(0, 0, w, 56 * s);
-    const low = Math.min(150 * s, h * 0.24);
+    const short = h < 820 * s;
+    const low = Math.min((short ? 124 : 150) * s, h * 0.24);
     const powerW = Math.min(380 * s, w * 0.3);
     const weapons = r(0, h - low, w - powerW, low);
     const power = r(w - powerW, h - low, powerW, low);
-    const enemy = r(w * 0.42, top.h, w * 0.58, Math.max(210, h * 0.34));
-    const ey = top.h + enemy.h - 60;
+    const enemy = r(w * 0.42, top.h, w * 0.58, Math.max(200, h * (short ? 0.29 : 0.34)));
+    const ey = top.h + enemy.h - (short ? 70 : 60);
     const ember = r(0, ey, w, h - low - ey);
     // in the open space above the ship, under their weapons
-    const actions = r(12, top.h + 172 * s, w * 0.42 - 20, 82 * s);
+    const actions = r(12, top.h + (short ? 132 : 172) * s, w * 0.42 - 20, 82 * s);
     return { kind: 'desktop', top, enemy, ember, weapons, power, actions };
   }
   if (h >= w) {
