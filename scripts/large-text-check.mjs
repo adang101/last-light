@@ -25,12 +25,16 @@ for (const font of ['0', '1']) {
     localStorage.setItem('lastlight.textSize', '1.5');
     localStorage.setItem('lastlight.legibleFont', legible);
   }, font);
-  await page.goto(url);
-  await page.waitForFunction(() => window.__game?.scene.isActive('Title'), null, {
-    timeout: 90000,
-  });
-  await page.evaluate(() => window.__game.scene.getScene('Title').scene.start('Colony'));
-  await page.waitForFunction(() => window.__colony, null, { timeout: 60000 });
+  const enter = async (query) => {
+    await page.goto(new URL(`?backend=local&${query}`, url).href);
+    // (the Act II link waits at the title for a slot to be entered; the opening's goes straight in)
+    await page.waitForFunction(() => window.__colony || window.__game?.scene.isActive('Title'), null, { timeout: 90000 }); // prettier-ignore
+    await page.evaluate(() => {
+      if (!window.__colony) window.__game.scene.getScene('Title').scene.start('Colony');
+    });
+    await page.waitForFunction(() => window.__colony, null, { timeout: 90000 });
+  };
+  await enter('story=act2');
   await page.waitForTimeout(1500);
 
   // an Act II colony with a strike on its way, laid over the new one (never saved past the next sync)
@@ -73,7 +77,7 @@ for (const font of ['0', '1']) {
       await page.waitForTimeout(500);
       const pressed = await page.evaluate(() => {
         const b = [...document.querySelectorAll('#a11y-mirror button')].find((x) =>
-          /^(read on|go|continue|begin the trials)$/i.test(x.textContent),
+          /^(next|read on|go|continue|take the watch)$/i.test(x.textContent),
         );
         b?.click();
         return !!b;
@@ -106,16 +110,7 @@ for (const font of ['0', '1']) {
       return out;
     });
 
-  for (const tab of ['colony', 'map']) {
-    await quiet();
-    await page.evaluate((t) => window.__colony.setTab(t), tab);
-    await page.waitForTimeout(tab === 'map' ? 2500 : 700);
-    await stage();
-    await quiet();
-    await stage();
-    await page.waitForTimeout(900);
-    await quiet();
-    await page.waitForTimeout(900);
+  const judge = async (name) => {
     const bad = await overlaps();
     const seen = await page.evaluate(() =>
       window.__mirror
@@ -126,10 +121,27 @@ for (const font of ['0', '1']) {
     console.log(`    ${seen.join(' | ')}`);
     // a screen with almost nothing on it would pass: the tabs and a few controls must be there
     if (seen.length < 8) bad.push('too little on screen to judge');
-    if (shots) await page.screenshot({ path: `${shots}/lt-${tab}-${font}.png` });
-    console.log(`${bad.length ? 'FAIL' : 'ok '} ${tab}, legible ${font}: ${bad.join('; ')}`);
+    if (shots) await page.screenshot({ path: `${shots}/lt-${name}-${font}.png` });
+    console.log(`${bad.length ? 'FAIL' : 'ok '} ${name}, legible ${font}: ${bad.join('; ')}`);
     failed ||= bad.length > 0;
+  };
+  for (const tab of ['colony', 'map']) {
+    await quiet();
+    await page.evaluate((t) => window.__colony.setTab(t), tab);
+    await page.waitForTimeout(tab === 'map' ? 2500 : 700);
+    await stage();
+    await quiet();
+    await stage();
+    await page.waitForTimeout(900);
+    await quiet();
+    await page.waitForTimeout(900);
+    await judge(tab);
   }
+  // the opening's first task, with the radio speaking under it
+  await enter('opening=slip');
+  await quiet();
+  await page.waitForTimeout(900);
+  await judge('opening');
   if (errors.length) console.log(errors.slice(0, 3));
   failed ||= errors.length > 0;
   await page.close();

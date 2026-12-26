@@ -90,7 +90,8 @@ for (const key of 'Down Left Right Right Right Down Left Left Left Up Up Right R
 }
 check(/hydroponics/i.test(await heading()), 'the arrows reach Hydroponics and open its sheet');
 console.log('    sheet:', (await labels()).join(' | '));
-for (let i = 0; i < 4; i++) {
+// (two posts: the opening moves on by itself once both are filled)
+for (let i = 0; i < 4 && (await crewed()) < 2; i++) {
   if (!(await press(/add worker|assign|add crew/i, { optional: true }))) break;
   const before = await crewed();
   console.log('    list:', (await labels()).slice(0, 4).join(' | '));
@@ -104,8 +105,12 @@ await wait(600);
 for (let i = 0; i < 10 && (await press(onward, { optional: true })); i++);
 
 // build a room
-// the dock's power page
-for (let i = 0; i < 10 && (await press(onward, { optional: true })); i++);
+// the radio talks, then the story's pages: read on until the slip asks for its Reactor
+for (let i = 0; i < 60; i++) {
+  while (await press(onward, { optional: true }));
+  if (/build a reactor/i.test(await page.evaluate(() => document.body.textContent))) break;
+  await wait(1000);
+}
 const rooms = () => page.evaluate(() => window.__colony.state.rooms.length);
 const before = await rooms();
 await press(/^build/i);
@@ -133,7 +138,11 @@ check((await rooms()) === before + 1, `a room is built (${before} -> ${before + 
 await shot('built');
 
 // the fire in Quarters: its sheet's buttons send the crew
-await page.keyboard.press('Escape');
+for (let i = 0; i < 60; i++) {
+  while (await press(onward, { optional: true }));
+  if (await page.evaluate(() => window.__colony.state.vault.incidents.length > 0)) break;
+  await wait(1000);
+}
 await wait(800);
 await toBoard();
 for (const key of 'Left Left Left Left Down Left Left Left Up Down Left Left Right Left'.split(
