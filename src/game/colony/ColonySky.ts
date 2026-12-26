@@ -48,7 +48,7 @@ export class ColonySky {
   private now: OtherSky = HOME;
   private painting = '';
   private live = true;
-  private last: { view: View; vp: Viewport; whole: number } | null = null;
+  private last: { view: View; vp: Viewport; whole: number; foot: number } | null = null;
 
   constructor(private readonly scene: Phaser.Scene) {
     if (!scene.textures.exists(STARS))
@@ -71,7 +71,7 @@ export class ColonySky {
     if (next.stars === this.now.stars && next.cap?.key === this.now.cap?.key) return;
     this.now = next;
     this.painting = '';
-    if (this.last) this.place(this.last.view, this.last.vp, this.last.whole);
+    if (this.last) this.place(this.last.view, this.last.vp, this.last.whole, this.last.foot);
   }
 
   /** Put something before the stars and behind the planet. */
@@ -79,15 +79,19 @@ export class ColonySky {
     this.layer.addAt(o, this.layer.getIndex(this.planet));
   }
 
-  /** The view's size, and where the planet stands in it; `whole` 0 (the rooms) .. 1 (all of her). */
-  place(view: View, vp: Viewport, whole: number): void {
-    this.last = { view, vp, whole };
+  /**
+   * The view's size, and where the planet stands in it; `whole` 0 (the rooms) .. 1 (all of her). Under `foot` (screen
+   * y) the ship hides everything, and nothing is drawn there: a phone feels each layer it has to fill.
+   */
+  place(view: View, vp: Viewport, whole: number, foot = vp.y + vp.h): void {
+    this.last = { view, vp, whole, foot };
+    const deep = Math.max(1, foot - vp.y);
     const { textures } = this.scene;
     const { w, h, k } = capSize(vp, DPR);
-    this.dark.setPosition(vp.x, vp.y).setSize(vp.w, vp.h);
+    this.dark.setPosition(vp.x, vp.y).setSize(vp.w, vp.h).setVisible(!this.now.stars);
     this.stars
       .setPosition(vp.x, vp.y)
-      .setSize(Math.ceil(vp.w / k), Math.ceil(vp.h / k))
+      .setSize(Math.ceil(vp.w / k), Math.ceil(deep / k))
       .setScale(k)
       .setVisible(this.now.stars);
     this.stars.tilePositionX = Math.round((view.scrollX * view.zoom * 0.05) / k);
@@ -105,7 +109,12 @@ export class ColonySky {
     const far = vp.y + vp.h * WHOLE_AT;
     const scale = Math.max(k, vp.w / had.width);
     const y = near + (far - near) * whole - LIMB_TOP * scale;
-    this.planet.setScale(scale).setPosition(vp.x, Math.round(y * DPR) / DPR);
+    const shown = Math.ceil((foot - y) / scale);
+    if (shown < 1) return void this.planet.setVisible(false);
+    this.planet
+      .setScale(scale)
+      .setPosition(vp.x, Math.round(y * DPR) / DPR)
+      .setCrop(0, 0, had.width, Math.min(had.height, shown));
   }
 
   /** The planet for a screen this large, a slice at a time; what stands meanwhile is stretched. */
@@ -128,6 +137,6 @@ export class ColonySky {
     this.planet.setTexture('__DEFAULT');
     if (textures.exists(cap.key)) textures.remove(cap.key);
     textures.addCanvas(cap.key, toCanvas(r.value, 1))?.setFilter(NEAREST);
-    if (this.last) this.place(this.last.view, this.last.vp, this.last.whole);
+    if (this.last) this.place(this.last.view, this.last.vp, this.last.whole, this.last.foot);
   }
 }

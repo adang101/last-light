@@ -3742,7 +3742,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const all = this.wholeNow().zoom;
     const near = zoomLevels()[0]!;
     const k = Math.min(1, Math.max(0, (1 / v.zoom - 1 / near) / (1 / all - 1 / near)));
-    this.space.place(v, vp, k);
+    // near by, with her box of rooms across the whole screen, there is no sky under the top of it
+    const shut = k === 0 && v.scrollY + vp.h / v.zoom < layerTop(MAX_LAYERS - 2) && !this.sky?.up;
+    const foot = vp.y + (layerTop(0) + CELL_H - v.scrollY) * v.zoom;
+    this.space.place(v, vp, k, shut ? Math.min(vp.y + vp.h, foot) : undefined);
     this.hull.setView(v.zoom, all, DPR);
     const words = !seesWhole(v.zoom, all, near);
     if (words === this.words) return;

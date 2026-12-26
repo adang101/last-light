@@ -556,7 +556,7 @@ function detail(
     }
   const name = 'EMBER IN THE DARK';
   const nk = k > 1.3 ? 3 : 2;
-  stencilOn(p, name, R(iw * 0.5) + u(60), (T[1] as { y: number }).y + u(8), tone(IVORY, 4), Math.min(nk, stencilWidth(name, nk) > iw * 0.24 ? nk - 1 : nk)); // prettier-ignore
+  stencilOn(p, name, R(iw * 0.5) + u(60), (T[1] as { y: number }).y + u(5), tone(IVORY, 4), Math.min(nk, stencilWidth(name, nk) > iw * 0.24 ? nk - 1 : nk)); // prettier-ignore
   p.vent(u(6), t1 + u(16), u(46), u(20));
   for (const f of [0.13, 0.24, 0.33]) p.box(R(iw * f), t1 + u(38), u(30), u(12), 2);
   // the number on the bow, where everybody sees it
