@@ -14,15 +14,7 @@ import type { Rect } from '../colony/layout';
 import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
-import {
-  CAST_COLOR,
-  CHAPTER_CARD,
-  PORTRAIT,
-  TITLE_BAND,
-  isPixelCard,
-  pixelCardScale,
-  portraitKey,
-} from './art';
+import { CAST_COLOR, CHAPTER_CARD, PORTRAIT, TITLE_BAND, pixelCardScale, portraitKey } from './art';
 import { ensureStoryArt, releaseStoryArt } from './artSource';
 import {
   ENDING_ACT_TWO_ID,
@@ -785,13 +777,14 @@ export class StoryUi {
       // large text: a smaller picture leaves the words their room
       const maxH = h * (large ? Math.min(artShare, ART_SHARE_MIN) : artShare);
       const fit = Math.min(w / CHAPTER_CARD.w, maxH / CHAPTER_CARD.h);
-      const k = isPixelCard(card.art) ? pixelCardScale(fit, DPR) : fit;
+      const k = pixelCardScale(fit, DPR);
       const aw = CHAPTER_CARD.w * k;
       const ah = CHAPTER_CARD.h * k;
       const ax = (w - aw) / 2;
       add(
         scene.add
           .image(ax, 0, card.art)
+          .setVisible(scene.textures.exists(card.art))
           .setOrigin(0, 0)
           .setDisplaySize(aw, ah)
           .setDepth(CARD_DEPTH + 1),
@@ -998,15 +991,14 @@ export class StoryUi {
       ? pictureScale(fit)
       : !chapter
         ? Math.max(1, Math.floor(fit * DPR)) / DPR
-        : isPixelCard(card.art)
-          ? pixelCardScale(fit, DPR)
-          : fit;
+        : pixelCardScale(fit, DPR);
     const aw = nominal.w * k;
     const ah = nominal.h * k;
     const col = Math.round(Math.min(560, w - aw - gap * 3));
     const ax = Math.round((w - aw - gap - col) / 2);
     const picture = scene.add
       .image(ax, Math.round((h - ah) / 2), card.art)
+      .setVisible(scene.textures.exists(card.art))
       .setOrigin(0, 0)
       .setDisplaySize(aw, ah)
       .setDepth(CARD_DEPTH + 1);

@@ -104,7 +104,7 @@ export function seenCards(state: ColonyState): CardModel[] {
     out.push(
       card(
         'boss',
-        chapterCardKey(5),
+        storyKeys.chapter('boss'),
         actOneScene(5),
         t('ui.story.card.finale'),
         t('campaign.site.canyon_mouth.name'),

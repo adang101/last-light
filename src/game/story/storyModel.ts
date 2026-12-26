@@ -383,11 +383,11 @@ export interface CardModel {
   then?: string;
 }
 
-/** A chapter's card: Act I's 0 to 5, Act II's 5 to 9 (9 is its finale). */
+/** A chapter's card: Act I's 1 to 5, Act II's 5 to 9 (9 is its finale). */
 export const chapterCardKey = (n: number, act: number = 1): string =>
   act >= 2
     ? storyKeys.actTwoCard(`chapter${Math.max(5, Math.min(9, n))}` as ActTwoCard)
-    : storyKeys.chapter(Math.max(0, Math.min(5, n)) as ChapterCard);
+    : storyKeys.chapter(Math.max(1, Math.min(5, n)) as ChapterCard);
 
 /** The previous chapter's outro line, said at the start of the next one. */
 function outroOf(n: number, state: ColonyState): string | null {
@@ -459,7 +459,7 @@ export function nextCard(state: ColonyState, seen: (id: string) => boolean): Car
   if (view.phase === 'boss' && !seen('boss')) {
     return {
       id: 'boss',
-      art: chapterCardKey(5),
+      art: storyKeys.chapter('boss'),
       kind: 'chapter',
       ...actOneScene(5),
       kicker: t('ui.story.card.finale'),

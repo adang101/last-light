@@ -7,9 +7,13 @@ import { t } from '../../i18n';
 import { Button } from '../ui/Button';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx, textScale } from '../ui/theme';
-import { PULSE_RING, storyKeys } from './art';
-import { ENDING } from './art';
-import { actTwoEndingLayout, actOneEndingLayout, actOneClosingKey } from './endingLayout';
+import { CARD_ART_PX, ENDING, storyKeys } from './art';
+import {
+  actTwoEndingLayout,
+  actOneEndingLayout,
+  actOneClosingKey,
+  pulsePixels,
+} from './endingLayout';
 import { ensureStoryArt, loadStoryArt, releaseStoryArt } from './artSource';
 import { motionTween, reducedMotion } from '../motion';
 import { announce } from '../access/announce';
@@ -18,6 +22,8 @@ import { fitPages, writtenPages } from './pages';
 
 const RING_EVERY_MS = 1400;
 const RING_LIFE_MS = 4200;
+/** The rings step as the rest of the pixel art does. */
+const RING_STEP_MS = 70;
 
 export interface EndingData {
   /** The scene to go back to. */
@@ -32,7 +38,10 @@ export interface EndingData {
 export class EndingScene extends Phaser.Scene {
   private data0: EndingData = {};
   private nextRing = 0;
-  private rings = new Set<Phaser.GameObjects.Image>();
+  /** When each ring of the pulse left the core, and what they are drawn on. */
+  private rings: number[] = [];
+  private pulse: Phaser.GameObjects.Graphics | null = null;
+  private nextStep = 0;
   /** The page being read: the story's own, and after Act II's the one that says "to be continued". */
   private page = 0;
   private pages = 1;
@@ -44,7 +53,9 @@ export class EndingScene extends Phaser.Scene {
   init(data: EndingData): void {
     this.data0 = data ?? {};
     this.nextRing = 0;
-    this.rings = new Set();
+    this.rings = [];
+    this.pulse = null;
+    this.nextStep = 0;
     this.ready = false;
     this.core = { x: 0, y: 0 };
     this.page = 0;
@@ -63,7 +74,7 @@ export class EndingScene extends Phaser.Scene {
       if (!this.ready) return;
       // lay the card out again for the new size
       this.tweens.killAll();
-      this.rings.clear();
+      this.pulse = null;
       this.children.removeAll(true);
       this.ready = false;
       this.build();
@@ -81,7 +92,7 @@ export class EndingScene extends Phaser.Scene {
   private turnPage(): void {
     this.page += 1;
     this.tweens.killAll();
-    this.rings?.clear();
+    this.pulse = null;
     this.children.removeAll(true);
     this.dropArt(); // the page turned: nothing draws the last one
     this.build();
@@ -104,9 +115,10 @@ export class EndingScene extends Phaser.Scene {
   private picture(key: string, x: number, y: number, k: number): void {
     this.useArt(key);
     const image = this.add
-      .image(x, y, key)
+      .image(x, y, this.textures.exists(key) ? key : '__WHITE')
       .setOrigin(0, 0)
       .setDisplaySize(ENDING.w * k, ENDING.h * k);
+    if (!this.textures.exists(key)) image.setTint(COLORS.background);
     mute(image.setInteractive()).on('pointerup', () => {
       if (this.ready && this.page + 1 < this.pages) this.turnPage();
     });
@@ -264,6 +276,8 @@ export class EndingScene extends Phaser.Scene {
     const last = this.page === this.pages - 1;
     this.picture(storyKeys.ending, L.x, L.y, L.k);
     this.core = L.core;
+    this.pixel = L.k * CARD_ART_PX;
+    this.pulse = this.add.graphics();
     const words = this.words(cx, top, L.text.w, story[this.page]!);
     this.read(words.text);
     if (!last) {
@@ -314,6 +328,8 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private core = { x: 0, y: 0 };
+  /** One art px of the picture on this screen. */
+  private pixel = 1;
   private ready = false;
 
   private leave(): void {
@@ -322,29 +338,27 @@ export class EndingScene extends Phaser.Scene {
   }
 
   update(time: number): void {
+    const g = this.pulse;
+    if (!this.ready || !g || time < this.nextStep) return;
+    this.nextStep = time + RING_STEP_MS;
+    g.clear();
     // the pulse rings are a loop: none while motion is reduced
-    if (!this.ready || this.data0.act === 2 || reducedMotion() || time < this.nextRing) return;
-    this.nextRing = time + RING_EVERY_MS;
-    const { w, h } = viewSize(this);
-    const k = actOneEndingLayout(w, h, DPR).k;
-    const ring = this.add
-      .image(this.core.x, this.core.y, storyKeys.pulseRing)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setAlpha(0.8);
-    const base = (PULSE_RING.w * k) / ring.width; // nominal size on screen at scale 1
-    ring.setScale(0.2 * base, 0.2 * base * 0.45);
-    this.rings.add(ring);
-    motionTween(this, {
-      targets: ring,
-      scaleX: 3 * base,
-      scaleY: 3 * base * 0.45,
-      alpha: 0,
-      duration: RING_LIFE_MS,
-      ease: 'Sine.easeOut',
-      onComplete: () => {
-        this.rings.delete(ring);
-        ring.destroy();
-      },
-    });
+    if (reducedMotion()) return;
+    if (time >= this.nextRing) {
+      this.nextRing = time + RING_EVERY_MS;
+      this.rings.push(time);
+    }
+    this.rings = this.rings.filter((at) => time - at < RING_LIFE_MS);
+    for (const at of this.rings) {
+      const u = Math.sin((((time - at) / RING_LIFE_MS) * Math.PI) / 2);
+      g.fillStyle(u < 0.3 ? 0xc4fff0 : u < 0.6 ? 0x2fe0cc : 0x178a80, 0.9 - u * 0.5);
+      for (const [x, y] of pulsePixels(u))
+        g.fillRect(
+          this.core.x + x * this.pixel,
+          this.core.y + y * this.pixel,
+          this.pixel,
+          this.pixel,
+        );
+    }
   }
 }

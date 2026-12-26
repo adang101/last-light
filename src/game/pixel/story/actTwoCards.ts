@@ -179,7 +179,7 @@ export function ground(b: PixelBuffer, y0: number, r: Ramp, t: number, s: number
 }
 
 /** The picture's foot sinks into the dark in three dithered steps; under it only the words. */
-function foot(b: PixelBuffer, y1 = CARD_FOOT): PixelBuffer {
+export function foot(b: PixelBuffer, y1 = CARD_FOOT): PixelBuffer {
   const dark = tn(SPACE, 0);
   for (let y = y1 - 15; y < b.h; y++)
     for (let x = 0; x < b.w; x++) {
@@ -279,7 +279,7 @@ export function cone(
 }
 
 /** A sky thick with stars, a pale road of them across it: what the Pale go by in front of. */
-function starSea(
+export function starSea(
   b: PixelBuffer,
   maxY: number,
   s: number,

@@ -2,8 +2,8 @@
  * The seam between Act I's story screens and their art (M3e; bible: "The story", "Act I: Landfall"): the
  * officers' and Wren's portraits, the chapter title cards, the Act I ending (the dying Sentinel's pulse) and
  * the Hold the Landfall night look. The UI only ever draws Phaser textures under the keys below; a
- * `StoryArtSource` makes them. All of it is painted in Canvas 2D (./paint), so the same art serves the 3D
- * build and the placeholder build: there is one source, `storyArt` (./artSource).
+ * `StoryArtSource` makes them. The cards and the ending are pixel art (src/game/pixel/story/actOneCards.ts), made when
+ * first shown; there is one source, `storyArt` (./artSource).
  *
  * Sizes are nominal (CSS px at zoom 1); textures are painted at `dpr` pixels per nominal pixel, so use
  * `setDisplaySize(w, h)`. No texture carries text: titles, names and the word on the ending screen are the
@@ -47,27 +47,22 @@ export const CHAPTER_CARD = { w: 360, h: 480 } as const;
 /** Where the card leaves room for its text (nominal px from the card's top-left). */
 export const TITLE_BAND = { x: 24, y: 340, w: 312, h: 120 } as const;
 /**
- * The cards of Act I: 0 is the prologue (The Last Burn: the Ember under the Vigil's lances), 1..4 the
- * chapters (First Light, Eyes Out, Scrap and Steel, The Canyon Mouth), 5 the finale (Hold the Landfall).
+ * The cards of Act I: 1..4 the chapters (First Light, Eyes Out, Scrap and Steel, The Canyon Mouth), 5 the finale
+ * (Hold the Landfall), `boss` its last fight (Kel-Vas at the canyon mouth). The opening has its own pictures
+ * (src/game/pixel/shipbattle/cards.ts).
  */
-export const CHAPTER_CARDS = [0, 1, 2, 3, 4, 5] as const;
+export const CHAPTER_CARDS = [1, 2, 3, 4, 5, 'boss'] as const;
 export type ChapterCard = (typeof CHAPTER_CARDS)[number];
 
 // --- the ending -------------------------------------------------------------------------------------------
 /**
- * The Act I ending, full screen, 390 x 844 (stretch to cover, anchored at the bottom): night at the canyon
- * mouth, Kel-Vas fallen among the broken Sentinel pylons, its core still lit, the first rings of its pulse
- * spreading into a quiet sky. Leave the centre of the sky (ENDING_TEXT) for the one word.
+ * The Act I ending, full screen, 390 x 844 (./endingLayout.ts places it): night at the canyon mouth, Kel-Vas fallen
+ * among its Sentinels, its core still lit, the squad's lamps at the far end, a quiet sky. Leave the centre of the sky (ENDING_TEXT) for the one word.
  */
 export const ENDING = { w: 390, h: 844 } as const;
 export const ENDING_TEXT = { x: 40, y: 170, w: 310, h: 140 } as const;
-/** Where the core is on the ending art: centre the pulse rings here. */
+/** Where the core is on the ending art: the pulse's rings (`pulsePixels`, ./endingLayout.ts) spread from here. */
 export const ENDING_CORE = { x: 196, y: 640 } as const;
-/**
- * One ring of the pulse, 256 x 256, white-teal for tinting: spawn one every ~1.4 s on ENDING_CORE, scale it
- * from 0.2 to 3 (y squashed to 0.45 so it lies on the ground) and fade it out. Additive blend.
- */
-export const PULSE_RING = { w: 256, h: 256 } as const;
 
 // --- Hold the Landfall: the night look ----------------------------------------------------------------------
 /** Full-screen night grade overlay, 390 x 844: stretch to cover the battle or war-table camera. */
@@ -132,12 +127,10 @@ export const storyKeys = {
   actTwoCard: (id: ActTwoCard) => `story.act2.card.${id}`,
   /** ENDING. An Act II full screen; made when first shown. */
   actTwoEnding: (id: ActTwoEnding) => `story.act2.ending.${id}`,
-  /** CHAPTER_CARD. The illustration for card 0 (prologue) .. 5 (finale). */
+  /** CHAPTER_CARD. The picture of an Act I card; made when first shown. */
   chapter: (n: ChapterCard) => `story.chapter.${n}`,
-  /** ENDING. The Act I ending art. */
+  /** ENDING. The Act I ending art; made when first shown. */
   ending: 'story.ending',
-  /** PULSE_RING. One ring of the dying Sentinel's pulse, for the ending's animation. */
-  pulseRing: 'story.ending.pulse',
   /** NIGHT_GRADE. Hold the Landfall's night grade: deep blue vignette, a cold sky glow from the top. */
   nightGrade: 'story.night.grade',
   /** NIGHT_FLARE. A flare's warm light pool. */
@@ -159,19 +152,24 @@ export interface StoryTexture {
   h: number;
 }
 
-/** Every texture of the contract with its nominal size. */
+/** The textures loaded up front, with their nominal sizes: the portraits and the night look. */
 export function storyTextures(): StoryTexture[] {
   const out: StoryTexture[] = [];
   for (const who of STORY_CAST)
     for (const e of PORTRAIT_EXPRESSIONS)
       out.push({ key: storyKeys.portrait(who, e), ...PORTRAIT });
-  for (const n of CHAPTER_CARDS) out.push({ key: storyKeys.chapter(n), ...CHAPTER_CARD });
-  out.push({ key: storyKeys.ending, ...ENDING });
-  out.push({ key: storyKeys.pulseRing, ...PULSE_RING });
   out.push({ key: storyKeys.nightGrade, ...NIGHT_GRADE });
   out.push({ key: storyKeys.nightFlare, ...NIGHT_FLARE });
   out.push({ key: storyKeys.nightBeam, w: NIGHT_BEAM.w, h: NIGHT_BEAM.h });
   return out;
+}
+
+/** Act I's pictures (not loaded up front: `ensureStoryArt` in ./artSource makes one when a screen shows it). */
+export function actOneStoryTextures(): StoryTexture[] {
+  return [
+    ...CHAPTER_CARDS.map((n) => ({ key: storyKeys.chapter(n), ...CHAPTER_CARD })),
+    { key: storyKeys.ending, ...ENDING },
+  ];
 }
 
 /** Act II's textures (not loaded up front: `ensureStoryArt` in ./artSource makes one when a screen shows it). */
@@ -189,11 +187,12 @@ export function actTwoStoryTextures(): StoryTexture[] {
  * A card or a full screen: megabytes each at a phone's pixel ratio, so made when it is shown and released when it is
  * put away (`releaseStoryArt` in ./artSource).
  */
-export const isLargeStoryArt = (key: string): boolean =>
-  key.startsWith('story.chapter.') || key === storyKeys.ending || isPixelCard(key);
+export const isLargeStoryArt = (key: string): boolean => isPixelCard(key);
 
 /** Is this card pixel art (shown at whole device px per art px)? */
 export const isPixelCard = (key: string): boolean =>
+  key.startsWith('story.chapter.') ||
+  key === storyKeys.ending ||
   key.startsWith('story.act2.card.') ||
   key.startsWith('story.act2.ending.') ||
   key.startsWith('story.call.');
