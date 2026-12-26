@@ -1,12 +1,24 @@
 /**
- * The prologue's steps (M4j; bible: "Prologue: The Last Burn", "Onboarding"): the Steadfast trials (the rooms, the
- * fleet exercise, live fire), the Fall, and the Eden ambush. The story begins at the ambush's end: until then the
- * colony's minute does not move (the vault's minute-by-minute rules run on the prologue's own sub-clock, `opening.t`),
- * the prologue cannot be lost, and it resumes at the step and exchange where it was left (it is all in the state).
+ * The opening, The Last Burn (bible: M4k part 3; words in docs/prologue-script.md): the slip at Steadfast, the escape,
+ * over Eden, the hangar deck, three lances, first orbit. The story begins at its end: until then the colony's minute
+ * does not move (the vault's minute-by-minute rules run on the opening's own sub-clock, `opening.t`), it cannot be lost,
+ * costs nothing to leave, and resumes at the step it was left at (it is all in the state). A battle is taken only as
+ * its seed and log, played again here.
  */
-import { START_ROOMS } from '../../data/colony/balance';
-import { getRoomDef, slotsOf } from '../../data/colony/rooms';
+import {
+  EDEN_COLLAPSE,
+  HANGAR_CLASSES,
+  OPENING_MAX_INJURED,
+  OPENING_ROOM_FLOOR,
+} from '../../data/campaign/opening';
 import { STORY_START_RATIONS, VIGIL_GRACE_MINUTES, VIGIL_ID } from '../../data/campaign/balance';
+import { GRID_WIDTH, START_ROOMS } from '../../data/colony/balance';
+import { getRoomDef, slotsOf } from '../../data/colony/rooms';
+import { INJURY_BASE_MINUTES, MAX_RESPONDERS } from '../../data/vault/balance';
+import { MAX_LOG_ACTIONS, MAX_LOG_BYTES } from '../../data/missions/balance';
+import { MAX_ORDERS } from '../../data/shipbattle/balance';
+import { applyAction as battleAction, createBattle } from '../battle';
+import type { Action, BattleState } from '../battle';
 import { autoAssignColonists } from '../colony/autoassign';
 import { storageCap } from '../colony/core';
 import { mergeFinished } from '../colony/merge';
@@ -16,32 +28,56 @@ import type {
   ColonyEvent,
   ColonyState,
   OpeningState,
+  OpeningStep,
 } from '../colony/types';
-import {
-  answerMinute,
-  clearEngagementIncidents,
-  newEngagement,
-  openingNow,
-  playExchange,
-} from '../engagement/engagement';
+import { generateKindlings } from '../kindlings/generate';
 import { performMission } from '../missions/actions';
-import { pickIdle, sendTo } from '../vault/crew';
-import { startIncident } from '../vault/incidents';
+import { seedFromString } from '../rng';
+import {
+  applyShipBattleOutcome,
+  autoShipBattle,
+  replayShipBattle,
+  shipBattleOutcome,
+  shipBattleSetup,
+} from '../shipbattle';
+import type { ShipBattleSetup, ShipBattleState } from '../shipbattle';
+import { sendTo, pickIdle } from '../vault/crew';
+import { canRespond, startIncident } from '../vault/incidents';
 import { isWrecked } from '../vault/rooms';
 import { activateVigil } from '../vault/selectors';
-import { LIVE_FIRE_CLASSES, liveFireOutcome, liveFireSeed, liveFireSquad } from './liveFire';
+import { chooseProloguePlace, strikePrologue } from '../vault/prologue';
+import { stepVault } from '../vault/step';
+import { hangarSeed, hangarSetup, hangarSquad } from './hangar';
+import { HALE, newHale } from './people';
 import { pickSites } from './sites';
 import { endPrologue } from './step';
 
 export type OpeningOutcome = { error: ColonyErrorKey } | { ok: true; events: ColonyEvent[] };
 const fail = (error: ColonyErrorKey): OpeningOutcome => ({ error });
 
-/** The actions only the prologue answers (plus `reportBattle` for the range, see `isRangeReport`). */
-export const OPENING_ACTION_TYPES = ['beginPrologue', 'engage', 'playLiveFire'] as const;
+export const OPENING_STEPS: readonly OpeningStep[] = [
+  'slip',
+  'escape',
+  'eden',
+  'hangar',
+  'lances',
+  'orbit',
+];
+
+/** The actions only the opening answers. */
+export const OPENING_ACTION_TYPES = [
+  'beginPrologue',
+  'openingTick',
+  'letBridgeChoose',
+  'continueOpening',
+  'reportOpeningBattle',
+  'leaveHangar',
+  'skipOpening',
+] as const;
 export const isOpeningAction = (a: ColonyAction): boolean =>
   (OPENING_ACTION_TYPES as readonly string[]).includes(a.type);
 
-/** While the prologue runs only the ship's own chores are open: building, crewing, answering and the prologue itself. */
+/** While the opening runs only the ship's own chores are open: building, crewing and answering. */
 const OPENING_OPEN: ReadonlySet<string> = new Set([
   'build',
   'assign',
@@ -51,41 +87,157 @@ const OPENING_OPEN: ReadonlySet<string> = new Set([
   'collectAll',
   'sendCrew',
   'repairRoom',
-  'reportBattle',
 ]);
 export const openOnDuringOpening = (a: ColonyAction): boolean => OPENING_OPEN.has(a.type);
 
 /**
- * The rooms trial leaves one build open: the new Reactor (stage 1), and the yard pays for it (the trials cost the ship
- * nothing). Any other build waits until the trial is past, so no spending can strand the trial.
+ * The slip leaves one build open: the Reactor the yard never lit (stage 1), and it costs nothing. Any other build waits
+ * until the opening is over, so no spending can strand it.
  */
-export function roomsTrialBuild(s: ColonyState, a: ColonyAction): 'free' | 'blocked' | 'open' {
+export function slipBuild(s: ColonyState, a: ColonyAction): 'free' | 'blocked' | 'open' {
   const op = s.campaign.opening;
-  if (a.type !== 'build' || !op || op.step !== 'rooms') return 'open';
-  return op.stage === 1 && a.roomType === 'reactor' ? 'free' : 'blocked';
+  if (a.type !== 'build' || !op) return 'open';
+  return op.step === 'slip' && op.stage === 1 && a.roomType === 'reactor' ? 'free' : 'blocked';
 }
 
-/** Is this the Reactor the ship was fitted with (the first start room, untouched)? The trial's yard cuts only that one. */
-function isStartingReactor(s: ColonyState, r: ColonyState['rooms'][number]): boolean {
-  const start = START_ROOMS.find((x) => x[0] === 'reactor');
-  return (
-    start !== undefined &&
-    r.layer === start[1] &&
-    r.x === start[2] &&
-    r.cells === start[3] &&
-    r.tier === 1 &&
-    s.rooms.indexOf(r) >= 0
-  );
+/** The minute the opening's rules run at: the colony's frozen minute plus the opening's own sub-clock. */
+export const openingNow = (s: ColonyState, op: OpeningState): number => s.minute + op.t;
+
+/** One minute of the vault's answer rules on the sub-clock. The colony's minute is lent and put back. */
+function answerMinute(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
+  const base = s.minute;
+  op.t++;
+  s.minute = base + op.t;
+  s.aegis.lastSeen = Math.max(s.aegis.lastSeen, s.minute); // the player is here
+  stepVault(s, s.minute, events);
+  s.minute = base;
 }
 
-/** Prologue incidents the settle loop will wait out at most this many minutes of the prologue's sub-clock. */
-const SETTLE_MINUTES = 240;
-/** The Bridge sends this many crew to the rooms trial's drill fire when the player has sent nobody. */
-const DRILL_RESPONDERS = 2;
+// ---- the battles ---------------------------------------------------------------------------------------------------
 
-// ---- the steps -----------------------------------------------------------------------------------------------------
+export type ShipStep = 'escape' | 'eden';
+const ENEMY = { escape: 'pale_cutter', eden: 'aegis_vigil' } as const;
 
-/** Complete every build, upgrade and repair at once: the trials' timers finish in seconds (nothing runs on the clock). */
+export const openingSeed = (s: Pick<ColonyState, 'seed'>, battle: ShipStep): number =>
+  seedFromString(`${s.seed}:opening:${battle}`);
+
+/** The ship battle this colony fights at this step: what the screen plays and the server replays. */
+export function openingBattleSetup(s: ColonyState, battle: ShipStep): ShipBattleSetup {
+  const setup = shipBattleSetup(s, ENEMY[battle]);
+  return battle === 'eden' ? { ...setup, collapse: EDEN_COLLAPSE } : setup;
+}
+
+/** A ship battle's consequences, clamped: nobody starts chapter 1 in a hopeless state. */
+function shipAftermath(s: ColonyState, state: ShipBattleState): void {
+  const out = shipBattleOutcome(state);
+  if (!out) return;
+  const hurtAlready = s.colonists.filter((c) => (c.injuredUntil ?? 0) > s.minute).length;
+  const next = applyShipBattleOutcome(s, {
+    ...out,
+    rooms: out.rooms.map((r) => ({ id: r.id, integrity: Math.max(OPENING_ROOM_FLOOR, r.integrity) })),
+    injured: out.injured.slice(0, Math.max(0, OPENING_MAX_INJURED - hurtAlready)),
+  });
+  // only what a battle can change: the campaign (and `opening`, held by the caller) stays
+  s.rooms = next.rooms;
+  s.colonists = next.colonists;
+  s.resources = next.resources;
+}
+
+/** The wing is lost (made from the campaign seed), and Hale with it, in K-03. */
+function loseWing(s: ColonyState, now: number): void {
+  if (s.kindlings.wing.length === 0) s.kindlings = generateKindlings(s.seed, s.eden, now);
+  s.colonists = s.colonists.filter((c) => c.named !== HALE);
+  s.vault.responders = s.vault.responders.filter((r) => s.colonists.some((c) => c.id === r.id));
+}
+
+function afterShip(s: ColonyState, op: OpeningState, state: ShipBattleState): void {
+  shipAftermath(s, state);
+  if (op.step === 'escape') op.step = 'eden';
+  else {
+    loseWing(s, openingNow(s, op));
+    op.step = 'hangar';
+  }
+}
+
+/** The three Marines join the roster, and the lances strike. Those who went down are injured. */
+function leaveHangarDeck(
+  s: ColonyState,
+  op: OpeningState,
+  down: readonly string[],
+  how: string,
+  events: ColonyEvent[],
+): void {
+  const squad = hangarSquad(s);
+  s.campaign.choices.hangar = how;
+  squad.forEach((id, i) => {
+    const classId = HANGAR_CLASSES[i] ?? 'rifleman';
+    performMission(s, { type: 'enlist', colonistId: id, classId });
+  });
+  const now = openingNow(s, op);
+  for (const c of s.colonists) {
+    if (down.includes(c.id)) c.injuredUntil = now + INJURY_BASE_MINUTES;
+  }
+  op.step = 'lances';
+  const ids = (['hydroponics', 'reactor', 'quarters'] as const).flatMap((type) => {
+    const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
+    return r ? [r.id] : [];
+  });
+  strikePrologue(s, ids, now, events);
+}
+
+/** Play a hangar log again; null when it is not a finished battle the rules allow. */
+export function replayHangar(s: ColonyState, seed: unknown, log: unknown): BattleState | null {
+  if (seed !== hangarSeed(s) || !Array.isArray(log) || log.length > MAX_LOG_ACTIONS) return null;
+  try {
+    if (JSON.stringify(log).length > MAX_LOG_BYTES) return null;
+    let state = createBattle(hangarSetup(s));
+    for (const action of log) {
+      const r = battleAction(state, action as Action);
+      if (!r.ok) return null;
+      state = r.state;
+    }
+    return state.outcome === 'ongoing' ? null : state;
+  } catch {
+    return null;
+  }
+}
+
+function reportBattle(
+  s: ColonyState,
+  a: Extract<ColonyAction, { type: 'reportOpeningBattle' }>,
+  events: ColonyEvent[],
+): OpeningOutcome {
+  const op = s.campaign.opening;
+  // Sent again after it was taken (or after the opening ended): nothing happens twice.
+  if (!op) {
+    return s.campaign.mode === 'story' ? { ok: true, events } : fail('colony.error.prologue_not_started');
+  }
+  const at = OPENING_STEPS.indexOf(op.step);
+  const of = OPENING_STEPS.indexOf(a.battle);
+  if (of < 0 || (a.battle as string) === 'slip') return fail('colony.error.prologue_wrong_step');
+  if (at > of) return { ok: true, events };
+  if (at < of) return fail('colony.error.prologue_wrong_step');
+  if (a.battle === 'hangar') {
+    const state = replayHangar(s, a.seed, a.log);
+    if (!state) return fail('colony.error.prologue_bad_result');
+    const down = state.units
+      .filter((u) => u.team === 'player' && u.status !== 'active')
+      .map((u) => u.id);
+    leaveHangarDeck(s, op, down, state.outcome === 'victory' ? 'held' : 'relieved', events);
+    return { ok: true, events };
+  }
+  if (a.seed !== openingSeed(s, a.battle) || !Array.isArray(a.log) || a.log.length > MAX_ORDERS) {
+    return fail('colony.error.prologue_bad_result');
+  }
+  const replay = replayShipBattle(openingBattleSetup(s, a.battle), a.seed, a.log);
+  if (!replay.ok) return fail('colony.error.prologue_bad_result');
+  afterShip(s, op, replay.state);
+  return { ok: true, events };
+}
+
+// ---- the slip ------------------------------------------------------------------------------------------------------
+
+/** Complete every build at once: the slip's Reactor is ready when it is placed (nothing runs on the clock). */
 function finishConstructions(s: ColonyState): void {
   const freed: string[] = [];
   for (const room of [...s.rooms]) {
@@ -112,112 +264,100 @@ function finishConstructions(s: ColonyState): void {
   }
 }
 
-/** The Marines of the live-fire range join the roster (the three best fighters, classes by seat). */
-function enlistSquad(s: ColonyState, ids: readonly string[]): void {
-  ids.forEach((id, i) => {
-    const classId = LIVE_FIRE_CLASSES[i] ?? 'rifleman';
-    performMission(s, { type: 'enlist', colonistId: id, classId });
-  });
+/** Is this the Reactor the ship was fitted with (the first start room, untouched)? */
+function isStartingReactor(r: ColonyState['rooms'][number]): boolean {
+  const start = START_ROOMS.find((x) => x[0] === 'reactor');
+  return (
+    start !== undefined && r.layer === start[1] && r.x === start[2] && r.cells === start[3] && r.tier === 1
+  );
 }
 
-/** Leave the trials' range for the Fall: the Marines are enlisted, nobody is hurt. */
-function endLiveFire(s: ColonyState, op: OpeningState, how: string): void {
-  s.campaign.choices.live_fire = how;
-  enlistSquad(s, op.squad ?? []);
-  op.step = 'fall';
-  op.engagement = newEngagement('fall');
+/** Hale serves aboard as the Marines' sergeant until she flies in K-03. */
+function ensureHale(s: ColonyState): void {
+  if (!s.colonists.some((c) => c.named === HALE)) s.colonists.push(newHale(s));
 }
 
-/** A finished engagement hands over to the next step. */
-function nextAfterEngagement(
-  s: ColonyState,
-  op: OpeningState,
-  real: number,
-  events: ColonyEvent[],
-) {
-  const e = op.engagement;
-  if (!e) return;
-  if (e.id === 'exercise') {
-    s.campaign.choices.exercise_grade = String(e.grade ?? 2);
-    op.step = 'live_fire';
-    op.squad = liveFireSquad(s);
-    delete op.engagement;
-  } else if (e.id === 'fall') {
-    op.step = 'ambush';
-    op.engagement = newEngagement('ambush');
-  } else {
-    finishOpening(s, real, events); // an ambush with no rooms to strike
-  }
-}
-
-/** The drill fire the trials start in Quarters. Returns false when there is nothing to burn. */
-function startDrill(s: ColonyState, op: OpeningState, events: ColonyEvent[]): boolean {
+/** The weld line bursts in Quarters, and Hale is first through the hatch. */
+function startFire(s: ColonyState, op: OpeningState, events: ColonyEvent[]): boolean {
   const room = s.rooms.find((r) => r.type === 'quarters' && !r.construction && !isWrecked(r));
   if (!room) return false;
-  const fire = startIncident(s, 'fire', room, 'drill', openingNow(s, op), events);
-  fire.contained = true;
+  const now = openingNow(s, op);
+  startIncident(s, 'fire', room, 'drill', now, events).contained = true;
+  const hale = s.colonists.find((c) => c.named === HALE);
+  if (hale && hale.roomId !== room.id && canRespond(s, hale.id, now)) {
+    sendTo(s, room, [hale.id], true, now, events);
+  }
   return true;
 }
 
-/** Move the rooms trial along: each stage is a goal read from the state. */
-function progressRooms(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
-  for (let guard = 0; guard < 8; guard++) {
-    if (op.stage === 0) {
-      const hydro = s.rooms.find((r) => r.type === 'hydroponics' && !r.construction);
-      const places = hydro ? slotsOf(getRoomDef('hydroponics'), hydro.cells) : 0;
-      const crew = hydro
-        ? s.colonists.filter((c) => c.roomId === hydro.id && !c.building).length
-        : 0;
-      if (!hydro || crew < places) return;
-      // The yard cuts shore power: the Reactor the ship was fitted with goes dark, and a new one must be built.
-      // Only the starting one (a colony that was already played may have upgraded or extra reactors).
-      for (const r of s.rooms.filter((x) => x.type === 'reactor' && isStartingReactor(s, x))) {
-        for (const c of s.colonists) if (c.roomId === r.id) c.roomId = null;
-        s.rooms.splice(s.rooms.indexOf(r), 1);
-      }
-      op.stage = 1;
-    } else if (op.stage === 1) {
-      if (!s.rooms.some((r) => r.type === 'reactor' && !r.construction)) return;
-      op.stage = 2;
-      if (!startDrill(s, op, events)) op.stage = 3;
-    } else if (op.stage === 2) {
-      if (s.vault.incidents.some((i) => i.source === 'drill')) return;
-      op.stage = 3;
-    } else {
-      op.step = 'exercise';
-      op.engagement = newEngagement('exercise');
-      return;
-    }
-  }
+/** The crew the player has brought to the fire (Hale can hold it, but cannot put it out alone). */
+export function fireHands(s: ColonyState): number {
+  const fire = s.vault.incidents.find((i) => i.source === 'drill');
+  if (!fire) return 0;
+  const hale = s.colonists.find((c) => c.named === HALE);
+  return (
+    s.vault.responders.filter((r) => r.roomId === fire.roomId && r.id !== hale?.id).length +
+    s.colonists.filter((c) => c.roomId === fire.roomId && !c.building && c !== hale).length
+  );
 }
 
-/**
- * After the three lances: once the crew have chosen a room (or the Bridge has), let the prologue's own minutes run until the
- * struck rooms are settled (the others burn to Wrecked, the held one is put out), then start the story.
- */
-function settleAmbush(s: ColonyState, op: OpeningState, real: number, events: ColonyEvent[]): void {
+/** Move the slip along: each stage is a goal read from the state. */
+function progressSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
+  if (op.stage === 0) {
+    const hydro = s.rooms.find((r) => r.type === 'hydroponics' && !r.construction);
+    const places = hydro ? slotsOf(getRoomDef('hydroponics'), hydro.cells) : 0;
+    const crew = hydro ? s.colonists.filter((c) => c.roomId === hydro.id && !c.building).length : 0;
+    if (!hydro || crew < places) return;
+    // The dock's power drops: the shore-fed Reactor goes dark, and the ship's own must be built.
+    for (const r of s.rooms.filter((x) => x.type === 'reactor' && isStartingReactor(x))) {
+      for (const c of s.colonists) if (c.roomId === r.id) c.roomId = null;
+      s.rooms.splice(s.rooms.indexOf(r), 1);
+    }
+    op.stage = 1;
+  }
+  if (op.stage === 1) {
+    if (!s.rooms.some((r) => r.type === 'reactor' && !r.construction)) return;
+    op.stage = startFire(s, op, events) ? 2 : 3;
+  }
+  if (op.stage === 2 && !s.vault.incidents.some((i) => i.source === 'drill')) op.stage = 3;
+}
+
+// ---- the lances and the end ----------------------------------------------------------------------------------------
+
+/** Longest the settle loop waits out the struck rooms, in minutes of the sub-clock. */
+const SETTLE_MINUTES = 240;
+
+/** Once a room has been chosen, let the sub-clock run until the struck rooms are settled. */
+function settleLances(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
   for (let i = 0; i < SETTLE_MINUTES; i++) {
     if (!s.vault.incidents.some((x) => x.source === 'prologue')) break;
     answerMinute(s, op, events);
   }
-  finishOpening(s, real, events);
+  s.vault.responders = [];
+  op.step = 'orbit';
 }
 
-/** Run whatever the state has reached since the last action: build completions, trial goals and the ambush's end. */
-export function progressOpening(s: ColonyState, real: number, events: ColonyEvent[]): void {
+/** Run whatever the state has reached since the last action. */
+export function progressOpening(s: ColonyState, events: ColonyEvent[]): void {
   const op = s.campaign.opening;
   if (!op) return;
   finishConstructions(s);
-  if (op.step === 'rooms') progressRooms(s, op, events);
+  if (op.step === 'slip') progressSlip(s, op, events);
   const p = s.vault.prologue;
-  if (op.step === 'ambush' && op.engagement?.last && p && p.saved !== null) {
-    settleAmbush(s, op, real, events);
+  if (op.step === 'lances' && (!p || p.roomIds.length === 0 || p.saved !== null)) {
+    settleLances(s, op, events);
   }
 }
 
-// ---- the end: the clock starts ---------------------------------------------------------------------------------------
+function bridgeChooses(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
+  const p = s.vault.prologue;
+  const id = p?.roomIds.find((x) => s.rooms.some((r) => r.id === x && !isWrecked(r)));
+  if (p && p.saved === null && id !== undefined) {
+    chooseProloguePlace(s, id, openingNow(s, op), events);
+  }
+}
 
-/** The story begins (M4j: where `beginStory` used to be). */
+/** The story begins. */
 function startStory(s: ColonyState, now: number, events: ColonyEvent[]): void {
   const c = s.campaign;
   events.push({ type: 'story', minute: now, what: 'begun' });
@@ -236,14 +376,13 @@ function startStory(s: ColonyState, now: number, events: ColonyEvent[]): void {
   endPrologue(s, now, events);
 }
 
-/** The ambush is over: the colony's clock starts at `real`, with what the prologue left. */
+/** First orbit: the colony's clock starts at `real`, with what the opening left. */
 function finishOpening(s: ColonyState, real: number, events: ColonyEvent[]): void {
   const op = s.campaign.opening;
   if (!op) return;
   const end = openingNow(s, op);
-  clearEngagementIncidents(s, end);
   const delta = real - end;
-  // Whatever the prologue stamped on its own sub-clock moves onto the colony's: the injured keep their time left.
+  // Whatever was stamped on the sub-clock moves onto the colony's: the injured keep their time left.
   for (const c of s.colonists) {
     if (c.injuredUntil === undefined) continue;
     if (c.injuredUntil > end) c.injuredUntil += delta;
@@ -254,7 +393,6 @@ function finishOpening(s: ColonyState, real: number, events: ColonyEvent[]): voi
     if (k.heardAt !== null) k.heardAt = real;
     if (k.locatedAt !== null) k.locatedAt = real;
   }
-  // Incidents that outlived the settle loop keep their age on the colony's clock.
   for (const i of s.vault.incidents) {
     i.startedAt += delta;
     if (i.fought !== undefined) i.fought += delta;
@@ -267,10 +405,58 @@ function finishOpening(s: ColonyState, real: number, events: ColonyEvent[]): voi
   if (s.vault.prologue) s.vault.prologue.startedAt = real;
   s.minute = real;
   s.lastCryoDay = Math.floor(real / 1440);
-  s.aegis.lastSeen = real; // the player is here (the sub-clock stamped it ahead of the real minute)
+  s.aegis.lastSeen = real;
   delete s.campaign.opening;
   startStory(s, real, events);
   autoAssignColonists(s); // the crew take their posts as the clock starts
+}
+
+// ---- skip ----------------------------------------------------------------------------------------------------------
+
+/** The slip's work done for the player: a Reactor, Hydroponics crewed, no fire. */
+function skipSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
+  for (const i of [...s.vault.incidents]) {
+    if (i.source === 'drill') s.vault.incidents.splice(s.vault.incidents.indexOf(i), 1);
+  }
+  s.vault.responders = [];
+  if (!s.rooms.some((r) => r.type === 'reactor')) {
+    const [, layer, x, cells] = START_ROOMS.find((r) => r[0] === 'reactor') as (typeof START_ROOMS)[number];
+    const free = (at: number): boolean =>
+      !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x);
+    const at = free(x) ? x : [...Array(GRID_WIDTH).keys()].find(free);
+    if (at !== undefined) {
+      s.rooms.push({ id: `r${s.nextId++}`, type: 'reactor', tier: 1, layer, x: at, cells, tray: 0, powered: true });
+    }
+  }
+  const hydro = s.rooms.find((r) => r.type === 'hydroponics');
+  if (hydro) {
+    const n = slotsOf(getRoomDef('hydroponics'), hydro.cells);
+    const have = s.colonists.filter((c) => c.roomId === hydro.id).length;
+    const spare = pickIdle(s, Math.min(MAX_RESPONDERS, Math.max(0, n - have)), 'agriculture', openingNow(s, op));
+    for (const c of spare) c.roomId = hydro.id;
+  }
+  autoAssignColonists(s);
+  op.step = 'escape';
+  op.stage = 3;
+  void events;
+}
+
+/** The plain captain's results, step by step, until `to`. */
+function skip(s: ColonyState, to: OpeningStep, events: ColonyEvent[]): void {
+  const op = s.campaign.opening as OpeningState;
+  const target = OPENING_STEPS.indexOf(to);
+  while (OPENING_STEPS.indexOf(op.step) < target) {
+    if (op.step === 'slip') skipSlip(s, op, events);
+    else if (op.step === 'escape' || op.step === 'eden') {
+      ensureHale(s);
+      const auto = autoShipBattle(openingBattleSetup(s, op.step), openingSeed(s, op.step));
+      afterShip(s, op, auto.state);
+    } else if (op.step === 'hangar') leaveHangarDeck(s, op, [], 'skipped', events);
+    else {
+      bridgeChooses(s, op, events);
+      settleLances(s, op, events);
+    }
+  }
 }
 
 // ---- the actions ---------------------------------------------------------------------------------------------------
@@ -278,115 +464,61 @@ function finishOpening(s: ColonyState, real: number, events: ColonyEvent[]): voi
 function beginPrologue(s: ColonyState): OpeningOutcome {
   const c = s.campaign;
   if (c.mode !== 'unstarted' || c.opening) return fail('colony.error.story_started');
-  const op: OpeningState = { step: 'rooms', stage: 0, t: 0 };
-  c.opening = op;
-  // The Cradle's trial begins with Hydroponics empty: the first lesson is dragging a crew in.
+  c.opening = { step: 'slip', stage: 0, t: 0 };
+  // The first lesson is dragging a crew into an empty Hydroponics.
   const hydro = s.rooms.find((r) => r.type === 'hydroponics');
   if (hydro) for (const col of s.colonists) if (col.roomId === hydro.id) col.roomId = null;
+  ensureHale(s);
   const events: ColonyEvent[] = [];
-  progressOpening(s, s.minute, events);
+  progressOpening(s, events);
   return { ok: true, events };
 }
-
-/** One exchange of an engagement (the Dawnbreaker's target is the contact's index), or one minute of the rooms trial's drill. */
-function engage(
-  s: ColonyState,
-  a: Extract<ColonyAction, { type: 'engage' }>,
-  real: number,
-): OpeningOutcome {
-  const op = s.campaign.opening;
-  if (!op) return fail('colony.error.prologue_not_started');
-  const events: ColonyEvent[] = [];
-  if (op.step === 'rooms') {
-    if (op.stage !== 2) return fail('colony.error.prologue_wrong_step');
-    if (a.card !== undefined) return fail('colony.error.prologue_bad_card');
-    // The drill's fire is answered by the crew in the room: the Bridge sends two if the player has sent nobody.
-    const fire = s.vault.incidents.find((i) => i.source === 'drill');
-    const room = fire ? s.rooms.find((r) => r.id === fire.roomId) : undefined;
-    if (room && !s.vault.responders.some((r) => r.roomId === room.id)) {
-      const pick = pickIdle(s, DRILL_RESPONDERS, 'engineering', openingNow(s, op));
-      sendTo(
-        s,
-        room,
-        pick.map((c) => c.id),
-        true,
-        openingNow(s, op),
-        events,
-      );
-    }
-    answerMinute(s, op, events);
-    progressOpening(s, real, events);
-    return { ok: true, events };
-  }
-  if (op.step === 'live_fire' || !op.engagement) return fail('colony.error.prologue_wrong_step');
-  if (a.card !== undefined && !['dawnbreaker', 'brace', 'kindlings'].includes(a.card)) {
-    return fail('colony.error.prologue_bad_card');
-  }
-  const r = playExchange(s, op, a.card, a.target, events);
-  if ('error' in r) return fail(r.error);
-  if (r.ended) nextAfterEngagement(s, op, real, events);
-  if (s.campaign.opening) progressOpening(s, real, events);
-  return { ok: true, events };
-}
-
-function playLiveFire(
-  s: ColonyState,
-  a: Extract<ColonyAction, { type: 'playLiveFire' }>,
-  real: number,
-): OpeningOutcome {
-  const op = s.campaign.opening;
-  if (!op) return fail('colony.error.prologue_not_started');
-  if (op.step !== 'live_fire') return fail('colony.error.prologue_wrong_step');
-  if (a.mode !== 'auto' && a.mode !== 'skip') return fail('colony.error.prologue_bad_card');
-  endLiveFire(s, op, a.mode === 'auto' ? 'auto' : 'skipped');
-  const events: ColonyEvent[] = [];
-  progressOpening(s, real, events);
-  return { ok: true, events };
-}
-
-/** A hand-played range result: the range is cleared or the Marines tagged out, and either way nobody is hurt. */
-function reportRange(
-  s: ColonyState,
-  a: Extract<ColonyAction, { type: 'reportBattle' }>,
-  real: number,
-): OpeningOutcome {
-  const op = s.campaign.opening;
-  if (!op || op.step !== 'live_fire') return fail('colony.error.prologue_wrong_step');
-  const r = a.result;
-  const squad = op.squad ?? [];
-  if (
-    a.missionId !== 'live_fire' ||
-    !r ||
-    r.battleSeed !== liveFireSeed(s) ||
-    !Array.isArray(r.soldiers) ||
-    r.soldiers.some((x) => !squad.includes(x.id))
-  ) {
-    return fail('colony.error.prologue_bad_result');
-  }
-  const out = liveFireOutcome(r);
-  endLiveFire(s, op, out.cleared ? 'cleared' : 'tagged');
-  const events: ColonyEvent[] = [];
-  progressOpening(s, real, events);
-  return { ok: true, events };
-}
-
-/** Is this a hand-played range report (a `reportBattle` naming the range)? */
-export const isRangeReport = (
-  a: ColonyAction,
-): a is Extract<ColonyAction, { type: 'reportBattle' }> =>
-  a.type === 'reportBattle' && a.missionId === 'live_fire';
 
 export function performOpening(s: ColonyState, a: ColonyAction, real: number): OpeningOutcome {
+  const events: ColonyEvent[] = [];
+  if (a.type === 'beginPrologue') return beginPrologue(s);
+  if (a.type === 'reportOpeningBattle') {
+    const r = reportBattle(s, a, events);
+    if ('ok' in r) progressOpening(s, events);
+    return r;
+  }
+  const op = s.campaign.opening;
+  if (!op) return fail('colony.error.prologue_not_started');
   switch (a.type) {
-    case 'beginPrologue':
-      return beginPrologue(s);
-    case 'engage':
-      return engage(s, a, real);
-    case 'playLiveFire':
-      return playLiveFire(s, a, real);
-    case 'reportBattle':
-      return reportRange(s, a, real);
+    case 'openingTick': {
+      if (op.step === 'slip' && op.stage === 2) {
+        if (fireHands(s) > 0) answerMinute(s, op, events);
+      } else if (op.step === 'lances') answerMinute(s, op, events);
+      else return fail('colony.error.prologue_wrong_step');
+      break;
+    }
+    case 'letBridgeChoose':
+      if (op.step !== 'lances') return fail('colony.error.prologue_wrong_step');
+      bridgeChooses(s, op, events);
+      break;
+    case 'continueOpening':
+      if (op.step === 'orbit') {
+        finishOpening(s, real, events);
+        return { ok: true, events };
+      }
+      if (op.step !== 'slip' || op.stage !== 3) return fail('colony.error.prologue_wrong_step');
+      op.step = 'escape';
+      break;
+    case 'leaveHangar':
+      if (op.step !== 'hangar') return fail('colony.error.prologue_wrong_step');
+      leaveHangarDeck(s, op, [], 'auto', events);
+      break;
+    case 'skipOpening': {
+      const to = a.to ?? 'orbit';
+      if (!OPENING_STEPS.includes(to) || OPENING_STEPS.indexOf(to) < OPENING_STEPS.indexOf(op.step)) {
+        return fail('colony.error.prologue_wrong_step');
+      }
+      skip(s, to, events);
+      break;
+    }
     default:
       return fail('colony.error.unknown_action');
   }
+  progressOpening(s, events);
+  return { ok: true, events };
 }

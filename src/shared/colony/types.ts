@@ -856,47 +856,17 @@ export interface HoldState {
   attempts: number;
 }
 
-/** The prologue's steps, in order (M4j): the Steadfast trials, the Fall and the Eden ambush. */
-export type OpeningStep = 'rooms' | 'exercise' | 'live_fire' | 'fall' | 'ambush';
-export type EngagementId = 'exercise' | 'fall' | 'ambush';
-export type EngagementCard = 'dawnbreaker' | 'brace' | 'kindlings';
+/** The opening's steps, in order (M4k part 3): The Last Burn. */
+export type OpeningStep = 'slip' | 'escape' | 'eden' | 'hangar' | 'lances' | 'orbit';
+export type OpeningBattle = 'escape' | 'eden' | 'hangar';
 
-/** A ship engagement in progress (M4j): scripted, paced by the player, impossible to lose. */
-export interface EngagementState {
-  id: EngagementId;
-  /** Exchanges played so far (an exchange is an order, a volley and an answer). */
-  exchange: number;
-  /** The Dawnbreaker's charge (fires at `DAWNBREAKER_FIRES_AT`). */
-  charge: number;
-  /** Brace was played: the next volley's incidents start at half strength. */
-  brace: boolean;
-  /** Hull pips left on each contact (the script's order). */
-  hull: number[];
-  /** The Dawnbreaker's shots so far. */
-  shots: number;
-  /** The Kindlings are launched and screening the ship; `wing` is how many of the sixteen still fly. */
-  launched: boolean;
-  wing: number;
-  /** The Fall: the jump drive's spool. */
-  spool: number;
-  /** Exchanges in which the Reactor was online by the end of the answer (the Fall's spool bonus). */
-  online: number;
-  /** The ambush's last volley (the three lances) has struck: the crew choose the room they hold. */
-  last: boolean;
-  /** The fleet exercise's grade (0 best), set when it ends. */
-  grade?: number;
-}
-
-/** Where the prologue stands (M4j). Present from the first step until the ambush ends. */
+/** Where the opening stands. Present from the first step until chapter 1 begins. */
 export interface OpeningState {
   step: OpeningStep;
-  /** The Steadfast rooms trial: 0 crew Hydroponics, 1 build a Reactor, 2 put out the drill fire. */
+  /** The slip: 0 crew Hydroponics, 1 build a Reactor, 2 put out the fire, 3 the news. */
   stage: number;
-  /** Minutes the prologue's own sub-clock has run (the colony's minute stays where it was). */
+  /** Minutes the opening's own sub-clock has run (the colony's minute stays where it was). */
   t: number;
-  engagement?: EngagementState;
-  /** The live-fire squad's colonist ids (set when the step begins). */
-  squad?: string[];
 }
 
 /** The Act I campaign (M3e part 2): the story's state, derived goals aside. Pure data; the rules are in shared/campaign. */
@@ -986,9 +956,7 @@ export type IncidentSource =
   | 'prologue'
   | 'boarding'
   /** The prologue's trials (M4j): a drill fire that burns nothing and hurts nobody. */
-  | 'drill'
-  /** A volley of a prologue ship engagement (M4j): an ordinary incident that never costs integrity. */
-  | 'engagement';
+  | 'drill';
 
 /** A crew member sent to answer the incidents in a room, and the room they left (null: they were idle). */
 export interface Responder {
@@ -1275,12 +1243,20 @@ export type ColonyAction =
   | { type: 'repairRoom'; roomId: string; builderId?: string }
   /** Finish a room's cycle at once, at the risk of an incident. */
   | { type: 'overclock'; roomId: string }
-  /** Begin the prologue on a new colony: the Steadfast trials (M4j). The story proper begins when the Eden ambush ends. */
+  /** Begin the opening on a new colony. The story proper begins when it ends. */
   | { type: 'beginPrologue' }
-  /** One exchange of a ship engagement, or one minute of the rooms trial's drill: play an order card (or none) (M4j). */
-  | { type: 'engage'; card?: EngagementCard; target?: number }
-  /** Live fire (M4j): leave the range to Auto-resolve or skip it. A hand-played result goes through `reportBattle`. */
-  | { type: 'playLiveFire'; mode: 'auto' | 'skip' }
+  /** One minute of the opening's sub-clock: crew at a fire or a lance strike work on it. */
+  | { type: 'openingTick' }
+  /** Leave the lances to the Bridge. */
+  | { type: 'letBridgeChoose' }
+  /** Turn past the news at Steadfast, or the first orbit. */
+  | { type: 'continueOpening' }
+  /** A battle of the opening, as its seed and log: the rules replay it (orders for a ship, actions for the hangar). */
+  | { type: 'reportOpeningBattle'; battle: OpeningBattle; seed: number; log: unknown[] }
+  /** Leave the hangar to the Marines. */
+  | { type: 'leaveHangar' }
+  /** Play the rest of the opening by the plain captain's results, up to `to` (absent: first orbit). */
+  | { type: 'skipOpening'; to?: OpeningStep }
   /** Answer the waiting story event with one of its choices. */
   | { type: 'answerEvent'; eventId: string; choice: number }
   /** The irreversible wake choice of chapter 4: the 50 you need or the 50 who volunteered. */
@@ -2004,9 +1980,6 @@ export type ColonyErrorKey =
   | 'colony.error.kindling_at_stick'
   | 'colony.error.prologue_not_started'
   | 'colony.error.prologue_wrong_step'
-  | 'colony.error.prologue_bad_card'
-  | 'colony.error.prologue_no_charge'
-  | 'colony.error.prologue_final'
   | 'colony.error.prologue_bad_result'
   | 'colony.error.signal_locked'
   | 'colony.error.doctrine_no_use'

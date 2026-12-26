@@ -55,6 +55,14 @@ export interface ShipBattleSetup {
   hullMax: number;
   /** Kindling craft aboard. */
   wing: number;
+  /** A story's forced end to the wing: see `EDEN_COLLAPSE`. */
+  collapse?: WingCollapse;
+}
+
+export interface WingCollapse {
+  every: number;
+  hullPercent: number;
+  byTick: number;
 }
 
 export type Hazard = 'fire' | 'breach' | 'boarders';
@@ -161,6 +169,7 @@ export interface ShipBattleState {
   wingAt: number | null;
   /** Wear on the craft that will be lost next (the scripted fight). */
   wingWear: number;
+  collapse?: WingCollapse;
   dawnShots: number;
   lancesAt: number | null;
   lanceRooms: string[];

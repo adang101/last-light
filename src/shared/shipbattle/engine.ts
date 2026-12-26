@@ -189,6 +189,7 @@ export function createShipBattle(setup: ShipBattleSetup, seed: number): ShipBatt
     wingAt: null,
     wingWear: 0,
     dawnShots: 0,
+    ...(setup.collapse ? { collapse: { ...setup.collapse } } : {}),
     lancesAt: null,
     lanceRooms: [],
     enemy: {
@@ -654,6 +655,14 @@ function wingAndScript(s: ShipBattleState): void {
     }
   }
   if (!script) return;
+  const c = s.collapse;
+  if (c && s.wingAt !== null && s.wing > floor && s.tick % c.every === 0) {
+    const low = s.enemy.hull * 100 <= def.hull * c.hullPercent;
+    if (s.dawnShots > 0 || low || s.tick >= c.byTick) {
+      s.wing--;
+      s.events.push({ type: 'craft_lost', craft: s.wing });
+    }
+  }
   // The fixed end. A ship with no wing to lose comes to it in the same time.
   const late = s.tick >= script.breakBy;
   const unwinged =

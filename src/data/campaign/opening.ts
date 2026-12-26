@@ -1,0 +1,15 @@
+/** Numbers of the opening, The Last Burn (bible: M4k part 3). */
+import type { ClassId } from '../../shared/types';
+
+/** The three Marines of the hangar deck, in spawn order: two riflemen and a heavy. */
+export const HANGAR_CLASSES: readonly ClassId[] = ['rifleman', 'rifleman', 'heavy'];
+
+/** What a battle may leave on the ship: no room below this (0 to 100), and no more than this many hurt. */
+export const OPENING_ROOM_FLOOR = 70;
+export const OPENING_MAX_INJURED = 3;
+
+/**
+ * Over Eden the wing breaks when the Dawnbreaker has fired, the Vigil is this far down (percent of hull), or at this
+ * tick, whichever is first; from then on a craft falls every `every` ticks.
+ */
+export const EDEN_COLLAPSE = { every: 12, hullPercent: 50, byTick: 1800 } as const;

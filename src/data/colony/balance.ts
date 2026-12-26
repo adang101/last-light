@@ -25,7 +25,7 @@ import type { RoomTypeId, Stock } from '../../shared/colony/types';
  * v12 (M4g): Act II's story (`campaign.act2`, its sites and the convoy). A story colony already in Act II gets it on
  * load, at chapter 5.
  */
-export const COLONY_VERSION = 13;
+export const COLONY_VERSION = 14;
 
 /** The rooms Act II opens for building besides the ground war's (M4f): their `RoomDef.gate`s. */
 export const EDEN_ACT_TWO_ROOMS: readonly string[] = ['rec_deck', 'precursor_vault_room'];
