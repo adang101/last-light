@@ -54,8 +54,8 @@ import {
 import { toCanvas } from '../pixel/canvas';
 import { MOUNT, mountPicture } from '../pixel/ember/mount';
 import { hullBayRect, type HullBayId } from './hullBays';
-import { WORLD_W, roomArtRect, roomRect } from './layout';
-import { deckY, mountX } from './shipHull';
+import { roomArtRect, roomRect } from './layout';
+import { deckY, HULL_IW, mountX } from './shipHull';
 import { boardersInRoom, hasChapel } from '../../shared/vault';
 import {
   medbayBedAssignments,
@@ -153,7 +153,7 @@ export function planDefenseFx(state: ColonyState): FxItem[] {
         id: `${room.id}:skiff`,
         layer: 'sky',
         x: roomCentre(room) - SKIFF_ANCHOR.x,
-        y: deckY(roomCentre(room), state.layersOpen) - SKIFF_ANCHOR.y,
+        y: deckY(roomCentre(room)) - SKIFF_ANCHOR.y,
         w: SKIFF_W,
         h: SKIFF_H,
         keys: Array.from({ length: SKIFF_FRAMES }, (_, i) => colonyKeys.skiff(i)),
@@ -194,18 +194,18 @@ export function planHullFx(state: ColonyState): FxItem[] {
   const { cryo_bay: cryo, shuttle_bay: bay } = state.military.hull;
   const place = (id: HullBayId) => ({
     layer: 'hull' as const,
-    ...hullBayRect(id, state.layersOpen),
+    ...hullBayRect(id),
     phase: 0,
   });
   return [
     // a turret over every standing Point Defense room: this is what the flak climbs from
     ...pointDefense(state).map((r) => {
-      const x = mountX(roomCentre(r), state.layersOpen);
+      const x = mountX(roomCentre(r));
       return {
         id: `${r.id}:mount`,
         layer: 'hull' as const,
         x: x - MOUNT.ax,
-        y: deckY(x, state.layersOpen) - MOUNT.ay,
+        y: deckY(x) - MOUNT.ay,
         w: MOUNT.w,
         h: MOUNT.h,
         keys: [MOUNT_KEY],
@@ -471,8 +471,8 @@ export class IncidentFx {
     const frame = vigilOverhead(state) ? vigilFrame(state) : -1;
     this.vigil.setVisible(frame >= 0);
     this.vigilState = frame < 0 ? 0 : (frame as 0 | 1);
-    const x = WORLD_W * 0.62;
-    this.vigil.setPosition(x, 40);
+    // in the open sky over her forward guns: neither the citadel nor a bay stands before it
+    this.vigil.setPosition(HULL_IW - 50, 26);
     this.paintVigil(0);
   }
 
@@ -684,8 +684,8 @@ export class IncidentFx {
   playFlak(state: ColonyState, time: number, stopped: boolean): void {
     const guns = pointDefense(state);
     const at = (r: Room): { x: number; y: number } => {
-      const x = mountX(roomCentre(r), state.layersOpen);
-      return { x: x + 10, y: deckY(x, state.layersOpen) - 10 };
+      const x = mountX(roomCentre(r));
+      return { x: x + 10, y: deckY(x) - 10 };
     };
     if (guns.length === 0) return;
     const add = (

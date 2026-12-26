@@ -1,32 +1,36 @@
 /**
- * The Ember seen from the side with her decks open (bible: "The Ember (redesign, M4j)", "In section"): the shape of the
- * hull round a block of rooms `iw` x `ih`, for any number of columns and decks, bow to the right. One shape serves the
- * ship battles and the everyday view. Everything here is geometry, in art px with the first deck's top left corner
- * (the lift's edge) at 0, 0; `cutaway.ts` paints it.
+ * The Ember seen from the side with her decks open (bible: "The Ember (redesign, M4j)", "In section"; the owner's choice of
+ * shape, C): the hull round a block of rooms `iw` x `ih`, for any number of columns and decks, bow to the right. One
+ * shape serves the ship battles, the everyday view and her side view. Everything here is geometry, in art px with
+ * the first deck's top left corner (the lift's edge) at 0, 0; `cutaway.ts` paints it.
  *
- * The rooms are a rectangle and stay one, so what is round them carries the ship: an engine block that overtops them
- * at both ends, a dorsal line that steps down in three terraces, a tower on the highest of them, and a bow that
- * starts as deep as the rooms and closes from above and below to the two jaws.
+ * She is one long body of even depth: three armour belts with trenches between, an engine block hardly taller than they are, a
+ * low citadel of three steps, and a prow that comes down in steps to the Dawnbreaker's own housing. The rooms lie
+ * wholly inside the body, so she is the same ship whether a deck is sealed or open.
+ *
+ * Places are given in shares: `X(f)` along her (0 the stern, `HOLE0`..`HOLE1` the rooms, 1 the muzzle's housing) and `Y(f)`
+ * down her side (0 her back, 1 the foot of the lowest belt).
  */
 import type { Pt } from '../shipbattle/sculpt';
 
-/** The share each part takes; the sheet of silhouettes tries others. */
+/** What the owner may want longer, deeper or higher. */
 export interface Proportions {
-  /** The bow's length over the rooms' width, and at least so many times their height. */
-  bow: number;
-  bowDepth: number;
-  /** The engine block: its width over the rooms' height, and how far it stands over the hull. */
-  block: number;
-  over: number;
-  /** The tower's height over its foot on the first terrace, for two decks. */
-  tower: number;
+  /** The engine block's length: so much, and so much of her depth. */
+  aft: readonly [number, number];
+  /** Her length forward of the rooms, the same way. */
+  fore: readonly [number, number];
+  /** Armour over and under the rooms: so much, and so much of their height. */
+  over: readonly [number, number];
+  under: readonly [number, number];
+  /** The citadel's height. */
+  citadel: number;
 }
 export const PROPORTIONS: Proportions = {
-  bow: 0.7,
-  bowDepth: 1.3,
-  block: 0.46,
-  over: 0.21,
-  tower: 186,
+  aft: [120, 0.65],
+  fore: [320, 1.8],
+  over: [66, 0.05],
+  under: [50, 0.045],
+  citadel: 50,
 };
 
 export interface Bell {
@@ -35,43 +39,55 @@ export interface Bell {
   /** Half the mouth. */
   r: number;
 }
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Where the rooms begin and end along her, in shares. */
+export const HOLE0 = 0.178;
+export const HOLE1 = 0.51;
+/** The belts' edges down her side, in shares: upper belt, trench, middle belt, trench, lower belt. */
+export const BELT = { a0: 0, a1: 0.34, b0: 0.41, b1: 0.67, c0: 0.73, c1: 1 } as const;
+/** The lowest edge of the keel's armour and of the cryo keel. */
+export const KEEL = { armour: 1.08, foot: 1.17 } as const;
+/** The citadel, in shares of her length. */
+export const CITADEL = { x0: 0.25, x1: 0.43 } as const;
 
 export interface HullShape {
   iw: number;
-  /** The height of all the decks, and of those that are open. */
   ih: number;
-  live: number;
   /** How large the parts are drawn. */
   k: number;
-  /** The hole over the sealed decks, or null: whoever shows her draws the wrecked bays behind it. */
-  wreck: Pt[] | null;
+  /** The armoured lip round the rooms, px. */
+  lip: number;
   /** Everything the ship covers, art px round the rooms' corner. */
   x0: number;
   y0: number;
   x1: number;
   y1: number;
-  /** Heights of the terraces over the rooms, and where each ends. */
-  terraces: readonly { x: number; y: number }[];
-  /** The top deck's edge at any x between the tower's foot and the prow. */
+  X: (f: number) => number;
+  Y: (f: number) => number;
+  /** Her upper edge at any x: her back, the citadel's steps, the prow's. */
   dorsal: (x: number) => number;
-  /** The belly's edge (the keel apart). */
+  /** Her lower edge, the keel with it. */
   belly: (x: number) => number;
-  hull: Pt[];
-  upperJaw: Pt[];
-  lowerJaw: Pt[];
-  gallery: Pt[];
-  keel: Pt[];
-  block: Pt[];
-  collar: Pt[];
-  fins: Pt[][];
-  pods: Pt[][];
-  decks: Pt[][];
-  /** x and top of the crown's masts. */
+  /** Her depth, back to lowest belt. */
+  depth: number;
+  /** The citadel's steps, from the lowest: x from, x to, foot and top. */
+  steps: readonly { a: number; b: number; y0: number; y1: number }[];
   masts: readonly { x: number; y0: number; y1: number }[];
-  bells: Bell[];
-  podBells: Bell[];
-  /** The gap between the jaws: from the throat to the lower jaw's tip. */
-  gap: { x0: number; x1: number; y0: number; y1: number };
+  bells: readonly Bell[];
+  /** The two deck guns that fight: their muzzles. */
+  guns: readonly { x: number; y: number }[];
+  /** The hatches of the missile battery. */
+  hatches: Rect;
+  /** The Kindlings' doors, the first the nearest to the rooms. */
+  doors: readonly Rect[];
+  /** The Dawnbreaker's slot in its housing, and the middle line of the barrel. */
+  slot: { x0: number; x1: number; y0: number; y1: number; y: number };
   tip: number;
 }
 
@@ -88,278 +104,146 @@ export function along(line: readonly Pt[], x: number): number {
   return (line[line.length - 1] as Pt)[1];
 }
 
-/** Up to three decks she grows as she is; past that the tower, the terraces and the overhangs hardly do, and the bow does. */
-const THREE = 496;
-const PITCH = 180;
-/** How large her parts are drawn, for a hull whose open decks are `live` px high. */
-export const hullScale = (live: number): number =>
-  0.55 + (0.45 * (Math.min(live, THREE) + Math.max(0, live - THREE) * 0.3)) / 316;
+/** How large her parts are drawn: a deeper ship is a bigger ship, not a nearer one, so they grow slower than she does. */
+export const hullScale = (ih: number): number => 1.5 + ((ih - 316) / 900) * 1.05;
+/** How large the deck guns are drawn. */
+export const gunScale = (k: number): number => 0.62 + 0.4 * k;
+/** A deck gun's reach: from the back of its turret to the muzzle, px at scale 1. */
+export const GUN = { len: 78, h: 17, axis: 9 } as const;
 
-/**
- * `total` is the height of all the decks; the `sealed` lowest of them lie in the belly, which runs in under them to a
- * narrow foot and closes over their ends.
- */
-export function hullShape(
-  iw: number,
-  total: number,
-  sealed = 0,
-  p: Proportions = PROPORTIONS,
-): HullShape {
-  const ih = total - sealed * PITCH;
-  // detail grows slower than the ship: a deeper ship is a bigger ship, not a nearer one
+const known = new Map<string, HullShape>();
+export function hullShape(iw: number, ih: number, p: Proportions = PROPORTIONS): HullShape {
+  const key = `${iw}.${ih}`;
+  const had = p === PROPORTIONS ? known.get(key) : undefined;
+  if (had) return had;
   const k = hullScale(ih);
-  const tall = Math.max(0, ih - THREE);
-  const sunk = total - ih;
-  const bow = R(Math.max(p.bow * iw, p.bowDepth * Math.min(ih, THREE) + 130) + tall * 1.9 + sunk * 0.5); // prettier-ignore
-  const tip = iw + bow;
-  const t1 = -R(98 * k);
-  const t2 = -R(66 * k);
-  const t3 = -R(38 * k);
-  const neck = -34;
-  // --- the dorsal line: three terraces, then the prow in two falling facets ---
-  const e1 = R(iw * 0.5);
-  const e2 = R(iw * 0.78);
-  const e3 = iw + R(bow * 0.05);
-  const yc = R(ih * 0.6);
-  const half = R(20 + 5 * k);
-  const jaw = R(18 + ih * 0.11);
-  const top: Pt[] = [
-    [neck, t1],
-    [e1, t1],
-    [e1 + (t2 - t1) * 1.4, t2],
-    [e2, t2],
-    [e2 + (t3 - t2) * 1.4, t3],
-    [e3, t3],
-    [iw + R(bow * 0.44), R(ih * 0.09)],
-    [iw + R(bow * 0.44) + R(12 * k), R(ih * 0.09) + R(12 * k)],
-    [tip - R(26 * k), yc - half - jaw],
-    [tip, yc - half - R(jaw * 0.45)],
+  const u = (v: number): number => Math.max(1, R(v * k));
+  const over = R(p.over[0] + p.over[1] * ih);
+  const under = R(p.under[0] + p.under[1] * ih);
+  const depth = ih + over + under;
+  const aft = R(p.aft[0] + p.aft[1] * depth);
+  const fore = R(p.fore[0] + p.fore[1] * depth);
+  const lip = R(14 + 5 * k);
+  const tip = iw + fore;
+  // the block ends where the lip begins
+  const knots: readonly Pt[] = [
+    [0, -aft],
+    [0.17, -lip - R(9 * k)],
+    [HOLE0, 0],
+    [HOLE1, iw],
+    [1, tip],
   ];
-  // --- the belly: flat under the stern, a step for the gallery, then rising in facets to the lower jaw ---
-  const b1 = ih + R(26 * k);
-  const b2 = ih + R(58 * k);
-  const lower = tip - R(bow * 0.07);
-  const throat = iw + R(bow * 0.56);
-  const under: Pt[] = [
-    [neck, b1],
-    [R(iw * 0.05), b1],
-    [R(iw * 0.05) + (b2 - b1), b2],
-    [iw - R(iw * 0.01), b2],
-    [iw + R(bow * 0.07), b1],
-    [iw + R(bow * 0.3), R(ih * 0.985)],
-    [iw + R(bow * 0.3) + R(16 * k), R(ih * 0.985) - R(16 * k)],
-    [throat + R(bow * 0.06), yc + half + jaw + R(6 * k)],
-    [lower - R(24 * k), yc + half + jaw - R(4 * k)],
-    [lower, yc + half + R(jaw * 0.35)],
-  ];
-  const gap = { x0: throat, x1: lower, y0: yc - half, y1: yc + half };
-  const hull: Pt[] = [
-    ...top,
-    [tip - R(6 * k), gap.y0],
-    [throat, gap.y0],
-    [throat, gap.y1],
-    [lower, gap.y1],
-    ...under.slice().reverse(),
-  ];
-  const cut = iw + R(bow * 0.36);
-  const upperJaw: Pt[] = [
-    [cut, along(top, cut)],
-    ...top.filter((q) => q[0] > cut),
-    [tip - R(6 * k), gap.y0],
-    [throat - R(30 * k), gap.y0],
-    [throat - R(44 * k), gap.y0 - R(14 * k)],
-    [cut, gap.y0 - R(14 * k)],
-  ];
-  const lowerJaw: Pt[] = [
-    [cut, gap.y1 + R(12 * k)],
-    [throat - R(40 * k), gap.y1 + R(12 * k)],
-    [throat - R(28 * k), gap.y1],
-    [lower, gap.y1],
-    ...under
-      .filter((q) => q[0] > cut)
-      .slice()
-      .reverse(),
-    [cut, along(under, cut)],
-  ];
-  const gallery: Pt[] = [
-    [R(iw * 0.05) - 2, b1 - R(8 * k)],
-    [iw + R(bow * 0.07), b1 - R(8 * k)],
-    [iw + R(bow * 0.07), b1],
-    [iw - R(iw * 0.01), b2],
-    [R(iw * 0.05) + (b2 - b1), b2],
-    [R(iw * 0.05) - 2, b1],
-  ];
-  // --- the cryo keel: a strongbox slung under the gallery, its ends cut at an angle ---
-  const k0 = R(iw * 0.19);
-  const k1 = R(iw * 0.8);
-  const kd = R(76 * k);
-  const box: Pt[] = [
-    [k0, b2],
-    [k1, b2],
-    [k1 - R(kd * 0.25), b2 + R(kd * 0.5)],
-    [k1 - R(kd * 0.8), b2 + kd],
-    [k0 + R(kd * 0.55), b2 + kd],
-    [k0 + R(kd * 0.1), b2 + R(kd * 0.55)],
-  ];
-  // with sealed decks over it the keel is the foot of a deep belly, long at the top, swept in from both ends
-  const foot0 = total + R(44 * k);
-  const dep = foot0 - b2;
-  const [q0, q1] = [R(iw * 0.05) + (b2 - b1), iw - R(iw * 0.01)];
-  const sweep = Math.min(1.25, (iw * 0.52) / dep);
-  const keel: Pt[] = !sealed
-    ? box
-    : [
-        [q0, b2],
-        [q1, b2],
-        [q1 - R(dep * sweep * 0.3), b2 + R(dep * 0.42)],
-        [q1 - R(dep * sweep), foot0],
-        [q0 + R(dep * 0.4), foot0],
-        [q0 + R(dep * 0.12), b2 + R(dep * 0.5)],
-      ];
-  const g = R(62 * k);
-  const wreck: Pt[] | null = !sealed
-    ? null
-    : [
-        [q0 + g, b2 + R(g * 0.7)],
-        [q1 - R(g * 1.5), b2 + R(g * 0.7)],
-        [q1 - R(dep * sweep * 0.3) - R(g * 1.2), b2 + R(dep * 0.42) - 4],
-        [q1 - R(dep * sweep) + R((40 * k * sweep * 0.7) / 0.58) - R(g * 1.4), total + 3],
-        [q0 + R(dep * 0.4) - R(28 * k * 0.5) + g, total + 3],
-        [q0 + R(dep * 0.12) + g, b2 + R(dep * 0.5)],
-      ];
-  // --- aft: the block, taller than the hull at both ends, a collar between them ---
-  const bw = R(p.block * Math.min(ih, THREE) + tall * 0.4 + 84);
-  const br = neck - 6;
-  const bl = br - bw;
-  const over = R((Math.min(ih, THREE) + tall * 0.2) * p.over + 18);
-  const by0 = t1 - over;
-  const by1 = b1 + R(over * 1.35) + R(sunk * 0.16);
-  const c = R(24 * k);
-  const block: Pt[] = [
-    [bl, by0 + c * 1.6],
-    [bl + c * 0.8, by0 + R(c * 0.3)],
-    [bl + R(bw * 0.3), by0],
-    [br - c, by0],
-    [br, by0 + c * 1.3],
-    [br, by1 - c * 1.5],
-    [br - c * 1.2, by1],
-    [bl + c, by1],
-    [bl, by1 - c],
-  ];
-  const collar: Pt[] = [
-    [br - 4, t1 - R(over * 0.45)],
-    [2, t1 - R(over * 0.45)],
-    [R(26 * k), t1],
-    [R(26 * k), t1 + 12],
-    [-8, t1 + 14],
-    [-8, b1 - 12],
-    [-2, b1 + R(over * 0.3)],
-    [br - 4, b1 + R(over * 0.7)],
-  ];
-  const fins: Pt[][] = [];
-  const fw = R(bw * 0.13);
-  const fh = R(26 * k);
-  for (let i = 0; i < 4; i++) {
-    const fx = bl + R(bw * 0.3) + i * R(bw * 0.17);
-    fins.push([
-      [fx, by0 + 3],
-      [fx - R(fh * 0.6), by0 - fh],
-      [fx - R(fh * 0.6) + R(fw * 0.7), by0 - fh],
-      [fx + fw, by0 + 3],
-    ]);
-    fins.push([
-      [fx + fw, by1 - 3],
-      [fx - R(fh * 0.5) + R(fw * 0.7), by1 + R(fh * 0.8)],
-      [fx - R(fh * 0.5), by1 + R(fh * 0.8)],
-      [fx, by1 - 3],
-    ]);
-  }
-  const ph = R(26 * k);
-  const pod = (y: number): Pt[] => [
-    [bl - R(8 * k), y + 5],
-    [bl + 4, y],
-    [bl + R(bw * 0.4), y],
-    [bl + R(bw * 0.52), y + R(ph * 0.45)],
-    [bl + R(bw * 0.52), y + ph],
-    [bl - R(8 * k), y + ph - 3],
-  ];
-  const pt = by0 - fh - R(6 * k);
-  const pb = by1 + R(4 * k);
-  const pods = [pod(pt), pod(pb)];
-  const bh = by1 - by0;
-  const rr = R(bh * 0.115);
-  const bells: Bell[] = [0.27, 0.71].map((v) => ({ x: bl - R(44 * k), y: by0 + R(bh * v), r: rr }));
-  const podBells: Bell[] = [pt, pb].map((y) => ({
-    x: bl - R(26 * k),
-    y: y + (ph >> 1),
-    r: R(11 * k),
+  const X = (f: number): number => R(f < 0 ? -aft + f * (aft / 0.17) : along(knots, f));
+  const Y = (f: number): number => R(-over + depth * f);
+
+  // --- the citadel -------------------------------------------------------------------------------------------------
+  const [c0, c1] = [X(CITADEL.x0), X(CITADEL.x1)];
+  const cw = c1 - c0;
+  const ch = u(p.citadel);
+  const back = Y(-0.02);
+  const steps = [0, 1, 2].map((i) => ({
+    a: c0 + R(cw * 0.06 * i),
+    b: c1 - R(cw * 0.17 * i),
+    y0: back - R((ch * i) / 3),
+    y1: back - R((ch * (i + 1)) / 3),
   }));
-  // --- the tower: four decks on the first terrace, each set back from the one below, the stack leaning aft ---
-  const th = R(p.tower * k);
-  const foot = R(Math.min(iw * 0.42, 370 * k));
-  const tx = R(30 * k);
-  const decks: Pt[][] = [];
-  const hs = [0.29, 0.24, 0.21, 0.26];
-  let y = t1;
-  let a = tx;
-  let f = tx + foot;
-  hs.forEach((h, i) => {
-    const y1 = y - R(th * h);
-    const lean = R(th * h * 0.2);
-    const rake = R(th * h * 0.72);
-    decks.push([
-      [a, y],
-      [a - lean, y1],
-      [f - rake, y1],
-      [f, y],
-    ]);
-    y = y1;
-    a -= lean;
-    f = f - rake - R(foot * (i === 0 ? 0.075 : 0.055));
-  });
-  const cw = f - a;
-  const masts = [
-    { x: a + R(cw * 0.22), y0: y - R(62 * k), y1: y },
-    { x: a + R(cw * 0.5), y0: y - R(40 * k), y1: y },
-    { x: a + R(cw * 0.76), y0: y - R(24 * k), y1: y },
+  const rake = u(17);
+  const top: Pt[] = [
+    [X(0), Y(0.06)],
+    [X(0.014), Y(-0.05)],
+    [X(0.1), Y(-0.05)],
+    [X(0.135), Y(0.0)],
+    [X(0.14), back],
+    [steps[0]!.a - 1, back],
+    [steps[0]!.a, steps[0]!.y1],
+    [steps[1]!.a - 1, steps[0]!.y1],
+    [steps[1]!.a, steps[1]!.y1],
+    [steps[2]!.a - 1, steps[1]!.y1],
+    [steps[2]!.a, steps[2]!.y1],
+    [steps[2]!.b - rake, steps[2]!.y1],
+    [steps[2]!.b, steps[1]!.y1],
+    [steps[1]!.b - rake, steps[1]!.y1],
+    [steps[1]!.b, steps[0]!.y1],
+    [steps[0]!.b - rake, steps[0]!.y1],
+    [steps[0]!.b, back],
+    [X(0.74), back],
+    [X(0.784), Y(0.08)],
+    [X(0.785), Y(0.1)],
+    [X(0.87), Y(0.1)],
+    [X(0.905), Y(0.19)],
+    [X(0.906), Y(0.33)],
+    [X(0.965), Y(0.33)],
+    [tip, Y(0.41)],
   ];
-  return {
+  const low: Pt[] = [
+    [X(0), Y(0.94)],
+    [X(0.014), Y(1.05)],
+    [X(0.1), Y(1.05)],
+    [X(0.17), Y(1)],
+    [X(0.2), Y(KEEL.armour)],
+    [X(0.29), Y(KEEL.armour)],
+    [X(0.3), Y(KEEL.foot)],
+    [X(0.65), Y(KEEL.foot)],
+    [X(0.67), Y(KEEL.armour)],
+    [X(0.735), Y(KEEL.armour)],
+    [X(0.76), Y(1)],
+    [X(0.9), Y(1)],
+    [X(0.93), Y(0.93)],
+    [X(0.931), Y(0.79)],
+    [X(0.975), Y(0.79)],
+    [tip, Y(0.72)],
+  ];
+  const m0 = steps[2]!.a;
+  const mw = steps[2]!.b - m0;
+  const mt = steps[2]!.y1;
+  const masts = [
+    { x: m0 + R(mw * 0.08), y0: mt - u(24), y1: mt },
+    { x: m0 + R(mw * 0.2), y0: mt - u(15), y1: mt },
+    { x: m0 + R(mw * 0.36), y0: mt - u(19), y1: mt },
+  ];
+
+  // --- what fights ---------------------------------------------------------------------------------------------------
+  const gk = gunScale(k);
+  const guns = [iw + R(12 * k), X(0.6) + R(30 * k)].map((x) => ({
+    x,
+    y: back - R(GUN.axis * gk),
+  }));
+  const d0 = X(0.55);
+  const pitch = (X(0.752) - d0) / 8;
+  const [dy0, dy1] = [Y(0.46), Y(0.625)];
+  const dw = R(Math.min(pitch * 0.74, (dy1 - dy0) * 1.7));
+  const doors = Array.from({ length: 8 }, (_, i) => ({
+    x: R(d0 + pitch * (i + 0.5) - dw / 2),
+    y: dy0,
+    w: dw,
+    h: dy1 - dy0,
+  }));
+  const out: HullShape = {
     iw,
-    ih: total,
-    live: ih,
+    ih,
     k,
-    wreck,
-    x0: bl - R(44 * k) - 2,
-    y0: (masts[0] as { y0: number }).y0 - 3,
-    x1: tip + 2,
-    y1: Math.max(b2 + kd, sealed ? foot0 : 0, pb + ph, by1 + fh) + 3,
-    terraces: [
-      { x: e1, y: t1 },
-      { x: e2, y: t2 },
-      { x: e3, y: t3 },
-    ],
+    lip,
+    depth,
+    x0: X(0) - u(28),
+    y0: Math.min(...masts.map((m) => m.y0)) - 4,
+    x1: tip + 3,
+    y1: Y(KEEL.foot) + 3,
+    X,
+    Y,
     dorsal: (x) => along(top, x),
-    belly: (x) => along(under, x),
-    hull,
-    upperJaw,
-    lowerJaw,
-    gallery,
-    keel,
-    block,
-    collar,
-    fins,
-    pods,
-    decks,
+    belly: (x) => along(low, x),
+    steps,
     masts,
-    bells,
-    podBells,
-    gap,
+    bells: [0.25, 0.75].map((f) => ({ x: X(0) - u(24), y: Y(f), r: R(depth * 0.19) })),
+    guns,
+    hatches: { x: c1 + u(8), y: back + u(6), w: u(62), h: u(20) },
+    doors,
+    slot: { x0: X(0.915), x1: tip, y0: Y(0.47), y1: Y(0.65), y: Y(0.56) },
     tip,
   };
+  if (p === PROPORTIONS) known.set(key, out);
+  return out;
 }
-
-/** How large the deck guns are drawn. */
-export const gunScale = (k: number): number => Math.min(1.5, 0.35 + 0.65 * k);
 
 // --- where she was hurt ---------------------------------------------------------------------------------------
 export interface HullWound {
@@ -374,34 +258,27 @@ export interface HullWound {
 
 /** What the fight over Eden did to her, seen every day until it is made good (rule: src/game/colony/shipHull.ts). */
 export function hullWounds(s: HullShape): HullWound[] {
-  const { iw, k, live: ih, gap } = s;
-  const bow = s.tip - iw;
-  const J = (f: number): number => iw + bow * f;
-  const bl = (s.block[0] as Pt)[0];
-  const br = (s.block[4] as Pt)[0];
-  const by0 = (s.block[2] as Pt)[1];
-  const by1 = (s.block[6] as Pt)[1];
+  const { X, Y, k } = s;
   const at = (x: number, y: number, r: number, deck: number | null, nth = 0): HullWound => ({
-    x: R(x),
-    y: R(y),
+    x: X(x),
+    y: Y(y),
     r: R(r * k),
     deck,
     nth,
   });
-  const foot = (s.keel[4] as Pt)[1];
   return [
-    // small ones, over the rooms
-    at(iw * 0.4, -56 * k, 15, null, 0),
-    at(iw * 0.94, -22 * k, 13, null, 1),
-    at(30 * k + 190 * k, -122 * k, 14, null, 2),
+    // small ones, over and beside the rooms
+    at(0.215, 0.02, 8, null, 0),
+    at(0.47, 0.015, 8, null, 1),
+    at(0.545, 0.2, 13, null, 2),
     // the big ones, two to a deck
-    at(J(0.285), ih * 0.24, 40, 3),
-    at(bl + (br - bl) * 0.44, by0 + (by1 - by0) * 0.74, 38, 3),
-    at(J(0.6), s.dorsal(J(0.6)) + (gap.y0 - s.dorsal(J(0.6))) * 0.42, 30, 4),
-    at(iw * 0.42, foot - 24 * k, 17, 4),
-    at(J(0.21), ih * 0.86, 34, 5),
-    at(bl + (br - bl) * 0.82, by0 + (by1 - by0) * 0.2, 24, 5),
-    at(J(0.87), s.dorsal(J(0.87)) + 26 * k, 17, 6),
-    at(J(0.42), gap.y1 + (s.belly(J(0.42)) - gap.y1) * 0.62, 26, 6),
+    at(0.765, 0.21, 22, 3),
+    at(0.07, 0.72, 25, 3),
+    at(0.845, 0.52, 22, 4),
+    at(0.55, 0.86, 21, 4),
+    at(0.78, 0.86, 24, 5),
+    at(0.075, 0.2, 17, 5),
+    at(0.895, 0.25, 13, 6),
+    at(0.6, 1.04, 13, 6),
   ];
 }

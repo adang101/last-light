@@ -259,13 +259,13 @@ describe('the hull bays', () => {
   it('open from the module, with a finger-sized hit area, in Act I too', () => {
     const { s } = actTwo(1);
     s.campaign.phase = 'chapter';
-    const r = hullBayRect('cryo', s.layersOpen);
+    const r = hullBayRect('cryo');
     expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 0.5)).toBe('cryo');
     // 44 screen px at zoom 0.5 is 88 world units: a little above the 78-high module still counts
     expect(hullBayAt(s, r.x + 10, r.y - 4, 0.5)).toBe('cryo');
     s.aegis.act = 1;
     expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 1)).toBe('cryo');
-    const shuttle = hullBayRect('shuttle', s.layersOpen);
+    const shuttle = hullBayRect('shuttle');
     expect(hullBayAt(s, shuttle.x + shuttle.w / 2, shuttle.y + shuttle.h / 2, 1)).toBe('shuttle');
     // not while the prologue guides the taps
     s.campaign.phase = 'prologue';

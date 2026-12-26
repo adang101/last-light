@@ -155,7 +155,7 @@ describe('boarders in the cutaway', () => {
     expect(skiff.layer).toBe('sky');
     const r = roomRect(room);
     expect(skiff.x + SKIFF_ANCHOR.x).toBe(r.x + r.w / 2);
-    expect(skiff.y + SKIFF_ANCHOR.y).toBe(deckY(r.x + r.w / 2, s.layersOpen));
+    expect(skiff.y + SKIFF_ANCHOR.y).toBe(deckY(r.x + r.w / 2));
   });
 
   it('draws nothing for a ship with no boarders', () => {

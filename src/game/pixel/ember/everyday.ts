@@ -1,78 +1,33 @@
 /**
- * The Ember as the colony shows her every day: the hull of `cutaway.ts` round the cutaway's box of rooms, the wrecked bays of
- * her sealed decks painted into the hole in her belly, her wounds as small pictures over the plate, and all of it cut
- * into pieces no larger than they need be. DOM-free and deterministic; loaded with a dynamic import.
+ * The Ember as the colony shows her every day: the hull of `cutaway.ts` round the box of rooms, her wounds as small
+ * pictures over the plate, and all of it cut into pieces no larger than they need be. What is only ever seen from far
+ * off (the engines, the prow) is kept at half its size. DOM-free and deterministic; loaded with a dynamic import.
  */
 import { PixelBuffer } from '../buffer';
-import { EMBER, HULL, OUTLINE, RUST, TRANSPARENT } from '../palette';
-import { rockCell, slab } from '../ship/cells';
+import { EMBER, HULL, OUTLINE, PALETTE, RUST, TRANSPARENT, rgba } from '../palette';
 import { tn } from '../shipbattle/sculpt';
 import { holes, type Wound } from '../shipbattle/wounds';
 import { hullSteps, type HullPaint, type HullPicture } from './cutaway';
-import { hullShape, type HullWound } from './cutawayShape';
+import type { HullWound, Rect } from './cutawayShape';
 import { PLATE } from './side';
 import { hash } from '../tiles';
 
 const R = Math.round;
 
-const CELL = { w: 176, h: 136, pitch: 180, x0: 112 } as const;
-
-export interface EverydayPaint extends HullPaint {
-  /** The look of a sealed cell (art.ts `rockVariant`). */
-  variant: (layer: number, col: number) => number;
-}
-
-/** Her hull in steps, the sealed decks behind the hole in her belly. */
-export function* everydayHull(o: EverydayPaint): Generator<void, HullPicture> {
-  const pic = yield* hullSteps(o);
-  const s = hullShape(o.iw, o.ih, o.sealed);
-  if (s.wreck) {
-    yield;
-    const rock = new Map<number, PixelBuffer>();
-    const beam = slab();
-    const xs = s.wreck.map((p) => p[0]);
-    const ys = s.wreck.map((p) => p[1]);
-    const [x0, x1] = [Math.min(...xs) - 2, Math.max(...xs) + 2];
-    for (let y = Math.min(...ys) - 2; y <= Math.max(...ys) + 2; y++) {
-      const layer = Math.floor(y / CELL.pitch);
-      const dy = y - layer * CELL.pitch;
-      for (let x = x0; x <= x1; x++) {
-        const i = (y + pic.y) * pic.b.w + x + pic.x;
-        if (pic.b.px[i] !== TRANSPARENT || !inside(s.wreck, x, y)) continue;
-        const col = Math.floor((x - CELL.x0) / CELL.w);
-        const dx = x - CELL.x0 - col * CELL.w;
-        if (dy >= CELL.h) pic.b.px[i] = beam.get(dx, dy - CELL.h);
-        else {
-          const v = o.variant(layer, col);
-          let c = rock.get(v);
-          if (!c) rock.set(v, (c = rockCell(v)));
-          pic.b.px[i] = c.get(dx, dy);
-        }
-      }
-    }
-  }
-  return pic;
-}
-
-function inside(poly: readonly (readonly [number, number])[], x: number, y: number): boolean {
-  let on = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, ay] = poly[i]!;
-    const [bx, by] = poly[j]!;
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax + 1.5) on = !on;
-  }
-  return on;
-}
-
+/** A picture ready for a canvas: RGBA, each of its px standing for `step` art px each way. */
 export interface Piece {
   /** Its corner, round the rooms' corner. */
   x: number;
   y: number;
-  b: PixelBuffer;
+  step: 1 | 2;
+  w: number;
+  h: number;
+  px: Uint8ClampedArray<ArrayBuffer>;
 }
 
-/** A piece is at most this wide and high: a phone's memory holds no more of the empty corners than that. */
+/** A piece is at most this wide and high, in its own px: memory holds no more of the empty corners than that. */
 const TILE = 512;
+const LUT = PALETTE.map((_, i) => rgba(i));
 
 function crop(from: PixelBuffer, x: number, y: number, w: number, h: number): PixelBuffer {
   const b = new PixelBuffer(w, h);
@@ -83,39 +38,100 @@ function crop(from: PixelBuffer, x: number, y: number, w: number, h: number): Pi
   return b;
 }
 
-/** The hull cut up round the box of rooms (`live` high), each piece trimmed to what is painted on it. */
-export function* hullPieces(pic: HullPicture, iw: number, live: number): Generator<Piece, void> {
+/** The part of `b` that is painted, or null when nothing is. */
+function painted(b: PixelBuffer, x0: number, y0: number, x1: number, y1: number): Rect | null {
+  const row = (y: number): boolean => {
+    for (let k = y * b.w + x0; k < y * b.w + x1; k++) if (b.px[k]) return true;
+    return false;
+  };
+  while (y0 < y1 && !row(y0)) y0++;
+  while (y1 > y0 && !row(y1 - 1)) y1--;
+  if (y0 >= y1) return null;
+  const col = (x: number): boolean => {
+    for (let y = y0; y < y1; y++) if (b.px[y * b.w + x]) return true;
+    return false;
+  };
+  while (!col(x0)) x0++;
+  while (!col(x1 - 1)) x1--;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** That part in colour, each px the middle of `step` x `step` of the picture's. */
+function develop(b: PixelBuffer, r: Rect, step: 1 | 2): Omit<Piece, 'x' | 'y'> {
+  const w = Math.ceil(r.w / step);
+  const h = Math.ceil(r.h / step);
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, o = 0; y < h; y++)
+    for (let x = 0; x < w; x++, o += 4) {
+      let [cr, cg, cb, ca] = [0, 0, 0, 0];
+      for (let j = 0; j < step; j++)
+        for (let i = 0; i < step; i++) {
+          const X = r.x + x * step + i;
+          const Y = r.y + y * step + j;
+          const q = X < b.w && Y < b.h ? (b.px[Y * b.w + X] as number) : TRANSPARENT;
+          if (q === TRANSPARENT) continue;
+          const c = LUT[q]!;
+          cr += c[0];
+          cg += c[1];
+          cb += c[2];
+          ca++;
+        }
+      if (!ca) continue;
+      px[o] = cr / ca;
+      px[o + 1] = cg / ca;
+      px[o + 2] = cb / ca;
+      px[o + 3] = (255 * ca) / (step * step);
+    }
+  return { step, w, h, px };
+}
+
+/**
+ * The hull cut up round the box of rooms. Inside `near` (round the rooms' corner) it is kept as it is painted; what lies
+ * beyond is never seen close to and is kept at half the size.
+ */
+export function* hullPieces(
+  pic: HullPicture,
+  iw: number,
+  ih: number,
+  near: Rect,
+): Generator<Piece, void> {
+  // prettier-ignore
   const { b } = pic;
-  const strips = [
-    { x: 0, y: 0, w: b.w, h: pic.y },
-    { x: 0, y: pic.y, w: pic.x, h: live },
-    { x: pic.x + iw, y: pic.y, w: b.w - pic.x - iw, h: live },
-    { x: 0, y: pic.y + live, w: b.w, h: b.h - pic.y - live },
+  const clamp = (v: number, hi: number): number => Math.max(0, Math.min(hi, v));
+  const n0 = clamp(pic.x + near.x, b.w);
+  const n1 = clamp(pic.x + near.x + near.w, b.w);
+  const m0 = clamp(pic.y + near.y, b.h);
+  const m1 = clamp(pic.y + near.y + near.h, b.h);
+  const [x, y, x2, y2] = [pic.x, pic.y, pic.x + iw, pic.y + ih];
+  const strips: readonly (readonly [number, number, number, number, 1 | 2])[] = [
+    [0, 0, n0, b.h, 2],
+    [n1, 0, b.w, b.h, 2],
+    [n0, 0, n1, m0, 2],
+    [n0, m1, n1, b.h, 2],
+    [n0, m0, n1, y, 1],
+    [n0, y, x, y2, 1],
+    [x2, y, n1, y2, 1],
+    [n0, y2, n1, m1, 1],
   ];
-  for (const s of strips) {
-    const nx = Math.ceil(s.w / TILE);
-    const ny = Math.ceil(s.h / TILE);
-    const pw = Math.ceil(s.w / nx);
-    const ph = Math.ceil(s.h / ny);
+  for (const [x0, y0, x1, y1, step] of strips) {
+    if (x1 <= x0 || y1 <= y0) continue;
+    const most = TILE * step;
+    const nx = Math.ceil((x1 - x0) / most);
+    const ny = Math.ceil((y1 - y0) / most);
+    // even, so that the halved px of neighbours meet
+    const pw = Math.ceil((x1 - x0) / nx / 2) * 2;
+    const ph = Math.ceil((y1 - y0) / ny / 2) * 2;
     for (let i = 0; i < nx * ny; i++) {
-      let x0 = s.x + (i % nx) * pw;
-      let y0 = s.y + Math.floor(i / nx) * ph;
-      let x1 = Math.min(s.x + s.w, x0 + pw);
-      let y1 = Math.min(s.y + s.h, y0 + ph);
-      const row = (y: number): boolean => {
-        for (let k = y * b.w + x0; k < y * b.w + x1; k++) if (b.px[k]) return true;
-        return false;
-      };
-      while (y0 < y1 && !row(y0)) y0++;
-      while (y1 > y0 && !row(y1 - 1)) y1--;
-      if (y0 >= y1) continue;
-      const col = (x: number): boolean => {
-        for (let y = y0; y < y1; y++) if (b.px[y * b.w + x]) return true;
-        return false;
-      };
-      while (!col(x0)) x0++;
-      while (!col(x1 - 1)) x1--;
-      yield { x: x0 - pic.x, y: y0 - pic.y, b: crop(b, x0, y0, x1 - x0, y1 - y0) };
+      const a = x0 + (i % nx) * pw;
+      const c = y0 + Math.floor(i / nx) * ph;
+      const r = painted(b, a, c, Math.min(x1, a + pw), Math.min(y1, c + ph));
+      if (!r) continue;
+      if (step === 2) {
+        // back onto the grid of two
+        const [dx, dy] = [(r.x - a) % 2, (r.y - c) % 2];
+        Object.assign(r, { x: r.x - dx, y: r.y - dy, w: r.w + dx, h: r.h + dy });
+      }
+      yield { x: r.x - pic.x, y: r.y - pic.y, ...develop(b, r, step) };
     }
   }
 }
@@ -181,7 +197,7 @@ function breach(b: PixelBuffer, cx: number, cy: number, r: number): void {
 }
 
 /** One wound: only what it changes. */
-export function hullWound(pic: HullPicture, w: HullWound): Piece {
+export function hullWound(pic: HullPicture, w: HullWound, near?: Rect): Piece {
   const m = Math.ceil(w.r * 2.7) + 6;
   const aft = Math.ceil(w.r * 3.7) + 4;
   const x = Math.max(0, w.x + pic.x - aft);
@@ -199,28 +215,25 @@ export function hullWound(pic: HullPicture, w: HullWound): Piece {
   holes(now, small, 1, { shell: PLATE, inside: HULL });
   breach(now, cx, cy, w.r);
   for (let i = 0; i < now.px.length; i++) if (now.px[i] === was.px[i]) now.px[i] = TRANSPARENT;
-  return { x: x - pic.x, y: y - pic.y, b: now };
+  const r = painted(now, 0, 0, now.w, now.h) ?? { x: 0, y: 0, w: 1, h: 1 };
+  const [px, py] = [x + r.x - pic.x, y + r.y - pic.y];
+  const far = near && (px > near.x + near.w || px + r.w < near.x);
+  return { x: px, y: py, ...develop(now, r, far ? 2 : 1) };
 }
 
 // --- by the picture's name, for the worker ----------------------------------------------------------------------
-export interface HullJob {
-  iw: number;
-  ih: number;
-  live: number;
-  sealed: number;
-  half: boolean;
-  guns: readonly { x: number }[];
-  doors: readonly { x: number }[];
-  /** The looks of the sealed cells, ten to a deck, from deck 0. */
-  cells: readonly number[];
-  wounds: readonly HullWound[];
+export interface HullJob extends HullPaint {
+  /** What is seen close to, round the rooms' corner. */
+  near: Rect;
+  /** The wounds to paint, each under its number. */
+  wounds: readonly (HullWound & { i: number })[];
 }
 /** What comes back: a piece of the hull, or the picture of one wound. */
 export type HullPart = { kind: 'piece' | 'wound'; i: number } & Piece;
 
 /** All of it in steps: a part now and then, null between. */
 export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
-  const steps = everydayHull({ ...o, variant: (l, c) => o.cells[l * 10 + c] ?? 0 });
+  const steps = hullSteps(o);
   let r = steps.next();
   while (!r.done) {
     yield null;
@@ -228,6 +241,6 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
   }
   const pic = r.value;
   let i = 0;
-  for (const p of hullPieces(pic, o.iw, o.live)) yield { kind: 'piece', i: i++, ...p };
-  for (const [n, w] of o.wounds.entries()) yield { kind: 'wound', i: n, ...hullWound(pic, w) };
+  for (const p of hullPieces(pic, o.iw, o.ih, o.near)) yield { kind: 'piece', i: i++, ...p };
+  for (const w of o.wounds) yield { kind: 'wound', i: w.i, ...hullWound(pic, w, o.near) };
 }

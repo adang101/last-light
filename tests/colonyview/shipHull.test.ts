@@ -19,7 +19,6 @@ import {
   hullLook,
   mountX,
   roomsBounds,
-  sealedDecks,
   seesWhole,
   shipBox,
   shipWounds,
@@ -45,29 +44,27 @@ function home(): ColonyState {
 }
 
 describe('what stands on her', () => {
-  it('has flat plate under both bays, apart from each other, with any number of decks', () => {
-    for (const open of OPEN) {
-      const [a, b] = (['shuttle', 'cryo'] as const).map((id) => ({
-        x: bayX(id, open),
-        w: HULL_BAYS[id].w,
-      }));
-      for (const m of [a!, b!])
-        for (const x of [m.x + 2, m.x + m.w - 2]) expect(deckY(x, open)).toBe(deckY(m.x + m.w / 2, open)); // prettier-ignore
-      expect(b!.x).toBeGreaterThan(a!.x + a!.w);
-    }
+  it('has flat plate under both bays, apart from each other', () => {
+    const [a, b] = (['shuttle', 'cryo'] as const).map((id) => ({
+      x: bayX(id),
+      w: HULL_BAYS[id].w,
+    }));
+    for (const m of [a!, b!])
+      for (const x of [m.x + 2, m.x + m.w - 2]) expect(deckY(x)).toBe(deckY(m.x + m.w / 2));
+    expect(b!.x).toBeGreaterThan(a!.x + a!.w);
   });
 
-  it('keeps every turret near its room, on the hull and off the bays', () => {
-    for (const open of OPEN)
-      for (let c = 0; c < 10; c++) {
-        const room = 200 + c * 176;
-        const x = mountX(room, open);
-        expect(Math.abs(x - room)).toBeLessThan(330);
-        for (const id of ['shuttle', 'cryo'] as const) {
-          const from = bayX(id, open);
-          expect(x + 26 < from || x - 26 > from + HULL_BAYS[id].w).toBe(true);
-        }
+  it('keeps every turret near its room, on flat plate and off the bays', () => {
+    for (let c = 0; c < 10; c++) {
+      const room = 200 + c * 176;
+      const x = mountX(room);
+      expect(Math.abs(x - room)).toBeLessThan(330);
+      expect(deckY(x - 20)).toBe(deckY(x + 20));
+      for (const id of ['shuttle', 'cryo'] as const) {
+        const from = bayX(id);
+        expect(x + 26 < from || x - 26 > from + HULL_BAYS[id].w).toBe(true);
       }
+    }
   });
 
   it('puts a turret over a standing Point Defense room only', () => {
@@ -77,7 +74,7 @@ describe('what stands on her', () => {
     s.rooms.push(room);
     const mount = planHullFx(s).find((i) => i.id === 'pd:mount')!;
     const r = roomRect(room);
-    expect(mount.y).toBeLessThan(deckY(r.x + r.w / 2, s.layersOpen));
+    expect(mount.y).toBeLessThan(deckY(r.x + r.w / 2));
     room.down = true;
     expect(planHullFx(s).some((i) => i.id === 'pd:mount')).toBe(false);
   });
@@ -85,7 +82,7 @@ describe('what stands on her', () => {
   it('keeps the bays under the finger', () => {
     const s = home();
     for (const id of ['cryo', 'shuttle'] as const) {
-      const r = hullBayRect(id, s.layersOpen);
+      const r = hullBayRect(id);
       expect(hullBayAt(s, r.x + r.w / 2, r.y + r.h / 2, 1)).toBe(id);
     }
   });
@@ -121,55 +118,52 @@ describe('her looks, from the save alone', () => {
   it('never opens a wound that the painter does not have', () => {
     for (const open of OPEN)
       for (const i of hullLook({ ...home(), layersOpen: open }).open)
-        expect(shipWounds(sealedDecks(open))[i]).toBeDefined();
+        expect(shipWounds()[i]).toBeDefined();
   });
 
-  it('is painted again only for another outline', () => {
+  it('is painted again only when the yard’s ship is made whole, never for a deck', () => {
     const s = home();
     const keys = [2, 3, 4, 5, 6].map((n) => hullKey(hullLook({ ...s, layersOpen: n })));
-    expect(keys[0]).toBe(keys[1]);
-    expect(keys[1]).toBe(keys[2]);
-    expect(new Set(keys).size).toBe(3);
+    expect(new Set(keys).size).toBe(1);
+    s.campaign.opening = { step: 'slip', stage: 0, t: 0 } as never;
+    expect(hullKey(hullLook(s))).not.toBe(keys[0]);
   });
 });
 
 describe('how far one may look', () => {
   afterEach(() => useBounds(null));
-  const setup = (open: number, vp: Viewport) => {
+  const setup = (vp: Viewport) => {
     const free = { x: vp.x + 8, y: vp.y + 8, w: vp.w - 16, h: vp.h - 80 };
-    const whole = wholeView(open, vp, free, 1);
-    const rooms = roomsBounds(open);
+    const whole = wholeView(vp, free, 1);
+    const rooms = roomsBounds();
     return { free, whole, at: (z: number) => boundsAt(z, rooms, 1, whole, vp), rooms };
   };
 
   it('shows all of her inside the free part of any screen', () => {
-    for (const vp of SCREENS)
-      for (const open of OPEN) {
-        const { whole, free } = setup(open, vp);
-        const b = shipBox(open);
-        const a = screenToWorld(whole, vp, free.x, free.y);
-        const z = screenToWorld(whole, vp, free.x + free.w, free.y + free.h);
-        expect(a.x).toBeLessThanOrEqual(b.x);
-        expect(a.y).toBeLessThanOrEqual(b.y);
-        expect(z.x).toBeGreaterThanOrEqual(b.x + b.w);
-        expect(z.y).toBeGreaterThanOrEqual(b.y + b.h);
-        expect(seesWhole(whole.zoom, whole.zoom, 1)).toBe(true);
-        expect(seesWhole(1, whole.zoom, 1)).toBe(false);
-      }
+    for (const vp of SCREENS) {
+      const { whole, free } = setup(vp);
+      const b = shipBox();
+      const a = screenToWorld(whole, vp, free.x, free.y);
+      const z = screenToWorld(whole, vp, free.x + free.w, free.y + free.h);
+      expect(a.x).toBeLessThanOrEqual(b.x);
+      expect(a.y).toBeLessThanOrEqual(b.y);
+      expect(z.x).toBeGreaterThanOrEqual(b.x + b.w);
+      expect(z.y).toBeGreaterThanOrEqual(b.y + b.h);
+      expect(seesWhole(whole.zoom, whole.zoom, 1)).toBe(true);
+      expect(seesWhole(1, whole.zoom, 1)).toBe(false);
+    }
   });
 
   it('does not wander into the bow while the rooms are worked', () => {
-    for (const open of OPEN) {
-      const { rooms, at } = setup(open, SCREENS[0]!);
-      expect(at(1)).toEqual(rooms);
-      expect(at(3)).toEqual(rooms);
-      expect(rooms.x + rooms.w - 1872).toBeLessThan(180);
-    }
+    const { rooms, at } = setup(SCREENS[0]!);
+    expect(at(1)).toEqual(rooms);
+    expect(at(3)).toEqual(rooms);
+    expect(rooms.x + rooms.w - 1872).toBeLessThan(180);
   });
 
   it('flies out to all of her and back without an edge in the way', () => {
     for (const vp of SCREENS) {
-      const { whole, at } = setup(4, vp);
+      const { whole, at } = setup(vp);
       useBounds(at);
       const near = centerOn({ scrollX: 0, scrollY: 0, zoom: 1 }, vp, 900, 700);
       const cam = newCamera({ ...near });

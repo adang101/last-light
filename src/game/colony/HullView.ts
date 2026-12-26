@@ -1,23 +1,21 @@
 /**
  * The Ember's hull round the rooms (what she is: ./shipHull.ts, how she is painted: pixel/ember/everyday.ts). A worker
- * paints her, so the ship stays under the hand meanwhile, and at most one piece goes up a frame; she is painted again only when
- * her outline changes, and what was there stands until then. The pieces outlive the scene: coming back costs nothing.
+ * paints her, so the ship stays under the hand meanwhile, and her pieces go up a few at a time; she is painted again only
+ * when the yard's half built ship is made whole, and what was there stands until then. The pieces outlive the scene: coming
+ * back costs nothing.
  *
  * Seen whole she is drawn from one small picture of all the pieces, scaled down once with care: hard pixels shown at a third of
  * their size or less would swim and break up.
  */
 import type Phaser from 'phaser';
-import { MAX_LAYERS } from '../../data/colony/balance';
-import { toCanvas } from '../pixel/canvas';
-import type { PixelBuffer } from '../pixel/buffer';
+import { zoomLevels, type Rect } from './layout';
 import type { HullJob, HullPart } from '../pixel/ember/everyday';
-import { rockVariant } from './art';
 import {
-  DECK_GUNS,
+  HULL_IH,
   HULL_IW,
   HULL_Y,
-  galleryDoors,
   hullKey,
+  nearPart,
   shipShape,
   shipWounds,
   type HullLook,
@@ -27,6 +25,8 @@ import {
 const LINEAR = 0;
 const NEAREST = 1;
 const FAR = 'colony.hull.far';
+/** Putting pieces up may take this much of a frame. */
+const UPLOAD_MS = 5;
 
 interface Part {
   kind: 'piece' | 'wound';
@@ -35,6 +35,10 @@ interface Part {
   key: string;
   x: number;
   y: number;
+  /** Its size in the world, and how many art px one of its own is. */
+  w: number;
+  h: number;
+  step: number;
 }
 interface Painted {
   key: string;
@@ -44,33 +48,30 @@ interface Painted {
 const painted = new WeakMap<object, Painted>();
 let run = 0;
 
-type Raw = Omit<HullPart, 'b'> & { w: number; h: number; px: Uint8Array };
+/** As much as the widest window on this screen shows of the world while the rooms are worked. */
+const screenWide = (): number =>
+  Math.max(window.innerWidth, window.screen?.width ?? 0) / zoomLevels()[0]!;
+const job = (look: HullLook): HullJob => ({
+  iw: HULL_IW,
+  ih: HULL_IH,
+  half: look.half,
+  near: nearPart(screenWide()),
+  wounds: shipWounds().flatMap((w, i) => (look.open.includes(i) ? [{ ...w, i }] : [])),
+});
 
-function job(look: HullLook): HullJob {
-  const s = shipShape(MAX_LAYERS - look.sealed);
-  return {
-    iw: HULL_IW,
-    ih: s.ih,
-    live: s.live,
-    sealed: look.sealed,
-    half: look.half,
-    guns: DECK_GUNS.map((f) => ({ x: Math.round(HULL_IW * f) })),
-    doors: galleryDoors().map((x) => ({ x })),
-    cells: Array.from({ length: (MAX_LAYERS + 1) * 10 }, (_, i) =>
-      rockVariant(Math.floor(i / 10), i % 10),
-    ),
-    wounds: look.half ? [] : shipWounds(look.sealed),
-  };
-}
+/** Has it all that `look` shows? Wounds only ever close, so a wound it lacks means another ship altogether. */
+const holds = (p: Painted | undefined, look: HullLook): boolean =>
+  p?.key === hullKey(look) &&
+  look.open.every((i) => p.parts.some((q) => q.kind === 'wound' && q.i === i));
 
 /** Paint `look` in the worker, or here in slices when there is none. `take` may take its time. */
-async function paint(look: HullLook, take: (p: Raw) => Promise<boolean>): Promise<boolean> {
+async function paint(look: HullLook, take: (p: HullPart) => Promise<boolean>): Promise<boolean> {
   const j = job(look);
-  const inWorker = await new Promise<Raw[] | null>((done) => {
+  const inWorker = await new Promise<HullPart[] | null>((done) => {
     if (typeof Worker === 'undefined') return done(null);
     let w: Worker;
-    const got: Raw[] = [];
-    const end = (r: Raw[] | null) => {
+    const got: HullPart[] = [];
+    const end = (r: HullPart[] | null) => {
       w.terminate();
       done(r);
     };
@@ -79,7 +80,7 @@ async function paint(look: HullLook, take: (p: Raw) => Promise<boolean>): Promis
     } catch {
       return done(null);
     }
-    w.onmessage = (e: MessageEvent<Raw | null>) => (e.data ? void got.push(e.data) : end(got));
+    w.onmessage = (e: MessageEvent<HullPart | null>) => (e.data ? void got.push(e.data) : end(got));
     // a worker that cannot start leaves the painting to the frames
     w.onerror = () => end(null);
     w.postMessage(j);
@@ -91,7 +92,7 @@ async function paint(look: HullLook, take: (p: Raw) => Promise<boolean>): Promis
   const { paintJob } = await import('../pixel/ember/everyday');
   let t0 = performance.now();
   for (const p of paintJob(j)) {
-    if (p && !(await take({ ...p, w: p.b.w, h: p.b.h, px: p.b.px }))) return false;
+    if (p && !(await take(p))) return false;
     if (performance.now() - t0 < 8) continue;
     await new Promise((r) => setTimeout(r, 0));
     t0 = performance.now();
@@ -108,18 +109,27 @@ export async function prepareHull(
 ): Promise<boolean> {
   const { textures } = scene;
   const key = hullKey(look);
-  if (painted.get(textures)?.key === key) return true;
+  if (holds(painted.get(textures), look)) return true;
   const id = ++run;
   const parts: Part[] = [];
   const drop = (list: readonly Part[]): void => {
     for (const p of list) if (textures.exists(p.key)) textures.remove(p.key);
   };
+  let t0 = performance.now();
   const ok = await paint(look, async (p) => {
     if (id !== run || !live()) return false;
     const k = `colony.hull.${id}.${p.kind}.${p.i}`;
-    textures.addCanvas(k, toCanvas({ w: p.w, h: p.h, px: p.px } as PixelBuffer, 1))?.setFilter(NEAREST); // prettier-ignore
-    parts.push({ kind: p.kind, i: p.i, key: k, x: p.x, y: p.y });
-    await breathe();
+    const c = document.createElement('canvas');
+    c.width = p.w;
+    c.height = p.h;
+    c.getContext('2d')?.putImageData(new ImageData(p.px, p.w, p.h), 0, 0);
+    textures.addCanvas(k, c)?.setFilter(p.step > 1 ? LINEAR : NEAREST);
+    const { step } = p;
+    parts.push({ kind: p.kind, i: p.i, key: k, x: p.x, y: p.y, w: p.w * step, h: p.h * step, step }); // prettier-ignore
+    if (performance.now() - t0 > UPLOAD_MS) {
+      await breathe();
+      t0 = performance.now();
+    }
     return true;
   });
   if (!ok || id !== run || !live()) {
@@ -141,7 +151,9 @@ export class HullView {
   readonly layer: Phaser.GameObjects.Container;
   private readonly far: Phaser.GameObjects.Image;
   private readonly wounds = new Map<number, Phaser.GameObjects.Image>();
-  private near: Phaser.GameObjects.Image[] = [];
+  private near: { img: Phaser.GameObjects.Image; at: Part }[] = [];
+  /** The part of the world in sight. */
+  private seen = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 };
   private shown = '';
   private wanted = '';
   private look: HullLook;
@@ -164,16 +176,17 @@ export class HullView {
     this.sync(look);
   }
 
-  /** Which outline is up (for checks). */
+  /** Which picture of her is up (for checks). */
   get painted(): string {
     return this.shown;
   }
 
-  /** The state changed: other wounds, or another outline. */
+  /** The state changed: a wound closed, or the yard's ship was made whole. */
   sync(look: HullLook): void {
     this.look = look;
     const key = hullKey(look);
-    if (key !== this.shown && key !== this.wanted) {
+    const now = painted.get(this.scene.textures);
+    if ((key !== this.shown || !holds(now, look)) && key !== this.wanted) {
       this.wanted = key;
       void prepareHull(this.scene, look, frame, () => this.live && this.wanted === key).then(
         (ok) => {
@@ -183,21 +196,33 @@ export class HullView {
         },
       );
     }
-    for (const [i, img] of this.wounds) img.setVisible(look.open.includes(i));
+    // what has been made good is not needed again
+    if (now && key === this.shown)
+      for (const [i, img] of this.wounds) {
+        if (look.open.includes(i)) continue;
+        const at = now.parts.findIndex((p) => p.kind === 'wound' && p.i === i);
+        const [p] = at < 0 ? [] : now.parts.splice(at, 1);
+        img.destroy();
+        this.wounds.delete(i);
+        if (p && this.scene.textures.exists(p.key)) this.scene.textures.remove(p.key);
+      }
     this.showFar();
   }
 
   /** Put up what is painted. */
   private build(): void {
     const now = painted.get(this.scene.textures);
-    if (!now || now.key === this.shown) return;
-    for (const o of [...this.near, ...this.wounds.values()]) o.destroy();
+    if (!now) return;
+    for (const o of [...this.near.map((n) => n.img), ...this.wounds.values()]) o.destroy();
     this.near = [];
     this.wounds.clear();
     for (const p of now.parts) {
-      const img = this.scene.add.image(p.x, HULL_Y + p.y, p.key).setOrigin(0, 0);
+      const img = this.scene.add
+        .image(p.x, HULL_Y + p.y, p.key)
+        .setOrigin(0, 0)
+        .setScale(p.step);
       this.layer.add(img);
-      if (p.kind === 'piece') this.near.push(img);
+      if (p.kind === 'piece') this.near.push({ img, at: p });
       else this.wounds.set(p.i, img.setVisible(this.look.open.includes(p.i)));
     }
     this.shown = now.key;
@@ -208,8 +233,9 @@ export class HullView {
     this.showFar();
   }
 
-  /** How she is looked at: from `whole` (the zoom that shows all of her) up. */
-  setView(zoom: number, whole: number, dpr: number): void {
+  /** How she is looked at: from `whole` (the zoom that shows all of her) up, and what part of the world is in sight. */
+  setView(zoom: number, whole: number, dpr: number, seen: Rect): void {
+    this.seen = seen;
     this.zoom = zoom;
     this.whole = whole;
     this.dpr = dpr;
@@ -219,16 +245,19 @@ export class HullView {
   private showFar(): void {
     const on = this.whole > 0 && this.zoom < this.whole * 1.3;
     if (on) this.paintFar();
-    if (this.far.visible === on) return;
     this.far.setVisible(on);
-    for (const o of this.near) o.setVisible(!on);
+    // a piece out of sight costs a change of texture all the same
+    const { x, y, w, h } = this.seen;
+    for (const { img, at } of this.near)
+      img.visible =
+        !on && at.x < x + w && at.x + at.w > x && HULL_Y + at.y < y + h && HULL_Y + at.y + at.h > y;
     for (const [i, o] of this.wounds) o.setVisible(!on && this.look.open.includes(i));
   }
 
   private paintFar(): void {
     const now = painted.get(this.scene.textures);
     if (!now || now.key !== this.shown) return;
-    const s = shipShape(MAX_LAYERS - this.look.sealed);
+    const s = shipShape();
     const [x0, y0] = [s.x0 - 50, s.y0 - 20];
     // whole device px for the picture, so that it is shown as it was scaled
     const w = Math.max(1, Math.round((s.x1 + 20 - x0) * this.whole * this.dpr));
@@ -249,13 +278,7 @@ export class HullView {
       if (p.kind === 'wound' && !this.look.open.includes(p.i)) continue;
       const from = textures.get(p.key).getSourceImage() as HTMLCanvasElement;
       // a hair wider than it is, so that no seam opens between two pieces
-      g.drawImage(
-        from,
-        (p.x - x0) * k,
-        (p.y - y0) * k,
-        from.width * k + 0.4,
-        from.height * k + 0.4,
-      );
+      g.drawImage(from, (p.x - x0) * k, (p.y - y0) * k, p.w * k + 0.4, p.h * k + 0.4);
     }
     this.far.setTexture('__DEFAULT');
     if (textures.exists(FAR)) textures.remove(FAR);

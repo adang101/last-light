@@ -10,7 +10,7 @@ import type Phaser from 'phaser';
 import type { ColonySky } from '../colony/ColonySky';
 import type { View, Viewport } from '../colony/layout';
 import { RING_KEY, SPACE_KEY } from '../colony/pixelArt';
-import { HULL_IW, HULL_Y, deckY, shipBox, shipShape } from '../colony/shipHull';
+import { HULL_IW, deckY, shipBox, shipShape } from '../colony/shipHull';
 import { loopFrame, reducedMotion } from '../motion';
 import type { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
@@ -20,6 +20,7 @@ import {
   ARM,
   DECK,
   DOCK,
+  DOCK_PROPS,
   GLOW,
   LAMP_GAP,
   LAMP_X,
@@ -41,25 +42,30 @@ import { lampsLeft, type SkyState } from './skyState';
 
 /** Phaser.Textures.FilterMode.NEAREST. */
 const NEAREST = 1;
+const LINEAR = 0;
+/** Under this zoom the dock is drawn from pictures a quarter the size: its hard px would break up and swim. */
+const FAR_ZOOM = 0.45;
+const FAR = 4;
+const ofDock = (name: string): boolean => /^(dock|ribs|deck|top|prop)\./.test(name);
 const SLICE_MS = 8;
 const K = (name: string): string => `opening.sky.${name}`;
 /** The welders on her back (world x), and how each takes turns between work and looking at it. */
 const WELDERS = [
-  { x: 884, work: 2600, rest: 1500, from: 0 },
-  { x: 1262, work: 3400, rest: 1100, from: 900 },
-  { x: 1650, work: 2200, rest: 1900, from: 2100 },
-  { x: 2610, work: 3000, rest: 1300, from: 1500 },
+  { x: 990, work: 2600, rest: 1500, from: 0 },
+  { x: 1706, work: 3400, rest: 1100, from: 900 },
+  { x: 2290, work: 2200, rest: 1900, from: 2100 },
+  { x: 3420, work: 3000, rest: 1300, from: 1500 },
 ] as const;
 /** They go on a little after the lamps are gone, and then stop. */
 const HAMMER_ON_MS = 3200;
 const FALL_MS = 9000;
 /** The dock: where its far wall's top is, and how far it reaches round her, in repeats. */
 const WALL_Y = -62;
-const LEFT = -2 * DOCK.w;
-const WIDE = 9 * DOCK.w;
+const LEFT = -3 * DOCK.w;
+const WIDE = 11 * DOCK.w;
 const OVER = 2;
-/** The arms that hold her: x, shares of her length from the stern; each has its number. */
-const ARMS = [0.035, 0.442, 0.585, 0.75, 0.9] as const;
+/** The arms that hold her, in shares of her length (cutawayShape.ts `X`), clear of bays, guns and badges; each has its number. */
+const ARMS = [0.06, 0.15, 0.53, 0.66, 0.79, 0.95] as const;
 /** In the dark a hand or an arm of the dock is only seen against her. */
 const UNLIT = 0x5a6478;
 /** No more lamps than this go out one after another: from far off they go in bunches. */
@@ -84,6 +90,9 @@ const SLIP: readonly (readonly [string, () => PixelBuffer])[] = [
   ['deck.0', () => dockDeck(false, true)],
   ['top.1', () => dockDeck(true, false)],
   ['top.0', () => dockDeck(false, false)],
+  ...DOCK_PROPS.flatMap((p) =>
+    [1, 0].map((k) => [`prop.${p.id}.${k}`, () => p.paint(k === 1)] as const),
+  ),
   ['arm', dockArm],
   ...ARMS.map((_, i) => [`clamp.${i}`, () => slipClamp(0, i + 1)] as const),
   ...[0, 1, 2, 3, 4].map((f) => [`yard.${f}`, () => yardHand(f)] as const),
@@ -100,7 +109,6 @@ export interface SkyPlace {
   /** The world's lowest layer, and the hull in it. */
   behind: Phaser.GameObjects.Container;
   hull: Phaser.GameObjects.Container;
-  layersOpen: number;
 }
 
 export class OpeningSky {
@@ -109,10 +117,15 @@ export class OpeningSky {
   private slip: (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] = [];
   /** The lit dock, over the unlit: cut back as the lamps go out. */
   private lit: Phaser.GameObjects.TileSprite[] = [];
+  /** What stands about in it, the lit picture over the unlit one: gone once its lamps are. */
+  private props: Phaser.GameObjects.Image[] = [];
   private yard: Phaser.GameObjects.Image[] = [];
   private arms: (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] = [];
   private glow: Phaser.GameObjects.Image[] = [];
   private veil: Phaser.GameObjects.Image | null = null;
+  /** The dock's pictures, which have a small one each for the view of all of her. */
+  private dockwork: { o: Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite; name: string }[] = []; // prettier-ignore
+  private isFar = false;
   private at!: SkyPlace;
   private time = 0;
   /** Ms since the power went; negative while it is on. */
@@ -131,7 +144,19 @@ export class OpeningSky {
     let t0 = performance.now();
     for (const [name, paint] of was.place === 'slip' ? [...PICTURES, ...SLIP] : PICTURES) {
       if (scene.textures.exists(K(name))) continue;
-      scene.textures.addCanvas(K(name), toCanvas(paint(), 1))?.setFilter(NEAREST);
+      const c = toCanvas(paint(), 1);
+      scene.textures.addCanvas(K(name), c)?.setFilter(NEAREST);
+      if (ofDock(name)) {
+        const small = document.createElement('canvas');
+        small.width = Math.ceil(c.width / FAR);
+        small.height = Math.ceil(c.height / FAR);
+        const g = small.getContext('2d');
+        if (g) {
+          g.imageSmoothingQuality = 'high';
+          g.drawImage(c, 0, 0, c.width / FAR, c.height / FAR);
+        }
+        scene.textures.addCanvas(K(`${name}.far`), small)?.setFilter(LINEAR);
+      }
       if (performance.now() - t0 < SLICE_MS) continue;
       await new Promise((r) => setTimeout(r, 0));
       t0 = performance.now();
@@ -143,23 +168,23 @@ export class OpeningSky {
     const { scene, was } = this;
     this.at = at;
     at.ring.setTexture(K('frame'));
-    const s = shipShape(at.layersOpen);
-    // her lamps on her back, terrace by terrace and out along the prow
+    const s = shipShape();
+    // her lamps all along her back
     const behind: Phaser.GameObjects.GameObject[] = [];
-    for (let x = 700; x < s.tip - 160; x += 262) {
-      const y = deckY(x, at.layersOpen) - GLOW.h + 6;
+    for (let x = s.X(0.02); x < s.tip - 160; x += 262) {
+      const y = deckY(x) - GLOW.h + 6;
       this.glow.push(scene.add.image(x - (GLOW.w >> 1), y, K('glow')).setOrigin(0, 0));
     }
     behind.push(...this.glow);
     if (was.place === 'slip') {
-      behind.push(...this.dock(at.layersOpen));
+      behind.push(...this.dock());
       const ring = [
         scene.add.image(0, RING.y, K('band')).setOrigin(0, 0),
         ...this.pair('ring', 0, RING.y, HULL_IW, RING.h),
       ];
       at.behind.addAt(ring, at.behind.getIndex(at.ring));
       this.slip.push(...ring);
-      const front = this.front(at.layersOpen);
+      const front = this.front();
       at.behind.addAt(front, at.behind.getIndex(at.hull) + 1);
       this.slip.push(...front);
       this.objs.push(...ring, ...front);
@@ -182,16 +207,17 @@ export class OpeningSky {
     const two = [0, 1].map((lit) =>
       this.scene.add.tileSprite(x, y, w, h, K(`${name}.${lit}`)).setOrigin(0, 0),
     );
+    if (ofDock(`${name}.`)) two.forEach((o, i) => this.dockwork.push({ o, name: `${name}.${i}` }));
     this.lit.push(two[1]!);
     return two;
   }
 
   /** The dock behind her: the far wall over her back, its ribs over and under it, a floor and a roof. */
-  private dock(open: number): Phaser.GameObjects.TileSprite[] {
+  private dock(): (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Image)[] {
     const h = DOCK.h;
     const top = WALL_Y - OVER * h;
     // she rests on the blocks: the floor lies under the lowest of her
-    const box = shipBox(open);
+    const box = shipBox();
     const foot = box.y + box.h - 6;
     const all = [
       ...this.pair('ribs', LEFT, top, WIDE, OVER * h),
@@ -200,20 +226,28 @@ export class OpeningSky {
       ...this.pair('top', LEFT, top - DECK.h, WIDE, DECK.h),
       ...this.pair('dock', LEFT, WALL_Y, WIDE, h),
     ];
-    this.slip.push(...all);
-    return all;
+    const props = [0, 1].flatMap((lit) =>
+      DOCK_PROPS.map((p) =>
+        this.scene.add.image(p.x, WALL_Y + p.y, K(`prop.${p.id}.${lit}`)).setOrigin(0, 0),
+      ),
+    );
+    props.forEach((o, i) => {
+      const p = DOCK_PROPS[i % DOCK_PROPS.length]!;
+      this.dockwork.push({ o, name: `prop.${p.id}.${i < DOCK_PROPS.length ? 0 : 1}` });
+    });
+    this.props = props.slice(DOCK_PROPS.length);
+    this.slip.push(...all, ...props);
+    return [...all, ...props];
   }
 
   /** Before her: the arms with their clamps on her back, and the hands at work. */
-  private front(open: number): (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] {
+  private front(): (Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite)[] {
     const { scene } = this;
-    const box = shipBox(open);
-    const s = shipShape(open);
+    const s = shipShape();
     const top = WALL_Y - OVER * DOCK.h;
     ARMS.forEach((f, i) => {
-      const x = Math.round(box.x + box.w * f);
-      const y = x < -40 ? HULL_Y + (s.block[2] as readonly number[])[1]! : deckY(x, open);
-      const jaw = y + 12;
+      const x = s.X(f);
+      const jaw = deckY(x) + 12;
       const up = jaw - CLAMP.ay + 8;
       this.arms.push(
         scene.add.tileSprite(x - (ARM.w >> 1), top, ARM.w, up - top, K('arm')).setOrigin(0, 0),
@@ -221,7 +255,7 @@ export class OpeningSky {
       );
     });
     this.yard = WELDERS.map((w) =>
-      scene.add.image(w.x - YARD.ax, deckY(w.x, open) + 1 - YARD.ay, K('yard.4')).setOrigin(0, 0),
+      scene.add.image(w.x - YARD.ax, deckY(w.x) + 1 - YARD.ay, K('yard.4')).setOrigin(0, 0),
     );
     return [...this.arms, ...this.yard];
   }
@@ -243,6 +277,7 @@ export class OpeningSky {
       this.at.sky.show({ stars: false, cap: null });
       return this.setPanes(() => K('pane.dark'));
     }
+    this.setFar(view.zoom < FAR_ZOOM);
     const still = reducedMotion();
     const x0 = Math.max(LEFT, view.scrollX);
     const x1 = Math.min(LEFT + WIDE, view.scrollX + vp.w / view.zoom);
@@ -251,6 +286,16 @@ export class OpeningSky {
     this.lamps(x0, x1, still);
     this.takeStars(vp, still);
     this.weld(still);
+  }
+
+  private setFar(on: boolean): void {
+    if (on === this.isFar) return;
+    this.isFar = on;
+    for (const { o, name } of this.dockwork) {
+      o.setTexture(K(on ? `${name}.far` : name));
+      if ('setTileScale' in o) o.setTileScale(on ? FAR : 1);
+      else o.setScale(on ? FAR : 1);
+    }
   }
 
   /** The lamps in sight go out one by one, the far end (the right) first, and the dock's light with them. */
@@ -268,6 +313,7 @@ export class OpeningSky {
       }
     }
     for (const o of this.lit) if (to <= o.x) o.setVisible(false);
+    for (const o of this.props) o.setVisible(o.x + o.displayWidth / 2 < to);
     this.setPanes((x) => K(x < to ? 'pane.1' : 'pane.0'));
   }
 
@@ -330,8 +376,10 @@ export class OpeningSky {
     this.at.sky.show(null);
     for (const o of this.objs) o.destroy();
     this.objs = [];
-    this.slip = this.lit = this.yard = this.arms = this.glow = [];
+    this.slip = this.lit = this.props = this.yard = this.arms = this.glow = [];
+    this.dockwork = [];
     for (const name of [...PICTURES, ...SLIP].map((p) => p[0]).concat('veil', 'steadfast'))
-      if (this.scene.textures.exists(K(name))) this.scene.textures.remove(K(name));
+      for (const key of [K(name), K(`${name}.far`)])
+        if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
   }
 }

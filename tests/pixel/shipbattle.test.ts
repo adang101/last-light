@@ -287,40 +287,42 @@ describe('the Ember round her rooms', () => {
     expect(Buffer.from(b.px).equals(Buffer.from(emberBattleHull({ ...g, half: false }).px))).toBe(true); // prettier-ignore
   });
 
-  it('is no box: the engines and the tower stand over the hull, and the bow tapers to split jaws', () => {
+  it('is one long even body with a low citadel aft and a prow that comes down in steps to the gun', () => {
     const b = emberBattleHull({ ...g, half: false });
-    const span = (x: number): number[] => {
+    const s = hullShape(L.inner.w, L.inner.h);
+    const span = (f: number): [number, number, number] => {
+      const x = L.inner.x + s.X(f);
       const ys = Array.from({ length: L.h }, (_, y) => y).filter((y) => b.get(x, y) !== TRANSPARENT); // prettier-ignore
-      return [ys[0] as number, ys.at(-1) as number, ys.length];
+      return [ys[0]! - L.inner.y, ys.at(-1)! - L.inner.y, ys.length];
     };
-    const { x, y, w, h } = L.inner;
-    const engines = span(x - 140);
-    const root = span(x + w + 60);
-    const [top, foot, solid] = span(L.dawnbreaker.x + 14) as [number, number, number];
-    expect(engines[0]).toBeLessThan(y - 60);
-    expect(engines[1]).toBeGreaterThan(y + h + 60);
-    expect(span(x + 200)[0]).toBeLessThan(engines[0] as number); // the tower
-    expect(foot - top).toBeLessThan(((root[1] as number) - (root[0] as number)) * 0.75);
-    expect(solid).toBeLessThan(foot - top - 20); // open between the jaws
+    const depth = (f: number): number => span(f)[1] - span(f)[0];
+    // the engines are hardly taller than the body
+    expect(depth(0.05) / s.depth).toBeLessThan(1.25);
+    // the citadel: over the after half of the rooms' run, and low
+    expect(span(0.33)[0]).toBeLessThan(s.Y(0) - 30);
+    expect(s.Y(0) - span(0.33)[0]).toBeLessThan(s.depth * 0.4);
+    // body, step, housing, lip
+    const tops = [0.68, 0.8, 0.93, 0.99].map((f) => span(f)[0]);
+    for (let i = 1; i < tops.length; i++) expect(tops[i]!).toBeGreaterThan(tops[i - 1]!);
+    expect(depth(0.985)).toBeLessThan(s.depth * 0.5);
   });
 
-  it('stays long and lean however many decks she has, and closes under the sealed ones', () => {
-    for (const layers of [3, 4, 5, 7]) {
+  it('stays long and lean however many decks she has', () => {
+    for (const layers of [2, 3, 4, 5, 7]) {
       const l = emberBattleLayout({ cells: 10, layers });
-      expect(l.w / l.h, `${layers} decks`).toBeGreaterThan(2.4);
+      expect(l.w / l.h, `${layers} decks`).toBeGreaterThan(2.9);
     }
-    const s = hullShape(1872, 1216, 2);
-    const wide = (y: number): number => {
-      const at = s.keel.flatMap((a, i) => {
-        const b = s.keel[(i + 1) % s.keel.length] as (typeof s.keel)[number];
-        return a[1] <= y !== b[1] <= y ? [a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])] : [];
-      });
-      return Math.max(...at) - Math.min(...at);
-    };
-    expect(wide(1220)).toBeLessThan(wide(s.live + 120) * 0.8);
   });
 
-  it('puts the muzzles on the hull and the doors in the gallery, for any ship', () => {
+  it('never cuts the badge, the name or the number: they stand ahead of the rooms', () => {
+    for (const layers of [2, 3, 5, 7]) {
+      const s = hullShape(1872, (layers - 1) * 180 + 136);
+      expect(s.X(0.55)).toBeGreaterThan(s.iw + s.lip + 10);
+      expect(s.doors[0]!.x).toBeGreaterThan(s.iw + s.lip + 10);
+    }
+  });
+
+  it('puts the muzzles on her back and the doors in her flank ahead of the rooms, for any ship', () => {
     for (const size of [
       { cells: 4, layers: 2 },
       { cells: 10, layers: 5 },
@@ -329,7 +331,12 @@ describe('the Ember round her rooms', () => {
       for (const p of [...l.guns, l.missiles]) expect(p.y).toBeLessThan(l.inner.y);
       expect(l.dawnbreaker.x).toBeGreaterThan(l.inner.x + l.inner.w);
       expect(l.dawnbreaker.x).toBeLessThan(l.bow.x);
-      for (const d of l.doors) expect(d.y).toBeGreaterThan(l.inner.y + l.inner.h);
+      expect(l.doors).toHaveLength(8);
+      for (const d of l.doors) {
+        expect(d.x).toBeGreaterThan(l.inner.x + l.inner.w);
+        expect(d.y).toBeGreaterThan(l.inner.y);
+        expect(d.y).toBeLessThan(l.inner.y + l.inner.h);
+      }
       for (const p of emberPieces(size)) expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(PIECE_MAX);
     }
   });

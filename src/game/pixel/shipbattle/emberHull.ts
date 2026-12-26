@@ -11,7 +11,7 @@ import { PixelBuffer } from '../buffer';
 import { EMBER, FLASH, HULL, TRANSPARENT } from '../palette';
 import { PLATE } from '../ember/side';
 import { dawnMuzzle, hullSteps, pictureSize } from '../ember/cutaway';
-import { gunScale, hullScale, hullShape } from '../ember/cutawayShape';
+import { hullScale, hullShape, KEEL } from '../ember/cutawayShape';
 import { tn } from './sculpt';
 import { holes, type Wound } from './wounds';
 
@@ -41,17 +41,17 @@ export interface EmberBattleLayout {
   /** Muzzles, in the picture's px. */
   guns: readonly [Spot, Spot];
   missiles: Spot;
-  /** The Dawnbreaker's mouth, between the jaws. */
+  /** The Dawnbreaker's mouth, in its housing. */
   dawnbreaker: Spot;
   /** The drive bells' mouths (the spool and the plume are drawn there), and half their width. */
   bells: readonly (Spot & { r: number })[];
-  /** The gallery doors a Kindling leaves by. */
+  /** The doors a Kindling leaves by, on her flank ahead of the rooms. */
   doors: readonly Spot[];
   /** The middle of the ship, for the Flak's arcs. */
   centre: Spot;
-  /** The end of the upper jaw. */
+  /** The end of her prow. */
   bow: Spot;
-  /** The keel's aft end, where a tug under her stern puts its nose. */
+  /** The aft end of the keel's armour, where a tug under her stern puts its nose. */
   push: Spot;
   /** The deepest point of the keel. */
   keel: number;
@@ -66,37 +66,20 @@ export function emberBattleLayout(g: EmberGrid): EmberBattleLayout {
   const ih = (g.layers - 1) * DECK.pitch + DECK.room;
   const s = hullShape(iw, ih);
   const { w, h, x, y } = pictureSize(s);
-  const k = hullScale(ih);
-  const gk = gunScale(k);
-  const gun = (at: number): Spot => {
-    const gx = Math.round(iw * at);
-    return { x: x + gx, y: y + Math.round(s.dorsal(gx - 50 * gk)) - Math.round(23 * gk) };
-  };
-  const mid = (s.gap.y0 + s.gap.y1) / 2;
-  const from = iw * 0.05 + 70;
-  const to = iw - 60;
+  const at = (px: number, py: number): Spot => ({ x: x + px, y: y + py });
   const out: EmberBattleLayout = {
     w,
     h,
     inner: { x, y, w: iw, h: ih },
-    guns: [gun(0.7), gun(0.985)],
-    missiles: {
-      x: x + Math.round(iw * 0.5 - 90 * k),
-      y: y + (s.terraces[0] as { y: number }).y + 4,
-    },
-    dawnbreaker: { x: x + dawnMuzzle(s), y: y + mid },
-    bells: s.bells.map((b) => ({ x: x + b.x, y: y + b.y, r: b.r })),
-    doors: Array.from({ length: 8 }, (_, i) => ({
-      x: x + Math.round(from + ((to - from) * (i + 0.5)) / 8),
-      y: y + ih + Math.round(40 * k),
-    })),
-    centre: { x: x + (iw >> 1), y: y + (ih >> 1) },
-    bow: { x: x + s.tip, y: y + mid },
-    push: {
-      x: x + (s.keel[5] as readonly [number, number])[0] - 2,
-      y: y + (s.keel[5] as readonly [number, number])[1],
-    },
-    keel: y + (s.keel[4] as readonly [number, number])[1],
+    guns: [at(s.guns[0]!.x, s.guns[0]!.y), at(s.guns[1]!.x, s.guns[1]!.y)],
+    missiles: at(s.hatches.x + (s.hatches.w >> 1), s.hatches.y),
+    dawnbreaker: at(dawnMuzzle(s), s.slot.y),
+    bells: s.bells.map((b) => ({ ...at(b.x, b.y), r: b.r })),
+    doors: s.doors.map((d) => at(d.x + (d.w >> 1), d.y + Math.round(d.h * 0.62))),
+    centre: at(iw >> 1, ih >> 1),
+    bow: at(s.tip, s.slot.y),
+    push: at(s.X(0.185), s.Y(1.03)),
+    keel: y + s.Y(KEEL.foot),
   };
   known.set(key, out);
   return out;
@@ -116,15 +99,8 @@ const hullKey = (g: EmberGrid, half: boolean): string => `${g.cells}.${g.layers}
 export function* paintEmberHull(g: EmberGrid, half: boolean): Generator<void, void> {
   const key = hullKey(g, half);
   if (last?.key === key) return;
-  const L = emberBattleLayout(g);
-  const at = (p: Spot): { x: number } => ({ x: p.x - L.inner.x });
-  const { b } = yield* hullSteps({
-    iw: L.inner.w,
-    ih: L.inner.h,
-    half,
-    guns: L.guns.map(at),
-    doors: L.doors.map(at),
-  });
+  const { w: iw, h: ih } = emberBattleLayout(g).inner;
+  const { b } = yield* hullSteps({ iw, ih, half });
   last = { key, b };
 }
 function fresh(g: EmberGrid, half: boolean): PixelBuffer {
@@ -193,7 +169,7 @@ export function emberWounds(g: EmberGrid): (Box & { stage: number; r: number })[
   const L = emberBattleLayout(g);
   const { x, y, w, h } = L.inner;
   const k = hullScale(h);
-  const bow = L.bow.x - x - w;
+  const s = hullShape(w, h);
   const spot = (px: number, py: number, r0: number, stage: number) => {
     const r = Math.round(r0 * k);
     const m = r * 3 + 12;
@@ -201,16 +177,19 @@ export function emberWounds(g: EmberGrid): (Box & { stage: number; r: number })[
     const y0 = Math.max(0, Math.round(py) - m);
     return { x: x0, y: y0, w: Math.min(L.w, Math.round(px) + m) - x0, h: Math.min(L.h, Math.round(py) + m) - y0, stage, r }; // prettier-ignore
   };
+  const at = (fx: number, fy: number, r: number, stage: number) =>
+    spot(x + s.X(fx), y + s.Y(fy), r, stage);
+  // clear of the badge, the name and the number
   return [
-    spot(x + w + bow * 0.31, y + h * 0.27, 15, 1),
-    spot(x - 80 * k, y + h * 0.3, 14, 1),
-    spot(x + w * 0.46, y - 74 * k, 10, 1),
-    spot(x + w + bow * 0.71, y + h * 0.42, 12, 2),
-    spot(x + w * 0.62, y + h + 44 * k, 13, 2),
-    spot(x + w * 0.05 + 230 * k, y - 122 * k, 13, 2),
-    spot(x + w + bow * 0.2, y + h * 0.86, 17, 3),
-    spot(x - 130 * k, y + h * 0.82, 17, 3),
-    spot(x + w * 0.36, y + h + 96 * k, 14, 3),
+    at(0.755, 0.18, 15, 1),
+    at(0.075, 0.25, 14, 1),
+    at(0.36, 0.05, 9, 1),
+    at(0.87, 0.52, 12, 2),
+    at(0.63, 0.86, 13, 2),
+    at(0.34, -0.09, 11, 2),
+    at(0.83, 0.88, 17, 3),
+    at(0.075, 0.74, 17, 3),
+    at(0.4, 1.05, 14, 3),
   ];
 }
 /** One wound as it looks at a stage: only what it changes, or null before its time. */

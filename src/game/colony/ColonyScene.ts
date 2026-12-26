@@ -147,11 +147,12 @@ import { ColonySky } from './ColonySky';
 import { HullView, prepareHull } from './HullView';
 import {
   boundsAt,
+  HULL_Y,
   hullLook,
   roomsBounds,
-  sealedDecks,
   seesWhole,
   shipBox,
+  shipShape,
   wholeView,
 } from './shipHull';
 import { createColonyClock } from './clock';
@@ -1335,7 +1336,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       sky: this.space,
       behind: this.layerBg,
       hull: this.hull.layer,
-      layersOpen: this.state.layersOpen,
     });
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
       this.cellImages.push([]);
@@ -1442,12 +1442,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   private syncCells(): void {
     const open = this.state.layersOpen;
-    // the lowest sealed decks lie in her belly: she has them in her own picture (shipHull.ts)
-    const rows = MAX_LAYERS + 1 - sealedDecks(open);
-    for (let layer = 1; layer <= MAX_LAYERS; layer++) {
-      for (const img of this.cellImages[layer]!) img.setVisible(layer < rows);
-      for (const img of this.slabs[layer - 1]!) img.setVisible(layer < rows);
-    }
     for (let layer = 1; layer <= MAX_LAYERS; layer++) {
       for (let x = 0; x < GRID_WIDTH; x++) {
         const key = this.cellKey(layer, x);
@@ -1461,10 +1455,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       const isOpen = layer <= open;
       // storeys are underground only (the surface row's lift column is open air under the tower)
       this.liftShaft[layer]!.setVisible(isOpen && layer >= 1);
-      this.liftRock[layer]!.setVisible(!isOpen && layer < rows);
-      this.liftSlab[layer]?.setVisible(layer > open && layer + 1 < rows);
+      this.liftRock[layer]!.setVisible(!isOpen);
+      this.liftSlab[layer]?.setVisible(layer > open);
     }
-    this.liftPit.setPosition(0, layerTop(open) + CELL_H).setVisible(open + 1 < rows);
+    this.liftPit.setPosition(0, layerTop(open) + CELL_H).setVisible(open < MAX_LAYERS);
     this.hull.sync(hullLook(this.state));
   }
 
@@ -2121,7 +2115,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
     }
     if (sel?.kind === 'bay') {
-      const r = hullBayRect(sel.id, this.state.layersOpen);
+      const r = hullBayRect(sel.id);
       g.lineStyle(4, COLORS.holo, 1).strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
     }
     this.drawModeGlow(g); // M2d build half
@@ -3743,10 +3737,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     const near = zoomLevels()[0]!;
     const k = Math.min(1, Math.max(0, (1 / v.zoom - 1 / near) / (1 / all - 1 / near)));
     // near by, with her box of rooms across the whole screen, there is no sky under the top of it
-    const shut = k === 0 && v.scrollY + vp.h / v.zoom < layerTop(MAX_LAYERS - 2) && !this.sky?.up;
-    const foot = vp.y + (layerTop(0) + CELL_H - v.scrollY) * v.zoom;
+    const ship = shipShape();
+    const shut = k === 0 && v.scrollY + vp.h / v.zoom < HULL_Y + ship.Y(1) && !this.sky?.up;
+    const foot = vp.y + (HULL_Y + ship.Y(0) + 8 - v.scrollY) * v.zoom;
     this.space.place(v, vp, k, shut ? Math.min(vp.y + vp.h, foot) : undefined);
-    this.hull.setView(v.zoom, all, DPR);
+    this.hull.setView(v.zoom, all, DPR, { x: v.scrollX, y: v.scrollY, w: vp.w / v.zoom, h: vp.h / v.zoom }); // prettier-ignore
     const words = !seesWhole(v.zoom, all, near);
     if (words === this.words) return;
     this.words = words;
@@ -3785,7 +3780,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       ...(Object.keys(HULL_BAYS) as HullBayId[]).map((id) => ({
         id,
         kind: 'bay' as const,
-        box: hullBayRect(id, this.state.layersOpen),
+        box: hullBayRect(id),
         name: t(`ui.access.bay_${id}`),
       })),
     ];
@@ -4123,13 +4118,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (this.zoomBtn?.visible && vp.w < 700) top = Math.max(top, this.zoomBtn.y + this.zoomBtn.height / 2); // prettier-ignore
     if (foot - top < 90) [top, foot] = [vp.y, vp.y + vp.h];
     const free = { x: vp.x + 8, y: top + 8, w: vp.w - 16, h: foot - top - 16 };
-    return wholeView(this.state.layersOpen, all, free, zoomLevels()[0]!);
+    return wholeView(all, free, zoomLevels()[0]!);
   }
 
   /** What the camera keeps to at a zoom: the rooms, and further out more and more of the ship. */
   private worldAt(zoom: number): Rect {
     const near = zoomLevels()[0]!;
-    return boundsAt(zoom, roomsBounds(this.state.layersOpen), near, this.wholeNow(), this.viewport);
+    return boundsAt(zoom, roomsBounds(), near, this.wholeNow(), this.viewport);
   }
 
   /** Is all of her in view, or nearly? */
@@ -4474,7 +4469,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       model = personHover(this.state, h.id);
     } else {
       const room = this.state.rooms.find((r) => r.id === h.id);
-      const box = room ? roomRect(room) : hullBayRect(h.id as HullBayId, this.state.layersOpen);
+      const box = room ? roomRect(room) : hullBayRect(h.id as HullBayId);
       g.fillStyle(0xffffff, 0.07).fillRect(box.x, box.y, box.w, box.h);
       g.lineStyle(2, 0xffffff, 0.75).strokeRect(box.x + 1, box.y + 1, box.w - 2, box.h - 2);
       model = room ? roomHover(this.state, h.id) : null;
@@ -4656,7 +4651,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (sel.kind === 'room') {
       const room = this.state.rooms.find((r) => r.id === sel.id);
       if (room) this.reveal(roomRect(room));
-    } else if (sel.kind === 'bay') this.reveal(hullBayRect(sel.id, this.state.layersOpen));
+    } else if (sel.kind === 'bay') this.reveal(hullBayRect(sel.id));
     else {
       const a = this.actors.get(sel.id);
       if (a) this.reveal(colonistBounds(a.x, a.y, COLONIST_W));
@@ -5288,7 +5283,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         whole: scene.whole,
         wholeZoom: scene.wholeNow().zoom,
         words: scene.layerNotes.visible,
-        ship: scene.onScreen(shipBox(scene.state.layersOpen)),
+        ship: scene.onScreen(shipBox()),
         chrome: [scene.cluster.rect, ...(scene.story?.chipRects() ?? [])],
         hullKey: scene.hull.painted,
       }),
@@ -5314,7 +5309,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       },
       /** Screen (CSS px) centre of a bay on the hull (M4f). */
       bayPoint(id: HullBayId) {
-        const r = hullBayRect(id, scene.state.layersOpen);
+        const r = hullBayRect(id);
         const v = scene.view;
         return {
           x: scene.viewport.x + (r.x + r.w / 2 - v.scrollX) * v.zoom,

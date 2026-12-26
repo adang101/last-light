@@ -1,5 +1,5 @@
 /**
- * How the battle looks at the Ember (no Phaser): all of her, tower to jaws, and near enough to work her rooms. A battle
+ * How the battle looks at the Ember (no Phaser): all of her, bells to prow, and near enough to work her rooms. A battle
  * opens on the first and closes in on the second; the F key goes back and forth between them.
  */
 import type { Rect, View } from '../colony/layout';
@@ -32,13 +32,13 @@ export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: nu
   const floor = lay.kind === 'desktop' ? (layers > 2 ? 0.5 : 0.62) : layers > 2 ? 0.48 : 0.55;
   const near = Math.min(1.5, Math.max(floor, fit));
   if (lay.kind !== 'desktop') return near;
-  // her whole length; on a low screen the tower's head may stand off the top for it
+  // her whole length; on a low screen the citadel's head may stand off the top for it
   const whole = lay.view.w / hull.w;
   const zoom = whole >= near * FOR_ALL ? Math.min(near, whole) : near * FOR_MORE;
   // on a low screen a little more, so that the enemy over her guns stays large enough to aim at
   const { view, enemy } = lay;
   const open = view.y + view.h - enemy.y - ENEMY - 50;
-  return Math.min(zoom, Math.max(0.55, open / (g.h + g.y - gunsTop(hull))));
+  return Math.min(zoom, Math.max(layers > 2 ? 0.5 : 0.55, open / (g.h + g.y - gunsTop(hull))));
 }
 
 /** All of her in the middle of the view. */
@@ -73,21 +73,21 @@ export function roomsView(
     // too wide to show whole: open on the Bridge and what is beside it
     scrollX = Math.max(g.x - 10, (focus ?? g.x + g.w / 2) - sees / 2);
   } else if (sees >= hull.w * 0.86) {
-    // all but a strip of her: the jaws are worth more than the bells
+    // all but a strip of her: the prow is worth more than the bells
     scrollX = Math.min(hull.w - sees, g.x - 10);
   } else {
-    // the rooms, and the engines and the tower behind them rather than the empty flank ahead
+    // the rooms, and as much of the engines behind them as goes in
     scrollX = Math.min(g.x - 10, Math.max(0, g.x + g.w + 24 - sees));
   }
   // the keel shows under the rooms as far as they stay clear of what is over them, and on a desktop as far as her deck guns
-  // stay clear of the enemy; the gallery is always in sight
+  // stay clear of the enemy; her lowest belt is always in sight
   const foot = view.y + view.h;
   const desktop = lay.kind === 'desktop';
   const clear = Math.max(
     ember.y + (desktop ? 40 : 26),
     desktop ? lay.enemy.y + lay.enemy.h + (g.y - gunsTop(hull)) * zoom : 0,
   );
-  const least = desktop ? Math.min(56, (hull.doors[0]!.y + 14 - g.y - g.h) * zoom) : PROMPT;
+  const least = desktop ? Math.min(56, (hull.push.y - g.y - g.h) * zoom) : PROMPT;
   const under = Math.max(least, Math.min((hull.keel - g.y - g.h) * zoom + 6, foot - clear - g.h * zoom)); // prettier-ignore
   return { zoom, scrollX, scrollY: g.y + g.h - (view.h - under) / zoom };
 }

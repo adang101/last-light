@@ -218,7 +218,7 @@ describe('M4f the regions: the cutaway', () => {
       expect(i.layer).toBe('hull');
       // flat plate under the whole of it
       for (const x of [i.x + 4, i.x + i.w / 2, i.x + i.w - 4])
-        expect(i.y + i.h).toBe(deckY(x, 2) + HULL_BAY_SINK);
+        expect(i.y + i.h).toBe(deckY(x) + HULL_BAY_SINK);
     }
     const [cryo, shuttle] = items;
     expect(cryo!.x).toBeGreaterThan(shuttle!.x + HULL_BAYS.shuttle.w);

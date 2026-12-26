@@ -3,94 +3,82 @@
  * cutaway's world, what stands on it and where, how she is seen whole, and which of her wounds are still open. Pure:
  * shape from src/game/pixel/ember/cutawayShape.ts, painted by src/game/pixel/ember/everyday.ts, shown by ./HullView.ts.
  *
- * She is always as deep as all her decks. The lowest two lie in her belly while they are sealed, so she changes her
- * outline only when one of those is opened.
+ * All seven decks lie inside her, open or sealed, so she never changes her outline: opening a deck clears wreckage out of rooms
+ * that were hers all along.
  */
 import { MAX_LAYERS, START_LAYERS_OPEN } from '../../data/colony/balance';
 import type { ColonyState } from '../../shared/colony';
 import { isWrecked } from '../../shared/vault/rooms';
 import {
+  CITADEL,
   gunScale,
   hullShape,
   hullWounds,
   type HullShape,
   type HullWound,
 } from '../pixel/ember/cutawayShape';
-import { GRID_X0 } from './art';
+import { GRID_X0, HULL_BAYS } from './art';
 import { GRID_W, LAYER_PITCH, layerTop, type Rect, type View, type Viewport } from './layout';
 
 /** The lift and the grid: the box of rooms she is built round. */
 export const HULL_IW = GRID_X0 + GRID_W;
-const TOTAL = MAX_LAYERS * LAYER_PITCH + 136;
+export const HULL_IH = MAX_LAYERS * LAYER_PITCH + 136;
 /** World y of the rooms' corner; its x is 0 (the lift's left edge). */
 export const HULL_Y = layerTop(0);
 
-/** How many of the lowest decks lie sealed in her belly. */
-export const sealedDecks = (layersOpen: number): number =>
-  Math.max(0, Math.min(2, MAX_LAYERS - layersOpen));
-
-const shapes = new Map<number, HullShape>();
-export function shipShape(layersOpen: number): HullShape {
-  const sealed = sealedDecks(layersOpen);
-  let s = shapes.get(sealed);
-  if (!s) shapes.set(sealed, (s = hullShape(HULL_IW, TOTAL, sealed)));
-  return s;
-}
+export const shipShape = (): HullShape => hullShape(HULL_IW, HULL_IH);
 
 // --- what stands on her ------------------------------------------------------------------------------------
 /** World y of her back at a world x: Skiffs clamp on here, and turrets and bays stand on it. */
-export function deckY(x: number, layersOpen: number): number {
-  return HULL_Y + Math.round(shipShape(layersOpen).dorsal(x));
-}
-
-/** Her two deck guns, x along the rooms: clear of the bays between the tower and the prow. */
-export const DECK_GUNS = [0.745, 0.985] as const;
-/** The gallery's doors, x along the rooms. */
-export const galleryDoors = (): number[] => {
-  const from = HULL_IW * 0.05 + 70;
-  const to = HULL_IW - 60;
-  return Array.from({ length: 8 }, (_, i) => Math.round(from + ((to - from) * (i + 0.5)) / 8));
-};
+export const deckY = (x: number): number => HULL_Y + Math.round(shipShape().dorsal(x));
 
 export type HullBayId = 'cryo' | 'shuttle';
-/** The left edge of a bay's module: the shuttle's lies before the tower's foot, the sleepers' on the terrace after it. */
-export function bayX(id: HullBayId, layersOpen: number): number {
-  const s = shipShape(layersOpen);
-  if (id === 'shuttle') return Math.round((s.decks[0]![3] as readonly number[])[0]!) + 22;
-  return Math.round(s.terraces[0]!.x + (s.terraces[1]!.y - s.terraces[0]!.y) * 1.4) + 6;
+/** The left edge of a bay's module: the shuttle's lies on the flat back before the citadel, the sleepers' right ahead of it. */
+export function bayX(id: HullBayId): number {
+  const s = shipShape();
+  const foot = Math.round(12 * s.k);
+  return id === 'shuttle'
+    ? s.X(CITADEL.x0) - foot - HULL_BAYS.shuttle.w - 60
+    : s.X(CITADEL.x1) + foot;
 }
 
-/** x of a Point Defense room's mount on her back: over the room, moved off whatever stands there already. */
-export function mountX(roomX: number, layersOpen: number): number {
-  const s = shipShape(layersOpen);
+/**
+ * x of a Point Defense room's mount on her back: over the room, on a flat place (the citadel's roofs are such) and off
+ * whatever stands there already.
+ */
+export function mountX(roomX: number): number {
+  const s = shipShape();
   const gk = gunScale(s.k);
   const taken: [number, number][] = [
-    [bayX('shuttle', layersOpen) - 6, bayX('shuttle', layersOpen) + 270],
-    [bayX('cryo', layersOpen) - 6, bayX('cryo', layersOpen) + 206],
-    ...DECK_GUNS.map((f): [number, number] => [HULL_IW * f - 92 * gk, HULL_IW * f + 8]),
+    ...(['shuttle', 'cryo'] as const).map((id): [number, number] => [
+      bayX(id) - 6,
+      bayX(id) + HULL_BAYS[id].w + 6,
+    ]),
+    ...s.guns.map((g): [number, number] => [g.x - 110 * gk, g.x + 8]),
+    ...s.masts.map((m): [number, number] => [m.x - 8, m.x + 8]),
   ];
-  // the tower: a mount before it stands on the terrace all the same
   const half = 26;
-  const free = (x: number): boolean => taken.every(([a, b]) => x + half < a || x - half > b);
-  for (let d = 0; d < 400; d += 8)
+  const free = (x: number): boolean =>
+    taken.every(([a, b]) => x + half < a || x - half > b) &&
+    s.dorsal(x - half) === s.dorsal(x) &&
+    s.dorsal(x + half) === s.dorsal(x);
+  for (let d = 0; d < 400; d += 4)
     for (const x of [roomX - d, roomX + d])
-      if (x > 40 && x < HULL_IW + 60 && free(x)) return Math.round(x);
+      if (x > 30 && x < HULL_IW + 90 && free(x)) return Math.round(x);
   return Math.round(roomX);
 }
 
 // --- how she looks -----------------------------------------------------------------------------------------
 export interface HullLook {
-  sealed: number;
   /** Half built, as the yard left her. */
   half: boolean;
   /** The wounds still open: indices into `hullWounds`. */
   open: readonly number[];
 }
-export const hullKey = (l: { sealed: number; half: boolean }): string =>
-  `${l.sealed}${l.half ? 'h' : ''}`;
+/** The two pictures there are of her: as the yard left her, and whole. */
+export const hullKey = (l: { half: boolean }): string => (l.half ? 'half' : 'whole');
 
-export const shipWounds = (sealed: number): readonly HullWound[] =>
-  hullWounds(shipShape(MAX_LAYERS - sealed));
+export const shipWounds = (): readonly HullWound[] => hullWounds(shipShape());
 
 /**
  * Which wounds are open, from what the save already holds.
@@ -99,16 +87,15 @@ export const shipWounds = (sealed: number): readonly HullWound[] =>
  * - The small ones over the rooms are open while rooms lie Wrecked: one for each, three at most.
  */
 export function hullLook(s: Pick<ColonyState, 'layersOpen' | 'rooms' | 'campaign'>): HullLook {
-  const sealed = sealedDecks(s.layersOpen);
   const step = s.campaign.opening?.step;
   const slip = s.campaign.mode === 'unstarted' && step === undefined;
   if (slip || step === 'slip' || step === 'escape' || step === 'eden')
-    return { sealed, half: true, open: [] };
+    return { half: true, open: [] };
   const wrecked = s.rooms.filter(isWrecked).length;
-  const open = shipWounds(sealed).flatMap((w, i) =>
+  const open = shipWounds().flatMap((w, i) =>
     (w.deck === null ? w.nth < wrecked : s.layersOpen < w.deck) ? [i] : [],
   );
-  return { sealed, half: false, open };
+  return { half: false, open };
 }
 /** The first deck a big wound can wait for. */
 export const FIRST_RESTORED = START_LAYERS_OPEN + 1;
@@ -118,23 +105,31 @@ export const FIRST_RESTORED = START_LAYERS_OPEN + 1;
 const APRON = { aft: 84, ahead: 118, under: 36, over: 24 };
 
 /** The part of the world the camera keeps to at the rooms' zooms: they, and the plate right round them. */
-export function roomsBounds(layersOpen: number): Rect {
-  const s = shipShape(layersOpen);
+export function roomsBounds(): Rect {
+  const s = shipShape();
   const x = -APRON.aft;
   const y = Math.min(0, HULL_Y + s.y0 - APRON.over);
-  const foot = Math.max(...s.keel.map((p) => p[1]));
-  return { x, y, w: HULL_IW + APRON.ahead - x, h: HULL_Y + foot + APRON.under - y };
+  return { x, y, w: HULL_IW + APRON.ahead - x, h: HULL_Y + s.y1 + APRON.under - y };
+}
+
+/** What of her is ever seen close to, round the rooms' corner: the bounds above, and a little for a camera that springs. */
+export function nearPart(wide = 0): Rect {
+  const b = roomsBounds();
+  const m = 60;
+  // a screen wider than the rooms sees more of her on both sides (`wide`: what it shows at the rooms' least zoom)
+  const x = m + Math.max(0, (wide - b.w) / 2);
+  return { x: Math.floor(b.x - x), y: b.y - HULL_Y - m, w: Math.ceil(b.w + x * 2), h: b.h + m * 2 };
 }
 
 /** All of her, world px. */
-export function shipBox(layersOpen: number): Rect {
-  const s = shipShape(layersOpen);
+export function shipBox(): Rect {
+  const s = shipShape();
   return { x: s.x0, y: HULL_Y + s.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 };
 }
 
 /** She fits `free` (screen px, inside `vp`), with a little space round her. */
-export function wholeView(layersOpen: number, vp: Viewport, free: Rect, nearest: number): View {
-  const b = shipBox(layersOpen);
+export function wholeView(vp: Viewport, free: Rect, nearest: number): View {
+  const b = shipBox();
   const pad = Math.min(18, free.w * 0.03);
   const zoom = Math.max(
     0.02,

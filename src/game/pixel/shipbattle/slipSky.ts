@@ -15,6 +15,7 @@ import {
   HULL,
   IVORY,
   LAMP,
+  OLIVE,
   ORANGE,
   OUTLINE,
   ROCK,
@@ -172,6 +173,119 @@ function dimmed(b: PixelBuffer): PixelBuffer {
   return b;
 }
 
+/**
+ * What stands about in the dock once each, or never twice alike: the repeating walls carry nothing that the eye could
+ * count (one tower with the slip's number, not five). `x` in the world, `y` from the far wall's top.
+ */
+export interface Prop {
+  id: string;
+  x: number;
+  y: number;
+  paint: (lit: boolean) => PixelBuffer;
+}
+const GALLERY = 276;
+/** A cable drum on its stand, `r` px. */
+function drum(r: number, lit: boolean): PixelBuffer {
+  const b = new PixelBuffer(r * 2 + 6, r * 2 + 4);
+  const k = lit ? 1 : 0;
+  const c = r + 2;
+  for (let y = -r; y <= r; y++)
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y);
+      if (d > r + 0.3) continue;
+      const rim = d > r - 3;
+      b.set(c + x, c + y - 1, d > r - 0.8 ? OUTLINE : rim ? tn(HAZARD, x + y < 0 ? 1 + k : k) : d < 4 ? tn(HULL, 1) : tn(RUST, (Math.round(d) % 3 ? 1 : 2) + (x + y < 0 ? k : 0))); // prettier-ignore
+    }
+  b.rect(c - r + 2, r * 2 - 1, r * 2 - 3, 4, OUTLINE);
+  b.rect(c - r + 3, r * 2, r * 2 - 5, 2, tn(HULL, 2 + k));
+  return b;
+}
+/** The dock foreman's cabin, hung from the gantry: a lit pane or two, a ladder down to the gallery. */
+function cabin(lit: boolean): PixelBuffer {
+  const b = new PixelBuffer(96, 108);
+  const k = lit ? 1 : 0;
+  b.rect(0, 6, 96, 48, OUTLINE);
+  b.rect(1, 7, 94, 46, tn(OLIVE, 1 + k));
+  b.rect(1, 7, 94, 4, tn(OLIVE, 3 + k));
+  b.rect(1, 47, 94, 6, tn(OLIVE, 1));
+  for (const [i, x] of [8, 30, 52].entries()) {
+    b.rect(x, 17, 19, 18, OUTLINE);
+    b.rect(x + 1, 18, 17, 16, lit ? tn(LAMP, i === 1 ? 1 : 2) : tn(HULL, 0));
+    b.rect(x + 1, 28, 17, 6, lit ? tn(WARM, 3) : tn(HULL, 0));
+  }
+  // somebody is in
+  if (lit) b.rect(38, 23, 5, 11, tn(HULL, 1));
+  b.rect(76, 17, 13, 36, OUTLINE);
+  b.rect(77, 18, 11, 34, tn(HULL, 2 + k));
+  for (let x = 0; x < 96; x += 8) b.rect(x, 53, 4, 2, tn(HAZARD, 1 + k));
+  for (const x of [10, 84]) b.rect(x, 0, 3, 6, tn(HULL, 3 + k));
+  for (const x of [78, 86]) b.vline(x, 55, 107, tn(HAZARD, k));
+  for (let y = 58; y < 108; y += 5) b.hline(78, 86, y, tn(HAZARD, 1 + k));
+  return b;
+}
+const stack =
+  (w: number, n: number, seed: number) =>
+  (lit: boolean): PixelBuffer => {
+    const b = new PixelBuffer(w + 14, n * 5);
+    plates(b, 0, n * 5, w, n, lit, seed);
+    return b;
+  };
+const hoist =
+  (long: number) =>
+  (lit: boolean): PixelBuffer => {
+    // prettier-ignore
+    const b = new PixelBuffer(76, long + 42);
+    slung(b, 0, 0, long, lit);
+    return b;
+  };
+/** A frame's number on its column. */
+const mark =
+  (n: number) =>
+  (lit: boolean): PixelBuffer => {
+    // prettier-ignore
+    const b = new PixelBuffer(30, 16);
+    b.rect(0, 0, 30, 16, OUTLINE);
+    b.rect(1, 1, 28, 14, tn(HAZARD, lit ? 1 : 0));
+    stencil(b, String(n).padStart(2, '0'), 8, 3, lit ? tn(IVORY, 4) : OUTLINE, 2);
+    return b;
+  };
+const heap = (x: number, w: number, n: number, seed: number): Prop => ({ id: `heap.${x}`, x, y: GALLERY - n * 5, paint: stack(w, n, seed) }); // prettier-ignore
+const reel = (x: number, r: number): Prop => ({ id: `drum.${x}`, x, y: GALLERY - r * 2 - 3, paint: (lit) => drum(r, lit) }); // prettier-ignore
+export const DOCK_PROPS: readonly Prop[] = [
+  { id: 'tower', x: 2130, y: 146, paint: (lit) => (lit ? slipTower() : dimmed(slipTower(false))) },
+  { id: 'cabin', x: -560, y: TRUSS_Y + 26, paint: cabin },
+  { id: 'hoist.a', x: 330, y: TRUSS_Y + 38, paint: hoist(8) },
+  { id: 'hoist.b', x: 3060, y: TRUSS_Y + 38, paint: hoist(30) },
+  heap(-1720, 96, 7, 1),
+  heap(-1330, 62, 4, 2),
+  heap(-820, 104, 5, 4),
+  heap(-270, 80, 9, 3),
+  heap(-160, 58, 3, 12),
+  heap(1690, 88, 6, 14),
+  heap(1810, 52, 9, 15),
+  heap(2420, 110, 4, 16),
+  heap(2790, 70, 8, 17),
+  heap(3290, 92, 3, 18),
+  heap(3890, 100, 10, 19),
+  heap(4010, 60, 5, 20),
+  heap(4470, 84, 6, 21),
+  heap(5010, 96, 8, 22),
+  reel(-1080, 17),
+  reel(-1036, 13),
+  reel(1950, 15),
+  reel(2670, 19),
+  reel(3680, 14),
+  reel(3716, 18),
+  reel(4760, 16),
+  // the frames' numbers, on the columns
+  ...Array.from({ length: 11 }, (_, i) => ({
+    id: `mark.${i}`,
+    x: 440 - 15 + (i - 3) * DOCK.w,
+    y: 96,
+    paint: mark(i + 1),
+  })),
+];
+
 /** The dock's upper wall behind the ship, one repeat of it, lit or with the power gone. */
 export function dockWall(lit: boolean): PixelBuffer {
   const { w, h } = DOCK;
@@ -195,7 +309,7 @@ export function dockWall(lit: boolean): PixelBuffer {
   }
   column(b, k);
   // the gallery along the wall, with its rail and what the yard has stacked on it
-  const g = 276;
+  const g = GALLERY;
   for (let x = 20; x < w; x += 44) b.line(x, g + 6, x + 22, h - 1, tn(HULL, 2 + k));
   b.rect(0, g, w, 7, OUTLINE);
   b.rect(0, g + 1, w, 4, tn(HULL, 2 + k));
@@ -203,12 +317,6 @@ export function dockWall(lit: boolean): PixelBuffer {
   for (let x = 0; x < w; x++) if ((x >> 2) % 2) b.set(x, g + 5, tn(HAZARD, lit ? 1 : 0));
   for (let x = 6; x < w; x += 22) b.vline(x, g - 16, g - 1, tn(HAZARD, k));
   b.hline(0, w - 1, g - 16, tn(HAZARD, k));
-  plates(b, 112, g, 96, 7, lit, 1);
-  plates(b, 216, g, 62, 4, lit, 2);
-  plates(b, 330, g, 80, 9, lit, 3);
-  plates(b, 470, g, 104, 5, lit, 4);
-  slung(b, 14, TRUSS_Y + 38, 222, lit);
-  b.blit(lit ? slipTower() : dimmed(slipTower(false)), 584, 146);
   // the gantry, and its lamps
   const truss = lit ? slipTruss() : dimmed(slipTruss());
   for (let x = 0; x < w; x += 176) b.blit(truss, x, TRUSS_Y);
