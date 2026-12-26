@@ -68,6 +68,7 @@ export function fightOpeningBattle(
         {
           teach: scene.teach,
           touch: !scene.sys.game.device.os.desktop,
+          auto: () => session.auto,
           roomName: (id) => {
             const r = setup.rooms.find((x) => x.id === id);
             return r ? roomName(r) : '';
@@ -81,7 +82,7 @@ export function fightOpeningBattle(
         director?.events(events, view),
       );
       const update = (_: number, delta: number) => {
-        director?.update(delta);
+        director?.update(delta, session.paused);
         tick?.();
         // a paused game does not talk on, but what was already being said is finished
         if (session.paused) scene.teach.update(delta);

@@ -190,7 +190,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.shotInfo.clear();
     this.held.clear();
     this.carriedId = null;
-    this.teach.show(null);
+    this.teach.clear();
     this.glide = this.back = null;
   }
 
@@ -1040,7 +1040,7 @@ export class ShipBattleScene extends Phaser.Scene {
     const none = { prompt: '', actions: [] as HudButton[] };
     if (this.view.result !== null) return none;
     // while a lesson is up it says what to do
-    if (this.teach.hint && !this.selWeapon && !this.selPerson && !this.selRoom) return none;
+    if ((this.teach.hint || this.teach.line) && !this.selWeapon && !this.selPerson && !this.selRoom) return none; // prettier-ignore
     if (this.selWeapon) {
       const w = e.weapons.find((x) => x.id === this.selWeapon)!;
       const over = this.overEnemy;
@@ -1146,6 +1146,7 @@ export class ShipBattleScene extends Phaser.Scene {
   private tapEnemy(i: number): void {
     if (this.hud.cardOpen) return;
     if (!this.selWeapon) {
+      this.teach.did({ type: 'select', target: 'enemy' });
       const room = this.view.enemy.rooms[i]!;
       this.hud.toast(t('shipbattle.ui.pick_weapon_first', { room: t(`shipbattle.enemy_room.${room.kind}`) }), false); // prettier-ignore
       return;

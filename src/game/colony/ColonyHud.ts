@@ -423,7 +423,13 @@ export class TopBar {
     this.syncSalvageIcon(sv.iconKey);
     this.set(
       'power',
-      t(m.power.short ? 'ui.colony.power_short' : 'ui.colony.power'),
+      t(
+        m.power.dock
+          ? 'ui.opening.ui.dock_power'
+          : m.power.short
+            ? 'ui.colony.power_short'
+            : 'ui.colony.power',
+      ),
       t('ui.colony.power_value', { supply: m.power.supply, demand: m.power.demand }),
       m.power.short,
     );
@@ -797,6 +803,15 @@ export class TabBar {
 
   get current(): TabId {
     return this.active;
+  }
+
+  /** Only the ship's own tab (the opening: the others are not yet the player's business). */
+  lone(on: boolean): void {
+    for (const tab of this.tabs) {
+      for (const o of [tab.box, tab.label, tab.note, tab.hit])
+        o.setVisible(!on || tab.id === 'colony');
+    }
+    for (const [i, h] of this.hints.entries()) h.setVisible(!on || i === 0);
   }
 
   private readonly hints: Phaser.GameObjects.Text[] = [];
@@ -1546,6 +1561,9 @@ export class EventLine {
     return this.label.height;
   }
 
+  /** While something else has the floor (the opening's radio) a notice waits out of sight. */
+  quiet = false;
+
   show(line: string, now: number): void {
     announce(line);
     this.label.setText(line);
@@ -1558,7 +1576,7 @@ export class EventLine {
    */
   place(x: number, y: number, maxW: number, now: number, buttons: readonly Rect[] = []): void {
     const age = now - this.shownAt;
-    let visible = this.label.text !== '' && age < 14_000;
+    let visible = !this.quiet && this.label.text !== '' && age < 14_000;
     if (visible) {
       const fit = eventLineWidth(
         x,

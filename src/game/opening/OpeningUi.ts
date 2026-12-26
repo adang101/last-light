@@ -22,13 +22,15 @@ import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
-import { said, type Said } from './director';
+import { forHand, said, type Said } from './director';
 
 export const OPENING_DONE_KEY = 'lastlight.opening.done';
 
 export interface OpeningHost {
   readonly state: ColonyState;
   readonly slot: number;
+  /** Has a colony of this account been through the opening already? */
+  flown(): boolean;
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   top(): number;
   roomRect(roomId: string): Rect | null;
@@ -45,7 +47,8 @@ export interface OpeningHost {
 }
 
 type Beat =
-  | { kind: 'say'; line: Said }
+  /** `keep`: said even if the step moves on before its turn. */
+  | { kind: 'say'; line: Said; keep?: boolean }
   | {
       kind: 'card';
       page: string;
@@ -59,13 +62,14 @@ type Beat =
   | { kind: 'run'; run(): void };
 
 const DEPTH = HUD_DEPTH + 3;
-const TICK_MS = 1500;
+const TICK_MS = 1000;
 const EDGE = 8;
 
 export class OpeningUi {
   private readonly queue: Beat[] = [];
   private key = '';
   private line: Said | null = null;
+  private keepLine = false;
   private lineFor = 0;
   private objs: Phaser.GameObjects.GameObject[] = [];
   private strip: Phaser.GameObjects.GameObject[] = [];
@@ -129,14 +133,32 @@ export class OpeningUi {
     };
   }
 
+  /** Is a line on the radio now? */
+  get speaking(): boolean {
+    return this.line !== null;
+  }
+
   /** Lines brought back from a battle: said before whatever comes next. */
   hear(lines: readonly Said[]): void {
-    this.queue.push(...lines.map((line): Beat => ({ kind: 'say', line })));
+    this.keep(...lines);
     this.launching = false;
   }
 
   private say(...lines: Said[]): void {
     this.queue.push(...lines.map((line): Beat => ({ kind: 'say', line })));
+  }
+
+  /** Lines that must be heard, whatever happens next. */
+  private keep(...lines: Said[]): void {
+    this.queue.push(...lines.map((line): Beat => ({ kind: 'say', line, keep: true })));
+  }
+
+  /** The step has moved on: what was waiting to be said about the last one is dropped. */
+  private drop(): void {
+    const left = this.queue.filter((b) => b.kind !== 'say' || b.keep);
+    this.queue.length = 0;
+    this.queue.push(...left);
+    if (this.line && !this.keepLine) this.line = null;
   }
 
   private once(id: string, line: Said): void {
@@ -160,7 +182,7 @@ export class OpeningUi {
     this.sure = false;
     if (key === 'unstarted') {
       const begin = act({ type: 'beginPrologue' });
-      const flown = localStorage.getItem(OPENING_DONE_KEY) === '1';
+      const flown = this.host.flown() || localStorage.getItem(OPENING_DONE_KEY) === '1';
       const skip = () => {
         begin();
         act({ type: 'skipOpening' })();
@@ -206,7 +228,7 @@ export class OpeningUi {
       });
     } else if (key === 'escape') {
       // the order's second part: all three lines, always, in this order
-      this.say(said('order.0', 'okafor'), said('order.1', 'wren'), said('order.2', 'okafor'));
+      this.keep(said('order.0', 'okafor'), said('order.1', 'wren'), said('order.2', 'okafor'));
       q.push({ kind: 'card', page: 'clamp', speaker: 'moreau', button: 'cast_off' });
       q.push(run(() => this.fight('escape')));
     } else if (key === 'eden') {
@@ -216,7 +238,7 @@ export class OpeningUi {
     } else if (key === 'hangar') {
       const first = this.host.state.colonists.find((c) => c.id === hangarSquad(this.host.state)[0]);
       const leave = () => {
-        this.say(said('hangar.end.left', 'okafor'));
+        this.keep(said('hangar.end.left', 'okafor'));
         act({ type: 'leaveHangar' })();
       };
       q.push({
@@ -289,7 +311,9 @@ export class OpeningUi {
         kind: 'picture',
         speaker: b.speaker,
         ...(b.faceless ? { faceless: true } : {}),
-        kicker: t(`ui.opening.page.${b.page}.kicker`),
+        // the pages are narration: the place stands over the words, and nobody's name (docs/voice.md)
+        kicker: t('ui.story.card.prologue'),
+        place: t(`ui.opening.page.${b.page}.kicker`),
         title: t(`ui.opening.page.${b.page}.title`),
         lines: [t(`ui.opening.page.${b.page}.body`, b.vars)],
         goals: [],
@@ -325,6 +349,7 @@ export class OpeningUi {
     if (key !== this.key) {
       const from = this.key;
       this.key = key;
+      this.drop();
       if (key) this.enter(key, from);
       this.sig = '';
     }
@@ -350,8 +375,10 @@ export class OpeningUi {
           break;
         }
         this.line = head.line;
+        this.keepLine = head.keep === true;
         const words = t(this.line.textKey, this.line.vars);
-        this.lineFor = Math.max(3000, words.length * 55);
+        // as long as it takes to read (about 220 words a minute), and no longer
+        this.lineFor = Math.max(2200, words.length * 48);
         announce(words, 'polite', Date.now());
       }
       this.watch(key, delta);
@@ -368,7 +395,6 @@ export class OpeningUi {
   /** What the player has done in this step: the lines that answer it, and the minutes a fire or a strike runs. */
   private watch(key: string, delta: number): void {
     const s = this.host.state;
-    const quiet = !this.line && this.queue.length === 0;
     if (!this.warmed && key === 'slip:0' && this.stepFor > 1500) {
       // the battle's code and pictures come in while the player is busy, so nothing waits for them
       this.warmed = true;
@@ -391,8 +417,9 @@ export class OpeningUi {
       if (hands > 0) {
         this.once('hale_first', said('slip.hale_first'));
         if (fire.strength <= fire.max / 2) this.once('half', said('slip.fire_half', 'hale'));
+        // the crew work while the radio talks: nothing waits on a line
         this.tickFor += delta;
-        if (quiet || this.tickFor >= TICK_MS * 3) this.tick(TICK_MS);
+        this.tick(TICK_MS);
       } else if (this.stepFor > 30_000) this.once('alone', said('slip.fire_alone', 'hale'));
     } else if (key === 'lances' && this.stepFor > 5000) {
       this.once('wait', said('lances.wait', 'okafor'));
@@ -415,7 +442,7 @@ export class OpeningUi {
     const s = this.host.state;
     const g = (goal: string, hint: string, progress = '', bridge = false) => ({
       goal: t(`ui.opening.${goal}`),
-      hint: t(`ui.opening.${hint}`),
+      hint: t(forHand(`ui.opening.${hint}`, !this.scene.sys.game.device.os.desktop)),
       progress,
       bridge,
     });
@@ -516,7 +543,7 @@ export class OpeningUi {
     const p = this.host.state.vault.prologue;
     const room = this.host.state.rooms.find((r) => r.id === p?.saved);
     if (room) {
-      this.say(said('lances.bridge', 'okafor', { room: t(getRoomDef(room.type).nameKey) }));
+      this.keep(said('lances.bridge', 'okafor', { room: t(getRoomDef(room.type).nameKey) }));
     }
   }
 

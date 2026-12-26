@@ -617,6 +617,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Came from Act I's ending or the title to open Act II (M4g). */
   private beginActTwo = false;
+  /** A colony of this account is past the opening (asked of the saves before a new one starts). */
+  private flownAccount = false;
+
   /** Dev link: the opening step to begin at. */
   private openingAt: OpeningStep | null = null;
 
@@ -742,12 +745,13 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       }
     }
     if (!this.alive || run !== this.run) return;
+    const sync = createColonySync(
+      this.backend,
+      devColonyStart(location.search, import.meta.env.DEV),
+      server,
+    );
     this.session = new ColonySession({
-      sync: createColonySync(
-        this.backend,
-        devColonyStart(location.search, import.meta.env.DEV),
-        server,
-      ),
+      sync,
       slot: this.slot,
       storage: localStorage,
       signIn: () => this.backend.signInGuest(),
@@ -812,6 +816,14 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
     this.loadingLabel = undefined;
+    if (this.state.campaign.mode === 'unstarted') {
+      try {
+        this.flownAccount = (await sync.list()).slots.some((x) => x?.flown === true);
+      } catch {
+        this.flownAccount = false; // offline: what this device remembers still counts
+      }
+      if (!this.alive || run !== this.run) return;
+    }
     this.buildWorld();
     this.buildHud();
     this.bindInput();
@@ -1001,9 +1013,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       get slot() {
         return scene.slot;
       },
+      flown: () => scene.flownAccount,
       top: () => scene.topBar.height,
       card: (card, after) => {
         if (scene.story.cardOpen) return false;
+        // a panel or a crew list left open would stand over the page and take its presses
+        scene.closeColonyUi();
         scene.story.replay(card, after);
         return true;
       },
@@ -4610,6 +4625,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     } else this.banner.hide();
     if (this.buildMenu.open) this.buildMenu.show(this.state, this.menuPlace());
     const sheetOpen = this.panel.visible && this.panelMode() === 'sheet';
+    const opening = this.state.campaign.opening !== undefined;
+    this.cluster.lone = opening;
+    this.tabBar.lone(opening);
     this.cluster.setVisible(
       m.kind === 'browse' &&
         !this.buildMenu.open &&
@@ -4801,6 +4819,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.missionUi.update(time);
     this.watchSheets();
     this.opening.update(time, delta);
+    // one text at a time: while the radio speaks, a notice waits
+    this.eventLine.quiet = this.opening.speaking;
     this.story.update();
     if (this.tab === 'map') {
       this.eden?.update(time);

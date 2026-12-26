@@ -319,10 +319,18 @@ export function fireHands(s: ColonyState): number {
   );
 }
 
-/** The dock's power drops: what stood for it goes dark, and the ship's own Reactor must be built. */
+/**
+ * The ship has no reactor yet: her power comes from the dock. The room the colony was founded with goes before the
+ * player sees her, and the Reactor the yard never lit is built when the dock's power drops.
+ */
 function dropDockReactor(s: ColonyState): void {
+  const op = s.campaign.opening as OpeningState;
   for (const r of s.rooms.filter((x) => x.type === 'reactor' && isStartingReactor(x))) {
-    for (const c of s.colonists) if (c.roomId === r.id) c.roomId = null;
+    for (const c of s.colonists) {
+      if (c.roomId !== r.id) continue;
+      c.roomId = null;
+      op.dockCrew = [...(op.dockCrew ?? []), c.id];
+    }
     s.rooms.splice(s.rooms.indexOf(r), 1);
   }
 }
@@ -330,11 +338,11 @@ function dropDockReactor(s: ColonyState): void {
 /** Move the slip along: each stage is a goal read from the state. */
 function progressSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
   if (op.stage === 0) {
+    dropDockReactor(s);
     const hydro = s.rooms.find((r) => r.type === 'hydroponics' && !r.construction);
     const places = hydro ? slotsOf(getRoomDef('hydroponics'), hydro.cells) : 0;
     const crew = hydro ? s.colonists.filter((c) => c.roomId === hydro.id && !c.building).length : 0;
     if (!hydro || crew < places) return;
-    dropDockReactor(s);
     op.stage = 1;
   }
   if (op.stage === 1) {
@@ -449,11 +457,11 @@ function skipSlip(s: ColonyState, op: OpeningState): void {
       for (const c of s.colonists) {
         if (free <= 0) break;
         if (c.roomId !== null || !canRespond(s, c.id, openingNow(s, op))) continue;
+        if (op.dockCrew?.includes(c.id)) continue;
         c.roomId = hydro.id;
         free--;
       }
     }
-    dropDockReactor(s);
   }
   if (!s.rooms.some((r) => r.type === 'reactor')) {
     const [, layer, , cells] = START_ROOMS.find(

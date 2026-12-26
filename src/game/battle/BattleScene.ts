@@ -61,10 +61,13 @@ import {
   buildHangarBattle,
   hangarEnd,
   hangarLesson,
+  hangarBark,
+  HANGAR_BARKS,
   keepHangar,
   resumeHangar,
   type HangarBattleStart,
 } from './hangarBattle';
+import { forHand } from '../opening/director';
 import { HANGAR_DECK } from '../../data/maps/hangar_deck';
 import {
   battleResultFrom,
@@ -203,6 +206,8 @@ export class BattleScene extends Phaser.Scene {
   private mission: MissionBattleStart | null = null;
   private hangar: HangarBattleStart | null = null;
   private lesson = '';
+  private said = '';
+  private saidFor?: Phaser.Time.TimerEvent;
   /** Where the survivors' camp stands (where the first waited at the start): a Kindling recovery. */
   private camp: Pos | null = null;
   /**
@@ -236,6 +241,7 @@ export class BattleScene extends Phaser.Scene {
     this.mission = this.startData.mission ?? null;
     this.hangar = this.startData.hangar ?? null;
     this.lesson = '';
+    this.said = '';
     this.marks = null;
     this.initial = null;
     this.reported = false;
@@ -1379,7 +1385,14 @@ export class BattleScene extends Phaser.Scene {
     this.iso.syncUnits(this.state, this.visible);
     this.busy = false;
     this.enemyPhase = false;
-    if (this.hangar) keepHangar(localStorage, this.hangar.slot, this.hangar.seed, this.state);
+    if (this.hangar) {
+      keepHangar(localStorage, this.hangar.slot, this.hangar.seed, this.state);
+      const bark = hangarBark(res.events, this.state);
+      if (bark) {
+        const n = this.state.actionLog.length % HANGAR_BARKS[bark];
+        this.hangarSays(t(`ui.opening.hangar.bark.${bark}.${n}`));
+      }
+    }
     // A mission battle is kept after every action, so leaving mid-turn resumes exactly here.
     if (this.mission) void this.autosave();
 
@@ -2020,6 +2033,17 @@ export class BattleScene extends Phaser.Scene {
     return `${clock}  |  ${line}`;
   }
 
+  private hangarSays(line: string): void {
+    this.said = line;
+    announce(line, 'polite');
+    this.saidFor?.remove();
+    this.saidFor = this.time.delayedCall(Math.max(2500, line.length * 55), () => {
+      this.said = '';
+      this.refresh();
+    });
+    this.refresh();
+  }
+
   private missionLine(): string | null {
     const state = this.state;
     const mission = state.mission;
@@ -2029,10 +2053,13 @@ export class BattleScene extends Phaser.Scene {
         this.lesson = lesson;
         if (lesson !== 'flank') {
           const line = t(`ui.opening.hangar.radio.${lesson}`);
-          this.time.delayedCall(0, () => this.hud.banner(line, reducedMotion()));
+          this.time.delayedCall(0, () => this.hangarSays(line));
         }
       }
-      return t(`ui.opening.hangar.hint.${lesson}`);
+      // the Marine's words stand where the hint does, for as long as they take to read
+      if (this.said) return this.said;
+      const touch = !this.sys.game.device.os.desktop;
+      return t(forHand(`ui.opening.hangar.hint.${lesson}`, touch));
     }
     const short = viewSize(this).w < 600;
     const podCount = this.marks?.podCount ?? null;

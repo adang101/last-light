@@ -3,8 +3,9 @@
  * party. The battle scene plays it like any other; its action log is kept on this device after every action, so a
  * closed game resumes the fight, and the finished log goes to the colony, which plays it again (`reportOpeningBattle`).
  */
-import { applyAction, createBattle } from '../../shared/battle';
-import type { Action, BattleState, SquadMember } from '../../shared/battle';
+import { applyAction, createBattle, getVisibleEnemies } from '../../shared/battle';
+import type { Action, BattleEvent, BattleState, SquadMember } from '../../shared/battle';
+import { computeShot } from '../../shared/battle/combat';
 import { hangarSetup } from '../../shared/campaign';
 import type { ColonyState } from '../../shared/colony';
 
@@ -91,9 +92,45 @@ export function hangarLesson(
   state: BattleState,
 ): 'start' | 'move' | 'shoot' | 'overwatch' | 'flank' {
   if (state.actionLog.length === 0) return 'start';
-  const seen = state.pods.some((p) => p.revealed);
-  if (!seen) return state.turn >= 2 ? 'overwatch' : 'move';
-  return state.turn >= 3 ? 'flank' : 'shoot';
+  const seen = getVisibleEnemies(state);
+  if (seen.length === 0) return state.turn >= 2 ? 'overwatch' : 'move';
+  return behindCover(state) ? 'flank' : 'shoot';
+}
+
+/** Is an enemy in sight really behind cover from one of the Marines who could shoot at it? */
+export function behindCover(state: BattleState): boolean {
+  const mine = state.units.filter((u) => u.team === 'player' && u.status === 'active');
+  return getVisibleEnemies(state).some((enemy) =>
+    mine.some((m) => computeShot(state, m, enemy).cover !== 'none'),
+  );
+}
+
+export type HangarBark = 'hit' | 'miss' | 'hurt' | 'downed' | 'burst' | 'overwatch' | 'last';
+/** How many ways each is said. */
+export const HANGAR_BARKS: Readonly<Record<HangarBark, number>> = {
+  hit: 3,
+  miss: 3,
+  hurt: 2,
+  downed: 2,
+  burst: 1,
+  overwatch: 2,
+  last: 1,
+};
+
+/** The one remark worth making of what an action did, the gravest first; null when there is nothing to say. */
+export function hangarBark(events: readonly BattleEvent[], after: BattleState): HangarBark | null {
+  const marine = (id: string): boolean =>
+    after.units.some((u) => u.id === id && u.team === 'player');
+  const has = (test: (e: BattleEvent) => boolean): boolean => events.some(test);
+  if (has((e) => e.type === 'unit_downed' && marine(e.unitId))) return 'downed';
+  if (has((e) => e.type === 'shot' && e.damage > 0 && marine(e.targetId))) return 'hurt';
+  if (has((e) => e.type === 'burst')) return 'burst';
+  const left = after.units.filter((u) => u.team === 'enemy' && u.status !== 'dead').length;
+  if (left === 1 && has((e) => e.type === 'unit_died' && !marine(e.unitId))) return 'last';
+  if (has((e) => e.type === 'overwatch_triggered' && marine(e.unitId))) return 'overwatch';
+  const shot = events.find((e) => e.type === 'shot' && marine(e.attackerId));
+  if (shot?.type === 'shot') return shot.result === 'miss' ? 'miss' : 'hit';
+  return null;
 }
 
 /** The hangar's closing line, by how it went. */

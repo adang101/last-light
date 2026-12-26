@@ -609,8 +609,9 @@ export class StoryUi {
     this.host.changed();
   }
 
-  private dismissCard(): void {
-    if (!this.card) return;
+  private dismissCard(chosen = false): void {
+    // a card that ends in choices is left by one of them alone: not by Enter, Esc or a tap
+    if (!this.card || (this.card.choices && !chosen)) return;
     const then = this.card.then;
     const replayed = this.replayed;
     this.replayed = null;
@@ -658,7 +659,7 @@ export class StoryUi {
           // the card goes first, then what was chosen
           const chosen = card.choices?.[i] ?? c;
           this.replayed = () => chosen.run();
-          this.dismissCard();
+          this.dismissCard(true);
         },
       }).setDepth(CARD_DEPTH + 3),
     );
@@ -859,7 +860,7 @@ export class StoryUi {
     const name = text(
       tx,
       y,
-      card.faceless ? '' : (card.place ?? speakerName(who)),
+      card.place ?? (card.faceless ? '' : speakerName(who)),
       12,
       `#${CAST_COLOR[who].toString(16).padStart(6, '0')}`,
       tw,
@@ -1016,7 +1017,7 @@ export class StoryUi {
     const tx = left + (chapter ? pw + 14 : 0);
     const tw = left + col - tx;
     const who = card.speaker;
-    const place = card.faceless ? '' : (card.place ?? speakerName(who));
+    const place = card.place ?? (card.faceless ? '' : speakerName(who));
 
     // how high everything stands, from the top of the column
     const titleAt = high(card.kicker, 15, col) + 4;

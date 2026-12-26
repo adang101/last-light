@@ -54,7 +54,8 @@ export function playPrologue(
     if (op.step === 'slip') {
       if (op.stage === 0) {
         const hydro = s.rooms.find((r) => r.type === 'hydroponics')!;
-        act({ type: 'assign', colonistId: idle()[0]!.id, roomId: hydro.id });
+        const who = idle().find((c) => !op.dockCrew?.includes(c.id))!;
+        act({ type: 'assign', colonistId: who.id, roomId: hydro.id });
       } else if (op.stage === 1) {
         const taken = new Set<number>();
         for (const r of s.rooms.filter((q) => q.layer === 1)) {

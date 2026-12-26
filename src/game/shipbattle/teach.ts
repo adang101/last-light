@@ -54,6 +54,17 @@ export class Teach {
   /** Bumped whenever what is shown changes. */
   version = 0;
 
+  /** Nothing is carried from one battle to the next. */
+  clear(): void {
+    this.hint = null;
+    this.card = null;
+    this.line = null;
+    this.waiting.length = 0;
+    this.sinceBark = BARK_GAP_MS;
+    this.lastBark = '';
+    this.version++;
+  }
+
   show(hint: Hint | null): void {
     this.hint = hint;
     this.version++;
