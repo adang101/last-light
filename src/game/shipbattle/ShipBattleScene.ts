@@ -1152,6 +1152,8 @@ export class ShipBattleScene extends Phaser.Scene {
 
   private hover(target: Target | null, x: number, y: number): void {
     this.pointerAt = { x, y };
+    // the card of an enemy room under the pointer is the enemy's to take down
+    if (this.overEnemy !== null && (!target || target.kind === 'empty')) return;
     if (!target || target.kind === 'empty' || this.selWeapon) return this.hoverCard.hide();
     const area = { x: 0, y: 0, w: this.lay.top.w, h: this.lay.ember.y + this.lay.ember.h };
     if (target.kind === 'person') {
