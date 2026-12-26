@@ -107,6 +107,13 @@ describe('K3 the ship battle art', () => {
     }
   }, 60_000);
 
+  it('gives every page of the opening a picture of its own', () => {
+    expect(CARD_IDS).toContain('outer_four');
+    expect(CARD_IDS).toContain('clamp');
+    const seen = new Set(CARD_IDS.map((c) => pixelHash(drawn(K.card(c)))));
+    expect(seen.size).toBe(CARD_IDS.length);
+  }, 60_000);
+
   it('knows no other keys', () => {
     for (const key of [
       'shipbattle',

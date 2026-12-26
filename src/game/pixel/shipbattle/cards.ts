@@ -34,11 +34,22 @@ import { kindlingSprite } from './wing';
 import { AEGIS_VIGIL } from './vigil';
 import { PALE_CUTTER } from './paleCutter';
 import { enemyWhole } from './enemyState';
+import { clampSix, outerFour } from './cardsPort';
 import { edenReveal, steadfastBelow } from './worlds';
 
 export const CARD_SIZE = { w: 320, h: 180 } as const;
-/** last_burn (step 1), pale (step 2), jump (end of it), eden (step 3), hangar (step 4), lances (step 5), orbit (the end). */
-export const CARD_IDS = ['last_burn', 'pale', 'jump', 'eden', 'hangar', 'lances', 'orbit'] as const;
+/** last_burn and outer_four (step 1), pale and clamp (step 2), jump (end of it), eden (step 3), hangar (step 4), lances (step 5), orbit (the end). */
+export const CARD_IDS = [
+  'last_burn',
+  'outer_four',
+  'pale',
+  'clamp',
+  'jump',
+  'eden',
+  'hangar',
+  'lances',
+  'orbit',
+] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
 /** Any picture as a dark shape against the light, with a thin lit edge on the side the light is. */
@@ -410,8 +421,12 @@ export function cardArt(id: CardId): PixelBuffer {
   switch (id) {
     case 'last_burn':
       return lastBurn();
+    case 'outer_four':
+      return outerFour();
     case 'pale':
       return pale();
+    case 'clamp':
+      return clampSix();
     case 'jump':
       return jump();
     case 'eden':

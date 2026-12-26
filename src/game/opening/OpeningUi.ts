@@ -299,7 +299,7 @@ export class OpeningUi {
   }
 
   private showCard(b: Extract<Beat, { kind: 'card' }>): void {
-    const art = `shipbattle.card.${b.page === 'outer_four' ? 'last_burn' : (PICTURE[b.page] ?? b.page)}`;
+    const art = `shipbattle.card.${PICTURE[b.page] ?? b.page}`;
     this.launching = true;
     void import('../shipbattle/battleArt').then(({ ensureBattleTexture }) => {
       this.launching = false;
@@ -648,7 +648,6 @@ export class OpeningUi {
 
 /** A page's picture, where it is not the page's own name. */
 const PICTURE: Readonly<Record<string, string>> = {
-  clamp: 'pale',
   harrow: 'eden',
 };
 
