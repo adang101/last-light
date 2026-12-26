@@ -653,7 +653,8 @@ export class EmberView {
       const top = y - (p.down ? 30 : low ? 56 : 68);
       if (this.party.has(p.id) && !p.down) {
         // a hard hat: the damage party, to be sent where it is needed
-        const hy = top - (p.health < 0.99 ? 6 : 0);
+        // on the head, under the health bar when there is one
+        const hy = y - (low ? 40 : 52);
         g.fillStyle(0x05080d, 1).fillRect(b.x - 10, hy - 10, 20, 11);
         g.fillStyle(0xffb23e, 1)
           .fillRect(b.x - 6, hy - 8, 12, 6)

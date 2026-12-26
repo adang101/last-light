@@ -4162,5 +4162,6 @@
   "shipbattle.ui.out.core": "Their core is out until mended to 30%: slow, and no screen.",
   "shipbattle.ui.out.screen": "Their screen is out until mended to 30%.",
   "shipbattle.ui.out.drive": "Their drive is out until mended to 30%: they cannot dodge.",
-  "shipbattle.ui.mended": "Their {room} works again."
+  "shipbattle.ui.mended": "Their {room} works again.",
+  "shipbattle.ui.weapon.no_power_short": "Needs Power"
 }

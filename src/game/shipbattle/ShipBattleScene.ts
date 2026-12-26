@@ -281,7 +281,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.crewArt = new CrewArt(this);
     this.party = new Set(
       this.session.setup.crew
-        .filter((p) => this.session.setup.rooms.find((r) => r.id === p.roomId)?.role === 'shelter')
+        .filter((p) => this.session.setup.rooms.find((r) => r.id === p.roomId)?.type === 'quarters')
         .map((p) => p.id),
     );
     this.ember = new EmberView(this, this.geo, this.view, this.crewArt, this.faces(), this.party);
@@ -841,7 +841,7 @@ export class ShipBattleScene extends Phaser.Scene {
       if (w.ammo === 0) [state, tone] = [t('shipbattle.ui.weapon.empty'), 'bad'];
       else if (!w.powered) {
         const mount = EMBER_WEAPONS[i]!.mount;
-        state = w.kind === 'dawnbreaker' ? t('shipbattle.ui.weapon.no_power') : t('shipbattle.ui.weapon.needs_guns', { n: mount }); // prettier-ignore
+        state = w.kind === 'dawnbreaker' ? t(this.lay.kind === 'desktop' ? 'shipbattle.ui.weapon.no_power' : 'shipbattle.ui.weapon.no_power_short') : t('shipbattle.ui.weapon.needs_guns', { n: mount }); // prettier-ignore
         tone = 'bad';
       } else if (w.held)
         [state, tone] = [t('shipbattle.ui.weapon.held', { target: target ?? '-' }), 'idle']; // prettier-ignore
@@ -951,7 +951,9 @@ export class ShipBattleScene extends Phaser.Scene {
       // a narrow bar has no line for the note: what is wrong takes the name's place
       name: this.lay.kind === 'landscape' && cause ? cause : t('shipbattle.ui.drive'),
       value: narrow
-        ? t('shipbattle.ui.drive_short', { percent, left })
+        ? this.lay.kind === 'portrait'
+          ? left
+          : t('shipbattle.ui.drive_short', { percent, left })
         : t('shipbattle.ui.drive_value', { percent, left }),
       share: jump.progress,
       note: this.lay.kind === 'portrait' && cause ? cause : note,

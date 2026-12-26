@@ -452,7 +452,7 @@ export class Hud {
       // with large text the drive has a row of its own, between the hulls and the buttons
       const stacked = textScale() > 1.15;
       const w = stacked ? top.w - 12 : buttonsLeft - 6;
-      const at = top.h === 128 ? 36 : stacked ? 48 * s + 2 : top.h - 36 * s;
+      const at = top.h === 128 ? 36 : stacked ? 48 * s + 2 : top.h - 46 * s;
       barBlock('drive', model.drive, 6, at, w, 0x7fd8ff);
       // only the tallest bar has a line to spare under the drive's
       if (stacked) this.texts.get('drive.note')?.setVisible(false);
