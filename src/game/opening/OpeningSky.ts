@@ -63,7 +63,7 @@ const FALL_MS = 9000;
 /** The dock: where its far wall's top is, and how far it reaches round her, in repeats. */
 const WALL_Y = -62;
 const LEFT = -3 * DOCK.w;
-const WIDE = 11 * DOCK.w;
+const WIDE = 15 * DOCK.w;
 const OVER = 2;
 /** The arms that hold her (art px of her plan), clear of bays, guns and scaffolds; each has its number. */
 const ARMS = [-330, 120, 1848, 2360, 2960, 3990, 4740] as const;

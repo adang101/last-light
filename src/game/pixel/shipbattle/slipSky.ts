@@ -278,7 +278,7 @@ export const DOCK_PROPS: readonly Prop[] = [
   reel(3716, 18),
   reel(4760, 16),
   // the frames' numbers, on the columns
-  ...Array.from({ length: 11 }, (_, i) => ({
+  ...Array.from({ length: 15 }, (_, i) => ({
     id: `mark.${i}`,
     x: 440 - 15 + (i - 3) * DOCK.w,
     y: 96,
