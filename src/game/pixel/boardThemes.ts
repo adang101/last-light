@@ -16,6 +16,7 @@ import type { Rotation } from '../battle/iso';
 import { HANGAR_SITES } from '../../data/maps/hangar_deck';
 import { alongOf, tileHash } from '../art3d/shared';
 import type { PieceRef } from './board';
+import type { PixelBuffer } from './buffer';
 import { rotateMask, runVariants } from './boardProps';
 import type { SurfaceTex } from './ground';
 
@@ -24,6 +25,8 @@ export interface BoardTheme {
   surface?(x: number, y: number): SurfaceTex | null;
   /** The piece on a cover tile, or null to leave it to the biome. */
   piece?(type: TileType, x: number, y: number, rot: Rotation): PieceRef | null;
+  /** The board's cut edge, FACE_W x SKIRT_PX, facing left and right, in place of the biome's bare ground. */
+  edge?: { l: PixelBuffer; r: PixelBuffer };
 }
 
 const prop = (k: string, rot: Rotation, along = false): PieceRef => ({

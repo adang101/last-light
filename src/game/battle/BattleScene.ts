@@ -100,6 +100,7 @@ import {
   EMPTY_OVERLAY,
   IsoRenderer,
   standHeight,
+  type BoardRoom,
   type OverlayModel,
   type PoiMarker,
   type SiteSprite,
@@ -146,6 +147,8 @@ export interface BattleSceneData {
   mission?: MissionBattleStart;
   /** M4k: the hangar deck of the opening. */
   hangar?: HangarBattleStart;
+  /** What stands round its deck. */
+  room?: BoardRoom;
 }
 
 type AbilityType = Exclude<ActionType, 'endTurn'>;
@@ -301,6 +304,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.iso = new IsoRenderer(this);
     this.iso.buildings = map.buildings ?? [];
+    this.iso.room = this.startData.room ?? null;
     this.ambience = new Ambience(this);
     this.readout = new TargetReadout(this);
     this.zone = this.add.zone(0, 0, 10, 10).setOrigin(0, 0).setDepth(-5000).setInteractive();
@@ -340,6 +344,7 @@ export class BattleScene extends Phaser.Scene {
         this.refresh();
       },
     });
+    if (this.startData.room) this.minimap.colours = this.startData.room.map;
     this.readout.setAvoid(() => {
       const m = this.minimap.rect();
       return m ? [...this.hud.avoidRects(), m] : this.hud.avoidRects();
@@ -371,6 +376,7 @@ export class BattleScene extends Phaser.Scene {
     window.addEventListener('pagehide', this.saveNow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.alive = false;
+      this.startData.room?.close(this);
       document.removeEventListener('visibilitychange', keep);
       window.removeEventListener('pagehide', this.saveNow);
       this.scale.off('resize', this.layout, this);

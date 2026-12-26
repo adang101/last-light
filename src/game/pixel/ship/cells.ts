@@ -368,17 +368,18 @@ export function liftHead(): PixelBuffer {
 // --- the backdrop ----------------------------------------------------------------------------------------------
 /**
  * Space, Eden and the carrier's outer hull above the hull ring (BACKDROP_H), with the hull ring's inner wall and its
- * big windows in the lower CELL_H band: `w` wide (the whole colony width).
+ * big windows in the lower CELL_H band: `w` wide (the whole colony width). `open` leaves the sky and the panes of the
+ * windows empty, for a sky that is not Eden's to stand behind (the opening's: src/game/opening/OpeningSky.ts).
  */
-export function backdrop(w: number): PixelBuffer {
+export function backdrop(w: number, open = false): PixelBuffer {
   const H = BACKDROP_H + CELL_H;
   const b = new PixelBuffer(w, H);
-  const tile = spaceTile();
+  const tile = open ? null : spaceTile();
   // space and Eden: the planet's limb as a big arc low in the sky band
   const cx = w * 0.62;
   const R = w * 1.1;
   const cy = BACKDROP_H + R - 150;
-  for (let y = 0; y < BACKDROP_H + 20; y++)
+  for (let y = 0; y < (open ? 0 : BACKDROP_H + 20); y++)
     for (let x = 0; x < w; x++) {
       const d = Math.hypot(x - cx, (y - cy) * 1.0);
       if (d < R) {
@@ -425,7 +426,7 @@ export function backdrop(w: number): PixelBuffer {
       for (let i = 0; i < ww; i++) {
         // Eden fills the lower part of the hull ring's windows
         const yy = SPACE_TILE.horizon - 50 + j;
-        b.set(wx + i, wy + j, tile.get((wx + i) % tile.w, Math.min(tile.h - 1, yy)));
+        b.set(wx + i, wy + j, tile?.get((wx + i) % tile.w, Math.min(tile.h - 1, yy)) ?? 0);
       }
     b.rect(wx + ww / 2 - 1, wy, 3, wh, tn(HULL, 3));
     b.vline(wx + ww / 2 - 1, wy, wy + wh - 1, tn(HULL, 5));

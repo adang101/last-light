@@ -47,7 +47,7 @@ import { AEGIS_HARRIER } from './harrier';
 import { JUMP_FRAMES, jumpFrame } from './jump';
 import { PALE_CUTTER } from './paleCutter';
 import { ROOM_LOOKS, roomArt, type EnemyRoomKind, type RoomLook, type RoomSpot } from './rooms';
-import { SCREEN_FRAMES, screenLayer, type ScreenKind } from './screens';
+import { FLARE_FRAMES, SCREEN_FRAMES, screenFlare, screenLayer, type ScreenKind } from './screens';
 import {
   CLAMP_LOOKS,
   LAMP_LOOKS,
@@ -112,6 +112,8 @@ export const shipbattleKeys = {
   fx: (name: FxName, frame: number) => `shipbattle.fx.${name}:${frame}`,
   screen: (kind: ScreenKind, h: number, frame: number, layer: number) =>
     `shipbattle.screen.${kind}.${h}.${frame}.${layer}`,
+  /** Where a layer is struck. */
+  flare: (kind: ScreenKind, frame: number) => `shipbattle.flare.${kind}.${frame}`,
   kindling: (i: number, pose: KindlingPose, facing: 1 | -1 = 1) =>
     `shipbattle.kindling.${i}.${pose}.${side(facing)}`,
   jump: (frame: number) => `shipbattle.jump.${frame}`,
@@ -223,6 +225,10 @@ export function shipbattleArt(key: string): PixelBuffer | null {
         ? screenLayer(a as ScreenKind, h, f, l)
         : null;
     }
+    case 'flare': {
+      const f = whole(b, FLARE_FRAMES - 1);
+      return (a === 'lattice' || a === 'skin') && f !== null ? screenFlare(a, f) : null;
+    }
     case 'kindling': {
       const i = whole(a, WING - 1);
       return i !== null &&
@@ -331,6 +337,7 @@ export function battleKeys(o: BattleArtNeed): string[] {
     ...range(o.flak).flatMap((l) =>
       range(SCREEN_FRAMES).map((f) => K.screen('flak', o.layerHeight, f, l)),
     ),
+    ...range(FLARE_FRAMES).map((f) => K.flare(enemyScreen(o.enemy), f)),
     ...range(o.screen).flatMap((l) =>
       range(SCREEN_FRAMES).map((f) => K.screen(enemyScreen(o.enemy), o.layerHeight, f, l)),
     ),

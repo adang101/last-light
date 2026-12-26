@@ -549,6 +549,16 @@ export class ShipBattleScene extends Phaser.Scene {
     return { x: vp.x + (x - v.scrollX) * v.zoom, y: vp.y + (y - v.scrollY) * v.zoom };
   }
 
+  /** For scenery that belongs to the ship: her picture's px to the screen, her layout, and the screen's own. */
+  scenery(): {
+    at: (x: number, y: number) => Point;
+    zoom: number;
+    hull: EmberGeometry['hull'];
+    lay: BattleLayout;
+  } {
+    return { at: (x, y) => this.project(x, y), zoom: this.cam?.view.zoom ?? 1, hull: this.geo.hull, lay: this.lay }; // prettier-ignore
+  }
+
   private toWorld(x: number, y: number): Point {
     const v = this.cam.view;
     const vp = this.lay.view;
@@ -1529,7 +1539,8 @@ export class ShipBattleScene extends Phaser.Scene {
         const at = info?.at ?? { x: 0, y: 0 };
         const stop = `stop.${e.by}` as Cue;
         cue(stop);
-        if (e.by === 'flak' || e.by === 'screen') this.fx.burst('flak.catch', at, big);
+        if (e.by === 'flak') this.fx.burst('flak.catch', at, big);
+        else if (e.by === 'screen') this.enemy.flare(at.y);
         else if (e.by === 'point_defense') this.fx.burst('pd.kill', at, big);
         this.fx.word(t(`shipbattle.ui.stopped.${e.by}`), at, '#bfe4ff');
         this.shotInfo.delete(e.shot);

@@ -1,7 +1,7 @@
 /**
  * K3: the two worlds of the opening, seen from low orbit. Steadfast under the slip: grey-brown country at dusk with its
- * towns lit, which goes grey and dark from the coasts inward, and over it the ring of outer stations, going missing one by
- * one from the far end. Eden: all the colour of the game at once, with one grey scar down its side. Both are painted at
+ * towns lit, which go dark from the coasts inward (in bands, `steadfastGround`), and over it the ring of outer stations,
+ * going missing one by one from the far end. Eden: all the colour of the game at once, with one grey scar down its side. Both are painted at
  * any size from the same recipe, so the backdrop and the story card are the same place. DOM-free and deterministic.
  */
 import { PixelBuffer } from '../buffer';
@@ -11,7 +11,6 @@ import {
   FABRIC,
   GRASS,
   GREEN,
-  HULL,
   IVORY,
   LAMP,
   ORANGE,
@@ -31,8 +30,10 @@ import { tn, vnoise } from './sculpt';
 
 /** The backdrop's size behind a battle or the slip (shown at 2x on a desktop); it may be drawn smaller. */
 export const WORLD_SIZE = { w: 720, h: 405 } as const;
-/** Steadfast's fall under the slip: 0 alive .. 4 dark and grey. */
+/** Steadfast's fall under the slip: 0 alive .. 4 every town dark. */
 export const FALL_STAGES = 5;
+/** The towns in bands from the coast inward (`inland` where each begins): one goes dark at each stage. */
+const TOWN_BANDS = [0, 0.045, 0.09, 0.145] as const;
 export const OUTER_STATIONS = 14;
 
 const BAYER = [0, 0.5, 0.75, 0.25] as const;
@@ -43,26 +44,128 @@ const fbm = (x: number, y: number, cell: number, s: number): number =>
   vnoise(x, y, cell / 2.3, s + 1) * 0.28 +
   vnoise(x, y, cell / 5, s + 2) * 0.12;
 
-function sky(b: PixelBuffer, seed: number): void {
+function sky(b: PixelBuffer, seed: number, stars = 0.0045): void {
   const m = Math.min(1, b.w / 480);
   for (let y = 0; y < b.h; y++)
     for (let x = 0; x < b.w; x++) {
       const milk = vnoise(x + y * 0.6, y * 1.7, 90 * m, seed) + dither(x, y) * 0.3;
       b.set(x, y, milk > 0.88 ? tn(SPACE, 2) : tn(SPACE, 1));
       const s = hash(x, y, seed + 1);
-      if (s < 0.0045) b.set(x, y, tn(STAR, s < 0.0007 ? 2 : s < 0.002 ? 1 : 0));
+      if (s < stars) b.set(x, y, tn(STAR, s < stars * 0.16 ? 2 : s < stars * 0.45 ? 1 : 0));
     }
 }
 
 export interface FallOpt {
   w?: number;
   h?: number;
-  /** 0..4: how much of the country is grey and dark. */
+  /** 0..4: how many bands of towns have gone dark. */
   stage?: number;
   /** How many of the outer stations still answer, 0..14 (the far end, on the right, goes first). */
   stations?: number;
-  /** 0..1: the sky going pale from the right edge. */
+  /** 0..1: how much of the sky is empty, from the right edge: the Pale are seen only by the stars they hide. */
   pale?: number;
+}
+
+interface Place {
+  x: number;
+  y: number;
+  /** Height of the ground above the coast (under 0 the sea). */
+  inland: number;
+  gx: number;
+  gy: number;
+  nz: number;
+}
+/** Every pixel of Steadfast's disc in a picture `w` x `h`, a row at a time, and its horizon. */
+function* country(
+  w: number,
+  h: number,
+  put: (p: Place) => void,
+  o: { r: number; top: number } = { r: 1150 * (w / 720), top: h * 0.6 },
+): Generator<void, (x: number) => number> {
+  const r = o.r;
+  const cx = w * 0.42;
+  const cy = o.top + r;
+  for (let y = Math.floor(cy - r); y < h; y++, yield)
+    for (let x = 0; x < w; x++) {
+      const dx = (x + 0.5 - cx) / r;
+      const dy = (y + 0.5 - cy) / r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 1) continue;
+      const nz = Math.sqrt(1 - d2);
+      const gx = (dx * 1150) / (0.75 + nz * 0.5);
+      const gy = nz * 900;
+      put({ x, y, inland: fbm(gx + 900, gy + 200, 120, 730) - 0.46, gx, gy, nz });
+    }
+  return (x) => Math.floor(cy - Math.sqrt(Math.max(0, r * r - (x + 0.5 - cx) ** 2)));
+}
+/** A town's or a road's lamp at a place, or 0. */
+function lampAt({ x, y, inland, gx, gy, nz }: Place, from: number, to: number): number {
+  if (inland <= 0.004 || inland < from || inland >= to) return 0;
+  // towns: tight knots of light, strung along the roads between them
+  const town = fbm(gx * 1.4, gy * 1.4, 44, 750);
+  const q = hash(x, y, 752);
+  if (town > 0.64 && q < (town - 0.62) * 3.4 * (0.5 + 1.2 * nz))
+    return q < 0.02 ? tn(ORANGE, 4) : q < 0.09 ? tn(LAMP, 3) : tn(LAMP, 2);
+  if (Math.abs(vnoise(gx, gy, 52, 751) - 0.5) < 0.011 && q < 0.5) return tn(LAMP, q < 0.16 ? 2 : 1);
+  return town > 0.635 && q > 0.55 ? tn(WARM, 3) : 0;
+}
+const finish = <T>(g: Generator<void, T>): T => {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+};
+
+/** The bare country at a place, by a low light from the left. */
+function landAt({ x, y, inland, gx, gy, nz }: Place, w: number): number {
+  const light =
+    1.9 - (x / w) * 1.7 + nz * 0.9 + (fbm(gx, gy, 26, 740) - 0.5) * 1.6 + dither(x, y) * 0.5;
+  const t = Math.max(0, Math.min(4, light));
+  if (inland < 0) return tn(FABRIC, t * 0.45);
+  if (inland < 0.012) return tn(WARM, t + 0.4);
+  if (inland > 0.16) return tn(ROCK, t * 0.9);
+  if (vnoise(gx, gy, 40, 742) > 0.6) return tn(ROCK, t * 0.7);
+  return vnoise(gx, gy, 23, 743) > 0.62 ? tn(WARM, t * 0.6) : tn(SOIL, t * 0.85);
+}
+/** The air: a thin lit line and one step above it. */
+function air(b: PixelBuffer, horizon: (x: number) => number): void {
+  for (let x = 0; x < b.w; x++) {
+    const y = horizon(x);
+    b.set(x, y, tn(LAMP, 2));
+    b.set(x, y - 1, tn(WARM, 4));
+    if (x % 2) b.set(x, y - 2, tn(WARM, 3));
+  }
+}
+
+/** Steadfast's curve in `steadfastGround`: how far under the picture's top the horizon is at `x`. */
+export const GROUND_R = 1150;
+export const groundDrop = (x: number, w: number): number =>
+  4 + GROUND_R - Math.sqrt(GROUND_R ** 2 - (x - w * 0.42) ** 2);
+/**
+ * Steadfast from its horizon down, no sky: the country with every town dark, and each band of towns on its own, to be put
+ * out one after another. A row between two `next()`s, for painting in slices.
+ */
+export function* steadfastGround(
+  w: number,
+  h: number,
+): Generator<void, { land: PixelBuffer; towns: PixelBuffer[] }> {
+  const land = new PixelBuffer(w, h);
+  const towns = TOWN_BANDS.map(() => new PixelBuffer(w, h));
+  const horizon = yield* country(
+    w,
+    h,
+    (p) => {
+      land.set(p.x, p.y, landAt(p, w));
+      const c = lampAt(p, 0, 9);
+      if (!c) return;
+      let band = 0;
+      while (p.inland >= (TOWN_BANDS[band + 1] ?? 9)) band++;
+      (towns[band] as PixelBuffer).set(p.x, p.y, c);
+    },
+    { r: GROUND_R, top: 4 },
+  );
+  air(land, horizon);
+  return { land, towns };
 }
 
 /** Steadfast under the slip. */
@@ -74,11 +177,8 @@ export function steadfastBelow(o: FallOpt = {}): PixelBuffer {
   const pale = o.pale ?? 0;
   const u = w / 720;
   const b = new PixelBuffer(w, h);
-  sky(b, 700);
-  const r = 1150 * u;
-  const cx = w * 0.42;
-  const cy = h * 0.6 + r;
-  // the sky goes pale: no edge, only the stars missing, then the black
+  sky(b, 700, pale > 0 ? 0.016 : 0.006);
+  // no edge and nothing to see: only the stars missing, first a few, then all
   if (pale > 0)
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
@@ -87,58 +187,10 @@ export function steadfastBelow(o: FallOpt = {}): PixelBuffer {
           (vnoise(x, y, 60 * u, 720) - 0.5) * 0.9 +
           (vnoise(x, y, 17 * u, 721) - 0.5) * 0.24 -
           (y / h) * 0.2;
-        const t = f + dither(x, y) * 0.12;
-        if (t > 0) b.set(x, y, tn(BONE, Math.min(4, Math.floor(t * 2.6))));
+        if (f > 0) b.set(x, y, tn(SPACE, 0));
       }
-  // country: `inland` 0 at the coast, up from there
-  for (let y = Math.floor(cy - r); y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const dx = (x + 0.5 - cx) / r;
-      const dy = (y + 0.5 - cy) / r;
-      const d2 = dx * dx + dy * dy;
-      if (d2 > 1) continue;
-      const nz = Math.sqrt(1 - d2);
-      const gx = (dx * 1150) / (0.75 + nz * 0.5);
-      const gy = nz * 900;
-      const inland = fbm(gx + 900, gy + 200, 120, 730) - 0.46;
-      // the light comes in low from the left
-      const light =
-        1.9 - (x / w) * 1.7 + nz * 0.9 + (fbm(gx, gy, 26, 740) - 0.5) * 1.6 + dither(x, y) * 0.5;
-      const t = Math.max(0, Math.min(4, light));
-      const grey = stage * 0.075 - 0.03 + (vnoise(gx, gy, 14, 741) - 0.5) * 0.05;
-      const dead = stage > 0 && inland < grey;
-      let c: number;
-      if (inland < 0) c = dead && stage > 1 ? tn(HULL, t * 0.55) : tn(FABRIC, t * 0.62);
-      else if (inland < 0.012) c = dead ? tn(BONE, t * 0.8) : tn(WARM, t + 0.6);
-      else if (dead) c = tn(BONE, t * 0.62 + 0.3);
-      else
-        c =
-          inland > 0.16
-            ? tn(ROCK, t * 0.9)
-            : vnoise(gx, gy, 40, 742) > 0.6
-              ? tn(GRASS, t * 0.7)
-              : tn(SOIL, t * 0.9);
-      b.set(x, y, c);
-      if (inland > 0.004 && !dead) {
-        // towns: tight knots of light, strung along the roads between them
-        const town = fbm(gx * 1.4, gy * 1.4, 44, 750);
-        const road = Math.abs(vnoise(gx, gy, 52, 751) - 0.5);
-        const q = hash(x, y, 752);
-        const near = 0.5 + 0.5 * nz * 2.4;
-        if (town > 0.64 && q < (town - 0.62) * 3.4 * near)
-          b.set(x, y, q < 0.02 ? tn(ORANGE, 4) : q < 0.09 ? tn(LAMP, 3) : tn(LAMP, 2));
-        else if (road < 0.011 && q < 0.5) b.set(x, y, q < 0.16 ? tn(LAMP, 2) : tn(LAMP, 1));
-        else if (town > 0.635 && q > 0.55) b.set(x, y, tn(WARM, 3));
-      }
-    }
-  // the air: a thin lit line and one step above it
-  for (let x = 0; x < w; x++) {
-    const y = Math.floor(cy - Math.sqrt(Math.max(0, r * r - (x + 0.5 - cx) ** 2)));
-    const greyed = stage >= 3 || (pale > 0 && x / w > 1 - pale * 0.7);
-    b.set(x, y, greyed ? tn(BONE, 4) : tn(LAMP, 2));
-    b.set(x, y - 1, greyed ? tn(BONE, 3) : tn(WARM, 4));
-    if (x % 2) b.set(x, y - 2, greyed ? tn(BONE, 2) : tn(WARM, 3));
-  }
+  const lit = TOWN_BANDS[stage] ?? 9;
+  air(b, finish(country(w, h, (p) => b.set(p.x, p.y, lampAt(p, lit, 9) || landAt(p, w)))));
   // the outer stations: a string of little works standing off the horizon, nearest on the left
   for (let i = 0; i < OUTER_STATIONS; i++) {
     const k = i / (OUTER_STATIONS - 1);
