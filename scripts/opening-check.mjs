@@ -335,7 +335,7 @@ async function run(name, viewport, touch) {
   check(outcome !== 'ongoing', 'the hangar fight ends', outcome);
   await wait(1500);
   await shot('19-debrief');
-  await tap(/Back to the Ember/, 120_000);
+  await tap(/Return to the colony|Back to the Ember/, 120_000);
   // step 5: the lances
   await at('lances', null);
   await read('20-lances', /Choose/);

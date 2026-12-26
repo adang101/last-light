@@ -8,7 +8,7 @@
 import {
   EDEN_COLLAPSE,
   ESCAPE_CATCH_HULL,
-  HANGAR_CLASSES,
+  ROSTER_CLASSES,
   OPENING_MAX_INJURED,
   OPENING_ROOM_FLOOR,
 } from '../../data/campaign/opening';
@@ -176,7 +176,7 @@ function leaveHangarDeck(
   const squad = hangarSquad(s);
   s.campaign.choices.hangar = how;
   squad.forEach((id, i) => {
-    const classId = HANGAR_CLASSES[i] ?? 'rifleman';
+    const classId = ROSTER_CLASSES[i] ?? 'rifleman';
     performMission(s, { type: 'enlist', colonistId: id, classId });
   });
   const now = openingNow(s, op);

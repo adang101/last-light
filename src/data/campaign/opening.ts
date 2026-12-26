@@ -3,6 +3,11 @@ import type { ClassId } from '../../shared/types';
 
 /** The three Marines of the hangar deck, in spawn order: two riflemen and a heavy. */
 export const HANGAR_CLASSES: readonly ClassId[] = ['rifleman', 'rifleman', 'heavy'];
+/**
+ * The classes the three join the roster with afterwards: chapter 1 starts with a Marksman, as it always has (the Act I
+ * and II missions are balanced on that squad).
+ */
+export const ROSTER_CLASSES: readonly ClassId[] = ['rifleman', 'marksman', 'heavy'];
 
 /** At Steadfast, with the hull this low the drive catches early (the cutter's own floor). */
 export const ESCAPE_CATCH_HULL = 2;
