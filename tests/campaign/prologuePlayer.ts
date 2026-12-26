@@ -1,14 +1,12 @@
 /**
  * A scripted opening player (M4k): plays The Last Burn end to end through `applyAction` alone, so it can never do
  * anything the rules refuse. `startedStory` is what every story test starts from: a new colony taken through the
- * slip, both ship battles (fought by the plain captain and sent as their logs), the hangar and the three lances.
+ * slip, past both ship battles and the hangar on the plain path (no lasting hurt), and the three lances.
  */
 import { PROLOGUE_ROOMS, VIGIL_GRACE_MINUTES, VIGIL_ID } from '../../src/data/campaign/balance';
 import { MAX_RESPONDERS } from '../../src/data/vault/balance';
-import { openingBattleSetup, openingSeed } from '../../src/shared/campaign/opening';
 import { pickSites } from '../../src/shared/campaign/sites';
 import { generateKindlings } from '../../src/shared/kindlings/generate';
-import { autoShipBattle } from '../../src/shared/shipbattle';
 import { strikePrologue } from '../../src/shared/vault/prologue';
 import { activateVigil } from '../../src/shared/vault/selectors';
 import { applyAction } from '../../src/shared/colony/actions';
@@ -78,10 +76,10 @@ export function playPrologue(
           act({ type: 'sendCrew', roomId: fire.roomId, colonistIds: ids.map((c) => c.id) });
         } else act({ type: 'openingTick' });
       } else act({ type: 'continueOpening' });
-    } else if (op.step === 'escape' || op.step === 'eden') {
-      const seed = openingSeed(s, op.step);
-      const { log } = autoShipBattle(openingBattleSetup(s, op.step), seed);
-      act({ type: 'reportOpeningBattle', battle: op.step, seed, log });
+    } else if (op.step === 'escape') {
+      act({ type: 'skipOpening', to: 'eden' });
+    } else if (op.step === 'eden') {
+      act({ type: 'skipOpening', to: 'hangar' });
     } else if (op.step === 'hangar') {
       act({ type: 'leaveHangar' });
     } else if (op.step === 'lances') {

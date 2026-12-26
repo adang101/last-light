@@ -9,6 +9,14 @@ export const HANGAR_CLASSES: readonly ClassId[] = ['rifleman', 'rifleman', 'heav
  */
 export const ROSTER_CLASSES: readonly ClassId[] = ['rifleman', 'marksman', 'heavy'];
 
+/**
+ * The number the first of the three lances takes among the vault's incidents. Incidents roll by their number, and
+ * the opening has always used this many before the lances: chapter 1 begins from the same place.
+ */
+export const OPENING_LANCE_ID = 12;
+/** ... and the minute of the opening's sub-clock they strike at. */
+export const OPENING_LANCE_MINUTE = 17;
+
 /** At Steadfast, with the hull this low the drive catches early (the cutter's own floor). */
 export const ESCAPE_CATCH_HULL = 2;
 

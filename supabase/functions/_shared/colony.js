@@ -6324,11 +6324,11 @@ function deserializeColony(json) {
 
 // src/shared/colony/power.ts
 function powerOfRuntime(rts) {
-  let supply = 0;
+  let supply2 = 0;
   let demand = 0;
   const candidates = [];
   for (const rt of rts) {
-    if (rt.def.produces?.resource === "power") supply += fullRatePerHour(rt);
+    if (rt.def.produces?.resource === "power") supply2 += fullRatePerHour(rt);
     const draw2 = powerDraw(rt.room, rt.def);
     demand += draw2;
     if (draw2 > 0 && rt.def.shutdownOrder !== void 0) {
@@ -6336,18 +6336,18 @@ function powerOfRuntime(rts) {
     }
   }
   const shutdown = [];
-  if (demand > supply) {
+  if (demand > supply2) {
     candidates.sort(
       (a2, b) => a2.order !== b.order ? a2.order - b.order : a2.rt.room.id < b.rt.room.id ? -1 : 1
     );
     let left = demand;
     for (const c2 of candidates) {
-      if (left <= supply) break;
+      if (left <= supply2) break;
       shutdown.push(c2.rt.room.id);
       left -= c2.draw;
     }
   }
-  return { supply, demand, shutdown };
+  return { supply: supply2, demand, shutdown };
 }
 function powerStatus(state) {
   return powerOfRuntime(buildRuntime(state));
@@ -12861,6 +12861,8 @@ function performCampaign(s, a2, now) {
 // src/data/campaign/opening.ts
 var HANGAR_CLASSES = ["rifleman", "rifleman", "heavy"];
 var ROSTER_CLASSES = ["rifleman", "marksman", "heavy"];
+var OPENING_LANCE_ID = 12;
+var OPENING_LANCE_MINUTE = 17;
 var ESCAPE_CATCH_HULL = 2;
 var OPENING_ROOM_FLOOR = 70;
 var OPENING_MAX_INJURED = 3;
@@ -16329,6 +16331,25 @@ function jumpRate(s, power = livePower(s)) {
     (JUMP_BRIDGE_EMPTY + JUMP_PER_HAND * Math.min(JUMP_HANDS, hands) + JUMP_PER_ENGINE_PIP * power.engines) * percent / 100
   );
 }
+var bridgeHands = (s) => roomsOfRole(s, "bridge").reduce((n, r) => n + (condition(r) > 0 ? crewAt(s, r).length : 0), 0);
+function supply(s) {
+  const power = livePower(s);
+  return {
+    pips: POWER_SYSTEMS.reduce((n, k) => n + power[k], 0),
+    rate: enemyDef(s).script ? 0 : jumpRate(s, power),
+    hands: bridgeHands(s),
+    engines: power.engines
+  };
+}
+function supplyLosses(s, was) {
+  const now = supply(s);
+  if (now.pips < was.pips)
+    s.events.push({ type: "power_lost", pips: was.pips - now.pips, left: now.pips });
+  if (now.rate < was.rate) {
+    const cause = now.hands < was.hands ? "bridge" : now.engines < was.engines ? "engines" : "reactor";
+    s.events.push({ type: "drive_slowed", rate: now.rate, was: was.rate, cause });
+  }
+}
 
 // src/shared/shipbattle/engine.ts
 function roll(s, f) {
@@ -16616,8 +16637,9 @@ function shootDown(s) {
 function hitEmber(s, shot) {
   const room2 = roomById(s, shot.target);
   if (!room2) return;
+  const { id, side, weapon: weapon2, target } = shot;
   const stop = (by) => {
-    s.events.push({ type: "shot_stopped", shot: shot.id, by });
+    s.events.push({ type: "shot_stopped", shot: id, by, side, weapon: weapon2, target });
   };
   if (shot.kind === "deck" && s.flakLayers > 0) {
     s.flakLayers--;
@@ -16626,7 +16648,7 @@ function hitEmber(s, shot) {
   if ((shot.kind === "missile" || shot.kind === "pod") && shootDown(s))
     return stop("point_defense");
   if (shot.kind !== "pod" && chance(s, evasion(s))) return stop("evasion");
-  s.events.push({ type: "shot_hit", shot: shot.id, side: "enemy", target: shot.target });
+  s.events.push({ type: "shot_hit", shot: id, side: "enemy", target, weapon: weapon2 });
   if (shot.kind === "pod") {
     room2.boardersAlone = 0;
     startHazard(s, room2, "boarders", BOARD_START);
@@ -16651,8 +16673,9 @@ function hitEnemy(s, shot) {
   const w2 = EMBER_WEAPONS.find((x) => x.id === shot.weapon);
   const index = Number(shot.target);
   if (!w2) return;
+  const { id, side, weapon: weapon2, target } = shot;
   const stop = (by) => {
-    s.events.push({ type: "shot_stopped", shot: shot.id, by });
+    s.events.push({ type: "shot_stopped", shot: id, by, side, weapon: weapon2, target });
   };
   if (w2.kind === "deck" && s.enemy.screen > 0) {
     s.enemy.screen--;
@@ -16660,7 +16683,7 @@ function hitEnemy(s, shot) {
   }
   if (w2.kind === "missile" && chance(s, def2.pointDefense)) return stop("point_defense");
   if (w2.kind !== "dawnbreaker" && chance(s, enemyEvasion(s))) return stop("evasion");
-  s.events.push({ type: "shot_hit", shot: shot.id, side: "ember", target: shot.target });
+  s.events.push({ type: "shot_hit", shot: id, side: "ember", target, weapon: weapon2 });
   s.enemy.hull = Math.max(def2.script ? 1 : 0, s.enemy.hull - w2.hull);
   damageEnemyRoom(s, index, w2.room);
   if (w2.line > 0) {
@@ -16898,6 +16921,7 @@ function stepShipBattle(s) {
   if (s.result !== null) return;
   s.events = [];
   s.tick++;
+  const was = supply(s);
   walk(s);
   charge(s);
   playerFire(s);
@@ -16909,6 +16933,7 @@ function stepShipBattle(s) {
   enemyRepair(s);
   behave(s);
   wingAndScript(s);
+  supplyLosses(s, was);
   finish3(s);
 }
 var hasSpaceFor = (s, r) => s.crew.filter((p) => p.roomId === r.id).length < holdsOf(r);
@@ -17029,13 +17054,6 @@ function prepare(s, o) {
       return "bad_order";
   }
 }
-function orderError(s, order) {
-  if (s.result !== null) return "shipbattle.error.over";
-  const parsed = parseOrder(order);
-  if (!parsed) return "shipbattle.error.bad_order";
-  const prepared = prepare(s, parsed);
-  return typeof prepared === "string" ? `shipbattle.error.${prepared}` : null;
-}
 function giveOrder(s, order) {
   if (s.result !== null) return { error: "shipbattle.error.over" };
   const parsed = parseOrder(order);
@@ -17043,7 +17061,9 @@ function giveOrder(s, order) {
   const prepared = prepare(s, parsed);
   if (typeof prepared === "string") return { error: `shipbattle.error.${prepared}` };
   const before = s.events.length;
+  const was = supply(s);
   prepared();
+  if (parsed.type !== "power") supplyLosses(s, was);
   return { ok: true, events: s.events.slice(before) };
 }
 
@@ -17128,7 +17148,8 @@ function shipBattleSetup(colony, enemy, opts = {}) {
       familyKey: c2.familyKey,
       roomId: room2.id,
       soldier,
-      worth: worthOf(c2, room2)
+      worth: worthOf(c2, room2),
+      ...c2.named ? { named: c2.named } : {}
     });
   }
   const hullMax = HULL;
@@ -17140,191 +17161,6 @@ function shipBattleSetup(colony, enemy, opts = {}) {
     hull: Math.max(1, Math.round(hullMax * def2.emberHull / 100)),
     wing: Math.max(0, Math.min(WING_SIZE2, Math.trunc(opts.wing ?? def2.wing) || 0))
   };
-}
-
-// src/shared/shipbattle/captain.ts
-var CAPTAIN_EVERY = 5;
-var PLAIN_CAPTAIN = { crew: true, power: true };
-var ATTACK = [["flak", 2], ["guns", 2], ["guns", 3], ["engines", 1], ["flak", 4], ["dawnbreaker", 2], ["engines", 3], ["dawnbreaker", 3]];
-var ESCAPE = [["flak", 2], ["engines", 2], ["guns", 1], ["engines", 3], ["guns", 2], ["flak", 4], ["guns", 3], ["dawnbreaker", 3]];
-function wantedPower(s, hunt) {
-  const want = { flak: 0, guns: 0, engines: 0, dawnbreaker: 0 };
-  let free = availablePips(s);
-  const steps = enemyDef(s).survive && !hunt ? ESCAPE : ATTACK;
-  const missiles = s.weapons.some((w2) => w2.id === "missiles" && w2.ammo !== 0);
-  for (const [system, upTo] of [
-    ...steps,
-    ...POWER_SYSTEMS.map((k) => [k, SYSTEM_MAX[k]])
-  ]) {
-    const cap = system === "guns" && !missiles ? Math.min(upTo, 2) : upTo;
-    const add = Math.max(0, Math.min(free, cap - want[system]));
-    want[system] += add;
-    free -= add;
-  }
-  return want;
-}
-function powerOrders(s, hunt) {
-  const have = livePower(s);
-  const want = wantedPower(s, hunt);
-  return [...POWER_SYSTEMS].filter((k) => have[k] !== want[k]).sort((a2, b) => want[a2] - have[a2] - (want[b] - have[b])).map((k) => ({ type: "power", system: k, pips: want[k] }));
-}
-function enemyRoom(s, kinds) {
-  for (const kind of kinds) {
-    const i = s.enemy.rooms.findIndex((r) => r.kind === kind && r.integrity > 0);
-    if (i >= 0) return i;
-  }
-  return 0;
-}
-function aimOrders(s) {
-  const out = [];
-  const aim = (weapon2, room2) => {
-    out.push({ type: "aim", weapon: weapon2, room: room2 });
-  };
-  for (const def2 of EMBER_WEAPONS) {
-    const swarm = enemyDef(s).script !== void 0;
-    if (def2.kind === "deck")
-      aim(
-        def2.id,
-        enemyRoom(s, swarm ? ["bays", "guns", "core"] : ["guns", "drive", "bays", "core"])
-      );
-    else if (def2.kind === "missile") aim(def2.id, enemyRoom(s, ["screen", "guns", "bays", "core"]));
-    else aim(def2.id, enemyRoom(s, swarm ? ["bays", "guns", "core"] : ["guns", "drive", "bays"]));
-  }
-  return out;
-}
-var POSTS_ORDER = [
-  ["bridge", 1],
-  ["reactor", 1],
-  ["barracks", 2],
-  ["point_defense", 1],
-  ["bridge", 2],
-  ["sensors", 1],
-  ["salvage", 1],
-  ["medbay", 1],
-  ["barracks", 3],
-  ["point_defense", 2],
-  ["salvage", 2]
-];
-var hazardNeed = (r) => r.boarders > 0 ? 4 : r.fire > 0 ? 3 : r.breach > 0 ? 2 : 0;
-function crewOrders(s) {
-  const out = [];
-  const bound = new Map(s.crew.map((p) => [p.id, p.roomId]));
-  const fit2 = s.crew.filter((p) => !p.down);
-  const inRoom2 = (id) => fit2.filter((p) => bound.get(p.id) === id);
-  const send = (p, room2) => {
-    if (bound.get(p.id) === room2.id) return;
-    bound.set(p.id, room2.id);
-    out.push({ type: "move", personId: p.id, roomId: room2.id });
-  };
-  const nearest = (room2, pool) => [...pool].sort((a2, b) => walkTicks(a2, room2) - walkTicks(b, room2) || (a2.id < b.id ? -1 : 1))[0];
-  for (const r of s.rooms) {
-    const here = inRoom2(r.id).length;
-    const open2 = r.fire > 250 && here === 0 && r.role !== "bridge";
-    if (r.venting !== open2) out.push({ type: "vent", roomId: r.id, open: open2 });
-  }
-  const medbay = s.rooms.find((r) => r.role === "medbay" && r.integrity > 0 && !hazardNeed(r));
-  if (medbay) {
-    for (const p of fit2) {
-      if (p.health < 350 && bound.get(p.id) !== medbay.id) send(p, medbay);
-    }
-  }
-  const resting = (p) => medbay !== void 0 && bound.get(p.id) === medbay.id && p.health < 700;
-  const order = enemyDef(s).survive ? [["bridge", 2], ...POSTS_ORDER] : POSTS_ORDER;
-  const posts = /* @__PURE__ */ new Map();
-  for (const [role, n] of order) {
-    for (const r of s.rooms) {
-      if (r.role !== role || r.integrity <= 0) continue;
-      posts.set(r.id, Math.max(posts.get(r.id) ?? 0, Math.min(n, postsOf(r))));
-    }
-  }
-  const free = () => {
-    const out2 = [];
-    for (const r of s.rooms) {
-      const keep = Math.max(
-        hazardNeed(r),
-        posts.get(r.id) ?? 0,
-        r.integrity < 1e3 && !r.venting ? 1 : 0
-      );
-      out2.push(
-        ...inRoom2(r.id).filter((p) => !resting(p)).sort((a2, b) => Number(b.soldier) - Number(a2.soldier) || (a2.id < b.id ? -1 : 1)).slice(keep)
-      );
-    }
-    return out2;
-  };
-  const burning = s.rooms.filter((r) => hazardNeed(r) > 0 && !r.venting).sort(
-    (a2, b) => Number(b.role === "reactor" || b.role === "bridge") - Number(a2.role === "reactor" || a2.role === "bridge") || b.boarders - a2.boarders
-  );
-  for (const r of burning) {
-    while (inRoom2(r.id).length < hazardNeed(r)) {
-      let pool = free().filter((p2) => p2.health > 300 && hazardNeed(roomById(s, bound.get(p2.id))) === 0);
-      if (pool.length === 0)
-        pool = fit2.filter((p2) => {
-          const own = roomById(s, bound.get(p2.id));
-          return own !== void 0 && own.id !== r.id && hazardNeed(own) === 0 && p2.health > 300;
-        });
-      const p = nearest(r, pool);
-      if (!p) break;
-      const before = out.length;
-      send(p, r);
-      if (out.length === before) break;
-    }
-  }
-  for (const [role, n] of order) {
-    for (const r of s.rooms) {
-      if (r.role !== role || r.integrity <= 0 || hazardNeed(r) > 0) continue;
-      if (inRoom2(r.id).length >= Math.min(n, postsOf(r))) continue;
-      const pool = free().filter((p2) => {
-        const own = roomById(s, bound.get(p2.id));
-        return own !== void 0 && own.id !== r.id && hazardNeed(own) === 0;
-      });
-      const soldiers = role === "barracks" ? pool.filter((p2) => p2.soldier) : [];
-      const p = nearest(r, soldiers.length > 0 ? soldiers : pool);
-      if (p) send(p, r);
-    }
-  }
-  for (const r of [...s.rooms].sort(
-    (a2, b) => Number(a2.role === "shelter") - Number(b.role === "shelter")
-  )) {
-    if (r.integrity >= 900 || hazardNeed(r) > 0) continue;
-    if (inRoom2(r.id).length >= 2) continue;
-    const p = nearest(
-      r,
-      free().filter(
-        (x) => roomById(s, bound.get(x.id))?.role === "shelter" && bound.get(x.id) !== r.id
-      )
-    );
-    if (p) send(p, r);
-  }
-  return out;
-}
-function captainOrders(s, style = PLAIN_CAPTAIN) {
-  if (s.result !== null) return [];
-  const wing = s.wingAboard > 0 && s.wingAt === null && s.tick >= (style.wingFrom ?? 0) ? [{ type: "wing" }] : [];
-  return [
-    ...wing,
-    ...style.power ? powerOrders(s, style.hunt === true) : [],
-    ...aimOrders(s),
-    ...style.crew ? crewOrders(s) : []
-  ];
-}
-function captainTurn(s, style = PLAIN_CAPTAIN) {
-  const given = [];
-  for (const order of captainOrders(s, style)) {
-    if (given.length >= (style.most ?? Infinity)) break;
-    if (orderError(s, order) === null && !("error" in giveOrder(s, order)))
-      given.push([s.tick, order]);
-  }
-  return given;
-}
-function autoShipBattle(setup, seed, style = PLAIN_CAPTAIN) {
-  const state = createShipBattle(setup, seed);
-  const log = [];
-  while (state.result === null) {
-    if (state.tick % (style.every ?? CAPTAIN_EVERY) === 0 && log.length < MAX_ORDERS - 100)
-      log.push(...captainTurn(state, style));
-    stepShipBattle(state);
-  }
-  return { state, log };
 }
 
 // src/shared/shipbattle/outcome.ts
@@ -17463,16 +17299,18 @@ function leaveHangarDeck(s, op, down, how, events) {
     const classId = ROSTER_CLASSES[i] ?? "rifleman";
     performMission(s, { type: "enlist", colonistId: id, classId });
   });
+  op.step = "lances";
+  op.t = Math.max(op.t, OPENING_LANCE_MINUTE);
   const now = openingNow(s, op);
   for (const c2 of s.colonists) {
     if (down.includes(c2.id)) c2.injuredUntil = now + INJURY_BASE_MINUTES;
   }
-  op.step = "lances";
   const ids = ["hydroponics", "reactor", "quarters"].flatMap((type) => {
     const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
     return r ? [r.id] : [];
   });
   for (const r of s.rooms) if (ids.includes(r.id)) delete r.integrity;
+  s.vault.nextId = Math.max(s.vault.nextId, OPENING_LANCE_ID);
   strikePrologue(s, ids, now, events);
 }
 function replayHangar(s, seed, log) {
@@ -17564,16 +17402,19 @@ function fireHands(s) {
   const hale = s.colonists.find((c2) => c2.named === HALE);
   return s.vault.responders.filter((r) => r.roomId === fire3.roomId && r.id !== hale?.id).length + s.colonists.filter((c2) => c2.roomId === fire3.roomId && !c2.building && c2 !== hale).length;
 }
+function dropDockReactor(s) {
+  for (const r of s.rooms.filter((x) => x.type === "reactor" && isStartingReactor(x))) {
+    for (const c2 of s.colonists) if (c2.roomId === r.id) c2.roomId = null;
+    s.rooms.splice(s.rooms.indexOf(r), 1);
+  }
+}
 function progressSlip(s, op, events) {
   if (op.stage === 0) {
     const hydro = s.rooms.find((r) => r.type === "hydroponics" && !r.construction);
     const places = hydro ? slotsOf(getRoomDef("hydroponics"), hydro.cells) : 0;
     const crew = hydro ? s.colonists.filter((c2) => c2.roomId === hydro.id && !c2.building).length : 0;
     if (!hydro || crew < places) return;
-    for (const r of s.rooms.filter((x) => x.type === "reactor" && isStartingReactor(x))) {
-      for (const c2 of s.colonists) if (c2.roomId === r.id) c2.roomId = null;
-      s.rooms.splice(s.rooms.indexOf(r), 1);
-    }
+    dropDockReactor(s);
     op.stage = 1;
   }
   if (op.stage === 1) {
@@ -17657,59 +17498,71 @@ function finishOpening(s, real, events) {
   startStory(s, real, events);
   autoAssignColonists(s);
 }
-function skipSlip(s, op, events) {
+function skipSlip(s, op) {
   for (const i of [...s.vault.incidents]) {
     if (i.source === "drill") s.vault.incidents.splice(s.vault.incidents.indexOf(i), 1);
   }
   s.vault.responders = [];
+  if (op.stage === 0) {
+    const hydro = s.rooms.find((r) => r.type === "hydroponics");
+    if (hydro) {
+      let free = slotsOf(getRoomDef("hydroponics"), hydro.cells);
+      free -= s.colonists.filter((c2) => c2.roomId === hydro.id).length;
+      for (const c2 of s.colonists) {
+        if (free <= 0) break;
+        if (c2.roomId !== null || !canRespond(s, c2.id, openingNow(s, op))) continue;
+        c2.roomId = hydro.id;
+        free--;
+      }
+    }
+    dropDockReactor(s);
+  }
   if (!s.rooms.some((r) => r.type === "reactor")) {
-    const [, layer, x, cells] = START_ROOMS.find(
+    const [, layer, , cells] = START_ROOMS.find(
       (r) => r[0] === "reactor"
     );
-    const free = (at2) => !s.rooms.some((r) => r.layer === layer && at2 < r.x + r.cells && at2 + cells > r.x);
-    const at = free(x) ? x : [...Array(GRID_WIDTH).keys()].find(free);
-    if (at !== void 0) {
-      s.rooms.push({
-        id: `r${s.nextId++}`,
-        type: "reactor",
-        tier: 1,
-        layer,
-        x: at,
-        cells,
-        tray: 0,
-        powered: true
-      });
+    const x = [...Array(GRID_WIDTH).keys()].find(
+      (at) => !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x)
+    );
+    if (x !== void 0) {
+      const id = `r${s.nextId++}`;
+      s.rooms.push({ id, type: "reactor", tier: 1, layer, x, cells, tray: 0, powered: true });
+      autoAssignColonists(
+        s,
+        new Set(s.colonists.filter((c2) => c2.roomId === null && !c2.building).map((c2) => c2.id))
+      );
     }
   }
-  const hydro = s.rooms.find((r) => r.type === "hydroponics");
-  if (hydro) {
-    const n = slotsOf(getRoomDef("hydroponics"), hydro.cells);
-    const have = s.colonists.filter((c2) => c2.roomId === hydro.id).length;
-    const spare = pickIdle(
-      s,
-      Math.min(MAX_RESPONDERS, Math.max(0, n - have)),
-      "agriculture",
-      openingNow(s, op)
-    );
-    for (const c2 of spare) c2.roomId = hydro.id;
-  }
-  autoAssignColonists(s);
   op.step = "escape";
   op.stage = 3;
-  void events;
+}
+function plainChoice(s, op, events) {
+  const p = s.vault.prologue;
+  const room2 = s.rooms.find((r) => r.id === p?.roomIds[0]);
+  if (!p || p.saved !== null || !room2 || !holdRoom(s, room2.id)) return;
+  const now = openingNow(s, op);
+  const ids = s.colonists.filter((c2) => canRespond(s, c2.id, now)).slice(0, MAX_RESPONDERS);
+  sendTo(
+    s,
+    room2,
+    ids.map((c2) => c2.id),
+    true,
+    now,
+    events
+  );
 }
 function skip(s, to, events) {
   const op = s.campaign.opening;
   const target = OPENING_STEPS.indexOf(to);
   while (OPENING_STEPS.indexOf(op.step) < target) {
-    if (op.step === "slip") skipSlip(s, op, events);
-    else if (op.step === "escape" || op.step === "eden") {
-      ensureHale(s);
-      const auto = autoShipBattle(openingBattleSetup(s, op.step), openingSeed(s, op.step));
-      afterShip(s, op, auto.state);
+    if (op.step === "slip") skipSlip(s, op);
+    else if (op.step === "escape") op.step = "eden";
+    else if (op.step === "eden") {
+      loseWing(s, openingNow(s, op));
+      op.step = "hangar";
     } else if (op.step === "hangar") leaveHangarDeck(s, op, [], "skipped", events);
     else {
-      bridgeChooses(s, op, events);
+      plainChoice(s, op, events);
       settleLances(s, op, events);
     }
   }
@@ -23167,7 +23020,7 @@ function fillParcels(bp, biome, library, seed, needs = {}) {
   const order = [...rng.shuffle(bp.zones)].sort((a2, b) => priority(a2) - priority(b));
   const placedZones = [];
   const used = /* @__PURE__ */ new Map();
-  const supply = /* @__PURE__ */ new Map();
+  const supply2 = /* @__PURE__ */ new Map();
   const landmarks = [];
   for (const zone of order) {
     const wantLz = zone.tags.includes("lz");
@@ -23213,7 +23066,7 @@ function fillParcels(bp, biome, library, seed, needs = {}) {
       }
       for (const t of new Set(tags)) {
         const target = Math.max(POI_SUPPLY_TARGETS[t] ?? 0, needs[t] ?? 0) || void 0;
-        const have = supply.get(t) ?? 0;
+        const have = supply2.get(t) ?? 0;
         if (target !== void 0 && have < target) w2 *= have < Math.ceil(target / 2) ? 3.5 : 1.8;
       }
       const size = parcelSize(def2);
@@ -23251,7 +23104,7 @@ function fillParcels(bp, biome, library, seed, needs = {}) {
     stampParcel(bp, pick.def, zone, zone.x, zone.y, pick.rotation, pick.mirrored);
     placedZones.push({ zone, def: pick.def });
     used.set(pick.def.id, (used.get(pick.def.id) ?? 0) + 1);
-    for (const t of providedTags(pick.def)) supply.set(t, (supply.get(t) ?? 0) + 1);
+    for (const t of providedTags(pick.def)) supply2.set(t, (supply2.get(t) ?? 0) + 1);
     if (providedTags(pick.def).includes("landmark"))
       landmarks.push({ cx: zone.x + zone.w / 2, cy: zone.y + zone.h / 2 });
   }

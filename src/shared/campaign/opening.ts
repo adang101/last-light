@@ -9,6 +9,8 @@ import {
   EDEN_COLLAPSE,
   ESCAPE_CATCH_HULL,
   ROSTER_CLASSES,
+  OPENING_LANCE_ID,
+  OPENING_LANCE_MINUTE,
   OPENING_MAX_INJURED,
   OPENING_ROOM_FLOOR,
 } from '../../data/campaign/opening';
@@ -36,17 +38,16 @@ import { performMission } from '../missions/actions';
 import { seedFromString } from '../rng';
 import {
   applyShipBattleOutcome,
-  autoShipBattle,
   replayShipBattle,
   shipBattleOutcome,
   shipBattleSetup,
 } from '../shipbattle';
 import type { ShipBattleSetup, ShipBattleState } from '../shipbattle';
-import { sendTo, pickIdle } from '../vault/crew';
+import { sendTo } from '../vault/crew';
 import { canRespond, startIncident } from '../vault/incidents';
 import { isWrecked } from '../vault/rooms';
 import { activateVigil } from '../vault/selectors';
-import { chooseProloguePlace, strikePrologue } from '../vault/prologue';
+import { chooseProloguePlace, holdRoom, strikePrologue } from '../vault/prologue';
 import { stepVault } from '../vault/step';
 import { hangarSeed, hangarSetup, hangarSquad } from './hangar';
 import { HALE, newHale } from './people';
@@ -179,17 +180,20 @@ function leaveHangarDeck(
     const classId = ROSTER_CLASSES[i] ?? 'rifleman';
     performMission(s, { type: 'enlist', colonistId: id, classId });
   });
+  op.step = 'lances';
+  // the lances strike where they always have among the sub-clock's minutes and the incidents' numbers
+  op.t = Math.max(op.t, OPENING_LANCE_MINUTE);
   const now = openingNow(s, op);
   for (const c of s.colonists) {
     if (down.includes(c.id)) c.injuredUntil = now + INJURY_BASE_MINUTES;
   }
-  op.step = 'lances';
   const ids = (['hydroponics', 'reactor', 'quarters'] as const).flatMap((type) => {
     const r = s.rooms.find((x) => x.type === type && !x.construction && !isWrecked(x));
     return r ? [r.id] : [];
   });
   // the damage parties have patched what the battles did to these three: a lance costs what it always has
   for (const r of s.rooms) if (ids.includes(r.id)) delete r.integrity;
+  s.vault.nextId = Math.max(s.vault.nextId, OPENING_LANCE_ID);
   strikePrologue(s, ids, now, events);
 }
 
@@ -315,6 +319,14 @@ export function fireHands(s: ColonyState): number {
   );
 }
 
+/** The dock's power drops: what stood for it goes dark, and the ship's own Reactor must be built. */
+function dropDockReactor(s: ColonyState): void {
+  for (const r of s.rooms.filter((x) => x.type === 'reactor' && isStartingReactor(x))) {
+    for (const c of s.colonists) if (c.roomId === r.id) c.roomId = null;
+    s.rooms.splice(s.rooms.indexOf(r), 1);
+  }
+}
+
 /** Move the slip along: each stage is a goal read from the state. */
 function progressSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
   if (op.stage === 0) {
@@ -322,11 +334,7 @@ function progressSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): 
     const places = hydro ? slotsOf(getRoomDef('hydroponics'), hydro.cells) : 0;
     const crew = hydro ? s.colonists.filter((c) => c.roomId === hydro.id && !c.building).length : 0;
     if (!hydro || crew < places) return;
-    // The dock's power drops: the shore-fed Reactor goes dark, and the ship's own must be built.
-    for (const r of s.rooms.filter((x) => x.type === 'reactor' && isStartingReactor(x))) {
-      for (const c of s.colonists) if (c.roomId === r.id) c.roomId = null;
-      s.rooms.splice(s.rooms.indexOf(r), 1);
-    }
+    dropDockReactor(s);
     op.stage = 1;
   }
   if (op.stage === 1) {
@@ -427,63 +435,79 @@ function finishOpening(s: ColonyState, real: number, events: ColonyEvent[]): voi
 
 // ---- skip ----------------------------------------------------------------------------------------------------------
 
-/** The slip's work done for the player: a Reactor, Hydroponics crewed, no fire. */
-function skipSlip(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
+/** The slip's work done for the player, as a player does it: Hydroponics crewed, the Reactor built, no fire. */
+function skipSlip(s: ColonyState, op: OpeningState): void {
   for (const i of [...s.vault.incidents]) {
     if (i.source === 'drill') s.vault.incidents.splice(s.vault.incidents.indexOf(i), 1);
   }
   s.vault.responders = [];
+  if (op.stage === 0) {
+    const hydro = s.rooms.find((r) => r.type === 'hydroponics');
+    if (hydro) {
+      let free = slotsOf(getRoomDef('hydroponics'), hydro.cells);
+      free -= s.colonists.filter((c) => c.roomId === hydro.id).length;
+      for (const c of s.colonists) {
+        if (free <= 0) break;
+        if (c.roomId !== null || !canRespond(s, c.id, openingNow(s, op))) continue;
+        c.roomId = hydro.id;
+        free--;
+      }
+    }
+    dropDockReactor(s);
+  }
   if (!s.rooms.some((r) => r.type === 'reactor')) {
-    const [, layer, x, cells] = START_ROOMS.find(
+    const [, layer, , cells] = START_ROOMS.find(
       (r) => r[0] === 'reactor',
     ) as (typeof START_ROOMS)[number];
-    const free = (at: number): boolean =>
-      !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x);
-    const at = free(x) ? x : [...Array(GRID_WIDTH).keys()].find(free);
-    if (at !== undefined) {
-      s.rooms.push({
-        id: `r${s.nextId++}`,
-        type: 'reactor',
-        tier: 1,
-        layer,
-        x: at,
-        cells,
-        tray: 0,
-        powered: true,
-      });
+    const x = [...Array(GRID_WIDTH).keys()].find(
+      (at) => !s.rooms.some((r) => r.layer === layer && at < r.x + r.cells && at + cells > r.x),
+    );
+    if (x !== undefined) {
+      const id = `r${s.nextId++}`;
+      s.rooms.push({ id, type: 'reactor', tier: 1, layer, x, cells, tray: 0, powered: true });
+      autoAssignColonists(
+        s,
+        new Set(s.colonists.filter((c) => c.roomId === null && !c.building).map((c) => c.id)),
+      );
     }
   }
-  const hydro = s.rooms.find((r) => r.type === 'hydroponics');
-  if (hydro) {
-    const n = slotsOf(getRoomDef('hydroponics'), hydro.cells);
-    const have = s.colonists.filter((c) => c.roomId === hydro.id).length;
-    const spare = pickIdle(
-      s,
-      Math.min(MAX_RESPONDERS, Math.max(0, n - have)),
-      'agriculture',
-      openingNow(s, op),
-    );
-    for (const c of spare) c.roomId = hydro.id;
-  }
-  autoAssignColonists(s);
   op.step = 'escape';
   op.stage = 3;
-  void events;
 }
 
-/** The plain captain's results, step by step, until `to`. */
+/** The plain choice of the lances: Hydroponics, with the first crew who can go (as the scripted player plays it). */
+function plainChoice(s: ColonyState, op: OpeningState, events: ColonyEvent[]): void {
+  const p = s.vault.prologue;
+  const room = s.rooms.find((r) => r.id === p?.roomIds[0]);
+  if (!p || p.saved !== null || !room || !holdRoom(s, room.id)) return;
+  const now = openingNow(s, op);
+  const ids = s.colonists.filter((c) => canRespond(s, c.id, now)).slice(0, MAX_RESPONDERS);
+  sendTo(
+    s,
+    room,
+    ids.map((c) => c.id),
+    true,
+    now,
+    events,
+  );
+}
+
+/**
+ * The plain path, step by step, until `to`: the story goes on and leaves no lasting injury or damage, so chapter 1
+ * begins as it always has. Only a battle played by hand (a log) can carry anything over.
+ */
 function skip(s: ColonyState, to: OpeningStep, events: ColonyEvent[]): void {
   const op = s.campaign.opening as OpeningState;
   const target = OPENING_STEPS.indexOf(to);
   while (OPENING_STEPS.indexOf(op.step) < target) {
-    if (op.step === 'slip') skipSlip(s, op, events);
-    else if (op.step === 'escape' || op.step === 'eden') {
-      ensureHale(s);
-      const auto = autoShipBattle(openingBattleSetup(s, op.step), openingSeed(s, op.step));
-      afterShip(s, op, auto.state);
+    if (op.step === 'slip') skipSlip(s, op);
+    else if (op.step === 'escape') op.step = 'eden';
+    else if (op.step === 'eden') {
+      loseWing(s, openingNow(s, op));
+      op.step = 'hangar';
     } else if (op.step === 'hangar') leaveHangarDeck(s, op, [], 'skipped', events);
     else {
-      bridgeChooses(s, op, events);
+      plainChoice(s, op, events);
       settleLances(s, op, events);
     }
   }
