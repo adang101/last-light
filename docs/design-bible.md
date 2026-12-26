@@ -322,7 +322,7 @@ The vault plays exactly as the M2 colony prototype does: the rules are unchanged
 - **Fixtures:** real military and industrial objects in a worn state: bunks and lockers, a serving counter, a fusion core in a cage, grow racks under lamps, a salvage claw over a wreckage pit, a holo-table, crates on pallets.
 - **Sealed decks:** dark, with emergency lighting, floating debris and frosted wall panels.
 - **The hull ring:** windows onto Eden turning below. A docking clamp holds the shuttle.
-- **Outside:** the backdrop behind the decks is the *Ember*'s own outer hull, in the naval-carrier design set out under Pixel art direction (The *Ember*), with the flank cradles the Kindlings left empty. The Salvage Bay's wreckage pit holds the broken hull of K-01, one of the two Kindlings that made it home. Both are scenery.
+- **Outside:** the backdrop behind the decks is the *Ember*'s own outer hull, in the naval-carrier design set out under Pixel art direction (The *Ember*), with the flank cradles the Kindlings left empty. K-01 and K-02, the two Kindlings that made it home, lie in the wrecked hangars forward until those decks are opened. The Salvage Bay's pit holds other wreckage.
 - **Life:** colonists walk to their room when assigned, ride the lift, and spread over Quarters and the Mess Hall when idle. Each room shows staffing pips, a tray progress bar and a "+N" when collected.
 
 **Room catalog**
@@ -350,7 +350,7 @@ Costs are in Alloys (A) and Precursor salvage (S); effects show tier 1 / 2 / 3.
 | Barracks | Military | 2 | Start | 150 A | Roster cap +8 / 16 / 24; fatigue recovery +25 / 50 / 100% |
 | Armory | Military | 2 | Act I | 200 A | Attachment slots 1 / 2 / 3; Mk II and Mk III crafting; arms 4 / 8 / 12 crew, who fight boarders at 1.5 times their Combat |
 | Training Range | Military | 2 | Act I | 200 A | 10 / 20 / 30 XP per hour to assigned soldiers, up to Sergeant |
-| Hangar | Military | 2 | Act II | 350 A | Holds 2 / 4 / 6 vehicles and drones; repairs them |
+| Hangar | Military | 2 by 3 decks | Act II | 350 A | Holds 2 / 4 / 6 vehicles and drones; repairs them |
 | Spark Forge | Military | 3 | Act III | 600 A + 100 S | Augments 1 / 2 / 3 Sparks at a time |
 | Shuttle Bay | Hull ring | 2 | Start, fixed | None | Carries 300 / 800 / 2,000 of each surface resource per 3-hour run; Signature +1 per run; repairs and upgrades the shuttle |
 | Drop Bay | Hull ring | 2 | Act II | 400 A | Cinder drops: 1 / 2 / 3 a day |
@@ -635,13 +635,16 @@ The losses are heavy. The Kindlings went down under fire, and many crews died be
 
 - **Shuttle pilot.** The shuttle gains a crew slot for one pilot. A pilot at the stick lowers interception by **2 / 3 / 4 points** (rating 1 / 2 / 3), on top of the swarm study and Covering fire, and shortens the run by 10%. The pilot is aboard the shuttle while it flies, so a lost shuttle loses them (they go on the Memorial Wall).
 - **Point Defense spotter.** One pilot posted in Point Defense raises its block chance by **5 points**: they know how the swarm flies.
-- **Kindling wing.** A rebuilt Kindling needs a pilot to fly (see below).
+- **Kindlings.** A repaired Kindling needs a pilot to fly (see below).
 - Pilots can still staff any room like any colonist; these posts are where only they add something.
 
-**Rebuilding the wing.** The *Ember* can build Kindlings again, at a very high cost, as the late-game investment that turns the lost wing into a promise kept. It needs the **Hangar at tier 3** and the research node **Kindling Foundry** (Precursor Engineering tier 3, after the Act II breakthroughs), and then each hull costs **2,000 Alloys, 300 Precursor salvage, 400 Data and 3 days** in the Hangar, one at a time, plus a recovered pilot and a crew of 300 woken from cold sleep (50 Cryo-stock, or 6 banked free wakes). A rebuilt Kindling takes a free number of the sixteen, the old name with "II" (*Grace Under Fire II*) or a new one the player gives it.
+**Two Kindlings, never sixteen (owner, 26 December).** "The hangars the player may build may house a total of 2 kindlings for the whole Ember flagship's capacity, smaller fighter and carrier type crafts can also be housed in the extra hangars." The reason in the world: the *Ember* has neither the resources nor the facilities to rebuild her wing. Kindlings were built in Steadfast's yards; aboard there is a hangar floor, a crane and what the crew can take from wrecks. So the two that came home, **K-01 and K-02**, can be made to fly again, and no others. The fourteen on Eden give their people, their black boxes and their parts. This replaces the older plan to rebuild the whole wing.
 
-- **What the wing does.** Each Kindling in the wing escorts: with one assigned to the shuttle's run, interception falls by a further 6 points; with one on station over the *Ember*, a Skiff boarding craft is stopped before Point Defense rolls 50% of the time (once per hour per Kindling). Kindlings can be lost doing this (a 5% chance each time they turn back a Skiff or an interception), and a lost Kindling's crew comes home by pod.
-- **When.** Late Act II at the earliest; the rules and art come after M4 (M5), and M4j only records the design and shows the rebuilt state as a future row in the log.
+- **Berths.** A Hangar has 2 / 4 / 6 berths by tier. A vehicle or drone takes 1, a fighter 1, a carrier 2, a Kindling 4. However many Hangars there are, the ship never holds more than two Kindlings.
+- **Kindling (K-01, K-02).** Repaired, not built: the research node **Kindling Refit** (it was Kindling Foundry; Precursor Engineering tier 3), a Hangar of tier 2, 2,000 Alloys, 300 Precursor salvage, 400 Data and 3 days each, one at a time, plus a recovered pilot and a crew of 300 woken from cold sleep (50 Cryo-stock, or 6 banked free wakes). One assigned to the shuttle's run lowers interception by a further 6 points; one on station over the *Ember* stops a Skiff half the time before Point Defense rolls. One lost in flight is lost for good: its crew comes home by pod, and nobody can build another.
+- **Sparks (fighters, working name).** Small two-seat craft the Fabricator can build. They do a smaller share of the Kindlings' work: escort, and a screen in a ship battle.
+- **Lanterns (carriers, working name).** Unarmed lifters for people and cargo: a squad's ride down, or extra load for the shuttle's run.
+- **When.** The Hangar's new size comes with the 24 by 7 ship (below). The craft and their rules are a slice of their own after it (K8); their numbers are settled there with the balance harness.
 
 **The Kindling log.** A tab on the Ship status sheet (tap the Bridge), also opened by tapping a wreck marker or a beacon fix on the board. It lists K-01 to K-16 in order: the number, the pilot's portrait and name, the region, the state, the load once known, the days since located, and the survivors home. A header reads "Home: *n* of 4,800 · officers *m* of 64" and the swarm study's interception bonus; each row also shows its pods (found / home). Rows show the number and the name (*K-03 Grace Under Fire*). Each row's actions follow the one grammar: Show on the board, Launch recovery (which opens the briefing on the wreck's hex), and from Act II Go quiet. The log is the game's longest collection: the last number home closes it.
 
@@ -1331,6 +1334,17 @@ The Pale still never land before Act V, and no longer "never fire on the *Ember*
 
 **The Ember's shape changes (owner, 26 December).** On seeing the hull in battle: "Perhaps a ship more so shaped like the pillar of autumn or infinity would do better". So: a long, deep body of nearly even depth from engines to prow, slab sides in long armor belts, a blunt heavy prow with the Dawnbreaker's muzzle set in it, and a low command block built into the spine, in place of the tall leaning tower and the pointed jaws. Design language only: the outline, name, number and insignia stay our own. Four side views are drawn first and the owner chooses; then every picture of her (battle, everyday view, side view, cards, maps) follows the chosen one. **Chosen: C** (owner, 26 December): even body, a prow that steps down to the Dawnbreaker's own housing, a low three-step citadel two thirds aft, engine blocks little taller than the body, the eight Kindling doors on the flank ahead of the rooms, the cryo keel under her.
 
+**The rooms follow the ship: 24 by 7 round the gun (owner, 26 December).** The rooms took only a third of her length, so: "utilize at least 3/4 of the ships width", then "make the gun longer and a larger part of the ship, eating into the space for the rooms, disrupting the rectangular shape of the grid. Make the grid 24x7 and hangars take up 2x3 rooms by default". A 20 by 4 grid was tried on paper and dropped. The numbers live in `src/data/colony/shipGrid.ts`:
+
+- **24 columns** (0 aft, 23 forward) by **7 decks**. Columns 0 to 9 are the old grid, unchanged, so saved rooms stay where they are. The ship's one lift stands in an armored bulkhead between columns 9 and 10.
+- **The Dawnbreaker** is the ship's backbone forward. Breech: columns 10 to 12, decks 3 to 5. Barrel: deck 4, columns 13 to 23, and on out past the prow. No room can stand there.
+- **The bow narrows:** no cells on decks 1 and 7 in columns 22 and 23. That leaves 144 cells: 70 aft, 74 forward.
+- **Hangars** are 2 columns by 3 decks, one tall space. They fit above and below the barrel, or anywhere with three free decks.
+- **Opening her.** The aft decks open as before, at the same prices and in the same order. The forward half opens from Act II in four sections, in order: upper middle (18 cells), lower middle (18), upper bow (19), lower bow (19), for 1,000 / 1,500 / 2,000 / 2,500 Alloys and 4 / 6 / 8 / 10 hours, one job at a time with the aft decks. Until then they are sealed; the upper middle shows wrecked hangars with K-01 and K-02 lying in them.
+- **Before the Fall** (the opening) the forward sections are whole and closed, with four hangars holding the sixteen Kindlings, four in each. They are scenery then, and the wing launches from them.
+- **Old saves.** Rooms stay. A Hangar already built moves to the upper middle section at its new size, and that section is opened with it, free.
+- The rooms and lift take 75% of the hull's length, engine bells to prow; the muzzle stands out beyond that. The gun is about 61% of her whole length.
+
 ### 4. The voice
 
 **Second direction (Dec 25, 2026).** The first rewrite had the right idea, people in scenes, but the owner found it "still quite rough and jarring" and asked for it to read more like the military science fiction novels _Halo: The Fall of Reach_ and _Halo: Ghosts of Onyx_. That means their **manner of telling**, never their names, places, technology, events or sentences. What was wrong: bare lines of dialogue with no narration around them, clipped fragments, a quip from everybody, and jumps with nothing to carry the reader across.
@@ -1384,6 +1398,8 @@ The measure:
 | K4 | Ship battle screen and the new opening | Code |
 | K5 | The voice, across the whole campaign, and the new opening's script | Writing |
 | K6 | Review, fixes, a full play from the title on desktop and phone | Review |
+| K7 | The 24 by 7 ship: grid, sections, tall Hangars, one lift; the hull with the long gun everywhere she is drawn | Code, art |
+| K8 | Hangar craft: berths, the two Kindlings' repair, fighters and carriers | Code, art |
 
 ## Campaign in five acts
 
@@ -2657,7 +2673,7 @@ Point Defense stops 20 / 35 / 50% of boarding craft at full crew, scaled by staf
 - [ ] **The three Marines:** the live-fire exercise's three Marines start on the roster (out of the 20 awake). Keep them, or start with an empty roster as before?
 - [x] **Names and marks:** settled (Dec 2026). The user asked for poetic, military sci-fi names: the bastion world is **Steadfast**, its orbital shipyard ring **the Cradle**, its training ranges **the Anvil**, the *Ember*'s spinal gun the **Dawnbreaker**, hull number **CV-77** and the **Undying Flame** insignia. Each Kindling also carries a poetic name beside its number (see The Kindlings).
 - [x] **Kindling pilots:** settled: pilots give bonuses, as shuttle pilot (−2 to −4 interception by flight rating) and Point Defense spotter (+5 block); see Pilots.
-- [x] **New Kindlings:** settled: the wing can be rebuilt at a very high cost (Hangar tier 3, the Kindling Foundry node, 2,000 Alloys, 300 salvage, 400 Data and 3 days a hull, a pilot and 300 crew); rules in M5. See Rebuilding the wing.
+- [x] **New Kindlings:** settled by the owner on 26 December: only K-01 and K-02 can be made to fly again; no new hulls. See Two Kindlings, never sixteen.
 - [ ] **The map's size:** three regions of about 37 hexes each make the board about 120 hexes after Act II, against the bible's "about 90 hexes of interest" for the whole campaign. Is that the right scale for the war table on a phone?
 
 ### Working rules, cut list and open questions
