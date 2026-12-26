@@ -119,6 +119,8 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 The board is open, so a text may not assume an order the rules do not enforce.
 
 - **K-12's crew** can be freed on foot before chapter 7, because their Foundry is an ordinary target until then. Chapter 7 has its own opening and end for that (`campaign.chapter.act2.7.intro.freed` and `.outro.freed`, chosen by `actTwoText`).
+- **Why the Cinders are wanted even then.** The warning of a strike is 30 minutes, or 50 near a Sensor Mast (`WARNING_MINUTES`, `SENSOR_MAST_WARNING_MINUTES`), a soldier sent out to a settlement counts after 60 (`STATION_ARRIVE_MINUTES`), and a drop takes 15 (`DROP_MINUTES`) wherever no Vigil is watching. Hale's figures in the second opening are these.
+- **Ash** can be restored from the start of Act II. Chapter 8 says only that ash left to itself grows nothing, and Takeda asks for a piece of ground the crew will walk past.
 - **Settlements:** up to three in Act I and six in Act II (`MAX_SETTLEMENTS`, `MAX_SETTLEMENTS_ACT_TWO`). No text numbers them: the convoy founds “a new settlement”.
 - **Farms** stand in the canyon from chapter 2. What makes the first harvest of the basin new is that the grain is Eden's own.
 - **A sweep** passes only from Detection 26 (`SWEEP_FROM_DETECTION`), so a quiet colony may meet its first at the end of Act II. The ending does not speak of an earlier one.
