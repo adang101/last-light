@@ -101,6 +101,12 @@ export class OpeningUi {
     return this.launching || this.queue[0]?.kind === 'card';
   }
 
+  /** Is this page still to be read (or being read) in the step that has just begun? */
+  awaits(page: string): boolean {
+    if (this.stepKey() !== this.key) return true;
+    return this.queue.some((b) => b.kind === 'card' && b.page === page);
+  }
+
   reserve(): number {
     return this.reserveNow;
   }

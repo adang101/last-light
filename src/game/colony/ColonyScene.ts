@@ -7,6 +7,8 @@ import { onLocaleChange } from '../../i18n';
 import { devColonyStart, stageBossBattle } from './devStory';
 import { OpeningUi } from '../opening/OpeningUi';
 import type { OpeningHost } from '../opening/OpeningUi';
+import type { OpeningSky } from '../opening/OpeningSky';
+import { openingSky } from '../opening/skyState';
 import { startHangarBattle } from '../battle/missionFlow';
 import { dropHangar, hangarStart, readHangar } from '../battle/hangarBattle';
 import { StoryUi } from '../story/StoryUi';
@@ -473,6 +475,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private incidentFx!: IncidentFx;
   private story!: StoryUi;
   private opening!: OpeningUi;
+  /** The opening's own sky (slip nine, then the dark), until the ship is over Eden. */
+  private sky: OpeningSky | null = null;
   private cellImages: Phaser.GameObjects.Image[][] = [];
   private cellKeys: string[][] = [];
   private roomViews = new Map<string, RoomView>();
@@ -799,6 +803,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       DPR,
     );
     this.makeUiTextures();
+    const outside = this.pixel ? openingSky(this.state.campaign) : null;
+    this.sky = null;
+    if (outside) {
+      const { OpeningSky } = await import('../opening/OpeningSky');
+      this.sky = await OpeningSky.open(this, outside);
+    }
     if (!this.alive || run !== this.run) return;
     this.loadingLabel?.destroy();
     this.loadingLabel = undefined;
@@ -1275,6 +1285,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       .setOrigin(0, 1)
       .setDisplaySize(LIFT_W, LIFT_HEAD_H);
     this.layerBg.add([bg, this.layerSky, head]);
+    this.sky?.attach(bg, this.layerBg, this.layerWin);
     // rock under the deepest layer, across the whole width
     const floorTop = layerTop(MAX_LAYERS) + CELL_H;
     for (let x = 0, i = 0; x < WORLD_W; x += CELL_W, i++) {
@@ -4772,6 +4783,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
   // --- end M2d build half
 
+  /** The opening's sky follows the campaign's step; the lamps wait for the page that says the power has gone. */
+  private updateSky(dt: number): void {
+    if (!this.sky) return;
+    const c = this.state.campaign;
+    const slip = c.opening?.step === 'slip' && c.opening.stage === 1;
+    const waiting = slip && (this.story.cardOpen || this.opening.awaits('outer_four'));
+    const { scrollX, zoom } = this.view;
+    this.sky.update(dt, openingSky(c, waiting), { scrollX, zoom, width: this.viewport.w });
+    if (!this.sky.up) this.sky = null;
+  }
+
   // --- per-frame ---------------------------------------------------------------------------------------
   override update(time: number, delta: number): void {
     if (!this.ready) return;
@@ -4794,6 +4816,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.updateActors(dt, time);
     this.updateTrays(time);
     this.placeColonistMore();
+    this.updateSky(dt);
     this.updateAmbient(time);
     this.updateLabFx(time);
     this.updateSignalFx(time);
