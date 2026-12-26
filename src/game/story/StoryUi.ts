@@ -97,7 +97,11 @@ type View =
 
 const CARD_DEPTH = HUD_DEPTH + 40;
 /** A story picture's scale: whole device px per art px where it fits, so the pixel art stays crisp. */
-const pictureScale = (fit: number): number => (fit * DPR >= 1 ? Math.floor(fit * DPR) / DPR : fit);
+const pictureScale = (fit: number): number => {
+  const whole = Math.floor(fit * DPR) / DPR;
+  // not at the price of a much smaller picture
+  return whole >= fit * 0.85 ? whole : fit;
+};
 const EDGE = 8;
 /** From this width (and wider than tall) a card is laid out in two columns, its words at one of these sizes. */
 const WIDE_CARD_W = 820;
@@ -983,7 +987,7 @@ export class StoryUi {
         ? CHAPTER_CARD
         : PORTRAIT;
     const fit = Math.min(
-      (w * (card.kind === 'portrait' ? 0.36 : 0.46)) / nominal.w,
+      (w * (card.kind === 'portrait' ? 0.36 : picture_ ? 0.52 : 0.46)) / nominal.w,
       (h - 32) / nominal.h,
       picture_ ? 4 : chapter ? 2 : 7,
     );

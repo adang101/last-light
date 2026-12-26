@@ -47,6 +47,7 @@ import type {
   ColonyErrorKey,
   ColonyEvent,
   ColonyState,
+  OpeningStep,
   Room,
   RoomTypeId,
 } from '../../shared/colony';
@@ -612,6 +613,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Came from Act I's ending or the title to open Act II (M4g). */
   private beginActTwo = false;
+  /** Dev link: the opening step to begin at. */
+  private openingAt: OpeningStep | null = null;
+
   /** Set by a restart out of Settings (M4h): the tab and the list's place to come back to. */
   private reopenSettings: { tab: TabId; at: number } | null = null;
 
@@ -621,7 +625,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     autoBattle?: string | null;
     beginActTwo?: boolean;
     settings?: { tab: TabId; at: number };
+    openingAt?: OpeningStep;
   }): void {
+    this.openingAt = data?.openingAt ?? null;
     this.reopenSettings = data?.settings ?? null;
     this.beginActTwo = data?.beginActTwo === true;
     this.openMapHex = data?.openMapHex ?? null;
@@ -801,6 +807,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     this.bindInput();
     this.ready = true;
     this.sync(true);
+    if (this.openingAt && this.state.campaign.mode === 'unstarted') {
+      this.dispatch({ type: 'beginPrologue' });
+      if (this.openingAt !== 'slip') this.dispatch({ type: 'skipOpening', to: this.openingAt });
+    }
+    this.openingAt = null;
     // a new colony tells its story when the player taps Begin on the opening card (the clock does not run before);
     // an existing one is a sandbox and never sees it
     this.layout();
@@ -981,11 +992,6 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         return scene.slot;
       },
       top: () => scene.topBar.height,
-      floor: () => {
-        const c = scene.cluster?.rect;
-        const { h } = viewSize(scene);
-        return c && c.h > 0 ? c.y : h - 64;
-      },
       card: (card, after) => {
         if (scene.story.cardOpen) return false;
         scene.story.replay(card, after);

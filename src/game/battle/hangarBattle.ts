@@ -25,7 +25,9 @@ export function hangarStart(
   names: Readonly<Record<string, string>>,
 ): HangarBattleStart {
   const setup = hangarSetup(s);
-  return { slot, squad: [...(setup.squad ?? [])], names: { ...names }, seed: setup.seed };
+  // the callsign on screen is the Marine's name; the rules read the id alone
+  const squad = (setup.squad ?? []).map((m) => ({ ...m, callsign: names[m.id] ?? m.callsign }));
+  return { slot, squad, names: { ...names }, seed: setup.seed };
 }
 
 export function buildHangarBattle(

@@ -59,6 +59,13 @@ export class Mirror {
     });
     this.root.addEventListener('focusout', () => queueMicrotask(() => this.placeRing()));
     window.addEventListener('pointerdown', () => this.clearCursor(), true);
+    if (import.meta.env.DEV) {
+      // where each named control stands, for the browser checks to press
+      (window as unknown as { __targets: () => unknown }).__targets = () => {
+        this.sync();
+        return [...this.actions.values()].map((x) => ({ label: mirrorLabel(x), ...x.rect() }));
+      };
+    }
     // on the game's own step: one comparison a frame, and nothing while the page is away
     let due = 0;
     game.events.on('step', (time: number) => {

@@ -31,8 +31,6 @@ export interface OpeningHost {
   readonly slot: number;
   dispatch(action: ColonyAction): ColonyErrorKey | null;
   top(): number;
-  /** The y the radio strip stands on (the top of the bottom bars). */
-  floor(): number;
   roomRect(roomId: string): Rect | null;
   buildRect(): Rect | null;
   focusRoom(roomId: string): void;
@@ -81,6 +79,8 @@ export class OpeningUi {
   private focused = '';
   private launching = false;
   private warmed = false;
+  /** Skip was pressed once, in this step. */
+  private sure = false;
   private points: Record<string, { x: number; y: number }> = {};
 
   constructor(
@@ -151,6 +151,7 @@ export class OpeningUi {
     const act = (action: ColonyAction) => () => void this.host.dispatch(action);
     const run = (fn: () => void): Beat => ({ kind: 'run', run: fn });
     this.stepFor = 0;
+    this.sure = false;
     if (key === 'unstarted') {
       const begin = act({ type: 'beginPrologue' });
       const flown = localStorage.getItem(OPENING_DONE_KEY) === '1';
@@ -432,6 +433,7 @@ export class OpeningUi {
       this.host.top(),
       this.host.sheetOpen(),
       this.host.cardOpen() || this.cardOpen,
+      this.sure,
       g ? `${g.progress}|${g.bridge}` : '',
     ].join('|');
   }
@@ -454,38 +456,47 @@ export class OpeningUi {
       };
       const panel = add(new HoloRect(this.scene, 'alert').setPosition(EDGE, top).setDepth(DEPTH));
       let y = top + 6;
-      const goal = add(this.text(EDGE + 12, y, g.goal, folded ? 15 : 18, COLORS.text, inner, FONT_DISPLAY)); // prettier-ignore
+      const button = (id: string, labelKey: string, onClick: () => void) => {
+        const b = add(
+          new Button(this.scene, 0, 0, {
+            labelKey,
+            fontSize: id === 'skip' ? 10 : 13,
+            minHeight: 40,
+            padX: 10,
+            primary: id !== 'skip',
+            onClick,
+          }).setDepth(DEPTH + 2),
+        );
+        const right = w - EDGE - 6;
+        b.setPosition(right - b.width / 2, id === 'skip' ? y + b.height / 2 - 2 : 0);
+        this.points[id] = { x: b.x, y: b.y };
+        return b;
+      };
+      // one press must not throw the opening away: it asks once more
+      const skip = button(
+        'skip',
+        this.sure ? 'ui.opening.ui.skip_sure' : 'ui.opening.ui.skip',
+        () => {
+          if (this.sure) return void this.host.dispatch({ type: 'skipOpening' });
+          this.sure = true;
+          this.sig = '';
+        },
+      );
+      const beside = inner - skip.width - 8;
+      const goal = add(this.text(EDGE + 12, y, g.goal, folded ? 15 : 18, COLORS.text, beside, FONT_DISPLAY)); // prettier-ignore
       y += goal.height + 2;
-      if (g.progress) y += add(this.text(EDGE + 12, y, g.progress, 12, COLORS.amberCss, inner)).height; // prettier-ignore
+      if (g.progress) y += add(this.text(EDGE + 12, y, g.progress, 12, COLORS.amberCss, beside)).height; // prettier-ignore
       if (!folded) {
-        y += add(this.text(EDGE + 12, y, g.hint, 12, COLORS.textDim, inner)).height + 4;
-        const buttons: [string, string, () => void][] = [];
-        if (g.bridge) buttons.push(['bridge', 'ui.opening.lances.button', () => this.bridge()]);
-        buttons.push(['skip', 'ui.opening.ui.skip', () => void this.host.dispatch({ type: 'skipOpening' })]); // prettier-ignore
-        let x = w - EDGE - 8;
-        let row = 0;
-        for (const [id, labelKey, onClick] of buttons) {
-          const b = add(
-            new Button(this.scene, 0, 0, {
-              labelKey,
-              fontSize: id === 'skip' ? 10 : 13,
-              minHeight: 44,
-              padX: 12,
-              primary: id !== 'skip',
-              onClick,
-            }).setDepth(DEPTH + 2),
-          );
-          if (x - b.width < EDGE + 8) {
-            x = w - EDGE - 8;
-            y += row + 4;
-          }
-          b.setPosition(x - b.width / 2, y + b.height / 2);
-          this.points[id] = { x: b.x, y: b.y };
-          row = Math.max(row, b.height);
-          x -= b.width + 8;
+        y = Math.max(y, top + 6 + (w < 600 ? skip.height : 0));
+        y += add(this.text(EDGE + 12, y, g.hint, 12, COLORS.textDim, w < 600 ? inner : beside)).height + 4; // prettier-ignore
+        if (g.bridge) {
+          const b = button('bridge', 'ui.opening.lances.button', () => this.bridge());
+          b.setY(y + b.height / 2);
+          this.points.bridge = { x: b.x, y: b.y };
+          y += b.height;
         }
-        y += row;
       }
+      y = Math.max(y, top + 4 + skip.height);
       const height = Math.round(y + 6 - top);
       panel.setSize(w - 2 * EDGE, height);
       this.reserveNow = height + 8;
@@ -523,11 +534,12 @@ export class OpeningUi {
       .setDepth(DEPTH + 1);
   }
 
-  /** The line being spoken, over the bottom bars; a tap goes on to the next. */
+  /** The line being spoken, under the goal; a tap goes on to the next. */
   private drawStrip(): void {
     const { w } = viewSize(this.scene);
     const hidden = !this.line || this.host.cardOpen() || this.host.sheetOpen();
-    const sig = hidden ? '' : `${this.line!.textKey}|${w}|${this.host.floor()}`;
+    const at = this.host.top() + this.reserveNow + 4;
+    const sig = hidden ? '' : `${this.line!.textKey}|${w}|${at}`;
     if (sig === this.stripSig) return;
     this.stripSig = sig;
     for (const o of this.strip) o.destroy();
@@ -542,7 +554,7 @@ export class OpeningUi {
       : null;
     const words = this.text(left + 10, 0, t(line.textKey, line.vars), 14, COLORS.text, wide - 20);
     const height = words.height + (who ? who.height : 0) + 14;
-    const top = this.host.floor() - height - 6;
+    const top = at;
     who?.setY(top + 7);
     words.setY(top + 7 + (who ? who.height : 0));
     const back = this.scene.add

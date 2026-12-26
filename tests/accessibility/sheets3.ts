@@ -18,7 +18,6 @@ const openingHost = (state: unknown) => ({
   slot: 0,
   dispatch: () => null,
   top: () => 190,
-  floor: () => H - 60,
   roomRect: () => null,
   buildRect: () => null,
   focusRoom: nothing,

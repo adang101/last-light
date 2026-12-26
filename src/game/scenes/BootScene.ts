@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 import { createBackend } from '../../services/backend';
 import { loadBattleMap } from '../battle/battleMap';
 import { prepareBattleArt } from '../battle/battleArt';
+import { OPENING_SLOT, takeOpeningLink } from '../opening/devLink';
 import { generateFx } from '../art/textures';
 import { DPR, setupCamera, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
@@ -86,7 +87,9 @@ export class BootScene extends Phaser.Scene {
       });
     void Promise.all([guest, art]).then(() => {
       this.scale.off('resize', center);
-      this.scene.start('Title');
+      const step = takeOpeningLink();
+      if (step) this.scene.start('Colony', { slot: OPENING_SLOT, openingAt: step });
+      else this.scene.start('Title');
     });
   }
 }

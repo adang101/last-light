@@ -595,7 +595,7 @@ export class ShipBattleScene extends Phaser.Scene {
     this.drawAim(hover);
     // the panels are drawn again only when what they say can have changed: a tick, an order or a selection
     const s = this.session;
-    const sig = `${s.state.tick} ${s.log.length} ${this.selWeapon} ${this.selPerson} ${this.selRoom} ${s.paused} ${s.speed} ${s.auto}`; // prettier-ignore
+    const sig = `${s.state.tick} ${s.log.length} ${this.teach.version} ${this.selWeapon} ${this.selPerson} ${this.selRoom} ${s.paused} ${s.speed} ${s.auto}`; // prettier-ignore
     if (sig !== this.hudSig) {
       this.hudSig = sig;
       this.hud.update(this.model());
@@ -878,6 +878,8 @@ export class ShipBattleScene extends Phaser.Scene {
     const e = this.view.ember;
     const none = { prompt: '', actions: [] as HudButton[] };
     if (this.view.result !== null) return none;
+    // while a lesson is up it says what to do
+    if (this.teach.hint && !this.selWeapon && !this.selPerson && !this.selRoom) return none;
     if (this.selWeapon) {
       const w = e.weapons.find((x) => x.id === this.selWeapon)!;
       return {
