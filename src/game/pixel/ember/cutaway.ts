@@ -441,10 +441,16 @@ class Yard {
     if (!half || i % 3 !== 1) p.rect(x + u(3), y + band + u(5), u(2), u(2), tone(AMBER, 2), Z.recess); // prettier-ignore
     const label = String(i * 2 + 1).padStart(2, '0');
     const m = Math.max(1, Math.min(4, Math.floor((w * 0.5) / stencilWidth(label))));
-    this.text(label, x + ((w - stencilWidth(label, m)) >> 1), y + band + u(6), tone(IVORY, 4), m);
+    this.stencil(
+      label,
+      x + ((w - stencilWidth(label, m)) >> 1),
+      y + band + u(6),
+      tone(IVORY, 4),
+      m,
+    );
   }
 
-  text(t: string, x: number, y: number, c: number, k: number): void {
+  stencil(t: string, x: number, y: number, c: number, k: number): void {
     stencil(this.p.b, t, R(x) + this.p.ox, R(y) + this.p.oy, c, k);
     // letters are no plate: nothing is bolted over them
     for (let j = 0; j < 5 * k; j++)
@@ -690,7 +696,7 @@ function keel(y: Yard): void {
   for (let i = 1; i < n; i++) {
     const x = k0 + R(((k1 - k0) * i) / n);
     y.box(x - u(3), y0, x + u(3), y1 - u(1), i % 2 ? 3 : 2, [0, 0, 0, 0], 2);
-    if (i % 2) y.text(String(10 + i), x + u(6), y1 - u(4) - 5 * Math.max(1, u(1.2)), G(5), Math.max(1, u(1.2))); // prettier-ignore
+    if (i % 2) y.stencil(String(10 + i), x + u(6), y1 - u(4) - 5 * Math.max(1, u(1.2)), G(5), Math.max(1, u(1.2))); // prettier-ignore
   }
   const rows = Math.max(1, Math.floor((deep - u(14)) / u(6)));
   for (let r = 0; r < rows; r++)
@@ -854,12 +860,12 @@ function plates(y: Yard, closed: boolean): void {
   const nx = a0 + R(h * 0.3) + fl + u(9);
   const m = Math.max(2, Math.min(R(h * 0.043), Math.floor((a1 - u(9) - nx) / stencilWidth(name))));
   y.flame(a0 + R(h * 0.24), b0 + R(h * 0.2), fl);
-  y.text(name, nx, b0 + R(h * 0.24), tone(IVORY, 4), m);
+  y.stencil(name, nx, b0 + R(h * 0.24), tone(IVORY, 4), m);
   // the number on the step
   const [c0, c1, d0, d1] = [X(0.79), X(0.892), Y(0.135), Y(0.325)];
   y.arm(c0, d0, c1, d1, 1, 3, 0);
   const n = Math.max(3, Math.floor(Math.min(((c1 - c0) * 0.8) / 19, ((d1 - d0) * 0.5) / 5)));
-  y.text('CV-77', R((c0 + c1 - stencilWidth('CV-77', n)) / 2) + u(1), R((d0 + d1) / 2 - n * 2.5), tone(IVORY, 5), n); // prettier-ignore
+  y.stencil('CV-77', R((c0 + c1 - stencilWidth('CV-77', n)) / 2) + u(1), R((d0 + d1) / 2 - n * 2.5), tone(IVORY, 5), n); // prettier-ignore
   // primer, and the lower belt's armour
   y.box(X(0.725), Y(0.09), X(0.756), Y(0.27), 3, [0, 5, 0, 5], 3, RUST);
   y.arm(X(0.565), Y(0.755), X(0.7), Y(0.895), -1, 3, 0.4);

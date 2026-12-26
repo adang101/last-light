@@ -85,12 +85,12 @@ function lastBurn(): PixelBuffer {
   const b = steadfastBelow({ w, h, stations: 14 });
   const tower = slipTower();
   b.blit(tower, 214, -28);
-  // the bow, close: the jaws half plated, the Dawnbreaker lying open between them, and a man at work on the upper one
+  // the bow, close: her prow half plated, stepping down to the Dawnbreaker's housing, and a man at work on it
   const g = { cells: 2, layers: 1 };
   const { bow } = emberBattleLayout(g);
-  b.blit(emberBattleHull(g), 206 - bow.x, 162 - bow.y);
-  b.blit(yardHand(2), 176, 42);
-  b.blit(yardHand(0), 40, 35);
+  b.blit(emberBattleHull(g), 312 - bow.x, 146 - bow.y);
+  b.blit(yardHand(2), 196, 22);
+  b.blit(yardHand(0), 100, 36);
   const t = slipTruss();
   for (const i of [-60, 116, 292]) b.blit(t, i, -18);
   for (const i of [-60, 116]) for (const l of TRUSS.lamps) b.blit(slipLamp(0), i + l - 36, 20);

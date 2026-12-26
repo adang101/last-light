@@ -6,7 +6,7 @@
  *   enemies  `enemyDesign(id)`: size, room openings, muzzles, moving parts, idle bob; stack: parts behind, hull, five rooms
  *            (each at its spot less LIP), parts in front; marks and fires at the spot less MARK_PAD; the death alone,
  *            at the ship's corner less DEATH_PAD
- *   Ember    `emberBattleLayout({cells, layers})`: where the cutaway goes, muzzles, bells, gallery doors;
+ *   Ember    `emberBattleLayout({cells, layers})`: where the cutaway goes, muzzles, bells, Kindling doors;
  *            `emberPieces` and `emberWounds`: the hull in parts round the rooms, and what opens as she is hurt
  *   effects  `FX[name]`: size, anchor, frames, ms a frame, whether it cycles, still; `fxAt(name, ms, reduced)`
  *   timelines (pure): `wingPlace`, `jumpAt`, `slipLamps`, `shotArt`

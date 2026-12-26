@@ -1,6 +1,6 @@
 /**
  * Dev lab for the P7 Ember and Kindling art (pixel-lab.html?only=ember[&s=2]): the Ember side-on at hero size and down
- * the size ladder (title, plot strip, war table), the Dawnbreaker's charge, the 3/4 view, the Undying Flame, the
+ * the size ladder (title, plot strip, war table), the Dawnbreaker's charge, the Undying Flame, the
  * Kindling in flight (K-03 and K-12), the swarm sprite, the war table's wreck markers for all sixteen and the beacon
  * fix, the crash site at the 4 camera rotations, and the cutaway's outer hull. Labels are dev text (DOM).
  */
@@ -18,7 +18,6 @@ import {
   kindlingWreckMarker,
 } from './kindling';
 import { undyingFlame } from './marks';
-import { emberQuarter } from './quarter';
 import { emberSide } from './side';
 
 const CSS_BG = ['#0a0d1a', '#5e3a2a'];
@@ -75,8 +74,6 @@ export function runEmberLab(out: HTMLElement, q: URLSearchParams): void {
       for (let x = 0; x < 110; x++) crop.set(x, y, e.buf.get(e.bow.x - 100 + x, e.bow.y - 30 + y));
     cell(cr, crop, 4, `charge ${c}`);
   }
-  const quarter = section('3/4 view, starboard bow quarter (rig)', 'ember-quarter');
-  cell(row(quarter), emberQuarter(0.8).buf, k, 'quarter, 0.8 px a unit');
   const flame = section('the Undying Flame: 7, 9, 11, 15, 19 px (6x)', 'ember-flame');
   const fr = row(flame);
   for (const n of [7, 9, 11, 15, 19]) {

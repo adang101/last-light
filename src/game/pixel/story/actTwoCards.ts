@@ -895,7 +895,7 @@ function sweep(): PixelBuffer {
   // it goes by beyond the limb, and does not turn
   sweepBand(b, line, 40, 87);
   const e = emberSide(70, { charge: 0 });
-  b.blit(e.buf, 92, 128);
+  b.blit(e.buf, 89, 128);
   // her listening rings round the ship
   for (let i = 0; i < 3; i++)
     for (let a = 0; a < 120; a++) {

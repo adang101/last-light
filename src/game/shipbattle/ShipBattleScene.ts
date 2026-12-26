@@ -527,7 +527,7 @@ export class ShipBattleScene extends Phaser.Scene {
     }
   }
 
-  /** The Dawnbreaker speaks from between the jaws: if they are off the view, it opens to the whole ship for the shot. */
+  /** The Dawnbreaker speaks from her prow: if that is off the view, it opens to the whole ship for the shot. */
   private watchDawn(): void {
     const at = this.muzzle('dawnbreaker');
     const vp = this.lay.view;

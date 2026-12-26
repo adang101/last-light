@@ -56,13 +56,13 @@ const SOURCES: Readonly<Record<string, IconDef>> = {
   ember: {
     ramp: AMBER,
     rows: [
-      '...ssss.......', //
-      '..sssssss.....',
-      'fssssssssssss.',
-      'Ffssbbbbssssss',
-      'fssssssssssss.',
-      '..sssssss.....',
-      '...ssss.......',
+      '....sss.......', //
+      'fsssssssssss..',
+      'Ffssssssssssss',
+      'fssssbbbbbssbb',
+      'Ffssssssssssss',
+      'fsssssssssss..',
+      '....ssssss....',
     ],
   },
   // the Long Convoy on the move: a crawler under its tarp

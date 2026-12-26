@@ -11,7 +11,7 @@ export interface BattleLayout {
   enemy: Rect;
   /** The room the Ember's own deck has to itself: nothing of the enemy's reaches into it. */
   ember: Rect;
-  /** The Ember's viewport: `ember`, and on a desktop the open sky over it too, where her tower stands. */
+  /** The Ember's viewport: `ember`, and on a desktop the open sky over it too, where her citadel stands. */
   view: Rect;
   /** Weapons. */
   weapons: Rect;
@@ -38,11 +38,11 @@ export function battleLayout(w: number, h: number, scale = 1): BattleLayout {
     const powerW = Math.min(380 * s, w * 0.3);
     const weapons = r(0, h - low, w - powerW, low);
     const power = r(w - powerW, h - low, powerW, low);
-    // the enemy hangs over the Ember's bow, clear of her tower; her weapons are listed beside her
+    // the enemy hangs over the Ember's bow, clear of her citadel; her weapons are listed beside her
     const enemy = r(w * 0.46, top.h, w * 0.54 - 176 * s, Math.max(200, h * (short ? 0.29 : 0.31)));
     const ey = top.h + (short ? enemy.h - 70 : h * 0.34 - 60);
     const ember = r(0, ey, w, h - low - ey);
-    // along the foot of the view, over her keel: the rooms and the tower stay in sight
+    // along the foot of the view, over her keel: the rooms and the citadel stay in sight
     const actions = r(12, h - low - 86 * s, w * 0.62, 82 * s);
     const view = r(0, top.h, w, h - low - top.h);
     return { kind: 'desktop', top, enemy, ember, view, weapons, power, actions };

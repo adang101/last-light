@@ -598,7 +598,7 @@ export class Hud {
     const short = this.lay.weapons.h < 140 * s;
     // on a wide screen there is room to grow with the words; in a narrow box they are shrunk to fit
     const h = (kind === 'desktop' ? (short ? 34 : 42) : 30) * (kind === 'desktop' ? s : Math.min(s, 1.1)); // prettier-ignore
-    // on a wide screen they stand beside her, at the edge: the other side is the Ember's tower
+    // on a wide screen they stand beside her, at the edge: the other side is the Ember's citadel
     const column = kind === 'desktop';
     const w = column
       ? this.lay.top.w - enemy.x - enemy.w - 4

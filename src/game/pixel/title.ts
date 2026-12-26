@@ -141,8 +141,8 @@ function sky(L: TitleLayout): PixelBuffer {
 // --- the Ember ----------------------------------------------------------------------------------------------------
 /**
  * The UTSC Ember in the Dark (P7, ember/side.ts) in high orbit, bow to the right, its plume short and blue-white and
- * its belly edged warm by the dusk below. Landscape: a big hero silhouette across the upper right, the tower against
- * the moon. Portrait (the menu covers the sky): smaller, low over the left of the spires.
+ * its belly edged warm by the dusk below. Landscape: a big hero silhouette across the upper right, the moon
+ * just aft of her citadel. Portrait (the menu covers the sky): smaller, low over the left of the spires.
  */
 function ship(L: TitleLayout): PixelBuffer {
   const b = new PixelBuffer(L.w, L.h);
@@ -175,13 +175,13 @@ function shipBowY(L: TitleLayout, len: number): number {
   return Math.round(L.h * 0.2 + len * 0.06);
 }
 
-/** Where the title's moon sits: just aft of and above the Ember's tower on landscape. */
+/** Where the title's moon sits: just aft of and above the Ember's citadel on landscape. */
 function moonAt(L: TitleLayout): { x: number; y: number; r: number } {
   const r = Math.max(4, Math.round(Math.min(L.w, L.h) * (L.portrait ? 0.035 : 0.05)));
   if (L.portrait) return { x: Math.round(L.w * 0.78), y: Math.round(L.horizon * 0.3), r };
   const len = shipLen(L);
   const bowX = L.w - Math.max(8, Math.round(L.w * 0.03));
-  // the tower's crown is ~0.7 of the hull's length aft of the bow, ~0.17 of it above the bow line
+  // the citadel's roof is ~0.7 of the hull's length aft of the bow, ~0.13 of it above the bow line
   return {
     x: Math.round(bowX - len * 0.8),
     y: Math.max(r + 2, Math.round(shipBowY(L, len) - len * 0.2)),

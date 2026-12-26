@@ -229,15 +229,19 @@ function mote(g: Ctx, cx: number, cy: number, k: number, eye: number): void {
 function hull(g: Ctx, cx: number, cy: number, len: number, col: number = K.steel): void {
   const u = len / 40;
   poly(g, [
-    [cx - 20 * u, cy - 3 * u],
-    [cx + 12 * u, cy - 4 * u],
-    [cx + 20 * u, cy],
-    [cx + 12 * u, cy + 4 * u],
+    [cx - 20 * u, cy - 4 * u],
+    [cx + 11 * u, cy - 4 * u],
+    [cx + 12 * u, cy - 2.4 * u],
+    [cx + 16 * u, cy - 2.4 * u],
+    [cx + 17 * u, cy - 1 * u],
+    [cx + 20 * u, cy - 1 * u],
+    [cx + 20 * u, cy + 2 * u],
+    [cx + 13 * u, cy + 4 * u],
     [cx - 20 * u, cy + 4 * u],
   ]);
   solid(g, col, 1.3);
   g.beginPath();
-  g.rect(cx - 10 * u, cy - 7 * u, 7 * u, 4 * u);
+  g.rect(cx - 11 * u, cy - 6 * u, 9 * u, 2.4 * u);
   solid(g, K.steelLight, 1);
 }
 

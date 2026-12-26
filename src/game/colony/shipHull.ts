@@ -6,7 +6,7 @@
  * All seven decks lie inside her, open or sealed, so she never changes her outline: opening a deck clears wreckage out of rooms
  * that were hers all along.
  */
-import { MAX_LAYERS, START_LAYERS_OPEN } from '../../data/colony/balance';
+import { MAX_LAYERS } from '../../data/colony/balance';
 import type { ColonyState } from '../../shared/colony';
 import { isWrecked } from '../../shared/vault/rooms';
 import {
@@ -97,8 +97,6 @@ export function hullLook(s: Pick<ColonyState, 'layersOpen' | 'rooms' | 'campaign
   );
   return { half: false, open };
 }
-/** The first deck a big wound can wait for. */
-export const FIRST_RESTORED = START_LAYERS_OPEN + 1;
 
 // --- how far one may look ----------------------------------------------------------------------------------
 /** What shows of her beyond the rooms while they are worked: aft, over, ahead and under. */

@@ -25,7 +25,7 @@ export interface Proportions {
   /** The citadel's height. */
   citadel: number;
 }
-export const PROPORTIONS: Proportions = {
+const PROPORTIONS: Proportions = {
   aft: [120, 0.65],
   fore: [320, 1.8],
   over: [66, 0.05],
@@ -47,8 +47,8 @@ export interface Rect {
 }
 
 /** Where the rooms begin and end along her, in shares. */
-export const HOLE0 = 0.178;
-export const HOLE1 = 0.51;
+const HOLE0 = 0.178;
+const HOLE1 = 0.51;
 /** The belts' edges down her side, in shares: upper belt, trench, middle belt, trench, lower belt. */
 export const BELT = { a0: 0, a1: 0.34, b0: 0.41, b1: 0.67, c0: 0.73, c1: 1 } as const;
 /** The lowest edge of the keel's armour and of the cryo keel. */

@@ -320,7 +320,7 @@ export class Effects {
       .setVisible(this.washed > 0);
   }
 
-  /** The Kindlings: out of the gallery doors, on station, and on a run at the enemy now and then. */
+  /** The Kindlings: out of her doors, on station, and on a run at the enemy now and then. */
   wing(craft: number, sinceLaunch: number, field: WingField, scale: number): void {
     const still = reducedMotion();
     for (let i = 0; i < WING; i++) {
