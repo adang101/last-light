@@ -426,15 +426,24 @@ async function phone() {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await settled(page);
     };
+    // the battle opens on the whole ship, then closes in on her rooms
+    const whole = await page.evaluate(() => window.__battle.steps[0]);
+    await page.waitForFunction(() => !window.__battle.glide, null, { timeout: 60_000 });
     const z0 = await zoom();
+    check(z0 > whole * 1.5, 'phone: from the whole ship the view closes in on the rooms', `${whole} ${z0}`); // prettier-ignore
     await pinch(150, 50);
     const z1 = await zoom();
     await pinch(50, 160);
     const z2 = await zoom();
     check(z1 < z0 && z2 > z1 && (await read(page)).log.length === 0, 'phone: pinch zooms out and in, giving no order', `${z0} ${z1} ${z2}`); // prettier-ignore
-    // the F key shows the ship as she opened
+    // the F key shows all of her, then her rooms as the battle opened on them
     await page.keyboard.press('f');
     await settled(page);
+    const far = await zoom();
+    await page.keyboard.press('f');
+    await settled(page);
+    const near = await zoom();
+    check(Math.abs(far - whole) < 0.01 && Math.abs(near - z0) < 0.01, 'phone: F shows the whole ship and goes back', `${far} ${near}`); // prettier-ignore
   }
   await tap(await where.control(page, 'weapon:missiles'));
   await shot(page, 'phone-aiming');

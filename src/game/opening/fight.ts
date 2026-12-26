@@ -30,7 +30,7 @@ export async function warmBattleArt(scene: Phaser.Scene, s: ColonyState): Promis
       ...iconKeys(),
       ...battleKeys({ enemy: 'pale_cutter', cells: geo.cells, layers: geo.layers, half: true, flak: 2, screen: 2, layerHeight: 200 }), // prettier-ignore
     ],
-    { slice: 4 },
+    { slice: 4, hull: { cells: geo.cells, layers: geo.layers, half: true } },
   );
 }
 

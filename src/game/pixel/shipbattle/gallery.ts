@@ -54,6 +54,7 @@ import {
   TRUSS,
   WING,
   emberBattleLayout,
+  flakHeight,
   enemyDesign,
   enemyScreen,
   fxAt,
@@ -146,6 +147,11 @@ function enemy(
 }
 
 const GRID = { cells: 4, layers: 2 } as const;
+/** Her place on a picture, given where her rooms' corner goes. */
+const roomsAt = (x: number, y: number): { x: number; y: number } => {
+  const { inner } = emberBattleLayout(GRID);
+  return { x: x - inner.x, y: y - inner.y };
+};
 /** The Ember's own cutaway as the ship lab composes it, so the hull is seen round real rooms. */
 const inside = (): PixelBuffer => {
   const b = new Buffer(816, 360);
@@ -256,10 +262,15 @@ function battle(g: G, id: EnemyArtId, F: Field, ms: number, still: boolean): voi
     { stage: 1, looks: ['whole', 'damaged', 'whole', 'whole', 'wrecked'], target: 1, fires: [3] },
     still,
   );
-  const flakH = 430;
+  const flakH = flakHeight(GRID);
   const idle = still ? 0 : Math.floor(ms / SCREEN_IDLE_MS) % SCREEN_IDLE;
   for (let i = 0; i < 2; i++)
-    at(g, K.screen('flak', flakH, (idle + i) % SCREEN_IDLE, i), E.x + L.w - 34 + i * 16, E.y + 10);
+    at(
+      g,
+      K.screen('flak', flakH, (idle + i) % SCREEN_IDLE, i),
+      E.x + L.inner.x + L.inner.w + 110 + i * 16,
+      E.y + L.centre.y - (flakH >> 1),
+    );
   at(g, K.screen(enemyScreen(id), D.h, idle, 0), X.x - 48, X.y, true);
   // shots: they leave a muzzle and land on a room
   const room = (i: number): { x: number; y: number } => ({
@@ -413,8 +424,8 @@ const SECTIONS: Record<string, () => Mover[]> = {
   battle: () =>
     ENEMY_ART_IDS.map((id) => ({
       name: `a whole battle: ${id}`,
-      w: 1640,
-      h: 640,
+      w: SIDE.w,
+      h: SIDE.h,
       draw: (g, ms, still) =>
         battle(
           g,
@@ -576,17 +587,17 @@ const SECTIONS: Record<string, () => Mover[]> = {
     return [
       {
         name: 'the jump',
-        w: 1240,
+        w: L.w + 120,
         h: L.h + 20,
         draw: (g, ms, still) => {
           const j = jumpAt(ms % (JUMP_MS + 900), still);
-          stars(g, 1240, L.h + 20, 0);
+          stars(g, L.w + 120, L.h + 20, 0);
           if (j.ship) ember(g, 10 + j.dx, 10, ms, still, { spool: j.spool });
           if (j.rift !== null)
             at(g, K.jump(j.rift), L.w + 60 - RIFT.ax, L.dawnbreaker.y + 10 - RIFT.ay);
           if (j.white) {
             g.fillStyle = '#f5f1e6';
-            g.fillRect(0, 0, 1240, L.h + 20);
+            g.fillRect(0, 0, L.w + 120, L.h + 20);
           }
         },
       },
@@ -706,11 +717,11 @@ const ENEMY_LOOKS: readonly (readonly RoomLook[])[] = [
   ['wrecked', 'wrecked', 'damaged', 'wrecked', 'wrecked'],
 ];
 const SIDE: Field = {
-  w: 1640,
-  h: 640,
-  ember: { x: 0, y: 90 },
-  enemy: { x: 1156, y: 130 },
-  wing: { cx: 1100, cy: 530, rx: 150, ry: 70 },
+  w: 2200,
+  h: 900,
+  ember: { x: 0, y: 20 },
+  enemy: { x: 1716, y: 130 },
+  wing: { cx: 1600, cy: 780, rx: 150, ry: 70 },
 };
 
 function slip(g: G, ms: number, still: boolean): void {
@@ -718,7 +729,8 @@ function slip(g: G, ms: number, still: boolean): void {
   g.drawImage(pic(K.steadfast(dark, 14 - dark * 3, dark * 2)), 0, 40, 620, 320, 0, 0, 1240, 640);
   at(g, K.tower(ms < 3000), 1080, 60);
   const go = Math.max(0, ms - 6500);
-  ember(g, 60 + (still ? 0 : Math.floor((go * go) / 60000)), 110, ms, still);
+  const her = roomsAt(152, 192);
+  ember(g, her.x + (still ? 0 : Math.floor((go * go) / 60000)), her.y, ms, still);
   for (let i = 0; i < 7; i++) {
     at(g, K.truss, i * TRUSS.w + 4, 0);
     TRUSS.lamps.forEach((x, j) =>
@@ -852,7 +864,7 @@ function mockup(kind: string, id: EnemyArtId): Mover & { dpr: number } {
     const F: Field = {
       w: 1440,
       h: 900,
-      ember: { x: -34, y: 372 },
+      ember: roomsAt(58, 454),
       enemy: { x: 1440 - D.w - 12, y: 52 },
       wing: { cx: 700, cy: 260, rx: 230, ry: 90 },
     };
@@ -905,14 +917,14 @@ function mockup(kind: string, id: EnemyArtId): Mover & { dpr: number } {
         ? {
             w: 585,
             h: 990,
-            ember: { x: -400, y: 442 },
+            ember: roomsAt(-308, 524),
             enemy: { x: 585 - D.w - 14, y: 70 },
             wing: { cx: 270, cy: 420, rx: 200, ry: 50 },
           }
         : {
             w: 1170,
             h: 1980,
-            ember: { x: 60, y: 1290 },
+            ember: roomsAt(152, 1372),
             enemy: { x: 600, y: 300 },
             wing: { cx: 560, cy: 980, rx: 380, ry: 130 },
           };

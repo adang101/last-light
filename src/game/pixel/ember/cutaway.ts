@@ -194,6 +194,15 @@ function mount(p: Plater, x: number, y: number): void {
 }
 
 export function paintHull(o: HullPaint): HullPicture {
+  const steps = hullSteps(o);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** The same in steps, so that a loading screen can draw a frame between them. */
+export function* hullSteps(o: HullPaint): Generator<void, HullPicture> {
   const s = hullShape(o.iw, o.ih);
   const { iw, ih } = s;
   const half = o.half ?? false;
@@ -244,6 +253,7 @@ export function paintHull(o: HullPaint): HullPicture {
   p.seam(at(0.74), up(0.02), at(0.74), up(0.98));
   p.seam(at(0.2), up(0.9), br, up(0.9));
 
+  yield;
   // --- the tower: four decks, each set back from the one below ----------------------------------------------------
   const deckLines: { a: number; f: number; y0: number; y1: number }[] = [];
   s.decks.forEach((d, i) => {
@@ -268,6 +278,7 @@ export function paintHull(o: HullPaint): HullPicture {
     p.rect(m1.x + i, m1.y0 + u(8) + R(i * 0.4) - d, 1, 3, G(d < 2 ? 5 : 4), Z.plate);
   }
 
+  yield;
   // --- the hull -------------------------------------------------------------------------------------------------------
   p.slab(s.collar, { tone: 2, c: 5 });
   p.slab(s.keel, { tone: 2, c: 6 });
@@ -295,6 +306,7 @@ export function paintHull(o: HullPaint): HullPicture {
     ],
     { tone: 3, c: 4, drop: 3 },
   );
+  yield;
   // the prow's upper armour, from the last terrace to the end of the jaw: three overlapping plates
   const lie = (x: number, d: number): Pt => [x, s.dorsal(x) + d];
   const J = (f: number): number => iw + bow * f;
@@ -324,6 +336,7 @@ export function paintHull(o: HullPaint): HullPicture {
     ],
     { tone: 2, c: 4, drop: 4 },
   );
+  yield;
   // the trench between the jaws, back to the breech: conduits, clamps, the barrel lying in it
   const breech = J(0.24);
   p.slab(rect(breech, gap.y0 + 2, gap.x0 + 8, gap.y1 - 2), { tone: 1, c: 1 });
@@ -341,6 +354,7 @@ export function paintHull(o: HullPaint): HullPicture {
   }
   p.slab([[breech - u(18), yc - u(24)], [breech + u(22), yc - u(20)], [breech + u(22), yc + u(20)], [breech - u(18), yc + u(24)]], { tone: 3, c: 5, drop: 3 }); // prettier-ignore
 
+  yield;
   // the gallery's sponson and its armour
   p.slab(s.gallery, { tone: 3, c: 4, drop: 6 });
 
@@ -365,12 +379,14 @@ export function paintHull(o: HullPaint): HullPicture {
   p.slab([[s.tip - u(66), s.dorsal(s.tip - u(66)) + u(4)], [s.tip - u(30), s.dorsal(s.tip - u(30)) + u(2)], [s.tip - u(12), gap.y0 - u(16)], [s.tip - u(16), gap.y0 - 2], [s.tip - u(66), gap.y0 - 2]], { tone: 4, c: 3, drop: 3 }); // prettier-ignore
   p.slab([[gap.x1 - u(58), gap.y1 + 2], [gap.x1 - 2, gap.y1 + 2], [gap.x1 - 3, gap.y1 + u(18)], [gap.x1 - u(24), s.belly(gap.x1 - u(26)) - 3], [gap.x1 - u(58), s.belly(gap.x1 - u(58)) - 3]], { tone: 3, c: 3, drop: 2 }); // prettier-ignore
 
+  yield;
   // --- detail in clusters -----------------------------------------------------------------------------------------------
   detail(p, s, k, deckLines, half);
 
   // the gallery's doors, numbered and banded; a Kindling leaves by any of them
   const gy = ih + R(26 * k);
   o.doors.forEach((d, i) => door(p, d.x, gy + 1, u(27), i, half));
+  yield;
   // the keel: frames, the sleepers' lights in their rows
   const kd = (s.keel[4] as Pt)[1] - (s.keel[0] as Pt)[1];
   const [k0, k1, ky] = [(s.keel[0] as Pt)[0], (s.keel[1] as Pt)[0], (s.keel[0] as Pt)[1]];
@@ -389,19 +405,24 @@ export function paintHull(o: HullPaint): HullPicture {
       p.rect(x, y, 2, 2, tone(AMBER, h > 0.93 ? 2 : 1));
     }
 
+  yield;
   // --- half built: the plate that is not on yet -----------------------------------------------------------------------
   if (half) unfinished(p, s, k, deckLines);
 
+  yield;
   // --- the hole in her flank --------------------------------------------------------------------------------------------
   cutaway(p, s, k, half);
 
+  yield;
   // --- what stands on her ------------------------------------------------------------------------------------------------
   const gk = gunScale(k);
   for (const g of o.guns) gun(p, g.x, s.dorsal(g.x - 50 * gk) - R(23 * gk), gk);
   for (const x of [R(iw * 0.815), iw + R(bow * 0.1)]) mount(p, x, s.dorsal(x + 10));
   if (half) scaffold(p, s, k);
 
+  yield;
   p.wear();
+  yield;
   lights(p, s, k, bl, by0);
   outline(p);
   // the rooms' own box is left open

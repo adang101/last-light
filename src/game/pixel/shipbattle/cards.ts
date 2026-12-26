@@ -66,33 +66,12 @@ function lastBurn(): PixelBuffer {
   const b = steadfastBelow({ w, h, stations: 14 });
   const tower = slipTower();
   b.blit(tower, 214, -28);
-  // the bow, close: plated decks, then bare ribs where the nose should be
+  // the bow, close: the jaws half plated, the Dawnbreaker lying open between them, and a man at work on the upper one
   const g = { cells: 2, layers: 1 };
-  const L = emberBattleLayout(g);
-  const hull = emberBattleHull(g);
-  const { x, y, w: iw, h: ih } = L.inner;
-  for (let j = y - 12; j < y + ih; j++)
-    for (let i = x; i < x + iw; i++) {
-      if (hull.get(i, j)) continue;
-      const seam = (j - y) % 34 === 0 || (i + (((j - y) / 34) | 0) * 23) % 58 === 0;
-      const port =
-        (j - y) % 34 > 12 &&
-        (j - y) % 34 < 18 &&
-        (i - x) % 14 < 4 &&
-        hash(((i - x) / 14) | 0, ((j - y) / 34) | 0, 900) < 0.5;
-      hull.set(
-        i,
-        j,
-        port
-          ? tn(LAMP, 2)
-          : seam
-            ? tn(ROCK, 1)
-            : tn(ROCK, (j - y) % 34 < 3 ? 4 : (j - y) % 34 > 28 ? 2 : 3),
-      );
-    }
-  b.blit(hull, 250 - L.w, -14);
+  const { bow } = emberBattleLayout(g);
+  b.blit(emberBattleHull(g), 206 - bow.x, 162 - bow.y);
   b.blit(yardHand(2), 176, 42);
-  b.blit(yardHand(0), 40, 108 - 61);
+  b.blit(yardHand(0), 40, 35);
   const t = slipTruss();
   for (const i of [-60, 116, 292]) b.blit(t, i, -18);
   for (const i of [-60, 116]) for (const l of TRUSS.lamps) b.blit(slipLamp(0), i + l - 36, 20);

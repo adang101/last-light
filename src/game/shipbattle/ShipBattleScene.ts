@@ -34,7 +34,6 @@ import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import { emberDawnbreaker, emberMuzzle } from './muzzles';
 import {
   battleKeys,
-  dropEmberHull,
   enemyDeathKeys,
   flakHeight,
   iconKeys,
@@ -258,11 +257,11 @@ export class ShipBattleScene extends Phaser.Scene {
       ],
       {
         slice: 24,
+        hull: { cells: this.geo.cells, layers: this.geo.layers, half: this.half },
         onProgress: (done, of) =>
           loading.setText(t('shipbattle.ui.loading', { percent: Math.round((done / of) * 100) })),
       },
     );
-    dropEmberHull();
     if (!ok) return false;
     for (const p of setup.crew) {
       const room = setup.rooms.find((r) => r.id === p.roomId);

@@ -24,6 +24,8 @@ import {
   cellBox,
 } from '../../src/game/shipbattle/geometry';
 import { battleLayout } from '../../src/game/shipbattle/layout';
+import { between, roomsView, roomsZoom, wholeView } from '../../src/game/shipbattle/wholeView';
+import { emberBattleLayout } from '../../src/game/pixel/shipbattle/emberHull';
 import { BARK_GAP_MS, LINE_MS, Teach } from '../../src/game/shipbattle/teach';
 import type { Rect } from '../../src/game/colony/layout';
 
@@ -88,6 +90,39 @@ describe('the Ember in battle', () => {
       }
       for (const s of spots) expect(Math.abs(s.dx)).toBeLessThan(88);
     }
+  });
+});
+
+describe('the views of the Ember', () => {
+  const sizes = [[1440, 900], [1280, 720], [1920, 1080], [390, 844], [844, 390]] as const; // prettier-ignore
+  const grids = [{ cells: 4, layers: 2 }, { cells: 8, layers: 3 }, { cells: 10, layers: 5 }]; // prettier-ignore
+  it('shows her whole length from afar, and works her rooms from nearer', () => {
+    for (const [w, h] of sizes)
+      for (const g of grids) {
+        const hull = emberBattleLayout(g);
+        const lay = battleLayout(w, h);
+        const all = wholeView(hull, lay.view);
+        expect(hull.w * all.zoom).toBeLessThanOrEqual(lay.view.w + 1);
+        const zoom = roomsZoom(hull, lay, g.layers);
+        expect(zoom).toBeGreaterThanOrEqual(all.zoom - 1e-9);
+        const v = roomsView(hull, lay, zoom, null);
+        // the last deck stands over the foot of the view
+        const foot = (hull.inner.y + hull.inner.h - v.scrollY) * zoom;
+        expect(foot).toBeLessThanOrEqual(lay.view.h - 19);
+      }
+  });
+  it('goes from one view to the other without a jump', () => {
+    const hull = emberBattleLayout({ cells: 4, layers: 2 });
+    const lay = battleLayout(390, 844);
+    const a = wholeView(hull, lay.view);
+    const b = roomsView(hull, lay, roomsZoom(hull, lay, 2), null);
+    for (const [k, end] of [
+      [0, a],
+      [1, b],
+    ] as const)
+      // prettier-ignore
+      for (const p of ['zoom', 'scrollX', 'scrollY'] as const)
+        expect(between(a, b, k)[p]).toBeCloseTo(end[p], 6);
   });
 });
 

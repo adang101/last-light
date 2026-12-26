@@ -10,7 +10,7 @@
 import { PixelBuffer } from '../buffer';
 import { EMBER, FLASH, HULL, TRANSPARENT } from '../palette';
 import { PLATE } from '../ember/side';
-import { dawnMuzzle, gunScale, hullScale, paintHull, pictureSize } from '../ember/cutaway';
+import { dawnMuzzle, gunScale, hullScale, hullSteps, pictureSize } from '../ember/cutaway';
 import { hullShape } from '../ember/cutawayShape';
 import { tn } from './sculpt';
 import { holes, type Wound } from './wounds';
@@ -111,12 +111,14 @@ export interface EmberHullOpt extends EmberGrid {
 
 /** The last hull painted, kept while its pieces are cut from it (one byte a px). */
 let last: { key: string; b: PixelBuffer } | null = null;
-function fresh(g: EmberGrid, half: boolean): PixelBuffer {
-  const key = `${g.cells}.${g.layers}.${half}`;
-  if (last?.key === key) return last.b;
+const hullKey = (g: EmberGrid, half: boolean): string => `${g.cells}.${g.layers}.${half}`;
+/** Paint the hull the pieces are cut from in steps, for a loading screen: draw a frame between two. */
+export function* paintEmberHull(g: EmberGrid, half: boolean): Generator<void, void> {
+  const key = hullKey(g, half);
+  if (last?.key === key) return;
   const L = emberBattleLayout(g);
   const at = (p: Spot): { x: number } => ({ x: p.x - L.inner.x });
-  const { b } = paintHull({
+  const { b } = yield* hullSteps({
     iw: L.inner.w,
     ih: L.inner.h,
     half,
@@ -124,7 +126,10 @@ function fresh(g: EmberGrid, half: boolean): PixelBuffer {
     doors: L.doors.map(at),
   });
   last = { key, b };
-  return b;
+}
+function fresh(g: EmberGrid, half: boolean): PixelBuffer {
+  if (last?.key !== hullKey(g, half)) for (const _ of paintEmberHull(g, half)) void _;
+  return (last as { b: PixelBuffer }).b;
 }
 /** Let the kept hull go: its pieces are textures now. */
 export const dropEmberHull = (): void => void (last = null);
