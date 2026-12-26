@@ -60,11 +60,13 @@ import { ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
+import type { WingField } from '../pixel/shipbattle/wing';
 import { EmberView } from './emberView';
 import { EnemyView } from './enemyView';
 import { emberGeometry, spotX, type EmberGeometry } from './geometry';
 import { Hud, type HudButton, type HudModel } from './hud';
 import { battleLayout, type BattleLayout } from './layout';
+import { clock, driveAdvice, powerTakers } from './advice';
 import { BattleSession, type BattleHandover } from './session';
 import { Teach } from './teach';
 
@@ -139,6 +141,13 @@ export class ShipBattleScene extends Phaser.Scene {
   private savedLog = -1;
   private endAt = -1;
   private hudSig = '';
+  private driveRate = -1;
+  private overEnemy: number | null = null;
+  private enemyWas: number[] = [];
+  private party = new Set<string>();
+  private lastHit = 0;
+  private trend: 'faster' | 'slower' = 'faster';
+  private trendFor = 0;
   /** Ms into the jump away, or -1. */
   private jumping = -1;
   private rift!: Phaser.GameObjects.Image;
@@ -161,6 +170,11 @@ export class ShipBattleScene extends Phaser.Scene {
     this.cursorAt = null;
     this.endAt = -1;
     this.hudSig = '';
+    this.driveRate = -1;
+    this.overEnemy = null;
+    this.enemyWas = [];
+    this.trendFor = 0;
+    this.lastHit = 0;
     this.jumping = -1;
     this.closeMenu = null;
     this.anim = 0;
@@ -239,7 +253,7 @@ export class ShipBattleScene extends Phaser.Scene {
     if (!ok) return false;
     for (const p of setup.crew) {
       const room = setup.rooms.find((r) => r.id === p.roomId);
-      const named = this.opts.named?.[p.id];
+      const named = this.opts.named?.[p.id] ?? p.named;
       ensureColonistArt(this, { id: p.id, ...(named ? { named } : {}) }, outfitFor(room?.type, p.soldier)); // prettier-ignore
       await new Promise((r) => setTimeout(r, 0));
       if (!live) return false;
@@ -257,9 +271,20 @@ export class ShipBattleScene extends Phaser.Scene {
     const vp = this.lay.ember;
     this.zoneObj = this.add.zone(vp.x, vp.y, vp.w, vp.h).setOrigin(0, 0).setInteractive();
     back.add(mute(this.zoneObj));
-    this.enemy = new EnemyView(this, this.view, this.lay.enemy, (i) => this.tapEnemy(i));
+    this.enemy = new EnemyView(
+      this,
+      this.view,
+      this.lay.enemy,
+      (i) => this.tapEnemy(i),
+      (i) => this.hoverEnemy(i),
+    );
     this.crewArt = new CrewArt(this);
-    this.ember = new EmberView(this, this.geo, this.view, this.crewArt, this.opts.named ?? {});
+    this.party = new Set(
+      this.session.setup.crew
+        .filter((p) => this.session.setup.rooms.find((r) => r.id === p.roomId)?.role === 'shelter')
+        .map((p) => p.id),
+    );
+    this.ember = new EmberView(this, this.geo, this.view, this.crewArt, this.faces(), this.party);
     this.carry = new CarryView(this, this.ember.layer);
     this.carried = this.add.image(0, 0, '__DEFAULT').setVisible(false);
     this.ember.overlay(this.carried);
@@ -412,6 +437,13 @@ export class ShipBattleScene extends Phaser.Scene {
     this.scene.restart(this.opts);
   }
 
+  /** Cast faces: what the setup carries, and what the caller adds. */
+  private faces(): Readonly<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const p of this.session.setup.crew) if (p.named) out[p.id] = p.named;
+    return { ...out, ...this.opts.named };
+  }
+
   private weaponIds(): string[] {
     const ids: string[] = EMBER_WEAPONS.map((w) => w.id);
     if (this.session.setup.wing > 0) ids.push('wing');
@@ -547,7 +579,15 @@ export class ShipBattleScene extends Phaser.Scene {
 
   /** The view changed (a tick or an order): everything that draws it takes it in. */
   private refresh(): void {
+    this.enemyWas = this.view.enemy.rooms.map((r) => r.integrity);
     this.view = shipBattleView(this.session.state);
+    const { rate } = this.view.ember.jump;
+    if (this.driveRate >= 0 && rate !== this.driveRate) {
+      // the number is seen to answer what was done
+      this.trend = rate > this.driveRate ? 'faster' : 'slower';
+      this.trendFor = 3000;
+    }
+    this.driveRate = rate;
     this.ember.tick(this.view);
     this.enemy.tick(this.view);
   }
@@ -573,6 +613,7 @@ export class ShipBattleScene extends Phaser.Scene {
       cursorRoom: this.cursorAt?.side === 'ember' ? this.cursorAt.id : null,
       carried: this.carriedId,
       live: moving,
+      underFire: view.result === null && (view.shots.some((x) => x.side === 'enemy') || this.anim - this.lastHit < 2500), // prettier-ignore
     });
     if (this.aimedFor !== view) {
       this.aimedFor = view;
@@ -587,12 +628,14 @@ export class ShipBattleScene extends Phaser.Scene {
     this.drawAim(hover);
     // the panels are drawn again only when what they say can have changed: a tick, an order or a selection
     const s = this.session;
-    const sig = `${s.state.tick} ${s.log.length} ${this.selWeapon} ${this.selPerson} ${this.selRoom} ${s.paused} ${s.speed} ${s.auto}`; // prettier-ignore
+    const sig = `${s.state.tick} ${s.log.length} ${this.selWeapon} ${this.selPerson} ${this.selRoom} ${s.paused} ${s.speed} ${s.auto} ${this.trendFor > 0} ${this.overEnemy}`; // prettier-ignore
     if (sig !== this.hudSig) {
       this.hudSig = sig;
       this.hud.update(this.model());
     }
     this.hud.step(dt);
+    this.hud.pulse(performance.now());
+    if (this.trendFor > 0) this.trendFor -= dt;
     this.drawArrows();
     this.drawTeach();
   }
@@ -627,27 +670,63 @@ export class ShipBattleScene extends Phaser.Scene {
     const frac = this.session.paused ? 0 : this.session.frac;
     const list: ShotDraw[] = [];
     for (const x of this.view.shots) {
-      const flight = x.progress < 1 ? x.ticksLeft / (1 - x.progress) : 1;
-      const p = Math.min(1, x.progress + frac / Math.max(1, flight));
+      const p = Math.min(1, x.progress + frac / Math.max(1, x.flight));
       const { from, to } = this.path(x);
       const info = this.shotInfo.get(x.id);
       if (info) info.at = to;
       list.push({ id: x.id, weapon: x.weapon, kind: x.kind, side: x.side, from, to, p, scale: this.shotScale(x.side, p) }); // prettier-ignore
     }
     this.fx.draw(adt, this.anim, list, w, h);
-    const wing = this.view.ember.wing;
-    const st = this.session.state;
+    this.drawWing();
+  }
+
+  private drawWing(): void {
+    const { wing } = this.view.ember;
+    const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
     const doors = this.geo.hull.doors.map((d) => this.project(d.x, d.y));
-    const c = this.enemy.centre();
     const e = this.lay.enemy;
-    this.fx.wing(wing.launched ? wing.craft : 0, st.wingAt === null ? -1 : (st.tick - st.wingAt) * 100, {
-      doors,
-      cx: this.lay.kind === 'portrait' ? this.lay.top.w / 2 : e.x - 10,
-      cy: e.y + e.h * (this.lay.kind === 'portrait' ? 0.92 : 0.6),
-      rx: this.lay.kind === 'desktop' ? 190 : 110,
-      ry: this.lay.kind === 'desktop' ? 70 : 26,
-      enemy: c,
-    }, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
+    let field: WingField;
+    if (this.lay.kind === 'desktop') {
+      const c = this.enemy.centre();
+      // the run goes under their rooms, not over them
+      field = { doors, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
+    } else {
+      // in the open space over the Ember, under their weapon boxes: no run crosses anything
+      const top = this.lay.ember.y;
+      const hull = this.project(0, this.geo.hull.inner.y - 46).y;
+      const cy = Math.max(top + 16, Math.min(hull - 14, top + 60));
+      const cx = this.lay.ember.x + this.lay.ember.w / 2;
+      const rx = Math.min(150, this.lay.ember.w * 0.36);
+      field = { doors, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
+    }
+    this.fx.wing(wing.launched ? wing.craft : 0, since, field, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
+  }
+
+  /** What hitting one of their rooms does, in a line. */
+  private effectOf(i: number): string {
+    const room = this.view.enemy.rooms[i]!;
+    return t(`shipbattle.ui.effect.${room.kind}`);
+  }
+
+  private hoverEnemy(i: number | null): void {
+    this.overEnemy = i;
+    if (i === null || this.hud.cardOpen) return this.hoverCard.hide();
+    const room = this.view.enemy.rooms[i]!;
+    const at = this.enemy.roomBox(i);
+    const state = room.wrecked
+      ? t('shipbattle.ui.enemy_out')
+      : t('shipbattle.ui.enemy_sound', { percent: Math.round(room.integrity * 100) });
+    this.hoverCard.show(
+      {
+        title: `${t(`shipbattle.enemy_room.${room.kind}`)} · ${state}`,
+        lines: this.effectOf(i)
+          .split('. ')
+          .map((x, n, all) => (n < all.length - 1 ? `${x}.` : x)),
+      },
+      at.x + at.w / 2,
+      at.y + at.h,
+      { x: 0, y: 0, w: this.lay.top.w, h: this.lay.weapons.y },
+    );
   }
 
   private drawAim(hover: number | null): void {
@@ -797,31 +876,18 @@ export class ShipBattleScene extends Phaser.Scene {
         selected: false,
       });
     }
-    const jump = e.jump;
-    const driveBar = jump.shown
-      ? {
-          name: t('shipbattle.ui.drive'),
-          value: t('shipbattle.ui.percent', { percent: Math.floor(jump.progress * 100) }),
-          share: jump.progress,
-          note:
-            e.breakingOff !== null
-              ? t('shipbattle.ui.breaking_off', { seconds: Math.ceil(e.breakingOff / 10) })
-              : ENEMIES[view.enemy.id].survive && jump.bridge === 'crewed'
-                ? t('shipbattle.ui.bridge.escape')
-                : t(`shipbattle.ui.bridge.${jump.bridge}`),
-        }
-      : null;
+    const driveBar = this.driveBar();
     const enemyWeapons = view.enemy.weapons.map((w) => {
       const coming = view.shots.filter((x) => x.side === 'enemy' && x.weapon === w.id);
       const first = coming.sort((a, b) => a.ticksLeft - b.ticksLeft)[0];
       const next =
         'nextTarget' in w && w.nextTarget ? this.roomTitle(w.nextTarget as string) : null;
-      const wrecked = view.enemy.rooms.some((r) => r.kind === w.from && r.wrecked);
+      const kind = t(w.kind === 'missile' ? 'shipbattle.ui.enemy_missile' : 'shipbattle.ui.enemy_gun'); // prettier-ignore
       return {
-        title: t(w.kind === 'missile' ? 'shipbattle.ui.enemy_missile' : 'shipbattle.ui.enemy_gun'),
+        title: w.rate < 100 && w.rate > 0 ? t('shipbattle.ui.enemy_slowed', { kind, rate: w.rate }) : kind, // prettier-ignore
         detail: first
           ? t('shipbattle.ui.enemy_incoming', { room: this.roomTitle(first.target), seconds: (first.ticksLeft / 10).toFixed(1) }) // prettier-ignore
-          : wrecked
+          : w.rate === 0
             ? t('shipbattle.ui.enemy_silent')
             : next
               ? t('shipbattle.ui.enemy_next', { room: next })
@@ -859,10 +925,47 @@ export class ShipBattleScene extends Phaser.Scene {
         max: e.power.max[id],
       })),
       powerFree: e.power.free,
+      powerTakers: powerTakers(view),
       enemyWeapons,
       prompt,
       actions,
     };
+  }
+
+  /** The jump drive: how long, what slows it and what would speed it. */
+  private driveBar(): HudModel['drive'] {
+    const e = this.view.ember;
+    const jump = e.jump;
+    if (!jump.shown) return null;
+    const a = driveAdvice(this.view);
+    const percent = Math.floor(jump.progress * 100);
+    const left = a.seconds === null ? t('shipbattle.ui.stopped_drive') : clock(a.seconds);
+    const cause = a.cause ? t(`shipbattle.ui.drive_cause.${a.cause}`) : null;
+    const help = a.help ? t(`shipbattle.ui.drive_help.${a.help}`) : null;
+    const note =
+      e.breakingOff !== null
+        ? t('shipbattle.ui.breaking_off', { seconds: Math.ceil(e.breakingOff / 10) })
+        : [cause, help].filter(Boolean).join(' · ') || t('shipbattle.ui.drive_full');
+    const narrow = this.lay.kind !== 'desktop';
+    return {
+      // a narrow bar has no line for the note: what is wrong takes the name's place
+      name: this.lay.kind === 'landscape' && cause ? cause : t('shipbattle.ui.drive'),
+      value: narrow
+        ? t('shipbattle.ui.drive_short', { percent, left })
+        : t('shipbattle.ui.drive_value', { percent, left }),
+      share: jump.progress,
+      note: this.lay.kind === 'portrait' && cause ? cause : note,
+      trend: this.trendFor > 0 ? this.trend : null,
+    };
+  }
+
+  private freeWords(): string {
+    const takers = powerTakers(this.view);
+    if (takers.length === 0) return '';
+    return t('shipbattle.ui.prompt.free', {
+      free: this.view.ember.power.free,
+      systems: takers.map((k) => t(`shipbattle.system.${k}`)).join(', '),
+    });
   }
 
   /** The row for what is selected. */
@@ -872,8 +975,12 @@ export class ShipBattleScene extends Phaser.Scene {
     if (this.view.result !== null) return none;
     if (this.selWeapon) {
       const w = e.weapons.find((x) => x.id === this.selWeapon)!;
+      const over = this.overEnemy;
       return {
-        prompt: t('shipbattle.ui.prompt.aim', { weapon: t(`shipbattle.weapon.${w.id}`) }),
+        prompt:
+          over === null
+            ? t('shipbattle.ui.prompt.aim', { weapon: t(`shipbattle.weapon.${w.id}`) })
+            : `${t(`shipbattle.enemy_room.${this.view.enemy.rooms[over]!.kind}`)}. ${this.effectOf(over)}`,
         actions: [
           { key: 'hold', labelKey: w.held ? 'shipbattle.ui.fire_again' : 'shipbattle.ui.hold', hot: 'H' }, // prettier-ignore
           ...(w.target !== null ? [{ key: 'clear', labelKey: 'shipbattle.ui.no_target' }] : []),
@@ -883,7 +990,7 @@ export class ShipBattleScene extends Phaser.Scene {
     }
     if (this.selPerson) {
       return {
-        prompt: t('shipbattle.ui.prompt.person', { name: this.personName(this.selPerson) }),
+        prompt: t(this.party.has(this.selPerson) ? 'shipbattle.ui.prompt.party' : 'shipbattle.ui.prompt.person', { name: this.personName(this.selPerson) }), // prettier-ignore
         actions: [{ key: 'cancel', labelKey: 'shipbattle.ui.cancel', hot: 'Esc' }],
       };
     }
@@ -905,12 +1012,12 @@ export class ShipBattleScene extends Phaser.Scene {
     }
     if (this.session.paused && this.session.state.tick === 0) {
       const goal = ENEMIES[this.view.enemy.id].survive ? 'shipbattle.ui.prompt.start_escape' : 'shipbattle.ui.prompt.start'; // prettier-ignore
-      return { prompt: t(goal), actions: [] };
+      return { prompt: [t(goal), this.freeWords()].filter(Boolean).join(' '), actions: [] };
     }
     const idle = e.weapons.find((w) => w.powered && w.charge >= 1 && w.target === null && !w.held && w.ammo !== 0); // prettier-ignore
     if (idle && !this.session.auto)
       return { prompt: t('shipbattle.ui.prompt.idle', { weapon: t(`shipbattle.weapon.${idle.id}`) }), actions: [] }; // prettier-ignore
-    if (this.session.paused) return { prompt: t('shipbattle.ui.prompt.paused'), actions: [] };
+    if (this.session.paused) return { prompt: this.freeWords() || t('shipbattle.ui.prompt.paused'), actions: [] }; // prettier-ignore
     return none;
   }
 
@@ -976,7 +1083,12 @@ export class ShipBattleScene extends Phaser.Scene {
     }
     const weapon = this.selWeapon as WeaponId;
     const w = this.view.ember.weapons.find((x) => x.id === weapon)!;
-    if (w.target === i || this.order({ type: 'aim', weapon, room: i })) this.select({});
+    if (w.target === i || this.order({ type: 'aim', weapon, room: i })) {
+      this.select({});
+      // said again as the order is given: a finger has no hover to read it by
+      const kind = t(`shipbattle.enemy_room.${this.view.enemy.rooms[i]!.kind}`);
+      this.hud.toast(`${kind}. ${this.effectOf(i)}`, false);
+    }
   }
 
   private send(personId: string, roomId: string): void {
@@ -1083,6 +1195,7 @@ export class ShipBattleScene extends Phaser.Scene {
           title: this.personName(p.id),
           lines: [
             t('shipbattle.ui.hover.health', { percent: Math.round(p.health * 100) }),
+            ...(this.party.has(p.id) ? [t('shipbattle.ui.hover.party')] : []),
             p.down ? t('shipbattle.ui.hover.down') : p.walking ? t('shipbattle.ui.hover.walking', { room: this.roomTitle(p.roomId) }) : this.roomTitle(p.roomId), // prettier-ignore
           ],
         },
@@ -1365,6 +1478,7 @@ export class ShipBattleScene extends Phaser.Scene {
         const hard = info?.kind === 'missile' ? 1.5 : info?.kind === 'dawnbreaker' ? 2.6 : 1;
         if (e.side === 'enemy') {
           cue('hit.ember');
+          this.lastHit = this.anim;
           const at = this.roomPoint(e.target);
           // over their heads, and small: a hit is seen without anybody being hidden by it
           this.fx.burst(hit, { x: at.x, y: at.y - 28 }, big * (hard > 1 ? 0.95 : 0.7));
@@ -1390,7 +1504,10 @@ export class ShipBattleScene extends Phaser.Scene {
             if (!still) this.emberShake = 12;
           } else this.fx.burst(hit, at, s * (hard > 1 ? 1.4 : 1.1));
           this.fx.debris(this.session.setup.enemy === 'pale_cutter' ? 'chip.bone' : 'chip.shell', at, Math.round(6 * hard), s); // prettier-ignore
-          const def = EMBER_WEAPONS.find((d) => d.id === info?.weapon);
+          // what the hit did to what that room does
+          const hitRoom = this.view.enemy.rooms[room]!;
+          if (!hitRoom.wrecked && (this.enemyWas[room] ?? 1) > 0.5 && hitRoom.integrity <= 0.5) this.hud.toast(t(`shipbattle.ui.halved.${hitRoom.kind}`), false); // prettier-ignore
+          const def = EMBER_WEAPONS.find((d) => d.id === e.weapon);
           if (def) this.fx.word(t('shipbattle.ui.hull_hit', { n: def.hull }), { x: at.x, y: at.y - 30 }, '#ffd9a0'); // prettier-ignore
         }
       } else if (e.type === 'hazard_started') {
@@ -1409,8 +1526,15 @@ export class ShipBattleScene extends Phaser.Scene {
         this.fx.word(t('shipbattle.ui.room.wrecked'), this.roomPoint(e.roomId), '#ff9a8a');
       } else if (e.type === 'enemy_room_wrecked') {
         const at = this.enemy.roomCentre(e.room);
+        const { kind } = this.view.enemy.rooms[e.room]!;
         this.fx.burst('dawn.after', at, Math.max(0.5, this.enemy.scale * 0.8));
-        this.fx.word(t('shipbattle.ui.enemy_wrecked', { room: t(`shipbattle.enemy_room.${this.view.enemy.rooms[e.room]!.kind}`) }), at, '#9ff0b0'); // prettier-ignore
+        this.fx.word(t('shipbattle.ui.enemy_wrecked', { room: t(`shipbattle.enemy_room.${kind}`) }), at, '#9ff0b0'); // prettier-ignore
+        this.hud.toast(t(`shipbattle.ui.out.${kind}`), false);
+        this.ember.cheer();
+      } else if (e.type === 'enemy_room_mended') {
+        const { kind } = this.view.enemy.rooms[e.room]!;
+        cue('enemy.mended');
+        this.hud.toast(t('shipbattle.ui.mended', { room: t(`shipbattle.enemy_room.${kind}`) }));
       } else if (e.type === 'crew_down') {
         cue('crew.down');
         this.hud.toast(t('shipbattle.ui.down', { name: this.personName(e.personId) }));
@@ -1451,7 +1575,7 @@ export class ShipBattleScene extends Phaser.Scene {
       wait = this.enemy.die() + 500;
     } else if (result === 'ambush') {
       const from = this.enemy.muzzle('guns', 0);
-      for (const id of this.session.state.lanceRooms) {
+      for (const id of this.view.ember.lanceRooms) {
         const at = this.roomPoint(id);
         this.fx.linger(from, at, 1.4, 'lance.beam');
         this.fx.burst('hit.light', at, 2);

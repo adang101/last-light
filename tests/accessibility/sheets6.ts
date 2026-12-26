@@ -41,6 +41,7 @@ function model(): HudModel {
       max: 3,
     })),
     powerFree: 2,
+    powerTakers: ['guns', 'engines'],
     enemyWeapons: [],
     prompt: t('shipbattle.ui.prompt.aim', { weapon: t('shipbattle.weapon.gun_star') }),
     actions: [

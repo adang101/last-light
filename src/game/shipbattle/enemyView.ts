@@ -29,6 +29,9 @@ import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import { ensureBattleTexture } from './battleArt';
+import { WRECK_MENDED_AT } from '../../data/shipbattle/balance';
+
+const WRECK_AT = WRECK_MENDED_AT / 1000;
 
 export interface EnemyDrawState {
   time: number;
@@ -72,6 +75,7 @@ export class EnemyView {
     view: ShipBattleView,
     readonly area: Rect,
     onRoom: (index: number) => void,
+    onHover: (index: number | null) => void,
   ) {
     this.design = enemyDesign(view.enemy.id);
     const d = this.design;
@@ -145,6 +149,10 @@ export class EnemyView {
       zone.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (!(p.button > 0)) onRoom(i);
       });
+      zone.on('pointerover', (p: Phaser.Input.Pointer) => {
+        if (!p.wasTouch) onHover(i);
+      });
+      zone.on('pointerout', () => onHover(null));
       this.layer.add(zone);
       speaks(zone, () => {
         const room = this.view.enemy.rooms[i] as ShipBattleView['enemy']['rooms'][number];
@@ -251,7 +259,8 @@ export class EnemyView {
       set(p.img, shipbattleKeys.part(id, part.name, partFrame(part, s.time, still), stage));
     }
     e.rooms.forEach((room, i) => {
-      set(this.rooms[i]!, shipbattleKeys.room(id, i, roomLook(room.integrity)));
+      // wrecked stays wrecked while they mend it, until it works again
+      set(this.rooms[i]!, shipbattleKeys.room(id, i, roomLook(room.wrecked ? 0 : room.integrity)));
       this.rooms[i]!.setTint(this.knocked === i && this.knockFor > 0 ? 0xffc890 : 0xffffff);
       const burning = !room.wrecked && room.integrity < 0.45;
       this.fires[i]!.setVisible(burning);
@@ -298,9 +307,12 @@ export class EnemyView {
       const y = spot.y + label.height + 1;
       g.fillStyle(0x05080d, 0.95).fillRect(cx - w / 2, y, w, 6);
       if (room.integrity > 0) {
-        g.fillStyle(room.integrity <= 0.5 ? COLORS.amber : 0xc4d0e4, 1);
+        g.fillStyle(room.wrecked ? 0x7d8798 : room.integrity <= 0.5 ? COLORS.amber : 0xc4d0e4, 1);
         g.fillRect(cx - w / 2 + 1, y + 1, (w - 2) * room.integrity, 4);
       }
+      // a wrecked room works again once its bar has reached this mark
+      if (room.wrecked)
+        g.fillStyle(0xffffff, 1).fillRect(cx - w / 2 + w * WRECK_AT - 1, y - 2, 2, 10);
       if (room.repairing) {
         // a spanner's two jaws: they are mending this one
         g.lineStyle(3, 0x8fdc84, 1).strokeCircle(cx + w / 2 + 7, y + 3, 4);

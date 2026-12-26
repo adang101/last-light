@@ -51,6 +51,8 @@ export interface HudBar {
   value: string;
   share: number;
   note: string;
+  /** It has just got better or worse. */
+  trend?: 'faster' | 'slower' | null;
 }
 
 export interface HudButton {
@@ -73,6 +75,8 @@ export interface HudModel {
   weapons: HudWeapon[];
   power: HudPower[];
   powerFree: number;
+  /** The systems a free pip would help: they pulse. */
+  powerTakers: string[];
   enemyWeapons: HudEnemyWeapon[];
   /** What is selected, and what can be ordered of it. */
   prompt: string;
@@ -112,6 +116,7 @@ const HEX = { ready: '#9ff0b0', idle: '#ffd9a0', bad: '#ff9a8a', plain: '#c9d4e4
 export class Hud {
   readonly layer: Phaser.GameObjects.Container;
   private readonly g: Phaser.GameObjects.Graphics;
+  private readonly glow: Phaser.GameObjects.Graphics;
   private readonly slots: Slot[] = [];
   private readonly columns: Column[] = [];
   private readonly buttons = new Map<string, Button>();
@@ -139,6 +144,7 @@ export class Hud {
     // the panels swallow presses, so nothing behind them answers
     for (const r of [s.top, s.weapons, s.power]) this.swallow(r);
     this.layer.add(this.g);
+    this.glow = scene.add.graphics();
     this.actionBack = scene.add.zone(0, 0, 10, 10).setOrigin(0, 0);
     this.actionBack.setInteractive();
     mute(this.actionBack);
@@ -147,6 +153,8 @@ export class Hud {
     this.makeTop();
     this.makeWeapons(weapons);
     this.makePower(systems);
+    // the pulse lies over the pips
+    this.layer.add(this.glow);
     scene.input.on('pointermove', this.onMove, this);
     scene.input.on('pointerup', this.onUp, this);
     scene.events.once('shutdown', () => {
@@ -431,6 +439,10 @@ export class Hud {
         !!bar && !tight && kind !== 'landscape' && !(kind === 'portrait' && this.lay.top.h === 128),
       );
       fitText(note, w);
+      const trend =
+        bar?.trend === 'faster' ? '#9ff0b0' : bar?.trend === 'slower' ? '#ff9a8a' : null;
+      note.setColor(trend ?? '#93a0aa');
+      value.setColor(trend ?? '#e6e8ea');
       if (bar) this.bar(x, y + name.height + 1, w, 6, bar.share, color);
     };
     if (kind === 'portrait') {
@@ -442,8 +454,8 @@ export class Hud {
       const w = stacked ? top.w - 12 : buttonsLeft - 6;
       const at = top.h === 128 ? 36 : stacked ? 48 * s + 2 : top.h - 36 * s;
       barBlock('drive', model.drive, 6, at, w, 0x7fd8ff);
-      // the narrow screen has no room under the drive's bar
-      this.texts.get('drive.note')?.setVisible(false);
+      // only the tallest bar has a line to spare under the drive's
+      if (stacked) this.texts.get('drive.note')?.setVisible(false);
     } else {
       const block = Math.min(230 * s, (buttonsLeft - 40) / 3);
       barBlock('ember', model.ember, 10, 4, block, COLORS.accent);
@@ -507,8 +519,10 @@ export class Hud {
   private drawPower(model: HudModel): void {
     const { kind, power: area } = this.lay;
     this.panel(area);
-    const head = this.words('power.head', 14, '#c9d4e4');
-    this.put(head, kind === 'desktop' ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setPosition(area.x + 8, area.y + 4); // prettier-ignore
+    const lit = model.powerTakers.length > 0;
+    const head = this.words('power.head', 14, '#c9d4e4', { padding: { x: 4, y: 0 } });
+    this.put(head, kind === 'desktop' ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setPosition(area.x + 4, area.y + 3); // prettier-ignore
+    head.setColor(lit ? '#14100a' : '#c9d4e4').setBackgroundColor(lit ? '#ffd25a' : '#0d111e');
     const g = this.g;
     this.columns.forEach((col, i) => {
       const m = model.power[i];
@@ -540,9 +554,31 @@ export class Hud {
       }
     });
     if (kind !== 'desktop') {
-      const free = this.words('power.free', 11, '#9ff0b0', { backgroundColor: '#05080d' });
-      this.put(free, model.powerFree > 0 ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(1, 0).setPosition(area.x + area.w - 2, area.y + 1); // prettier-ignore
+      // over the panel's top edge, so that it covers no pip
+      const free = this.words('power.free', 12, '#14100a', {
+        backgroundColor: '#ffd25a',
+        padding: { x: 5, y: 1 },
+      });
+      this.put(free, lit ? t('shipbattle.ui.power_free', { free: model.powerFree }) : '').setOrigin(1, 0.5).setPosition(area.x + area.w - 4, area.y); // prettier-ignore
+      if (lit) this.layer.bringToTop(free);
     }
+  }
+
+  /** Once a frame: the columns that can take a free pip breathe, and the pip it would light is ringed. */
+  pulse(time: number): void {
+    const g = this.glow.clear();
+    const m = this.model;
+    if (!m || m.powerTakers.length === 0 || this.card) return;
+    const a = 0.55 + 0.45 * Math.abs(wave(time, 260));
+    this.columns.forEach((col, i) => {
+      const p = m.power[i];
+      if (!p || !m.powerTakers.includes(p.id)) return;
+      const { box } = col;
+      g.lineStyle(3, 0xffd25a, a).strokeRect(box.x + 2, box.y + 2, box.w - 4, box.h - 4);
+      const pw = Math.min(28, box.w * 0.34);
+      const y = col.pipBase - (p.pips + 1) * col.pipH + 1;
+      g.fillStyle(0xffd25a, a * 0.55).fillRect(box.x + box.w * 0.55, y, pw, col.pipH - 3);
+    });
   }
 
   private drawEnemyWeapons(model: HudModel): void {
