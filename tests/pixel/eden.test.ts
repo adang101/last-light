@@ -8,7 +8,13 @@ import { edenPixelArt } from '../../src/game/pixel/eden/index';
 import { AF } from '../../src/game/pixel/eden/inks';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
 import { GHOST, OUTLINE, PALETTE, SHADOW, TRANSPARENT, WASH } from '../../src/game/pixel/palette';
-import { TITLE_LAYERS, titleArtScale, titleLayers, titleScene } from '../../src/game/pixel/title';
+import {
+  TITLE_LAYERS,
+  TITLE_SHIP_STRIP,
+  titleArtScale,
+  titleLayers,
+  titleScene,
+} from '../../src/game/pixel/title';
 
 /** Palette entries with alpha: the board may use only these translucent ones. */
 const TRANSLUCENT = new Set<number>([...WASH, SHADOW, ...GHOST]);
@@ -109,6 +115,26 @@ describe('P5 title key art', () => {
     }
   }, 60_000);
 
+  it('flies the whole ship over the wordmark on a phone, clear of every button', () => {
+    for (const [w, h] of [
+      [195, 422],
+      [180, 370],
+      [206, 458],
+    ] as const) {
+      // prettier-ignore
+      const b = titleLayers(w, h).get('ship')!;
+      let x0: number = w;
+      let [x1, y1, n] = [0, 0, 0];
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          if (b.get(x, y)) [x0, x1, y1, n] = [Math.min(x0, x), Math.max(x1, x), y, n + 1];
+      expect(n).toBeGreaterThan(800);
+      expect(x1 - x0).toBeGreaterThan(w * 0.35);
+      expect(x0).toBeGreaterThan(0);
+      expect(x1).toBeLessThan(w - 1);
+      expect(y1).toBeLessThan(h * TITLE_SHIP_STRIP);
+    }
+  });
   it('picks a whole art pixel size of about 400 art px on the long side', () => {
     expect(titleArtScale(780, 1688)).toBe(4);
     expect(titleArtScale(2560, 1440)).toBe(6);
