@@ -26,9 +26,13 @@ function comparable(s: ColonyState): unknown {
 }
 
 /** The same, to the last digit of a room's integrity. */
-const same = (now: ColonyState, seed: string): void =>
-  // the fixtures are older than the forward half (v15): no section of it is open at the start
-  expect(comparable(now)).toEqual(comparable({ ...before[seed]!, sectionsOpen: 0 }));
+const same = (now: ColonyState, seed: string): void => {
+  // the fixtures are older than the forward half (v15) and the hangars' craft (v16): at the start no section of it is
+  // open, there is no small craft and both Kindlings lie wrecked
+  const kindlings = [1, 2].map((no) => ({ no, status: 'wreck' as const, post: 'stood_down' as const, pilot: null, until: 0 })); // prettier-ignore
+  const hangar = { craft: [], kindlings };
+  expect(comparable(now)).toEqual(comparable({ ...before[seed]!, sectionsOpen: 0, hangar }));
+};
 
 describe('the start of chapter 1', () => {
   it('is what it was, for the scripted player', () => {

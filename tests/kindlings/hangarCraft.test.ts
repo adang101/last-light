@@ -301,6 +301,17 @@ describe('losses', () => {
   }, 60_000);
 });
 
+describe('what stands in each Hangar', () => {
+  it('lists the Hangars in build order, the Kindlings placed first', () => {
+    const s = flying(fleet(), 1);
+    s.hangar.craft.push(flint('f1'), { id: 'l1', kind: 'lantern', post: 'cargo', until: 0 });
+    expect(hangarBays(s).map((b) => [b.number, b.roomId, b.craft.map((c) => c.id)])).toEqual([
+      [1, 'r901', ['k1']], // 4 berths, all hers
+      [2, 'r902', ['l1', 'f1']],
+    ]);
+  });
+});
+
 describe('v16', () => {
   it('gives an older save no small craft and two wrecks', () => {
     const now = createColony(3, 10);
