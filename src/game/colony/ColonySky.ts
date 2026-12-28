@@ -71,6 +71,8 @@ export class ColonySky {
     if (next.stars === this.now.stars && next.cap?.key === this.now.cap?.key) return;
     this.now = next;
     this.painting = '';
+    // its picture may be taken away with it
+    this.planet.setTexture('__DEFAULT').setVisible(false);
     if (this.last) this.place(this.last.view, this.last.vp, this.last.whole, this.last.foot);
   }
 
