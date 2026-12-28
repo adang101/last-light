@@ -877,7 +877,10 @@ export class ShipBattleScene extends Phaser.Scene {
       // the foremost may pass behind the enemy's window
       x1: desktop ? e.x + long * 0.6 : over.x + over.w - 14,
       y0,
-      y1: Math.min(rooms, Math.max(back, y0 + high * 5.4)),
+      // sixteen need all the sky there is; one or two keep above her bridge, where they stand out
+      y1: this.half
+        ? Math.min(rooms, Math.max(back, y0 + high * 5.4))
+        : Math.min(back, Math.max(y0 + high * 1.2, back - 210 * zoom - high * 0.4)),
       left: v.x,
       right: v.x + v.w,
       foot: Math.min(y(hull.keel) + high * 0.6, v.y + v.h - high * 0.55),

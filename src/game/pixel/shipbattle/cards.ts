@@ -251,12 +251,18 @@ function hangar(): PixelBuffer {
   b.rect(tx - 2, ty - 2, 5, 5, tn(IVORY, 5));
   // two frigates that will not fly, further off, still smoking
   for (const [i, w, x, y] of [
-    [0, 122, -14, 98],
-    [1, 122, 204, 104],
+    [0, 236, -132, 84],
+    [1, 236, 220, 88],
   ] as const) {
     const k = smallFrigate(w, 'burnt');
     b.blit(k, x, y, i === 1);
-    for (let j = 0; j < 9; j++) b.set(x + 30 + j * 6, y + 12 - (j % 3), tn(EMBER, 2 + (j % 2)));
+    // embers along her back
+    for (let j = 0; j < 12; j++) {
+      const u = 136 + j * 7 + (j % 3);
+      let v = 0;
+      while (v < k.h && k.get(u, v) === 0) v++;
+      b.set(x + (i ? k.w - 1 - u : u), y + v + 1, tn(EMBER, 2 + (j % 2)));
+    }
   }
   // three Marines, who will need telling
   for (const [i, x, y] of [

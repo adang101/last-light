@@ -29,8 +29,8 @@ export function openShipBattle(game: Phaser.Game, search: string): boolean {
     aboard,
     seed,
     saveKey,
-    // both came before the Fall: her forward half unfinished, the wing aboard
-    half: enemy === 'pale_cutter' || enemy === 'aegis_vigil',
+    // both came before the Fall: her forward half unfinished, the wing aboard. A ship with a Hangar of her own is of after it
+    half: !bays.length && (enemy === 'pale_cutter' || enemy === 'aegis_vigil'),
     unhurt: enemy === 'pale_cutter',
     onDone: (handover) => {
       // the dev link has no caller: what would be handed over is left where a check can read it
