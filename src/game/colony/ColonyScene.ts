@@ -481,6 +481,9 @@ const typingNow = (): boolean => {
 };
 
 /** The colony cutaway: rooms, colonists, the top bar and the read-only detail panels (M2c). */
+/** The room round a story chip (StoryUi's own edge). */
+const CHIP_GAP = 8;
+
 export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private backend!: Backend;
   private clock!: ColonyClock;
@@ -3345,11 +3348,25 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private chipFrame(): Rect {
     const vp = this.viewport;
     const c = this.cluster.rect;
-    // large text: the buttons span the phone, so the chips stand above them and under the banners
-    const large = textScale() > 1 && this.panelMode() === 'sheet';
-    if ((this.panelMode() !== 'side' && !large) || c.h === 0) return vp;
-    const top = large ? Math.min(c.y, vp.y + this.bannerOffset()) : vp.y;
-    return { ...vp, y: top, h: Math.max(large ? 0 : 60, c.y - top) };
+    if (c.h === 0) return vp;
+    const need = this.story.chipSpan();
+    // a wide screen, a large phone on its side included: the buttons are at the left. The chips stand above them,
+    // and where there is no room for that (a short screen), to their right
+    if (this.panelMode() === 'side') {
+      const over = { ...vp, h: Math.max(0, c.y - vp.y) };
+      if (over.h >= need.h + CHIP_GAP) return over;
+      const x = c.x + c.w;
+      return { ...vp, x, w: Math.max(0, vp.x + vp.w - x) };
+    }
+    // a phone, upright or small and on its side: the buttons are at the right. The chips stand beside them where their column
+    // is clear, else above them and under the banners; large text, whose buttons span the screen, tries above first
+    const top = Math.min(c.y, vp.y + this.bannerOffset());
+    const above = { ...vp, y: top, h: Math.max(0, c.y - top) };
+    const beside = { ...vp, w: Math.max(0, c.x - vp.x) };
+    const fitsAbove = above.h >= need.h + CHIP_GAP;
+    const fitsBeside = beside.w >= need.w + 2 * CHIP_GAP;
+    if (textScale() > 1) return fitsAbove || !fitsBeside ? above : beside;
+    return fitsBeside ? beside : above;
   }
 
   /** What the story screens need from this scene. */

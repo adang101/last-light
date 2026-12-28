@@ -132,6 +132,7 @@ export class StoryUi {
   private cardObjs: Phaser.GameObjects.GameObject[] = [];
   private sig = '';
   private chipSig = '';
+  private wanted: Button[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -169,6 +170,15 @@ export class StoryUi {
   get cardOpen(): boolean {
     return this.card !== null;
   }
+  /** The room the chips that have something to say need, stacked (whether or not there is room for them now). */
+  chipSpan(): { w: number; h: number } {
+    const up = this.wanted;
+    return {
+      w: Math.max(0, ...up.map((b) => b.width)),
+      h: up.reduce((h, b) => h + b.height, 0) + 6 * Math.max(0, up.length - 1),
+    };
+  }
+
   /** Screen rectangle of the open sheet (a toast keeps off it), or null. */
   get sheetRect(): Rect | null {
     return this.isOpen && this.panel.visible ? { ...this.panel.rect } : null;
@@ -477,6 +487,7 @@ export class StoryUi {
     const sig = `${w?.text}|${w?.tone}|${e?.text}|${frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''}`;
     if (sig === this.chipSig) return;
     this.chipSig = sig;
+    this.wanted = [...(w ? [this.wren] : []), ...(e ? [this.event] : [])];
     for (const [btn, m] of [
       [this.wren, w],
       [this.event, e],
