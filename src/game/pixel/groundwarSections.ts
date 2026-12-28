@@ -172,7 +172,7 @@ function rooms(): LabSection[] {
       ],
     },
     {
-      sec: 'hangar: tiers 1-3, three decks tall',
+      sec: 'hangar: tiers 1-3, four long, two decks',
       items: [1, 2, 3].map((t) => ({ name: `t${t}`, buf: tallHangarRoom(t).base })),
     },
     {

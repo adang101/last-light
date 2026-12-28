@@ -1,3 +1,4 @@
+import { TALL_HANGAR } from '../../src/game/pixel/ship/tallHangar';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, takesCrew } from '../../src/data/colony/rooms';
 import { HANGAR_DECK } from '../../src/data/maps';
@@ -322,7 +323,7 @@ describe('the Ember in a battle', () => {
         if (!isShipCell(deck, x)) continue;
         const [cx, cy] = [colX(x) + 88, deckTop(deck) + 68];
         const inHangar = WING_HANGARS.some(
-          (q) => cx > q.x && cx < q.x + 352 && cy > q.y && cy < q.y + 496,
+          (q) => cx > q.x && cx < q.x + TALL_HANGAR.w && cy > q.y && cy < q.y + TALL_HANGAR.h,
         );
         expect(b.get(L.inner.x + cx, L.inner.y + cy) !== 0, `${deck}.${x}`).toBe(inHangar);
       }
@@ -365,17 +366,29 @@ describe('the Ember in a battle', () => {
 
   it('has every boat of the wing in one of four hangars, a picture each, and nothing twice in memory', () => {
     const boats = yard.filter((p) => p.kind === 'boat');
-    expect(boats.map((p) => p.i)).toEqual(Array.from({ length: WING }, (_, i) => i + 1));
-    expect(yard.filter((p) => p.same !== undefined)).toHaveLength(3);
+    const all = Array.from({ length: WING }, (_, i) => i + 1);
+    expect([...new Set(boats.map((p) => p.i))].sort((a, b) => a - b)).toEqual(all);
+    // four hangars, eight ships near and eight far, each painted once, in two halves; only the numbers are their own
+    expect(yard.filter((p) => p.same !== undefined && p.kind === 'piece')).toHaveLength(6);
+    expect(boats.filter((p) => p.same === undefined && p.h > 60)).toHaveLength(4);
+    expect(boats.filter((p) => p.same === undefined && p.h <= 60)).toHaveLength(WING);
+    for (const p of yard)
+      if (p.same !== undefined) {
+        const was = yard.find((q) => q.sheet === p.sheet && q.n === p.same)!;
+        expect([was.w, was.h, was.step, p.px.length]).toEqual([p.w, p.h, p.step, 0]);
+      }
     expect(L.berths).toHaveLength(WING);
     L.berths.forEach((d, i) => {
       const h = WING_HANGARS[i >> 2]!;
       const [x, y] = [d.x - L.inner.x - h.x, d.y - L.inner.y - h.y];
-      expect(x > 0 && x < 352 && y > 0 && y < 496, `K-${i + 1}`).toBe(true);
+      expect(x > 0 && x < TALL_HANGAR.w && y > 0 && y < TALL_HANGAR.h, `K-${i + 1}`).toBe(true);
       // and its picture stands where it flies from
-      const p = boats[i]!;
+      const mine = boats.filter((p) => p.i === i + 1);
       const [bx, by] = [d.x - L.inner.x, d.y - L.inner.y];
-      expect(bx > p.x && bx < p.x + p.w && by > p.y && by < p.y + p.h, `K-${i + 1}`).toBe(true);
+      expect(Math.min(...mine.map((p) => p.x)), `K-${i + 1}`).toBeLessThan(bx);
+      expect(Math.max(...mine.map((p) => p.x + p.w)), `K-${i + 1}`).toBeGreaterThan(bx);
+      expect(Math.min(...mine.map((p) => p.y)), `K-${i + 1}`).toBeLessThan(by);
+      expect(Math.max(...mine.map((p) => p.y + p.h)), `K-${i + 1}`).toBeGreaterThan(by);
     });
     // after the Fall only the two that came home, burnt
     expect(new Set(after.flatMap((p) => (p.kind === 'boat' ? [p.i] : [])))).toEqual(

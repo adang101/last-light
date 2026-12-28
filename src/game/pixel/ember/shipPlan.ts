@@ -16,6 +16,9 @@ import {
   SHIP_DECKS,
   type CellBlock,
   type ForwardSectionId,
+  HANGAR_COLUMNS,
+  HANGAR_DECKS,
+  forwardSectionOf,
 } from '../../../data/colony/shipGrid';
 import type { Pt } from '../shipbattle/sculpt';
 import { CELL_H, CELL_W } from '../ship/box';
@@ -162,18 +165,26 @@ export const MOUNTS: readonly (readonly [number, number])[] = [
   [STERN + 90, -232],
 ];
 
-/** The wing's hangars as she was built, by the section they lie in: the corner of each. */
+/**
+ * The wing's hangars as she was built, the corner of each: two above the gun and two below, side by side from where
+ * the barrel begins, against her hull. Hangar 1 (upper, columns 13 to 16) is K-01's and K-02's.
+ */
 export const WING_HANGARS: readonly {
   no: number;
   section: ForwardSectionId;
   x: number;
   y: number;
-}[] = [
-  { no: 1, section: 'upper_mid', x: colX(13), y: deckTop(0) },
-  { no: 2, section: 'upper_mid', x: colX(15), y: deckTop(0) },
-  { no: 3, section: 'lower_mid', x: colX(13), y: deckTop(4) },
-  { no: 4, section: 'lower_mid', x: colX(15), y: deckTop(4) },
-];
+}[] = [0, SHIP_DECKS - HANGAR_DECKS].flatMap((deck) =>
+  [0, 1].map((i) => {
+    const col = GUN_BARREL.x + i * HANGAR_COLUMNS;
+    return {
+      no: 1 + i + (deck ? 2 : 0),
+      section: forwardSectionOf(deck, col)!,
+      x: colX(col),
+      y: deckTop(deck),
+    };
+  }),
+);
 
 /** Everything she covers. */
 export const BOX: Rect = { x: BELLS_X, y: TOP, w: MUZZLE - BELLS_X, h: FOOT + 3 - TOP };

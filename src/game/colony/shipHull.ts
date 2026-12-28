@@ -117,7 +117,7 @@ export const hullSheets = (l: HullLook): SheetId[] => [
  * - In the slip and until the fight over Eden is done she is half built: her forward decks unfinished, the wing's
  *   hangars among them, the gun new.
  * - Then her forward sections lie open to space, with what is left of the hangars in them until each is cleared.
- * - K-01 and K-02 lie in two of them until their repair begins (`wrecksLying`): after that they are drawn where they are.
+ * - K-01 and K-02 lie in the first of them until their repair begins (`wrecksLying`): after that they are drawn where they are.
  * - Every section opened mends the gun a step.
  * - Her big wounds close two with each deck restored below the two she starts with, and with each section.
  * - The small ones over the rooms are open while rooms lie Wrecked: one for each, three at most.
@@ -146,12 +146,11 @@ export function lookAfter(
   return {
     half: false,
     gun: Math.min(4, cleared.length) as GunState,
-    covers: (['upper_mid', 'lower_mid'] as const)
+    covers: WING_HANGARS.map((h) => h.section)
       .filter((id) => !cleared.includes(id))
       .map((id) => `wreck.${id}` as const),
-    wrecks: WING_HANGARS.flatMap((h) =>
-      wrecks.includes(h.no) && !cleared.includes(h.section) ? [h.no] : [],
-    ),
+    // K-01 and K-02 lie together in Hangar 1: they go from sight with its section
+    wrecks: cleared.includes(WING_HANGARS[0]!.section) ? [] : [...wrecks],
     open: WOUNDS.flatMap((w, i) => (isOpen(w) ? [i] : [])),
   };
 }

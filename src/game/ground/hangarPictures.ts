@@ -1,11 +1,11 @@
 /**
- * The pictures of what stands in a Hangar (pixel/ship/hangarCraft.ts) and of the rack or cradle under it, painted the first
+ * The pictures of what stands in a Hangar (pixel/ship/hangarCraft.ts) and of the dock under it, painted the first
  * time each is needed: most colonies never hold most of them. The same pixels in every colony art source.
  */
 import type Phaser from 'phaser';
 import { toCanvas } from '../pixel/canvas';
 import { craftOf, hangarFitting, type Fitting, type Load } from '../pixel/ship/tallHangar';
-import type { PixelBuffer } from '../pixel/buffer';
+import type { Craft } from '../pixel/ship/hangarCraft';
 
 /** Phaser.Textures.FilterMode.NEAREST (a literal so the module stays light). */
 const NEAREST = 1;
@@ -20,16 +20,15 @@ export function hangarPictureKey(f: Wanted): string {
   return `colony.hangar.${l.kind}${look}.${l.repair ? 'repair' : 'ready'}`;
 }
 
-const fittings = new Map<Fitting, PixelBuffer>();
+const fittings = new Map<Fitting, Craft>();
 
 /** A picture's size and foot, and how to put it among the scene's textures. */
 export function hangarPicture(f: Wanted) {
-  let pic: { buf: PixelBuffer; ax: number; ay: number };
+  let pic: Craft;
   if (f.kind === 'craft') pic = craftOf(f.load);
   else {
-    const buf = fittings.get(f.fitting) ?? hangarFitting(f.fitting);
-    fittings.set(f.fitting, buf);
-    pic = { buf, ax: 0, ay: 0 };
+    pic = fittings.get(f.fitting) ?? hangarFitting();
+    fittings.set(f.fitting, pic);
   }
   const { buf, ax, ay } = pic;
   return {

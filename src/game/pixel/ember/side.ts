@@ -9,6 +9,7 @@
  * the title (~120 to 300 px), the cards (~60 to 210) and a 24 px model all come from it. Gunmetal plate, oxide primer,
  * hazard orange on the hangars, white stencils. Light from the upper left, a 1 px outline, no gradients. DOM-free and deterministic.
  */
+import { HANGAR_COLUMNS, HANGAR_DECKS } from '../../../data/colony/shipGrid';
 import { PixelBuffer, outline } from '../buffer';
 import {
   ACCENT,
@@ -331,7 +332,7 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
   // --- the wing's four hangars, open -----------------------------------------------------------------------------------------------
   const docked = o.docked ?? 0;
   for (const q of WING_HANGARS) {
-    const r = blockRect({ x: 0, deck: 0, cols: 2, decks: 3 });
+    const r = blockRect({ x: 0, deck: 0, cols: HANGAR_COLUMNS, decks: HANGAR_DECKS });
     const [x0, x1] = [X(q.x + 14), X(q.x + r.w - 14)];
     const [y0, y1] = [Y(q.y + 6), Y(q.y + r.h - 6)];
     const [w, h] = [Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
@@ -342,18 +343,24 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
     if (small) continue;
     if (mid) rect(x0, y0 + 1, w, 1, tn(HULL, 3), Z_RECESS);
     rect(x0, y1 - 1, w, 1, tn(HULL, 4), Z_RECESS);
-    rect(x0, y0 + Math.round(h * 0.52), w, 1, tn(HULL, 3), Z_RECESS);
-    // the boats, two over two, tail-on: a blunt grey wedge, twin engines
-    for (let i = 0; i < 4; i++) {
+    // the wing's frigates, two levels by two deep: a deep stern under its bridge, a long low bow, one orange band
+    rect(x0, y0 + Math.round(h * 0.54), w, 1, tn(HULL, 3), Z_RECESS);
+    const long = Math.round(w * 0.86);
+    const high = Math.max(2, Math.round(h * 0.3));
+    for (const i of [1, 0, 3, 2]) {
       if ((q.no - 1) * 4 + i >= docked) continue;
-      const bw = Math.max(2, Math.round(w * 0.34));
-      const bh = Math.max(2, Math.round(h * 0.26));
-      const bx = x0 + Math.round(w * (i % 2 ? 0.58 : 0.08));
-      const by = y0 + Math.round(h * (i < 2 ? 0.52 : 1)) - bh - (i < 2 ? 0 : 1);
-      rect(bx, by, bw, bh, G(3), Z_RECESS);
-      rect(bx, by, bw, 1, G(4), Z_RECESS);
-      if (mid) for (const e of [bx, bx + bw - 1]) put(e, by + bh - 2, tn(ORANGE, 3), Z_RECESS);
-      if (bw > 3) put(bx + (bw >> 1), by + bh - 2, tn(ACCENT, 4), Z_GLOW);
+      const far = i % 2;
+      if (far && high < 4) continue;
+      const bx = x0 + 1 + (far ? Math.round(w * 0.05) : 0);
+      const by = y0 + Math.round(h * (i < 2 ? 0.54 : 1)) - high - (i < 2 ? 0 : 1) - (far ? Math.round(h * 0.07) : 0); // prettier-ignore
+      const stern = Math.round(long * 0.26);
+      const step = high > 2 ? Math.round(high * 0.34) : 0;
+      rect(bx, by + step, stern, high - step, G(far ? 2 : 3), Z_RECESS);
+      if (step) rect(bx + (stern >> 2), by, stern >> 1, step, G(far ? 2 : 4), Z_RECESS);
+      rect(bx + stern, by + step + (high > 4 ? 1 : 0), long - stern, Math.max(1, high - step - (high > 4 ? 2 : 1)), G(far ? 2 : 3), Z_RECESS); // prettier-ignore
+      rect(bx, by + step, long - (high > 4 ? 1 : 0), 1, G(far ? 3 : 4), Z_RECESS);
+      rect(bx + Math.round(long * 0.84), by + step, Math.max(1, Math.round(long * 0.04)), high - step - (high > 4 ? 1 : 0), tn(ORANGE, far ? 2 : 3), Z_RECESS); // prettier-ignore
+      if (!far) put(bx, by + high - 2, tn(ACCENT, 4), Z_GLOW);
     }
   }
 
@@ -448,7 +455,7 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
     if (X(4060) - fx - fl - 3 >= stencilWidth(name)) {
       undyingFlame(b, fx, fy - (fl >> 1), fl, { backing: G(1) });
       stencil(b, name, fx + fl + 3, fy - 2, tn(IVORY, 4));
-    } else undyingFlame(b, X(3560), Y(120) - (fl >> 1), fl);
+    } else undyingFlame(b, X(2060), Y(120) - (fl >> 1), fl);
   }
 
   // navigation lights: green on the prow, red on the mast, amber at the stern

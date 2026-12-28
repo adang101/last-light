@@ -6,14 +6,9 @@
  */
 import type { ForwardSectionId } from '../../../data/colony/shipGrid';
 import { PixelBuffer } from '../buffer';
-import {
-  NUMBER,
-  emptyWingHangar,
-  hangarNumber,
-  wingBoats,
-  wingHangar,
-  wreckedHangar,
-} from '../ship/tallHangar';
+import { FRIGATE, bareFrigate, frigateNumber } from '../ship/frigate';
+import { parkedKindling } from '../ship/hangarCraft';
+import { WING_NUMBER, WRECK_BERTHS, dimmed, emptyWingHangar, hangarNumber, wingBoats, wingHangar, wreckedHangar } from '../ship/tallHangar'; // prettier-ignore
 import { WING_HANGARS } from './shipPlan';
 
 export interface Cover {
@@ -25,53 +20,48 @@ export interface Cover {
    * hers, until her repair begins.
    */
   boat?: number;
-  /** The same picture as the last one so marked, in another place: it need not be kept twice. */
-  again?: 'first' | 'more';
+  /** Covers of one sheet with the same word here are the same picture in different places: it need not be kept twice. */
+  like?: string;
 }
 /** One of the wing's hangars as it stood before the Fall, by its place in the ship. */
 export const hangarBefore = (no: number): PixelBuffer => wingHangar(String(no), no * 4 - 3);
-/** Whose wreck lies in a hangar: K-01 in the first, K-02 in the second. */
-const wreckIn = (no: number): 1 | 2 | undefined => (no === 1 || no === 2 ? no : undefined);
-/** And as the arrival found it, or with its Kindling `taken` out of it since. */
-export const hangarAfter = (no: number, taken = false): PixelBuffer =>
-  wreckedHangar(String(no), wreckIn(no), taken);
+/** Whose wrecks lie in a hangar: K-01 and K-02, both in the first. */
+export const wrecksIn = (no: number): readonly (1 | 2)[] => (no === 1 ? [1, 2] : []);
+/** A wreck's picture and its corner in the hangar. */
+function wreckOf(n: 1 | 2): Cover {
+  const c = parkedKindling(n, 'burnt');
+  return { b: c.buf, x: WRECK_BERTHS[n].x - c.ax, y: WRECK_BERTHS[n].y - c.ay, boat: n };
+}
+/** And as the arrival found it, with those of its Kindlings still `here` (all of them, unless said). */
+export function hangarAfter(no: number, here = wrecksIn(no)): PixelBuffer {
+  const b = wreckedHangar(String(no), wrecksIn(no).length > 0);
+  for (const c of here.map(wreckOf)) b.blit(c.b, c.x, c.y);
+  return b;
+}
 
-/**
- * The wrecks among a section's cells, from the arrival until it is opened: each hangar as it is without its Kindling, and
- * she, with the piece of the hangar round her, over it.
- */
+/** The wrecks among a section's cells, from the arrival until it is opened: each hangar, and over it who lies there. */
 export function* wrecks(section: ForwardSectionId): Generator<Cover, void> {
   for (const h of WING_HANGARS) {
     if (h.section !== section) continue;
-    const boat = wreckIn(h.no);
-    const empty = hangarAfter(h.no, true);
-    yield { b: empty, x: h.x, y: h.y };
-    if (!boat) continue;
-    const full = hangarAfter(h.no);
-    // on even px, so that she may be shown at half size
-    let [x0, y0, x1, y1] = [full.w, full.h, 0, 0];
-    full.px.forEach((c, i) => {
-      if (c === empty.px[i]) return;
-      const [x, y] = [i % full.w, Math.floor(i / full.w)];
-      x0 = Math.min(x0, x & ~1);
-      y0 = Math.min(y0, y & ~1);
-      x1 = Math.max(x1, (x | 1) + 1);
-      y1 = Math.max(y1, (y | 1) + 1);
-    });
-    const b = new PixelBuffer(Math.min(x1, full.w) - x0, Math.min(y1, full.h) - y0);
-    b.blit(full, -x0, -y0);
-    yield { b, x: h.x + x0, y: h.y + y0, boat };
+    yield { b: hangarAfter(h.no, []), x: h.x, y: h.y };
+    for (const c of wrecksIn(h.no).map(wreckOf)) yield { ...c, x: h.x + c.x, y: h.y + c.y };
   }
 }
 
 /** The wing's four hangars as the yard fitted them, among the cells where the rooms will be. */
 export function* wingHangars(): Generator<Cover, void> {
+  // four alike but for the plates, and sixteen ships alike but for the numbers, the far ones dimmer
   const empty = emptyWingHangar('');
+  const near = bareFrigate('whole');
+  const far = dimmed(near);
   for (const q of WING_HANGARS) {
-    // four alike but for the plate over the door
-    yield { b: empty, x: q.x, y: q.y, again: q.no === 1 ? 'first' : 'more' };
-    yield { b: hangarNumber(String(q.no)), x: q.x + NUMBER.x, y: q.y + NUMBER.y };
-    for (const c of wingBoats(q.no * 4 - 3))
-      yield { b: c.b, x: q.x + c.x, y: q.y + c.y, boat: c.n };
+    yield { b: empty, x: q.x, y: q.y, like: 'hangar' };
+    yield { b: hangarNumber(String(q.no), false, WING_NUMBER), x: q.x + WING_NUMBER.x, y: q.y + WING_NUMBER.y }; // prettier-ignore
+    for (const c of wingBoats(q.no * 4 - 3)) {
+      const [x, y] = [q.x + c.x, q.y + c.y];
+      yield { b: c.far ? far : near, x, y, boat: c.n, like: c.far ? 'far' : 'near' };
+      const no = frigateNumber(c.n);
+      yield { b: c.far ? dimmed(no) : no, x: x + FRIGATE.no.x, y: y + FRIGATE.no.y, boat: c.n };
+    }
   }
 }

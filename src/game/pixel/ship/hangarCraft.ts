@@ -1,75 +1,24 @@
 /**
- * The craft a tall Hangar can hold (all but the wing's also in repair, work stands about them) (bible: "Two Kindlings, never sixteen"), each a picture of its own standing on the point
- * at the middle of its foot: K-01 and K-02 whole, on the mend and burnt; a Flint (fighter), a Lantern (carrier), and the
- * ground vehicles of ./groundwar.ts. Before the Fall the wing's sixteen stand nose out, their wings folded, four to a
- * hangar. Sculpted with the rig, side on from a little above. DOM-free and deterministic.
+ * The craft a Hangar can hold (all in repair too, work stands about them) (bible: "Two Kindlings, never sixteen"), each a
+ * picture of its own standing on the point at the middle of its foot: K-01 and K-02 (./frigate.ts) whole, on the mend and
+ * burnt; a Flint (fighter), a Lantern (carrier), and the ground vehicles of ./groundwar.ts. All side on from a little above, bow
+ * to the right, at one scale. DOM-free and deterministic.
  */
+import { G, Plater, tone, Z } from '../ember/plater';
+import { stencil } from '../ember/marks';
 import { PixelBuffer } from '../buffer';
-import {
-  AMBER,
-  FLASH,
-  GUN,
-  HAZARD,
-  HULL,
-  IVORY,
-  LAMP,
-  ORANGE,
-  OUTLINE,
-  RUST,
-  SCREEN,
-  TRANSPARENT,
-  type Ramp,
-} from '../palette';
-import { stencil, stencilWidth, tn } from '../ember/marks';
-import { PLATE } from '../ember/side';
-import { I3, cross, makeCam, norm, renderPrims, rotX, rotY, rotZ, type Cam, type Prim, type V3 } from '../rig'; // prettier-ignore
-import { hash } from '../tiles';
+import { AMBER, FLASH, GUN, HAZARD, HULL, IVORY, LAMP, ORANGE, OUTLINE, RUST, SCREEN, TRANSPARENT } from '../palette'; // prettier-ignore
+import { FRIGATE, Wright, frigate, opened, rimmed } from './frigate';
 import { hangarUnit, type HangarUnit } from './groundwar';
 
+const tn = tone;
 export type KindlingState = 'whole' | 'repair' | 'burnt';
-/** How high over the floor a Kindling stands in her cradle, so that hands can work under her. */
-export const CRADLE = 54;
 /** A picture and the point of it that stands on the floor or the rack. */
 export interface Craft {
   buf: PixelBuffer;
   ax: number;
   ay: number;
 }
-
-const parts = new Map<string, number>();
-const part = (name: string): number => {
-  if (!parts.has(name)) parts.set(name, 8800 + parts.size);
-  return parts.get(name)!;
-};
-const box = (c: V3, s: V3, ramp: Ramp, name: string, x: Partial<Prim> = {}): Prim => ({
-  shape: 'box',
-  c,
-  size: s,
-  rot: I3,
-  ramp,
-  part: part(name),
-  round: 0.5,
-  ...x,
-});
-const ell = (c: V3, s: V3, ramp: Ramp, name: string, x: Partial<Prim> = {}): Prim => ({
-  ...box(c, s, ramp, name, x),
-  shape: 'ell',
-});
-/** A round length lying along x: radius, half length. */
-const tube = (c: V3, r: number, h: number, ramp: Ramp, name: string, x: Partial<Prim> = {}): Prim => ({ ...box(c, [r, h, 0], ramp, name, x), shape: 'cap', rot: [[0, 0, 1], [0, 1, 0], [1, 0, 0]] }); // prettier-ignore
-
-function view(yaw: number, pitch: number): Cam {
-  const right: V3 = [Math.cos(yaw), -Math.sin(yaw), 0];
-  const dir: V3 = [
-    -Math.sin(yaw) * Math.cos(pitch),
-    -Math.cos(yaw) * Math.cos(pitch),
-    -Math.sin(pitch),
-  ];
-  return makeCam(right, norm(cross(dir, right)));
-}
-const SIDE = view(0.34, 0.2);
-/** Nose out, a little to one side. */
-const NOSE = view(1.36, 0.16);
 
 /** Crop to what is drawn; the foot is its lowest row, the middle its anchor. */
 function fitted(b: PixelBuffer): Craft {
@@ -83,103 +32,8 @@ function fitted(b: PixelBuffer): Craft {
   return { buf, ax: buf.w >> 1, ay: buf.h };
 }
 
-/**
- * A Kindling as she stands in a hangar: the ship of ember/kindling.ts at five times the size, with what is only seen from so
- * near. `folded` puts her wings up.
- */
-function kindling(folded: boolean, bare: boolean): Prim[] {
-  const G = PLATE;
-  const skin = bare ? HULL : G;
-  const out: Prim[] = [
-    box([-1, 0, 0], [12, 6.4, 4], G, 'body', { round: 1.6, rim: true }),
-    box([4, 0, 2.2], [6, 6.7, 1.7], skin, 'belt', { round: 0.4, rim: true }),
-    box([-9, 0, -1.6], [4.2, 6.8, 2], G, 'aftbelt', { round: 0.4, rim: true }),
-    box([14, 0, -0.6], [5.4, 5.2, 3.1], G, 'nose', { round: 2, rot: rotY(0.28), rim: true }),
-    box([17.4, 0, -1.4], [2.6, 3.4, 2], G, 'beak', { round: 1, rot: rotY(0.28), rim: true }),
-    box([9.6, 0, 0.2], [0.8, 6.8, 4.2], ORANGE, 'band', { round: 0.4, lo: 2, hi: 3 }),
-    box([6.4, 0, 4.8], [4.4, 3.9, 1.6], G, 'bridge', { round: 0.6, rim: true }),
-    box([10.3, 0, 5], [0.8, 3.5, 0.55], SCREEN, 'glass', { glow: bare ? 0 : 2, round: 0 }),
-    box([4.6, 0, 6.8], [1.8, 2.2, 0.7], G, 'mast', { round: 0.3 }),
-    box([-4.4, 0, 4.7], [7.4, 2.4, 1.1], G, 'spine', { round: 0.6, rim: true }),
-    box([-10, 0, 8.6], [4.2, 0.7, 4.6], G, 'fin', { round: 0.3, rot: rotY(-0.42), rim: true }),
-    ell([11.6, 0, -4.2], [2.2, 2.2, 1.5], GUN, 'turret'),
-    tube([16.6, 0.9, -4.7], 0.5, 3.6, GUN, 'gun1'),
-    tube([16.6, -0.9, -4.7], 0.5, 3.6, GUN, 'gun2'),
-  ];
-  for (const s of [1, -1]) {
-    const n = s > 0 ? 'R' : 'L';
-    out.push(
-      tube([-14, 3.6 * s, 0], 2.7, 2.6, GUN, `eng${n}`),
-      tube([-16.6, 3.6 * s, 0], 3, 0.5, G, `hoop${n}`),
-      ell([-17.9, 3.6 * s, 0], [0.6, 1.9, 1.9], HULL, `cold${n}`, { glow: 1 }),
-    );
-    if (folded)
-      out.push(
-        box([-3, 7.6 * s, 4.2], [6, 0.8, 6], G, `wing${n}`, { round: 0.3, rot: rotX(-0.16 * s), rim: true }), // prettier-ignore
-        box([-3, 7.4 * s, 9.6], [6.1, 0.9, 0.6], ORANGE, `edge${n}`, { round: 0.2, rot: rotX(-0.16 * s), lo: 2, hi: 3 }), // prettier-ignore
-      );
-    else
-      out.push(
-        box([-3, 10.6 * s, -1.2], [6.2, 5.6, 0.9], bare && s < 0 ? HULL : G, `wing${n}`, { round: 0.3, rot: rotZ(0.35 * s), rim: true }), // prettier-ignore
-        box([-6, 15.6 * s, -2.8], [3.4, 0.7, 2.2], G, `tip${n}`, { round: 0.3 }),
-      );
-  }
-  // her crew decks: a row of ports each side
-  for (let x = -12; x <= 3; x += 2.4)
-    for (const s of [1, -1])
-      if (hash(x + 20, s + 1, 5) > 0.25)
-        out.push(box([x, 6.7 * s, 0.6], [0.4, 0.3, 0.35], LAMP, `port${x}`, { glow: bare ? 0 : 1, round: 0 })); // prettier-ignore
-  return out;
-}
-
-/** White figures on a dark plate, `k` px to a dot. */
-function number(b: PixelBuffer, n: number, x: number, y: number, k: number, faded = false): void {
-  const s = String(n).padStart(2, '0');
-  const w = stencilWidth(s, k);
-  b.rect(x - k, y - k, w + k * 2, 7 * k, tn(PLATE, 1));
-  stencil(b, s, x, y, tn(IVORY, faded ? 2 : 5), k);
-}
-
-/** Lighter by one, so that a craft stands off the hangar's dark wall. */
-const LIFT = new Map(PLATE.map((c, i) => [c, PLATE[Math.min(PLATE.length - 1, i + 1)] as number]));
-const lifted = (b: PixelBuffer): PixelBuffer => {
-  b.px.forEach((c, i) => {
-    const l = LIFT.get(c);
-    if (l !== undefined && c !== PLATE[0]) b.px[i] = l;
-  });
-  return b;
-};
-
-/** The joints and odd panels of a big hull, laid over its flat plates. */
-function panels(b: PixelBuffer, pw: number, ph: number, seed: number): void {
-  const was = b.px.slice();
-  for (let y = 0; y < b.h; y++) {
-    const r = Math.floor(y / ph);
-    for (let x = 0; x < b.w; x++) {
-      const t = PLATE.indexOf(was[y * b.w + x] as number);
-      if (t < 2) continue;
-      const u = x + Math.floor(hash(r, seed, 21) * pw);
-      const q = Math.floor(u / pw);
-      const h = hash(q, r, seed + 40);
-      const edge = (y % ph === 0 && h > 0.3) || (u % pw === 0 && h > 0.45);
-      const lit = u % pw === 1 && h > 0.45;
-      const dark = h < 0.22;
-      if (edge || dark || lit) b.set(x, y, tn(PLATE, t + (edge || dark ? -1 : 1)));
-    }
-  }
-}
-
-/** Plates taken off: the frames and stringers under them, a new sheet in primer beside the hole. */
-function opened(b: PixelBuffer, x0: number, y0: number, w: number, h: number): void {
-  for (let y = y0; y < y0 + h; y++)
-    for (let x = x0; x < x0 + w; x++) {
-      const t = PLATE.indexOf(b.get(x, y));
-      if (t < 1) continue;
-      const edge = x === x0 || y === y0;
-      const c = x >= x0 + w - (w >> 2) ? tn(RUST, y % 9 === 0 ? 1 : 3) : edge ? OUTLINE : (x - x0) % 9 < 2 ? tn(HULL, 5) : (y - y0) % 8 < 1 ? tn(HULL, 4) : tn(HULL, 0); // prettier-ignore
-      b.set(x, y, c);
-    }
-}
+/** How high over a Hangar's floor a Kindling's keel lies in her dock, so that hands can work under her. */
+export const DOCK = 40;
 /** A work stand from the floor up: two uprights, braces, a plank with a rail to a level, a lamp on its mast. */
 function stand(
   b: PixelBuffer,
@@ -216,9 +70,14 @@ function torch(b: PixelBuffer, x: number, y: number): void {
   b.rect(x - 2, y - 1, 5, 3, tn(FLASH, 3));
   b.set(x, y, tn(IVORY, 5));
 }
-/** The same craft laid up: `up` px more over it for the stand's lamp. */
-function laidUp(c: Craft, up: number, work: (b: PixelBuffer, floor: number) => void): Craft {
-  const buf = new PixelBuffer(c.buf.w, c.buf.h + up);
+/** The same craft laid up: `up` px more over it for the stand's lamp, `down` under it for the legs. */
+function laidUp(
+  c: Craft,
+  up: number,
+  down: number,
+  work: (b: PixelBuffer, floor: number) => void,
+): Craft {
+  const buf = new PixelBuffer(c.buf.w, c.buf.h + up + down);
   buf.blit(c.buf, 0, up);
   work(buf, c.ay + up);
   return { buf, ax: c.ax, ay: c.ay + up };
@@ -231,165 +90,171 @@ const once = (key: string, f: () => Craft): Craft => {
   return had;
 };
 
-/** K-01 or K-02 standing in her cradle, nose to the right: whole, opened up for the refit, or as the fight left her. */
+/**
+ * K-01 or K-02 lying in her dock: whole, opened up for the refit, or as the fight left her. Her keel is her foot; the work
+ * stands about her reach down past it to the floor.
+ */
 export function parkedKindling(n: number, state: KindlingState): Craft {
   return once(`k.${n}.${state}`, () => {
-    const [w, h] = [340, 190];
-    const b = renderPrims(kindling(false, state !== 'whole'), {
-      w,
-      h,
-      ox: 170,
-      oy: 108,
-      scale: 6.4,
-      cam: SIDE,
-      steps: 260,
+    const c = { buf: frigate(n, state), ax: FRIGATE.ax, ay: FRIGATE.ay };
+    if (state !== 'repair') return c;
+    return laidUp(c, 0, DOCK, (b, keel) => {
+      stand(b, 206, keel - 122, keel + DOCK, 46, 32);
+      stand(b, 398, keel - 108, keel + DOCK, 40, 32);
+      torch(b, 258, keel - 66);
+      torch(b, 436, keel - 34);
     });
-    if (state !== 'burnt') lifted(b);
-    panels(b, 20, 11, n);
-    number(b, n, 184, 98, 4, state === 'burnt');
-    // plate joints, a hatch, the rows of bolts a crew walks past
-    const on = (x: number, y: number, c: number): void => {
-      if (PLATE.includes(b.get(x, y))) b.set(x, y, c);
-    };
-    for (const [x, y0, y1] of [
-      [112, 90, 134],
-      [150, 92, 136],
-      [214, 94, 138],
-      [262, 98, 130],
-    ] as const)
-      // prettier-ignore
-      for (let y = y0; y < y1; y++) on(x + ((y - y0) >> 4), y, tn(PLATE, 1));
-    for (let x = 96; x < 250; x += 8) on(x, 121, tn(PLATE, 1));
-    if (state === 'repair') {
-      // ribs where the plate is off, new primer, a chalked stripe
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
-          const t = HULL.indexOf(b.get(x, y));
-          if (t > 0) b.set(x, y, tn(HULL, x % 11 < 3 ? 5 : y % 13 < 2 ? 4 : Math.max(0, t - 2)));
-        }
-      for (let y = 100; y < 122; y++) for (let x = 118; x < 148; x++) on(x, y, tn(RUST, y < 103 ? 4 : 3)); // prettier-ignore
-      for (let i = 0; i < 12; i++) on(228 + i * 2, 118 - (i >> 1), tn(HAZARD, 2));
-      opened(b, 84, 62, 62, 34);
-      opened(b, 226, 96, 40, 26);
-      // the stands reach down past her cradle to the floor
-      const c = fitted(b);
-      const buf = new PixelBuffer(c.buf.w, c.buf.h + CRADLE);
-      buf.blit(c.buf, 0, 0);
-      stand(buf, 78, 44, buf.h, 30, 38);
-      stand(buf, 228, 72, buf.h, 24, 38);
-      torch(buf, 106, 62);
-      return { ...c, buf };
-    }
-    if (state === 'burnt') {
-      const holes = [[128, 104, 20], [226, 108, 15], [168, 78, 11], [92, 116, 13]] as const; // prettier-ignore
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
-          const c = b.get(x, y);
-          if (c === TRANSPARENT) continue;
-          let d = 9;
-          for (const [cx, cy, r] of holes)
-            d = Math.min(d, (Math.hypot(x - cx, (y - cy) * 1.2) + 5 * hash(x >> 2, y >> 2, n)) / r);
-          const t = PLATE.indexOf(c);
-          if (d < 1) b.set(x, y, x % 9 < 2 ? tn(HULL, 4) : y % 11 < 2 ? tn(HULL, 3) : tn(HULL, 0));
-          else if (d < 1.12) b.set(x, y, tn(PLATE, x + y > 210 ? 4 : 0));
-          else if (t > 0)
-            b.set(x, y, tn(PLATE, Math.max(0, t - (d < 2 || hash(x >> 3, y >> 2, 4) < 0.35 ? 2 : 1)))); // prettier-ignore
-          else if (ORANGE.includes(c)) b.set(x, y, tn(RUST, 2));
-          // the fin is gone
-          if (y < 62 + 9 * hash(x >> 2, n, 3) && x < 130) b.set(x, y, TRANSPARENT);
-        }
-    }
-    return fitted(b);
   });
 }
+/** One of the sixteen as they lay in their racks before the Fall. */
+export const rackedKindling = (n: number): Craft => parkedKindling(n, 'whole');
 
-/** One of the sixteen as they stood in their racks before the Fall: nose out, wings folded. */
-export function rackedKindling(n: number): Craft {
-  return once(`r.${n}`, () => {
-    const b = lifted(
-      renderPrims(kindling(true, false), { w: 180, h: 160, ox: 90, oy: 96, scale: 6.4, cam: NOSE, steps: 260 }), // prettier-ignore
-    );
-    panels(b, 17, 10, 3);
-    number(b, n, 90 - 8, 93, 2);
-    return fitted(b);
-  });
-}
-
-/** A Flint: two seats, one engine, a gun under each wing root. Built aboard, so no two panels match. */
+const FLINT = { w: 164, h: 62, x: 8, y: 6 };
+/**
+ * A Flint, the space fighter: a long needle of a nose, two seats one behind the other, wings swept back, an engine in each of
+ * the two booms that carry her fins. Built aboard, so no two have the same odd panel.
+ */
 export function parkedFlint(i = 0, repair = false): Craft {
+  const odd = i % 2;
   if (repair)
-    return once(`flint.${i % 2}.repair`, () =>
-      laidUp(parkedFlint(i), 8, (b, floor) => {
-        opened(b, 34, floor - 36, 26, 16);
-        stand(b, 78, floor - 44, floor, 20, 20);
-        torch(b, 62, floor - 26);
+    return once(`flint.${odd}.repair`, () =>
+      laidUp(parkedFlint(i), 10, 0, (b, floor) => {
+        opened(b, 44, floor - 27, 30, 11);
+        stand(b, 84, floor - 44, floor, 22, 20);
+        torch(b, 78, floor - 22);
       }),
     );
-  return once(`flint.${i % 2}`, () => {
-    const G = PLATE;
-    const b = renderPrims(
-      [
-        box([0, 0, 0], [9, 2.4, 2.1], G, 's.body', { round: 1.4, rim: true }),
-        box([11, 0, -0.4], [4.4, 1.7, 1.4], G, 's.nose', { round: 1.2, rot: rotY(0.12), rim: true }), // prettier-ignore
-        box([-2, 0, 1.2], [6, 3.2, 0.9], i % 2 ? RUST : G, 's.back', { round: 0.4, rim: true }),
-        ell([5.6, 0, 2.2], [3.6, 1.5, 1.6], SCREEN, 's.glass', { glow: 2 }),
-        ell([1.6, 0, 2.6], [2.4, 1.4, 1.5], SCREEN, 's.glass2', { glow: 1 }),
-        tube([-9.4, 0, 0.2], 2.1, 2, GUN, 's.eng'),
-        tube([-11.6, 0, 0.2], 2.4, 0.4, G, 's.hoop'),
-        ...[1, -1].flatMap((s) => [
-          box([-3, 5.6 * s, -0.4], [3.6, 4, 0.5], s > 0 ? ORANGE : G, `s.wing${s}`, { round: 0.2, rot: rotZ(0.4 * s), lo: 2, hi: 4 }), // prettier-ignore
-          box([-8.4, 2.4 * s, 3.4], [2, 0.4, 2.2], G, `s.fin${s}`, { round: 0.2, rot: rotY(-0.4), rim: true }), // prettier-ignore
-          tube([5, 2.8 * s, -1.5], 0.45, 3.6, GUN, `s.gun${s}`),
-        ]),
-        // its legs
-        box([8, 0, -3.4], [0.4, 0.4, 1.8], HULL, 's.leg'),
-        box([-5, 2, -3.4], [0.5, 0.4, 1.8], HULL, 's.legR'),
-        box([-5, -2, -3.4], [0.5, 0.4, 1.8], HULL, 's.legL'),
-      ],
-      { w: 150, h: 80, ox: 74, oy: 44, scale: 4.3, cam: SIDE, steps: 240 },
-    );
-    return fitted(lifted(b));
+  return once(`flint.${odd}`, () => {
+    const p = new Plater(FLINT.w, FLINT.h, FLINT.x, FLINT.y);
+    const h = new Wright(p, true, 1, 1);
+    // the far boom, its fin and wing
+    h.slab([[48, 17], [22, 3], [12, 3], [26, 17]], 2, 1, 0); // prettier-ignore
+    h.bell(2, 15, 4, 0, 6);
+    h.slab([[8, 11], [58, 11], [66, 15], [58, 20], [8, 20]], 2, 2, 0); // prettier-ignore
+    h.slab([[14, 12], [6, 1], [13, 1], [27, 12]], 2, 1, 0); // prettier-ignore
+    // her legs
+    for (const [x, y] of [
+      [30, 34],
+      [62, 34],
+      [116, 32],
+    ] as const) {
+      p.rect(x, y, 3, 14, tn(HULL, 4));
+      p.rect(x - 4, 46, 11, 3, tn(HULL, 2));
+    }
+    // the body, drawn out into the nose
+    h.slab([[42, 18], [62, 14], [100, 14], [122, 20], [152, 27], [152, 29], [118, 34], [44, 34]], 4, 2, 0); // prettier-ignore
+    h.slab([[42, 25], [112, 25], [152, 28], [118, 34], [44, 34]], 3, 1, 0); // prettier-ignore
+    p.seam(112, 18, 112, 33);
+    p.seam(136, 24, 136, 31);
+    p.rect(88, 28, 14, 3, G(1), Z.recess);
+    // two seats under glass
+    const glass = (x0: number, x1: number, top: number): void => {
+      h.slab([[x0, 15], [x0 + 5, top], [x1 - 7, top], [x1, 16]], 2, 1, 0); // prettier-ignore
+      p.fill([[x0 + 2, 15], [x0 + 6, top + 1], [x1 - 8, top + 1], [x1 - 2, 15]], (x, y) => p.put(x, y, tn(SCREEN, x + y < x0 + top + 13 ? 3 : 2))); // prettier-ignore
+    };
+    glass(64, 86, 7);
+    glass(84, 110, 9);
+    // the near wing, swept, over the boom
+    h.bell(-1, 29, 5, 0, 7);
+    h.slab([[4, 23], [60, 23], [74, 28], [60, 35], [4, 35]], 3, 2, 2); // prettier-ignore
+    h.slab([[4, 23], [60, 23], [70, 26], [4, 27]], odd ? 4 : 5, 1, 0); // prettier-ignore
+    p.vent(10, 29, 16, 5);
+    h.slab([[10, 24], [0, 5], [9, 5], [27, 24]], 4, 1, 2); // prettier-ignore
+    p.fill([[1, 6], [9, 6], [14, 11], [4, 11]], (x, y) => p.on(x, y, tn(ORANGE, y < 8 ? 4 : 3))); // prettier-ignore
+    h.slab([[92, 27], [66, 27], [18, 42], [18, 44], [38, 44]], 4, 1, 2); // prettier-ignore
+    p.fill([[38, 36], [54, 31], [48, 41], [36, 45], [16, 45], [18, 42]], (x, y) => p.on(x, y, tn(ORANGE, y < 40 ? 4 : 3))); // prettier-ignore
+    if (odd) h.slab([[34, 29], [52, 29], [52, 34], [34, 34]], 3, 1, 0); // prettier-ignore
+    if (odd) p.fill([[34, 29], [52, 29], [52, 34], [34, 34]], (x, y) => p.on(x, y, tn(RUST, 4))); // prettier-ignore
+    // a gun at each wing root
+    p.tube(80, 128, 35, 1);
+    p.rect(122, 33, 7, 4, G(2));
+    p.wear();
+    return fitted(rimmed(p.b));
   });
 }
 
-/** A Lantern: an unarmed lifter, a lit hold between two pairs of engines, its ramp to the rear. */
+/**
+ * A Lantern, the lifter: a stout hold with its side open and lit, the ramp let down under a high tail, a cab at the nose and four
+ * engines that swivel on their arms, set to lift.
+ */
 export function parkedLantern(repair = false): Craft {
   if (repair)
     return once('lantern.repair', () =>
-      laidUp(parkedLantern(), 4, (b, floor) => {
-        opened(b, 66, floor - 78, 52, 30);
-        opened(b, 160, floor - 62, 34, 26);
-        stand(b, 118, floor - 90, floor, 26, 28);
-        torch(b, 110, floor - 56);
+      laidUp(parkedLantern(), 6, 0, (b, floor) => {
+        opened(b, 172, floor - 74, 34, 22);
+        opened(b, 70, floor - 74, 28, 18);
+        stand(b, 128, floor - 92, floor, 28, 28);
+        torch(b, 168, floor - 58);
       }),
     );
   return once('lantern', () => {
-    const G = PLATE;
-    const b = renderPrims(
+    const p = new Plater(264, 104, 12, 8);
+    const h = new Wright(p, true, 1, 1);
+    const pod = (x: number, y: number, w: number, t: number, far = false): void => {
+      // an engine on end: the intake over it, its nozzle down
+      p.rect(x + 5, y + 27, w - 10, 6, G(1));
+      p.rect(x + 3, y + 25, w - 6, 3, G(far ? 2 : 4));
+      h.box(x, y, x + w, y + 26, t, [7, 7, 4, 4], 2, far ? 0 : 3);
+      if (!far) p.vent(x + 7, y + 4, w - 14, 8);
+      if (!far) p.rect(x + 4, y + 17, w - 8, 3, tn(ORANGE, 3));
+    };
+    pod(158, 4, 36, 2, true);
+    pod(92, 2, 30, 2, true);
+    // the far tail fin
+    h.slab([[18, 14], [6, -4], [15, -4], [36, 14]], 2, 1, 0); // prettier-ignore
+    // legs
+    for (const x of [82, 178, 214]) {
+      p.rect(x, 66, 5, 18, tn(HULL, 4));
+      p.rect(x - 5, 82, 15, 5, tn(HULL, 2));
+    }
+    // the ramp, and the light of the hold on it
+    h.slab([[64, 62], [72, 66], [24, 87], [12, 87]], 3, 1, 0); // prettier-ignore
+    for (let i = 0; i < 5; i++)
+      p.line(56 - i * 9, 68 + i * 4, 62 - i * 9, 69 + i * 4, tn(HAZARD, 1));
+    p.fill([[58, 46], [78, 32], [84, 68], [66, 66]], (x, y) => p.put(x, y, tn(LAMP, x > 72 ? 1 : 0))); // prettier-ignore
+    // the hold
+    h.slab([[74, 30], [88, 17], [186, 16], [204, 26], [208, 60], [196, 72], [80, 72]], 3, 3, 0); // prettier-ignore
+    h.slab([[74, 30], [88, 17], [186, 16], [204, 26], [204, 30], [74, 32]], 4, 2, 2); // prettier-ignore
+    h.seams(82, 32, 200, 70, 3, 30, 13);
+    // the high tail over the ramp
+    h.slab([[108, 18], [30, 8], [8, 12], [8, 20], [62, 38], [84, 40], [108, 32]], 4, 2, 3); // prettier-ignore
+    h.slab([[8, 15], [92, 30], [84, 40], [62, 38], [8, 20]], 3, 1, 0); // prettier-ignore
+    h.slab([[10, 13], [-6, -7], [7, -7], [34, 12]], 4, 2, 2); // prettier-ignore
+    p.fill(
       [
-        box([-2, 0, 0], [15, 5, 4.4], G, 'l.body', { round: 1.4, rim: true }),
-        box([-2, 5.1, 0.4], [9.5, 0.3, 2.6], LAMP, 'l.hold', { glow: 1, round: 0 }),
-        ...[-9, -4.4, 0.2, 4.8].map((x, i) =>
-          box([x, 5.5, 0.4], [0.5, 0.3, 2.9], G, `l.rib${i}`, { round: 0 }),
-        ),
-        box([15.4, 0, -0.6], [4, 4.4, 3.4], G, 'l.nose', { round: 1.8, rot: rotY(0.25), rim: true }), // prettier-ignore
-        box([14.8, 0, 2.6], [2.8, 3.8, 1], SCREEN, 'l.glass', { glow: 2, round: 0.4 }),
-        box([10.4, 0, 0], [0.8, 5.3, 4.6], ORANGE, 'l.band', { round: 0.3, lo: 2, hi: 3 }),
-        box([-15.5, 0, 5], [3.6, 0.6, 3.6], G, 'l.fin', { round: 0.3, rot: rotY(-0.4), rim: true }),
-        box([-18.6, 0, -2.6], [3.2, 4, 0.5], G, 'l.ramp', { round: 0.2, rot: rotY(-0.5) }),
-        ...[1, -1].flatMap((s) =>
-          [-11, 8].flatMap((x) => [
-            box([x, 7 * s, 3.2], [2.2, 2.4, 0.7], G, `l.arm${x}${s}`, { round: 0.2 }),
-            box([x, 9.6 * s, 2.6], [3.8, 2, 2.4], GUN, `l.pod${x}${s}`, { round: 1.2, rim: true }),
-            box([x, 9.6 * s, 0], [2.6, 1.4, 0.5], HULL, `l.jet${x}${s}`, { round: 0.2 }),
-          ]),
-        ),
-        ...[-12, 9].map((x) => box([x, 3, -5.6], [1, 0.8, 1.8], HULL, `l.leg${x}`)),
+        [-6, -7],
+        [7, -7],
+        [14, -2],
+        [-2, -2],
       ],
-      { w: 260, h: 120, ox: 128, oy: 64, scale: 5.1, cam: SIDE, steps: 240 },
+      (x, y) => p.on(x, y, tn(ORANGE, 3)),
     );
-    panels(lifted(b), 19, 9, 8);
-    return fitted(b);
+    h.slab([[34, 14], [12, 14], [-8, 21], [18, 21]], 5, 1, 2); // prettier-ignore
+    // the side door: benches and light within
+    p.rect(112, 36, 46, 30, OUTLINE);
+    p.rect(114, 38, 42, 26, tn(LAMP, 1));
+    p.rect(114, 38, 42, 5, tn(LAMP, 2));
+    p.rect(114, 58, 42, 6, tn(HULL, 2));
+    for (const x of [122, 134, 146]) p.rect(x, 38, 2, 26, tn(HULL, 3));
+    p.rect(114, 53, 42, 2, tn(RUST, 3));
+    p.rect(110, 66, 50, 3, tn(HAZARD, 1));
+    // the cab
+    h.slab([[196, 28], [218, 32], [238, 48], [246, 58], [240, 68], [226, 74], [196, 74]], 4, 3, 2); // prettier-ignore
+    h.slab([[196, 56], [245, 58], [240, 68], [226, 74], [196, 74]], 3, 2, 0); // prettier-ignore
+    p.fill([[208, 34], [217, 35], [234, 48], [234, 52], [208, 52]], (x, y) => p.put(x, y, tn(SCREEN, x + y < 258 ? 3 : 2))); // prettier-ignore
+    p.line(219, 35, 219, 52, G(2), 2);
+    p.rect(206, 52, 30, 2, G(2));
+    h.band([[199, 24], [205, 24], [205, 76], [199, 76]]); // prettier-ignore
+    p.tube(222, 252, 74, 1);
+    p.rect(218, 71, 10, 7, tn(GUN, 3));
+    // the near engines on their arms
+    h.box(88, 22, 122, 30, 2);
+    h.box(156, 22, 196, 30, 2);
+    pod(84, 16, 30, 4);
+    pod(156, 14, 38, 4);
+    stencil(p.b, 'L', 172 + p.ox, 45 + p.oy, tn(IVORY, 5), 2);
+    p.wear();
+    return fitted(rimmed(p.b));
   });
 }
 
@@ -397,7 +262,7 @@ export function parkedLantern(repair = false): Craft {
 export function parkedUnit(u: HangarUnit, repair = false): Craft {
   if (repair)
     return once(`u.${u}.repair`, () =>
-      laidUp(parkedUnit(u), 4, (b, floor) => {
+      laidUp(parkedUnit(u), 4, 0, (b, floor) => {
         stand(b, 4, floor - 40, floor, 18, 18);
         // what has come off it, on the deck
         b.rect(61, floor - 5, 16, 5, OUTLINE);

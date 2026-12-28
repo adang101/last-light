@@ -4,6 +4,7 @@
  * Dawnbreaker's charge along its coils. Her hull, her gun and what covers her forward half are the everyday ship's
  * (../ember/everyday.ts), painted and shown by the same code. DOM-free and deterministic.
  */
+import { FRIGATE } from '../ship/frigate';
 import { SHIP_COLUMNS, SHIP_DECKS } from '../../../data/colony/shipGrid';
 import { PixelBuffer } from '../buffer';
 import { breechFire, coilLamp, mouthFire } from '../ember/dawnbreaker';
@@ -100,7 +101,9 @@ const HER: Omit<EmberBattleLayout, 'work'> = {
   missiles: at(MOUNTS[0]![0], BACK - 20),
   dawnbreaker: at(MUZZLE, GUN.y),
   bells: BELLS.map((b) => ({ ...at(b.x, b.y), r: b.r })),
-  berths: WING_HANGARS.flatMap((q) => WING_BERTHS.map(([x, y]) => at(q.x + x, q.y + y - 66))),
+  berths: WING_HANGARS.flatMap((q) =>
+    WING_BERTHS.map(({ x, y }) => at(q.x + x, q.y + y - FRIGATE.ay + (FRIGATE.h >> 1))),
+  ),
   centre: at(BLOCK.w / 2, BLOCK.h / 2),
   bow: at(MUZZLE, GUN.y),
   push: at(120, 1392),

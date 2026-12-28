@@ -25,6 +25,8 @@ interface Part {
   kind: HullPart['kind'];
   /** Which wound, or which of the wing's boats. */
   i: number;
+  /** Its own number in the sheet. */
+  n: number;
   key: string;
   x: number;
   y: number;
@@ -135,13 +137,13 @@ export async function prepareHull(
   const take = async (p: HullPart): Promise<boolean> => {
     if (id !== latest.get(lane) || !live()) return false;
     const { step } = p;
-    const at = { kind: p.kind, i: p.i, x: p.x, y: p.y, w: p.w * step, h: p.h * step, step };
+    const at = { kind: p.kind, i: p.i, n: p.n, x: p.x, y: p.y, w: p.w * step, h: p.h * step, step };
     if (p.same !== undefined) {
-      const { key } = fresh.get(p.sheet)!.find((q) => q.kind === 'piece' && q.i === p.same)!;
+      const { key } = fresh.get(p.sheet)!.find((q) => q.n === p.same)!;
       fresh.get(p.sheet)?.push({ ...at, key });
       return true;
     }
-    const k = `colony.hull.${id}.${p.sheet}.${p.kind}.${p.i}`;
+    const k = `colony.hull.${id}.${p.sheet}.${p.n}`;
     const c = document.createElement('canvas');
     c.width = p.w;
     c.height = p.h;
