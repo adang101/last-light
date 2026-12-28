@@ -170,15 +170,15 @@ function turnDecals(ds: readonly Decal[], r: M3): Decal[] {
 // --- the war table ------------------------------------------------------------------------------------------------
 const M = AF.model;
 
-/** The badge: the frigate with her back broken, the two prows fallen away from the stern (9 x 7). */
+/** The badge: the frigate with her back broken, the two prows fallen away from the stern (17 x 7). */
 const BROKEN = [
-  '..a......',
-  '.aaa.....',
-  'aaaaa#aaa',
-  'aaaaa#...',
-  'aaaa#aaa.',
-  '.aaa#....',
-  '.....aaaa',
+  '...aa............',
+  '.aaaaaa..........',
+  'aaaaaaa..aa......',
+  'a##aaa..aaaaaaaa.',
+  'aaaaaaa..aa......',
+  '.aaaaa..aaa......',
+  '........aaaaaaaaa',
 ];
 
 /**
@@ -210,8 +210,8 @@ export function kindlingWreckMarker(n: number, pulse = 0): PixelBuffer {
   BROKEN.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
       const ch = row[i];
-      if (ch === 'a') b.set(M.ax - 4 + i, top + j, tn(AMBER, 2));
-      else if (ch === '#') b.set(M.ax - 4 + i, top + j, tn(AMBER, 0));
+      if (ch === 'a') b.set(M.ax - 8 + i, top + j, tn(AMBER, 2));
+      else if (ch === '#') b.set(M.ax - 8 + i, top + j, tn(AMBER, 0));
     }
   });
   // the number plate under it

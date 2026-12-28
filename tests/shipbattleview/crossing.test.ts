@@ -11,7 +11,17 @@ import {
 import { emberBattleLayout } from '../../src/game/pixel/shipbattle/emberHull';
 import { ENEMY_ART_IDS, enemyDesign } from '../../src/game/pixel/shipbattle';
 import { enemyPlace } from '../../src/game/shipbattle/enemyNames';
-import { ATTACK_BEAT, WING, wingPlace, wingRun } from '../../src/game/pixel/shipbattle/wing';
+import {
+  ATTACK_BEAT,
+  FALL_MS,
+  OUT_MS,
+  WING,
+  launchDelay,
+  slideOut,
+  wingFall,
+  wingPlace,
+  wingRun,
+} from '../../src/game/pixel/shipbattle/wing';
 
 const sizes = [[1440, 900], [1280, 720], [1920, 1080], [390, 844], [360, 740], [844, 390]] as const; // prettier-ignore
 const hull = emberBattleLayout();
@@ -117,6 +127,42 @@ describe('a run of the Kindlings', () => {
       expect(wingPlace(i, 'attack', ATTACK_BEAT, f)).toEqual(
         wingPlace(i, 'screen', ATTACK_BEAT, f),
       );
+    }
+  });
+});
+
+describe('the few that are seen from the rooms, and the two after the Fall', () => {
+  const few = { berths: [{ x: Infinity, y: 0 }], n: 3, long: 270, high: 60, x0: 14, x1: 820, y0: 60, y1: 260, left: 0, right: 1440, foot: 800, few: true }; // prettier-ignore
+  it('keeps each clear of the next, and lets the one that burns sink out of sight astern', () => {
+    for (let ms = 0; ms < 12_000; ms += 100) {
+      const at = [0, 1, 2].map((i) => wingPlace(i, 'screen', ms, few));
+      for (const [a, b] of [
+        [0, 1],
+        [1, 2],
+        [0, 2],
+      ] as const)
+        // prettier-ignore
+        expect(Math.abs(at[a]!.y - at[b]!.y), `${a} ${b} at ${ms}`).toBeGreaterThan(few.high);
+    }
+    const from = { x: 900, y: 160 };
+    const last = wingFall(from, FALL_MS - 1, few);
+    expect(last.x + few.long / 2).toBeLessThan(few.left);
+    expect(last.y).toBeGreaterThan(from.y);
+    expect(wingFall(from, FALL_MS, few).shown).toBe(false);
+  });
+  it('never has a Kindling in her Hangar and behind the hull at once', () => {
+    const f = { ...few, few: false, n: 2, berths: [{ x: 500, y: 600 }, { x: 500, y: 700, low: true }] }; // prettier-ignore
+    for (const i of [0, 1]) {
+      let gone = 0;
+      for (let ms = 0; ms < 6000; ms += 20) {
+        const k = slideOut(i, ms);
+        expect(k).toBeGreaterThanOrEqual(gone);
+        gone = k;
+        const behind = wingPlace(i, 'launch', Math.max(0, ms - OUT_MS), f).shown;
+        expect(k < 1 && behind, `${i} at ${ms}`).toBe(false);
+      }
+      expect(gone).toBe(1);
+      expect(slideOut(i, launchDelay(i) - 300)).toBe(0);
     }
   });
 });
