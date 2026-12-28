@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { mute } from '../access/model';
 import { FX, SHOT_ART, shipbattleKeys, shotArt, type FxName } from '../pixel/shipbattle';
-import { WING, wingPlace, type WingField } from '../pixel/shipbattle/wing';
+import { LAUNCH_MS, WING, launchDelay, wingPlace, type WingField } from '../pixel/shipbattle/wing';
 import { loopFrame, reducedMotion } from '../motion';
 import { DPR } from '../ui/display';
 import { FONT_DISPLAY, fontPx } from '../ui/theme';
@@ -329,9 +329,10 @@ export class Effects {
         img.setVisible(false);
         continue;
       }
-      const launching = sinceLaunch < 3200;
-      // four at a time take a run at her
-      const beat = (sinceLaunch + (i % 4) * 2300) % 9200;
+      // once all are out, four at a time take a run at her, one after another
+      const out = sinceLaunch - launchDelay(WING - 1) - LAUNCH_MS;
+      const launching = out < 0;
+      const beat = (out + (1 + (i % 4)) * 2800) % 11200;
       const phase = launching ? 'launch' : beat < 2800 ? 'attack' : 'screen';
       const at = wingPlace(i, phase, phase === 'attack' ? beat : sinceLaunch, field, sinceLaunch - (phase === 'attack' ? beat : 0), still); // prettier-ignore
       const key = shipbattleKeys.kindling(i, at.pose, at.facing);

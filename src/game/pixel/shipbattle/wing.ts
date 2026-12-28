@@ -180,7 +180,7 @@ export interface WingField {
 }
 export const LAUNCH_MS = 1550;
 /** The first of each hangar, one hangar after another, then the second of each. */
-export const launchDelay = (i: number): number => (i % 4) * 440 + (i >> 2) * 110;
+export const launchDelay = (i: number): number => 450 + (i % 4) * 440 + (i >> 2) * 110;
 export const SCREEN_LOOP_MS = 5200;
 export const ATTACK_MS = 2600;
 export const FALL_MS = 1800;

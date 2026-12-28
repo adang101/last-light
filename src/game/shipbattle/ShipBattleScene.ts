@@ -63,6 +63,7 @@ import {
   battleWorld,
   between,
   enemyArea,
+  hangarsView,
   roomsView,
   roomsZoom,
   wholeView,
@@ -70,7 +71,7 @@ import {
 } from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
-import { WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
+import { LAUNCH_MS, WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
 import { dropScars, prepareHull } from '../colony/HullView';
 import { EmberView } from './emberView';
 import { EnemyView } from './enemyView';
@@ -548,9 +549,22 @@ export class ShipBattleScene extends Phaser.Scene {
   private watchDawn(): void {
     const at = this.muzzle('dawnbreaker');
     const vp = this.lay.view;
-    if (reducedMotion() || this.glide || this.shipInput.holding || at.x < vp.x + vp.w - 8) return;
-    this.back = { view: this.cam.view, after: 1900 };
-    this.glide = { from: this.cam.view, to: this.clamped(wholeView(this.geo.hull, vp)), t: 0, wait: 0, ms: 420 }; // prettier-ignore
+    if (at.x < vp.x + vp.w - 8) return;
+    this.watch(wholeView(this.geo.hull, vp), 1900);
+  }
+  /** The wing flies: if its hangars are off the view, it goes to them until the last boat is out. */
+  private watchWing(): void {
+    const { hull } = this.geo;
+    const vp = this.lay.view;
+    const last = hull.berths.reduce((a, b) => (b.x > a.x ? b : a));
+    if (this.project(last.x, last.y).x < vp.x + vp.w - 40) return;
+    this.watch(hangarsView(hull, this.lay), launchDelay(WING - 1) + LAUNCH_MS - 300);
+  }
+  /** The view goes to something for a while and comes back, unless a hand is on it. */
+  private watch(to: View, after: number): void {
+    if (reducedMotion() || this.glide || this.shipInput.holding) return;
+    this.back = { view: this.cam.view, after };
+    this.glide = { from: this.cam.view, to: this.clamped(to), t: 0, wait: 0, ms: 420 };
   }
 
   private applyCamera(): void {
@@ -782,7 +796,7 @@ export class ShipBattleScene extends Phaser.Scene {
       // in the open space over the Ember, under their weapon boxes: no run crosses anything
       const top = this.lay.ember.y;
       const hull = this.project(0, this.geo.hull.inner.y - 46).y;
-      const cy = Math.max(top + 16, Math.min(hull - 14, top + 60));
+      const cy = Math.max(top + 6, Math.min(hull - 14, top + 60));
       const cx = this.lay.ember.x + this.lay.ember.w / 2;
       const rx = Math.min(150, this.lay.ember.w * 0.36);
       field = { berths, right, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
@@ -1655,8 +1669,10 @@ export class ShipBattleScene extends Phaser.Scene {
           t(e.open ? 'shipbattle.ui.vent_on' : 'shipbattle.ui.vent_off', { room }),
           false,
         );
-      } else if (e.type === 'wing_launched') cue('wing.launch');
-      else if (e.type === 'craft_lost') {
+      } else if (e.type === 'wing_launched') {
+        cue('wing.launch');
+        if (this.half) this.watchWing();
+      } else if (e.type === 'craft_lost') {
         cue('wing.lost');
         this.hud.toast(t('shipbattle.ui.craft_lost', { craft: e.craft }));
       } else if (e.type === 'lance_warning') {
