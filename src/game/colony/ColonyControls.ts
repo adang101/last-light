@@ -151,8 +151,11 @@ export class ActionCluster {
     return id === 'collectAll' ? this.collectEnabled : this.digEnabled;
   }
 
-  /** Place the buttons in the viewport's bottom corner (`right` on phones, left in the wide layout). */
-  layout(vp: Rect, right: boolean): void {
+  /**
+   * Place the buttons in the viewport's bottom corner (`right` on phones, left in the wide layout). `under` is the foot
+   * of the banners over the viewport, which the buttons must not cover.
+   */
+  layout(vp: Rect, right: boolean, under = vp.y): void {
     if (!this.shown) return;
     // large text: a button wider than the screen wraps, and two that cannot share a row stand one over the other
     const widest = vp.w - EDGE * 2;
@@ -173,6 +176,9 @@ export class ActionCluster {
     this.layoutThree(vp, right, third);
     if (!extra) return;
     const y = this.rect.y - GAP - extra.height;
+    // no room under the banners (large text on a short screen): the section waits for them to go
+    extra.setVisible(y >= under);
+    if (y < under) return;
     const x = right ? vp.x + vp.w - EDGE - extra.width : vp.x + EDGE;
     extra.setPosition(x + extra.width / 2, y + extra.height / 2);
     const left = Math.min(this.rect.x, x);
