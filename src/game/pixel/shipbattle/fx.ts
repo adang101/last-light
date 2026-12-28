@@ -277,7 +277,8 @@ function dawnBeam(b: PixelBuffer, f: number): void {
   for (let x = 0; x < b.w; x++) {
     // everything repeats over the tile, so the beam has no joints
     const p = (x / b.w) * Math.PI * 2;
-    const skin = half + 1.6 * Math.sin(p * 2 + f * 2) + 1.1 * Math.sin(p * 5 - f * 3);
+    // however thin, it is never broken
+    const skin = Math.max(1.5, half + 1.6 * Math.sin(p * 2 + f * 2) + 1.1 * Math.sin(p * 5 - f * 3)); // prettier-ignore
     for (let y = 0; y < b.h; y++) {
       const d = Math.abs(y - cy);
       if (d <= skin) {

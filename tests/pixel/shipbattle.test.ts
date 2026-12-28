@@ -186,6 +186,17 @@ describe('K3 the ship battle art', () => {
     }
   });
 
+  it("never breaks the Dawnbreaker's beam: light in every column of every frame, up to its joints", () => {
+    const d = FX['dawn.beam'];
+    for (let f = 0; f < d.frames; f++) {
+      const b = new PixelBuffer(d.w, d.h);
+      d.paint(b, f);
+      for (let x = 0; x < d.w; x++) {
+        expect(b.get(x, d.h / 2 - 1), `frame ${f}, column ${x}`).not.toBe(TRANSPARENT);
+        expect(b.get(x, d.h / 2), `frame ${f}, column ${x}`).not.toBe(TRANSPARENT);
+      }
+    }
+  });
   it('has a picture for every weapon it names, in flight and landing', () => {
     for (const [w, a] of Object.entries(SHOT_ART)) {
       expect((a.fly !== undefined) !== (a.beam !== undefined), w).toBe(true);
@@ -206,7 +217,7 @@ describe('K3 the ship battle art', () => {
   it('flies the wing without a jump between its phases', () => {
     // on the screen of a desktop, as the rooms are worked
     const berths = emberBattleLayout().berths.map((p) => ({ x: p.x * 0.46, y: p.y * 0.46 }));
-    const f = { berths, cx: 1150, cy: 400, rx: 150, ry: 70, enemy: { x: 1300, y: 200 } };
+    const f = { berths, cx: 1150, cy: 400, rx: 150, ry: 70, right: 1440, lane: 300 };
     const launch = LAUNCH_MS + launchDelay(WING - 1);
     const step = 16;
     for (let i = 0; i < WING; i++) {
@@ -233,7 +244,7 @@ describe('K3 the ship battle art', () => {
 
   it('brings the wing into sight over her bow when the hangars lie past the edge of a phone', () => {
     const berths = Array.from({ length: WING }, (_, i) => ({ x: 520 + i * 15, y: 300 }));
-    const f = { berths, right: 390, floor: 210, cx: 195, cy: 170, rx: 140, ry: 12, enemy: { x: 350, y: 170 } }; // prettier-ignore
+    const f = { berths, right: 390, floor: 210, cx: 195, cy: 170, rx: 140, ry: 12 }; // prettier-ignore
     for (let i = 0; i < WING; i++) {
       let seen = 0;
       for (let ms = 0; ms < LAUNCH_MS + launchDelay(WING - 1); ms += 16) {

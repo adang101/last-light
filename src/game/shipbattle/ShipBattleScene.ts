@@ -1,8 +1,9 @@
 /**
  * The battle screen (M4k part 2). The rules live in shared/shipbattle and are driven through `BattleSession`; this
  * scene draws `shipBattleView`, turns hands and keys into orders, and hands `{seed, log, result}` to its caller.
- * Three cameras keep the parts apart: space, the Ember (panned and zoomed by the ship's own hand code),
- * and on top what crosses between them and the controls.
+ * Four cameras keep the parts apart: space, the Ember (panned and zoomed by the ship's own hand code), the window
+ * her sensors show the enemy in, and on top the shots on the Ember's side and the controls. A shot is seen in both
+ * pictures, one after the other (./crossing.ts).
  */
 import Phaser from 'phaser';
 import { t } from '../../i18n';
@@ -66,11 +67,14 @@ import {
   hangarsView,
   roomsView,
   roomsZoom,
+  shotView,
   wholeView,
   wholeZoom,
 } from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
+import { dawnAt, legAt, legs, skyFoot, type Leg, type Side, type Sight } from './crossing';
+import { cameraOf, sensorWindow } from './sensorWindow';
 import { LAUNCH_MS, WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
 import { dropScars, prepareHull } from '../colony/HullView';
 import { EmberView } from './emberView';
@@ -124,12 +128,15 @@ export class ShipBattleScene extends Phaser.Scene {
   private ember!: EmberView;
   private enemy!: EnemyView;
   private fx!: Effects;
+  /** What is seen in the enemy's window. */
+  private far!: Effects;
+  private farCam!: Phaser.Cameras.Scene2D.Camera;
   private hud!: Hud;
   private emberCam!: Phaser.Cameras.Scene2D.Camera;
   private cam!: Camera;
   private steps: number[] = [];
   /** The camera on its way by itself: over the whole ship as a battle opens, and out for the Dawnbreaker. */
-  private glide: { from: View; to: View; t: number; wait: number; ms: number } | null = null;
+  private glide: { from: View; to: View; t: number; wait: number; ms: number; stay?: number } | null = null; // prettier-ignore
   /** Where to go back to when the Dawnbreaker's shot is over, and in how long. */
   private back: { view: View; after: number } | null = null;
   private shipInput!: ShipInput;
@@ -173,7 +180,7 @@ export class ShipBattleScene extends Phaser.Scene {
   private aimedFor: ShipBattleView | null = null;
   private aimed: number[][] = [];
   private closeMenu: (() => void) | null = null;
-  private readonly shotInfo = new Map<number, { weapon: string; kind: ShotDraw['kind']; side: ShotDraw['side']; target: string; at: Point }>(); // prettier-ignore
+  private readonly shotInfo = new Map<number, { weapon: string; kind: ShotDraw['kind']; side: Side; target: string; at: Point }>(); // prettier-ignore
   /** Milliseconds, smoothed and worst, for checks. */
   readonly stats = { frames: 0, rules: 0, draw: 0, total: 0, render: 0, worst: 0 };
   private renderStart = 0;
@@ -300,10 +307,12 @@ export class ShipBattleScene extends Phaser.Scene {
     const vp = this.lay.view;
     this.zoneObj = this.add.zone(vp.x, vp.y, vp.w, vp.h).setOrigin(0, 0).setInteractive();
     back.add(mute(this.zoneObj));
+    const seen = enemyArea(this.geo.hull, this.lay, this.roomsView());
+    const { sky, frame } = sensorWindow(this, seen);
     this.enemy = new EnemyView(
       this,
       this.view,
-      enemyArea(this.geo.hull, this.lay, this.roomsView()),
+      seen,
       (i) => this.tapEnemy(i),
       (i) => this.hoverEnemy(i),
     );
@@ -327,6 +336,9 @@ export class ShipBattleScene extends Phaser.Scene {
     this.ember.overlay(this.carried);
     this.top = this.add.container(0, 0);
     this.fx = new Effects(this);
+    this.far = new Effects(this);
+    const ahead = [sky, this.enemy.layer, this.far.layer, frame];
+    for (const o of ahead) this.children.bringToTop(o);
     this.aim = this.add.graphics();
     this.rift = this.add.image(0, 0, '__DEFAULT').setVisible(false);
     this.top.add([this.rift, this.fx.layer, this.aim]);
@@ -352,16 +364,17 @@ export class ShipBattleScene extends Phaser.Scene {
     const main = this.cameras.main;
     this.emberCam = this.cameras.add(vp.x * DPR, vp.y * DPR, vp.w * DPR, vp.h * DPR);
     this.emberCam.setOrigin(0, 0);
+    const farCam = (this.farCam = cameraOf(this, seen));
     const topCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     topCam.setOrigin(0, 0).setZoom(DPR);
-    // the enemy is the nearer ship: what she hides of the Ember is plate, and her rooms can always be aimed at
-    main.ignore([this.enemy.layer, this.ember.layer, this.top]);
-    this.emberCam.ignore([back, this.enemy.layer, this.top]);
-    topCam.ignore([back, this.ember.layer]);
+    main.ignore([...ahead, this.ember.layer, this.top]);
+    this.emberCam.ignore([...ahead, back, this.top]);
+    farCam.ignore([back, this.ember.layer, this.top]);
+    topCam.ignore([...ahead, back, this.ember.layer]);
     // cards made later (the hover, the keys) belong to the top camera alone
     this.events.on('addedtoscene', this.onAdded, this);
     // and so do those already standing loose (the hover card)
-    const parts: Phaser.GameObjects.GameObject[] = [back, this.enemy.layer, this.ember.layer, this.top]; // prettier-ignore
+    const parts: Phaser.GameObjects.GameObject[] = [...ahead, back, this.ember.layer, this.top];
     for (const o of this.children.list) if (!parts.includes(o)) this.onAdded(o);
 
     this.setupCameraSteps();
@@ -444,6 +457,7 @@ export class ShipBattleScene extends Phaser.Scene {
     // anything put straight on the scene after the screen was built is a card over it
     this.cameras.main.ignore(o);
     this.emberCam.ignore(o);
+    this.farCam.ignore(o);
   }
 
   /** Labels made after the screen was built belong to the camera of the layer they went into. */
@@ -533,7 +547,10 @@ export class ShipBattleScene extends Phaser.Scene {
       if (g.wait > 0) g.wait -= dt;
       else g.t += dt / g.ms;
       this.cam.view = between(g.from, g.to, Math.min(1, g.t));
-      if (g.t >= 1) this.endGlide();
+      // held there for a while: until a hand takes the view
+      if (g.t >= 1 && (g.stay ?? 0) > 0 && !this.shipInput.holding && this.held.size === 0)
+        g.stay = (g.stay ?? 0) - dt;
+      else if (g.t >= 1) this.endGlide();
     } else if (this.back) {
       // a hand on the view keeps it
       if (this.shipInput.holding || this.cam.zoom || this.cam.goal || this.held.size > 0)
@@ -545,12 +562,14 @@ export class ShipBattleScene extends Phaser.Scene {
     }
   }
 
-  /** The Dawnbreaker speaks from her prow: if that is off the view, it opens to the whole ship for the shot. */
+  /** The Dawnbreaker fires along her: the view opens to all of her and the sky ahead of the muzzle for the shot. */
   private watchDawn(): void {
     const at = this.muzzle('dawnbreaker');
     const vp = this.lay.view;
-    if (at.x < vp.x + vp.w - 8) return;
-    this.watch(wholeView(this.geo.hull, vp), 1900);
+    if (at.x > vp.x && at.x < vp.x + vp.w * 0.9) return;
+    if (reducedMotion() || this.glide || this.shipInput.holding) return;
+    this.back = { view: this.cam.view, after: 0 };
+    this.glide = { from: this.cam.view, to: shotView(this.geo.hull, this.lay), t: 0, wait: 0, ms: 420, stay: 1900 }; // prettier-ignore
   }
   /** The wing flies: if its hangars are off the view, it goes to them until the last boat is out. */
   private watchWing(): void {
@@ -742,38 +761,67 @@ export class ShipBattleScene extends Phaser.Scene {
     return this.project(m.x, m.y);
   }
 
-  private shotScale(side: 'ember' | 'enemy', p: number): number {
-    const a = Math.max(0.7, this.cam.view.zoom);
-    const b = Math.max(0.7, this.enemy.scale);
-    return side === 'ember' ? a + (b - a) * p : b + (a - b) * p;
+  /** The Dawnbreaker's fire on the Ember's side is as thick as its muzzle, however far off she is seen. */
+  private get dawnScale(): number {
+    return Math.max(0.35, Math.min(1.5, (this.glide?.to ?? this.cam.view).zoom * 3.9));
   }
 
-  /** Where a shot starts and where it is bound, on the screen as it stands. */
-  private path(x: ShipBattleView['shots'][number]): { from: Point; to: Point } {
-    if (x.side === 'ember') return { from: this.muzzle(x.weapon), to: this.enemy.roomCentre(Number(x.target)) }; // prettier-ignore
+  /** Whether a point on the Ember's side can be seen: on phones her view ends under the enemy's window. */
+  private inView(p: Point): boolean {
+    const { x, y, w, h } = this.lay.view;
+    return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+  }
+
+  private get sight(): Sight {
+    return { view: this.lay.view, window: this.enemy.area };
+  }
+
+  /** A shot's way out of one picture and into the other, on the screen as it stands. */
+  private path(x: ShipBattleView['shots'][number]): { ship: Leg; window: Leg } {
+    if (x.side === 'ember')
+      return legs('ember', x.kind, this.muzzle(x.weapon), this.enemy.roomCentre(Number(x.target)), this.sight); // prettier-ignore
     const def = this.view.enemy.weapons.find((w) => w.id === x.weapon);
     const i = this.view.enemy.weapons.findIndex((w) => w.id === x.weapon);
     const from = this.enemy.muzzle(def?.from ?? 'bays', Math.max(0, i));
     const r = this.ember.roomRect(x.target);
-    let to = r ? this.project(r.x + r.w / 2, r.y + 70) : from;
+    const way = legs('enemy', x.kind, from, r ? this.project(r.x + r.w / 2, r.y + 70) : from, this.sight); // prettier-ignore
     // a shell the Flak will catch is seen to stop short
-    if (x.kind === 'deck' && this.view.ember.flak.layers > 0)
-      to = { x: from.x + (to.x - from.x) * 0.82, y: from.y + (to.y - from.y) * 0.82 };
-    return { from, to };
+    if (x.kind === 'deck' && this.view.ember.flak.layers > 0) {
+      const { from: a, to: b } = way.ship;
+      way.ship.to = { x: a.x + (b.x - a.x) * 0.82, y: a.y + (b.y - a.y) * 0.82 };
+    }
+    return way;
   }
 
   private drawShots(adt: number): void {
     const { w, h } = viewSize(this);
     const frac = this.session.paused ? 0 : this.session.frac;
-    const list: ShotDraw[] = [];
+    const near: ShotDraw[] = [];
+    const far: ShotDraw[] = [];
+    const big = { ship: Math.max(0.7, this.cam.view.zoom), window: Math.max(0.7, this.enemy.scale) }; // prettier-ignore
     for (const x of this.view.shots) {
       const p = Math.min(1, x.progress + frac / Math.max(1, x.flight));
-      const { from, to } = this.path(x);
+      const way = this.path(x);
       const info = this.shotInfo.get(x.id);
-      if (info) info.at = to;
-      list.push({ id: x.id, weapon: x.weapon, kind: x.kind, side: x.side, from, to, p, scale: this.shotScale(x.side, p) }); // prettier-ignore
+      if (info) info.at = (x.side === 'ember' ? way.window : way.ship).to;
+      const { weapon, kind } = x;
+      // what is past the edge of the Ember's view is not seen on her side
+      const shows = this.inView(way.ship.from) && this.inView(way.ship.to);
+      if (kind === 'dawnbreaker') {
+        const at = dawnAt(p);
+        if (shows)
+          near.push({ ...way.ship, weapon, kind, p, k: at.ship, rise: 0, scale: this.dawnScale });
+        if (at.window > 0) far.push({ ...way.window, weapon, kind, p, k: at.window, rise: 0, scale: big.window }); // prettier-ignore
+        continue;
+      }
+      const at = legAt(x.side, p);
+      if (at.in === 'ship' && !shows) continue;
+      // missiles and pods swing up a little on the Ember's side; shells go straight
+      const rise = kind === 'deck' || at.in === 'window' ? 0 : 34;
+      (at.in === 'ship' ? near : far).push({ ...way[at.in], weapon, kind, p, k: at.k, rise, scale: big[at.in] }); // prettier-ignore
     }
-    this.fx.draw(adt, this.anim, list, w, h);
+    this.fx.draw(adt, this.anim, near, w, h);
+    this.far.draw(adt, this.anim, far, 0, 0);
     this.drawWing();
   }
 
@@ -781,7 +829,7 @@ export class ShipBattleScene extends Phaser.Scene {
     const { wing } = this.view.ember;
     const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
     const berths = this.geo.hull.berths.map((d) => this.project(d.x, d.y));
-    const e = this.lay.enemy;
+    const e = this.enemy.area;
     // out of her hangars and over her back: nobody flies across the rooms. A phone at the rooms does not show the hangars,
     // which lie ahead of them: there the wing comes into sight over the bow
     const g = this.geo.hull.inner;
@@ -789,9 +837,9 @@ export class ShipBattleScene extends Phaser.Scene {
     const floor = this.project(g.x, g.y).y - 14;
     let field: WingField;
     if (this.lay.kind === 'desktop') {
-      const c = this.enemy.centre();
-      // the run goes under their rooms, not over them
-      field = { berths, right, floor, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
+      // beside the window, and in and out under it
+      const lane = Math.min(floor, skyFoot(this.sight) + 26);
+      field = { berths, right, floor, lane, cx: e.x - 215, cy: e.y + e.h * 0.44, rx: 180, ry: 70 };
     } else {
       // in the open space over the Ember, under their weapon boxes: no run crosses anything
       const top = this.lay.ember.y;
@@ -799,11 +847,15 @@ export class ShipBattleScene extends Phaser.Scene {
       const cy = Math.max(top + 6, Math.min(hull - 14, top + 60));
       const cx = this.lay.ember.x + this.lay.ember.w / 2;
       const rx = Math.min(150, this.lay.ember.w * 0.36);
-      field = { berths, right, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
+      field = { berths, right, floor, cx, cy, rx, ry: 12 };
     }
     // sixteen before the Fall; of all the Kindlings two came through it
     const craft = Math.min(wing.craft, this.half ? WING : 2);
-    this.fx.wing(wing.launched ? craft : 0, since, field, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
+    const out = wing.launched ? craft : 0;
+    const size = this.lay.kind === 'desktop' ? 0.75 : 0.4;
+    this.fx.wing(out, since, field, size);
+    // the run goes under their rooms, not over them
+    this.far.runs(out, since, { left: e.x, x: this.enemy.centre().x, y: e.y + e.h - 16 }, size);
     if (!this.half) return;
     const flown = (i: number): boolean =>
       wing.launched ? reducedMotion() || since >= launchDelay(i) : this.session.setup.wing > 0 && i >= wing.aboard; // prettier-ignore
@@ -847,13 +899,22 @@ export class ShipBattleScene extends Phaser.Scene {
     w.forEach((weapon) => {
       const picked = weapon.id === this.selWeapon;
       if (!picked && (weapon.target === null || !this.session.paused)) return;
-      const from = this.muzzle(weapon.id);
+      const muzzle = this.muzzle(weapon.id);
       const room = picked && hover !== null ? hover : weapon.target;
       let to: Point | null = room !== null ? this.enemy.roomCentre(room) : null;
-      if (picked && hover === null) to = this.pointerAt ?? to;
+      const { area } = this.enemy;
+      const at = this.pointerAt;
+      if (picked && hover === null && at && at.x > area.x && at.x < area.x + area.w && at.y > area.y && at.y < area.y + area.h) to = at; // prettier-ignore
+      const shift = picked && !reducedMotion() ? (performance.now() / 30) % 16 : 0;
+      const kind = weapon.kind === 'missile' ? 'missile' : 'deck';
+      const way = legs('ember', kind, muzzle, to ?? muzzle, this.sight);
       g.lineStyle(picked ? 3 : 1.5, COLORS.amber, picked ? 1 : 0.55);
-      if (to) dashed(g, from, to, picked && !reducedMotion() ? (performance.now() / 30) % 16 : 0);
-      g.lineStyle(2, COLORS.amber, 1).strokeCircle(from.x, from.y, picked ? 8 : 4);
+      // as the shot goes: out ahead of her, and into the window from the left
+      if (to) dashed(g, way.window.from, way.window.to, shift);
+      if (this.inView(muzzle)) {
+        dashed(g, way.ship.from, way.ship.to, shift);
+        g.lineStyle(2, COLORS.amber, 1).strokeCircle(muzzle.x, muzzle.y, picked ? 8 : 4);
+      }
       if (picked && to) g.lineStyle(2, 0xffffff, 1).strokeCircle(to.x, to.y, 12);
     });
   }
@@ -1564,7 +1625,7 @@ export class ShipBattleScene extends Phaser.Scene {
     if (events.length > 0) this.events.emit(BATTLE_EVENTS, events, this.view);
     for (const x of this.view.shots) {
       if (!this.shotInfo.has(x.id))
-        this.shotInfo.set(x.id, { weapon: x.weapon, kind: x.kind, side: x.side, target: x.target, at: this.path(x).to }); // prettier-ignore
+        this.shotInfo.set(x.id, { weapon: x.weapon, kind: x.kind, side: x.side, target: x.target, at: this.path(x)[x.side === 'ember' ? 'window' : 'ship'].to }); // prettier-ignore
     }
     const still = reducedMotion();
     const big = Math.max(1, this.cam.view.zoom);
@@ -1580,18 +1641,19 @@ export class ShipBattleScene extends Phaser.Scene {
           cue(e.kind === 'dawnbreaker' ? 'fire.dawnbreaker' : e.kind === 'missile' ? 'fire.missile' : 'fire.deck'); // prettier-ignore
           const at = this.muzzle(weapon);
           if (e.kind === 'dawnbreaker') {
-            this.fx.burst('dawn.muzzle', at, big * 1.4, 0, 600);
+            this.fx.burst('dawn.muzzle', () => this.muzzle(weapon), this.dawnScale * 1.7, 0, 600);
             this.hud.toast(t('shipbattle.ui.dawn_fired'), false);
-          } else this.fx.burst('shell.flash', at, big, -0.4);
+          } else if (this.inView(at)) this.fx.burst('shell.flash', at, big, -0.4);
         }
       } else if (e.type === 'shot_stopped') {
         const info = this.shotInfo.get(e.shot);
         const at = info?.at ?? { x: 0, y: 0 };
         const stop = `stop.${e.by}` as Cue;
         cue(stop);
-        if (e.by === 'flak') this.fx.burst('flak.catch', at, big);
+        const fx = info?.side === 'ember' ? this.far : this.fx;
+        if (e.by === 'flak') fx.burst('flak.catch', at, big);
         else if (e.by === 'screen') this.enemy.flare(at.y);
-        else if (e.by === 'point_defense') this.fx.burst('pd.kill', at, big);
+        else if (e.by === 'point_defense') fx.burst('pd.kill', at, big);
         this.fx.word(t(`shipbattle.ui.stopped.${e.by}`), at, '#bfe4ff');
         this.shotInfo.delete(e.shot);
       } else if (e.type === 'shot_hit') {
@@ -1617,16 +1679,25 @@ export class ShipBattleScene extends Phaser.Scene {
           const s = Math.max(0.6, this.enemy.scale);
           this.enemy.knock(room, hard);
           if (info?.kind === 'dawnbreaker') {
-            const from = this.muzzle('dawnbreaker');
-            const past = { x: from.x + (at.x - from.x) * 1.35, y: from.y + (at.y - from.y) * 1.35 };
-            this.fx.linger(from, past, s * 2, 'dawn.beam');
-            this.fx.burst('dawn.hit', at, s * 1.8);
-            this.fx.burst('dawn.after', at, s * 1.6, 0, 600);
+            const right = this.lay.view.x + this.lay.view.w;
+            const from = (): Point => {
+              const m = this.muzzle('dawnbreaker');
+              return { x: Math.min(right, m.x), y: m.y };
+            };
+            this.fx.linger(
+              from,
+              () => ({ x: right, y: from().y }),
+              this.dawnScale * 1.6,
+              'dawn.beam',
+            );
+            this.far.linger({ x: this.enemy.area.x, y: at.y }, at, s * 1.6, 'dawn.beam');
+            this.far.burst('dawn.hit', at, s * 1.8);
+            this.far.burst('dawn.after', at, s * 1.6, 0, 600);
             this.fx.flash();
             this.holdFor = still ? 0 : HOLD_MS;
             if (!still) this.emberShake = 12;
-          } else this.fx.burst(hit, at, s * (hard > 1 ? 1.4 : 1.1));
-          this.fx.debris(this.session.setup.enemy === 'pale_cutter' ? 'chip.bone' : 'chip.shell', at, Math.round(6 * hard), s); // prettier-ignore
+          } else this.far.burst(hit, at, s * (hard > 1 ? 1.4 : 1.1));
+          this.far.debris(this.session.setup.enemy === 'pale_cutter' ? 'chip.bone' : 'chip.shell', at, Math.round(6 * hard), s); // prettier-ignore
           // what the hit did to what that room does
           const hitRoom = this.view.enemy.rooms[room]!;
           if (!hitRoom.wrecked && (this.enemyWas[room] ?? 1) > 0.5 && hitRoom.integrity <= 0.5) this.hud.toast(t(`shipbattle.ui.halved.${hitRoom.kind}`), false); // prettier-ignore
@@ -1650,7 +1721,7 @@ export class ShipBattleScene extends Phaser.Scene {
       } else if (e.type === 'enemy_room_wrecked') {
         const at = this.enemy.roomCentre(e.room);
         const { kind } = this.view.enemy.rooms[e.room]!;
-        this.fx.burst('dawn.after', at, Math.max(0.5, this.enemy.scale * 0.8));
+        this.far.burst('dawn.after', at, Math.max(0.5, this.enemy.scale * 0.8));
         this.fx.word(t('shipbattle.ui.enemy_wrecked', { room: t(`shipbattle.enemy_room.${kind}`) }), at, '#9ff0b0'); // prettier-ignore
         this.hud.toast(t(`shipbattle.ui.out.${kind}`), false);
         this.ember.cheer();
@@ -1679,7 +1750,7 @@ export class ShipBattleScene extends Phaser.Scene {
         cue('lance.warning');
         this.hud.toast(t('shipbattle.ui.lance_warning'));
         const from = this.enemy.muzzle('guns', 0);
-        this.fx.burst('lance.charge', from, Math.max(1, this.enemy.scale) * 1.5, Math.PI);
+        this.far.burst('lance.charge', from, Math.max(1, this.enemy.scale) * 1.5, Math.PI);
       } else if (e.type === 'screen_surge') this.hud.toast(t('shipbattle.ui.screen_surge'), false);
       else if (e.type === 'retarget') this.hud.toast(t('shipbattle.ui.retarget'));
       else if (e.type === 'breaking_off')
@@ -1702,7 +1773,9 @@ export class ShipBattleScene extends Phaser.Scene {
       const from = this.enemy.muzzle('guns', 0);
       for (const id of this.view.ember.lanceRooms) {
         const at = this.roomPoint(id);
-        this.fx.linger(from, at, 1.4, 'lance.beam');
+        const way = legs('enemy', 'deck', from, at, this.sight);
+        this.far.linger(way.window.from, way.window.to, 1.4, 'lance.beam');
+        this.fx.linger(way.ship.from, at, 1.4, 'lance.beam');
         this.fx.burst('hit.light', at, 2);
         this.ember.knock(id, 2);
       }

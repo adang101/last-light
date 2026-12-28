@@ -3912,6 +3912,7 @@
   "ui.keys.help": "Show these keys",
   "ui.keys.button": "?",
   "ui.keys.button_spoken": "Keys",
+  "shipbattle.ui.ahead": "Ahead",
   "shipbattle.ui.loading": "Clearing for action... {percent}%",
   "shipbattle.ui.go": "Go",
   "shipbattle.ui.pause": "Pause",

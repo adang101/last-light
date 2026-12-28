@@ -168,21 +168,31 @@ export interface WingField {
   berths: readonly { x: number; y: number }[];
   /** The right edge of what is seen: a phone at the rooms does not show the hangars. */
   right?: number;
-  /** The lowest a run at the enemy dips: the rooms begin under it. */
+  /** The lowest anyone flies: the rooms begin under it. */
   floor?: number;
+  /** The height they come and go at, where the enemy's window lies beside the station: under it. */
+  lane?: number;
   /** The middle of the space the wing holds, ahead of the bow, and how wide and tall it is. */
   cx: number;
   cy: number;
   rx: number;
   ry: number;
-  /** Where the enemy is, for an attack run. */
-  enemy: { x: number; y: number };
+}
+/** The other end of a run, in the window that shows the enemy: its left edge, and where to turn. */
+export interface WingRun {
+  left: number;
+  x: number;
+  y: number;
 }
 export const LAUNCH_MS = 1550;
 /** The first of each hangar, one hangar after another, then the second of each. */
 export const launchDelay = (i: number): number => 450 + (i % 4) * 440 + (i >> 2) * 110;
 export const SCREEN_LOOP_MS = 5200;
-export const ATTACK_MS = 2600;
+/** A run at the enemy: out of the Ember's view, across the window, and back into her view; the last of four a little later. */
+export const ATTACK_MS = 4200;
+const AWAY = [1200, 1300, 2900, 3000] as const;
+const FILE_MS = 120;
+export const ATTACK_BEAT = ATTACK_MS + 3 * FILE_MS + 40;
 export const FALL_MS = 1800;
 
 const ease = (k: number): number => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
@@ -261,7 +271,7 @@ export function wingPlace(
     if (k >= 1) return post;
     const out = phase === 'launch';
     const row = (i % 4) * 7;
-    const over = Math.min(f.floor ?? Infinity, post.y + 16) - row;
+    const over = (f.lane ?? Math.min(f.floor ?? Infinity, post.y + 16)) - row;
     // hangars in sight: straight out of them, up her flank ahead of the rooms, and over her back to the station. Hangars past
     // the edge of the view: the craft come round into it over her back, one behind another, pass the whole of it and turn in
     const seen = f.right === undefined || door.x < f.right;
@@ -270,9 +280,14 @@ export function wingPlace(
           door,
           { x: door.x + 30, y: door.y + 12 },
           { x: door.x + 64, y: Math.min(door.y, over) },
+          ...(f.lane === undefined ? [] : [{ x: Math.min(door.x + 64, post.x + 10), y: over }]),
           post,
         ]
-      : [{ x: (f.right ?? 0) + 46, y: over }, { x: post.x - 34, y: over }, post];
+      : [
+          { x: (f.right ?? 0) + 46, y: over },
+          { x: post.x + (f.lane === undefined ? -34 : 10), y: over },
+          post,
+        ];
     const at = along(way, ease(k) * 0.35 + k * 0.65);
     const [a, b] = [way[at.leg]!, way[at.leg + 1]!];
     const ahead = b.x >= a.x;
@@ -286,23 +301,20 @@ export function wingPlace(
     };
   }
   if (phase === 'attack') {
-    // out to the enemy, across her, round and back
-    const k = Math.max(0, Math.min(1, (ms - i * 60) / ATTACK_MS));
-    const over = Math.sin(k * Math.PI);
-    const back = k > 0.5;
-    const side = i % 2 ? 1 : -1;
+    // ahead and out of the view, and later back the same way; between the two `wingRun` has them
+    const t = ms - (i >> 2) * FILE_MS;
+    if (t <= 0 || t >= ATTACK_MS) return post;
+    const y = (f.lane ?? post.y) - (f.lane === undefined ? 0 : (i >> 2) * 6);
+    const way = [post, { x: post.x + 10, y }, { x: (f.right ?? f.cx + f.rx * 2) + 46, y }];
+    const back = t > AWAY[3];
+    if (t > AWAY[0] && !back) return { ...way[2]!, pose: 'level0', facing: 1, shown: false };
+    const k = back ? (ATTACK_MS - t) / (ATTACK_MS - AWAY[3]) : t / AWAY[0];
+    const at = along(way, ease(k) * 0.35 + k * 0.65);
     return {
-      x: Math.round(post.x + (f.enemy.x - post.x) * over ** 0.8),
-      y: Math.min(
-        f.floor ?? Infinity,
-        Math.round(
-          post.y +
-            (f.enemy.y + side * (30 + (i % 4) * 18) - post.y) * over +
-            side * Math.sin(k * Math.PI * 2) * 40,
-        ),
-      ),
-      pose: k <= 0 || k >= 1 ? post.pose : side * (back ? -1 : 1) > 0 ? 'dive' : 'climb',
-      facing: k <= 0 || k >= 1 || !back ? 1 : -1,
+      x: Math.round(at.x),
+      y: Math.round(at.y),
+      pose: Math.floor(t / 90 + i) % 2 ? 'level1' : 'level0',
+      facing: back ? -1 : 1,
       shown: true,
     };
   }
@@ -327,5 +339,22 @@ export function wingPlace(
     pose: ms < 140 ? 'hit' : Math.floor(ms / 110) % 2 ? 'fall1' : 'fall0',
     facing: 1,
     shown: k < 1,
+  };
+}
+
+/** Craft `i` in the enemy's window, `ms` into its run: in level from the left, under her, about, and out as it came. */
+export function wingRun(i: number, ms: number, f: WingRun): WingPlace {
+  const t = ms - (i >> 2) * FILE_MS;
+  const k = (t - AWAY[1]) / (AWAY[2] - AWAY[1]);
+  const on = Math.max(0, Math.min(1, k));
+  const back = on > 0.5;
+  const out = Math.sin(on * Math.PI) ** 0.9;
+  const side = i & 4 ? 1 : -1;
+  return {
+    x: Math.round(f.left - 30 + (f.x - f.left + 30) * out),
+    y: Math.round(f.y + side * (3 + (i >> 3) * 5) + Math.sin(on * Math.PI * 2) * 7),
+    pose: Math.floor(t / 90 + i) % 2 ? 'level1' : 'level0',
+    facing: back ? -1 : 1,
+    shown: k > 0 && k < 1,
   };
 }

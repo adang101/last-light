@@ -5,27 +5,39 @@
 import Phaser from 'phaser';
 import { mute } from '../access/model';
 import { FX, SHOT_ART, shipbattleKeys, shotArt, type FxName } from '../pixel/shipbattle';
-import { LAUNCH_MS, WING, launchDelay, wingPlace, type WingField } from '../pixel/shipbattle/wing';
+import {
+  ATTACK_BEAT,
+  LAUNCH_MS,
+  WING,
+  launchDelay,
+  wingPlace,
+  wingRun,
+  type WingField,
+  type WingPlace,
+  type WingRun,
+} from '../pixel/shipbattle/wing';
 import { loopFrame, reducedMotion } from '../motion';
 import { DPR } from '../ui/display';
 import { FONT_DISPLAY, fontPx } from '../ui/theme';
 import { ensureBattleTexture } from './battleArt';
+import { DAWN, type Leg, type Point, type ShotKind } from './crossing';
 
-export interface Point {
-  x: number;
-  y: number;
-}
+export type { Point };
 
-/** A shot to draw this frame. */
-export interface ShotDraw {
-  id: number;
+/** A place on the screen, or how to find it while the view moves. */
+export type Where = Point | (() => Point);
+const spot = (w: Where): Point => (typeof w === 'function' ? w() : w);
+
+/** A shot to draw this frame, in one of the two pictures (./crossing.ts). */
+export interface ShotDraw extends Leg {
   weapon: string;
-  kind: 'deck' | 'missile' | 'dawnbreaker' | 'pod';
-  side: 'ember' | 'enemy';
-  from: Point;
-  to: Point;
-  /** 0 to 1. */
+  kind: ShotKind;
+  /** The rules' progress of it, 0 to 1. */
   p: number;
+  /** How far it is along this leg, 0 to 1; the Dawnbreaker's beam reaches that far. */
+  k: number;
+  /** How far it swings up on the way, px. */
+  rise: number;
   scale: number;
 }
 
@@ -35,6 +47,7 @@ interface Burst {
   t: number;
   angle: number;
   on: boolean;
+  at: Where;
 }
 
 interface Chip extends Burst {
@@ -69,8 +82,7 @@ export class Effects {
   private nextChip = 0;
   private nextWord = 0;
   private washed = 0;
-  private lingering: { from: Point; to: Point; scale: number; t: number; name: FxName } | null =
-    null;
+  private lingering: { from: Where; to: Where; scale: number; t: number; name: FxName }[] = [];
 
   constructor(private readonly scene: Phaser.Scene) {
     this.layer = scene.add.container(0, 0);
@@ -82,12 +94,19 @@ export class Effects {
     this.wash = scene.add.rectangle(0, 0, 4, 4, 0xfff0d0, 0).setOrigin(0, 0);
     this.layer.add(this.wash);
     for (let i = 0; i < WING; i++) this.craft.push(image());
-    for (let i = 0; i < 4; i++) this.beams.push(image());
+    for (let i = 0; i < 6; i++) this.beams.push(image());
     for (let i = 0; i < SHOTS; i++) this.shots.push(image());
     for (let i = 0; i < BURSTS; i++)
-      this.bursts.push({ img: image(), name: 'sparks', t: 0, angle: 0, on: false });
+      this.bursts.push({
+        img: image(),
+        name: 'sparks',
+        t: 0,
+        angle: 0,
+        on: false,
+        at: { x: 0, y: 0 },
+      });
     for (let i = 0; i < CHIPS; i++)
-      this.chips.push({ img: image(), name: 'sparks', t: 0, angle: 0, on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0 }); // prettier-ignore
+      this.chips.push({ img: image(), name: 'sparks', t: 0, angle: 0, on: false, at: { x: 0, y: 0 }, x: 0, y: 0, vx: 0, vy: 0, life: 0 }); // prettier-ignore
     for (let i = 0; i < WORDS; i++) {
       const text = mute(
         scene.add
@@ -116,14 +135,16 @@ export class Effects {
   }
 
   /** A one-off effect at a point, pointing along `angle`. */
-  burst(name: FxName, at: Point, scale: number, angle = 0, delay = 0): void {
+  burst(name: FxName, at: Where, scale: number, angle = 0, delay = 0): void {
     const b = this.bursts[this.nextBurst]!;
     this.nextBurst = (this.nextBurst + 1) % this.bursts.length;
     b.name = name;
     b.t = -delay;
     b.on = true;
     b.angle = angle;
-    b.img.setPosition(at.x, at.y).setScale(scale).setRotation(angle).setVisible(false);
+    b.at = at;
+    const p = spot(at);
+    b.img.setPosition(p.x, p.y).setScale(scale).setRotation(angle).setVisible(false);
   }
 
   /** Pieces thrown off a struck ship. */
@@ -180,8 +201,8 @@ export class Effects {
   }
 
   /** A beam that stays a moment after its shot has landed. */
-  linger(from: Point, to: Point, scale: number, name: FxName): void {
-    this.lingering = { from, to, scale, t: 700, name };
+  linger(from: Where, to: Where, scale: number, name: FxName): void {
+    this.lingering.push({ from, to, scale, t: 700, name });
   }
 
   private beam(
@@ -194,7 +215,9 @@ export class Effects {
     alpha: number,
   ): void {
     const d = FX[name];
-    this.frame(img, name, loopFrame(time, d.ms, d.frames, d.still));
+    // the Dawnbreaker's stands at its full width, without the frames it is lit and dies in
+    const f = name === 'dawn.beam' ? 1 + loopFrame(time, d.ms, d.frames - 2, 1) : loopFrame(time, d.ms, d.frames, d.still); // prettier-ignore
+    this.frame(img, name, f);
     const len = Math.hypot(to.x - from.x, to.y - from.y);
     img
       .setPosition(from.x, from.y)
@@ -209,26 +232,24 @@ export class Effects {
     let n = 0;
     let beams = 0;
     for (const s of shots) {
+      const dx = s.to.x - s.from.x;
+      const dy = s.to.y - s.from.y;
       if (s.kind === 'dawnbreaker') {
-        const d = FX['dawn.gather'];
-        const img = this.shots[n++];
-        if (img && s.p < 0.45) {
+        const beam = this.beams[beams];
+        if (s.k > 0 && beam) {
+          const tip = { x: s.from.x + dx * s.k, y: s.from.y + dy * s.k };
+          this.beam(beam, 'dawn.beam', s.from, tip, s.scale * 2.2, time, 1);
+          beams++;
+        } else if (s.p < DAWN.fire && this.shots[n]) {
+          const d = FX['dawn.gather'];
+          const img = this.shots[n++]!;
           this.frame(img, 'dawn.gather', loopFrame(time, d.ms, d.frames, d.still));
           img
             .setPosition(s.from.x, s.from.y)
             .setScale(s.scale * (0.7 + s.p))
-            .setRotation(0);
-          img.setFlipX(false).setVisible(true).setAlpha(1);
-        } else n--;
-        const beam = this.beams[beams];
-        if (beam && s.p >= 0.45) {
-          const k = Math.min(1, (s.p - 0.45) / 0.4);
-          const tip = {
-            x: s.from.x + (s.to.x - s.from.x) * k,
-            y: s.from.y + (s.to.y - s.from.y) * k,
-          };
-          this.beam(beam, 'dawn.beam', s.from, tip, s.scale * 2.2, time, 1);
-          beams++;
+            .setRotation(0)
+            .setAlpha(1)
+            .setVisible(true);
         }
         continue;
       }
@@ -237,41 +258,27 @@ export class Effects {
       if (!img || !art) continue;
       n++;
       this.frame(img, art.name, art.frame);
-      const dx = s.to.x - s.from.x;
-      const dy = s.to.y - s.from.y;
-      // missiles and pods swing wide; shells go straight
-      const bow = s.kind === 'deck' ? 0.02 : s.side === 'ember' ? -0.16 : 0.14;
-      const at = (p: number) => {
-        const arc = Math.sin(p * Math.PI) * bow;
-        return { x: s.from.x + dx * p - dy * arc, y: s.from.y + dy * p + dx * arc };
-      };
-      const here = at(s.p);
-      const ahead = at(Math.min(1.02, s.p + 0.02));
+      const at = (k: number) => ({
+        x: s.from.x + dx * k,
+        y: s.from.y + dy * k - Math.sin(k * Math.PI) * s.rise,
+      });
+      const here = at(s.k);
+      const ahead = at(s.k + 0.02);
       img
         .setPosition(here.x, here.y)
         .setScale(s.scale)
         .setRotation(Math.atan2(ahead.y - here.y, ahead.x - here.x))
-        .setFlipX(false)
         .setAlpha(1)
         .setVisible(true);
     }
     for (; n < this.shots.length; n++) this.shots[n]!.setVisible(false);
-    const l = this.lingering;
-    if (l) {
-      l.t -= dt;
+    this.lingering = this.lingering.filter((l) => (l.t -= dt) > 0);
+    for (const l of this.lingering) {
       const beam = this.beams[beams];
-      if (l.t > 0 && beam) {
-        this.beam(
-          beam,
-          l.name,
-          l.from,
-          l.to,
-          l.scale * 1.4 * Math.min(1, l.t / 350),
-          time,
-          Math.min(1, l.t / 300),
-        );
-        beams++;
-      } else if (l.t <= 0) this.lingering = null;
+      if (!beam) break;
+      const wide = l.scale * 1.4 * Math.min(1, l.t / 350);
+      this.beam(beam, l.name, spot(l.from), spot(l.to), wide, time, Math.min(1, l.t / 300));
+      beams++;
     }
     for (; beams < this.beams.length; beams++) this.beams[beams]!.setVisible(false);
 
@@ -287,7 +294,8 @@ export class Effects {
         continue;
       }
       this.frame(b.img, b.name, f % d.frames);
-      b.img.setVisible(true);
+      const at = spot(b.at);
+      b.img.setPosition(at.x, at.y).setVisible(true);
     }
     for (const c of this.chips) {
       if (!c.on) continue;
@@ -322,6 +330,19 @@ export class Effects {
 
   /** The Kindlings: out of her doors, on station, and on a run at the enemy now and then. */
   wing(craft: number, sinceLaunch: number, field: WingField, scale: number): void {
+    this.fly(craft, sinceLaunch, scale, field);
+  }
+  /** The same craft while they are in the enemy's window. */
+  runs(craft: number, sinceLaunch: number, run: WingRun, scale: number): void {
+    this.fly(reducedMotion() ? 0 : craft, sinceLaunch, scale, null, run);
+  }
+  private fly(
+    craft: number,
+    sinceLaunch: number,
+    scale: number,
+    field: WingField | null,
+    run?: WingRun,
+  ): void {
     const still = reducedMotion();
     for (let i = 0; i < WING; i++) {
       const img = this.craft[i]!;
@@ -332,16 +353,23 @@ export class Effects {
       // once all are out, four at a time take a run at her, one after another
       const out = sinceLaunch - launchDelay(WING - 1) - LAUNCH_MS;
       const launching = out < 0;
-      const beat = (out + (1 + (i % 4)) * 2800) % 11200;
-      const phase = launching ? 'launch' : beat < 2800 ? 'attack' : 'screen';
-      const at = wingPlace(i, phase, phase === 'attack' ? beat : sinceLaunch, field, sinceLaunch - (phase === 'attack' ? beat : 0), still); // prettier-ignore
+      const beat = (out + (1 + (i % 4)) * ATTACK_BEAT) % (ATTACK_BEAT * 4);
+      const phase = launching ? 'launch' : beat < ATTACK_BEAT ? 'attack' : 'screen';
+      let at: WingPlace | null = null;
+      if (field)
+        at = wingPlace(i, phase, phase === 'attack' ? beat : sinceLaunch, field, sinceLaunch - (phase === 'attack' ? beat : 0), still); // prettier-ignore
+      else if (run && phase === 'attack') at = wingRun(i, beat, run);
+      if (!at?.shown) {
+        img.setVisible(false);
+        continue;
+      }
       const key = shipbattleKeys.kindling(i, at.pose, at.facing);
       if (img.texture.key !== key && ensureBattleTexture(this.scene, key)) img.setTexture(key);
       img
         .setOrigin(32 / 58, 0.5)
         .setScale(scale)
         .setPosition(at.x, at.y)
-        .setVisible(at.shown);
+        .setVisible(true);
     }
   }
 

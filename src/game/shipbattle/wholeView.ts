@@ -15,6 +15,8 @@ const FOR_MORE = 0.92;
 const PROMPT = 34;
 /** Her plate aft of the rooms that shows beside them on a desktop, art px. */
 const AFT = 40;
+/** How much of the view's width she fills when the Dawnbreaker fires. */
+const SHOT = 0.84;
 /** The least height the enemy is given over her guns, px. */
 const ENEMY = 176;
 
@@ -71,6 +73,16 @@ export function wholeView(hull: EmberBattleLayout, view: Rect): View {
   };
 }
 
+/** All of her with open sky ahead of the muzzle, for a shot of the Dawnbreaker: a sixth of the view. */
+export function shotView(hull: EmberBattleLayout, lay: BattleLayout): View {
+  const all = wholeView(hull, lay.view);
+  const zoom = Math.min(all.zoom, (lay.view.w * SHOT) / hull.dawnbreaker.x);
+  const spare = lay.view.h / zoom - hull.h;
+  // as deep in the view as she lies when all of her is seen
+  const scrollY = lay.kind === 'desktop' ? -spare + 10 / zoom : -spare / 2;
+  return { zoom, scrollX: 0, scrollY };
+}
+
 /** The wing's four hangars, and her back over them, clear of the enemy. */
 export function hangarsView(hull: EmberBattleLayout, lay: BattleLayout): View {
   const { view, ember, enemy } = lay;
@@ -97,7 +109,7 @@ export function enemyArea(hull: EmberBattleLayout, lay: BattleLayout, rooms: Vie
   const { x, y, w } = lay.enemy;
   const h = Math.max(ENEMY, Math.min(lay.enemy.h, top(lay.enemy.h) - y));
   const left = Math.round(enemyLeft(lay, h));
-  return { x: left, y, w: w - (left - x), h };
+  return { x: left, y, w: w - (left - x), h: Math.round(h) };
 }
 
 /** The rooms, with as much of the ship round them as there is place for. `focus` is the Bridge's middle. */

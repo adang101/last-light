@@ -320,7 +320,7 @@ const SECTIONS: Record<string, () => Mover[]> = {
           cy: 190,
           rx: 150,
           ry: 70,
-          enemy: { x: 640, y: 80 },
+          right: 700,
         };
         const t = ms % (launchDelay(WING - 1) + LAUNCH_MS + 600);
         for (let i = 0; i < WING; i++) {
