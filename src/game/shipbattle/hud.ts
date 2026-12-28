@@ -466,8 +466,10 @@ export class Hud {
     } else {
       const block = Math.min(230 * s, (buttonsLeft - 40) / 3);
       barBlock('ember', model.ember, 10, 4, block, COLORS.accent);
-      barBlock('drive', model.drive, 22 + block, 4, block, 0x7fd8ff);
-      barBlock('enemy', model.enemy, 34 + block * 2, 4, block, 0xaeb8cc);
+      // the drive says the most: it takes what the two hulls leave before the buttons
+      const wide = Math.max(block, Math.min(420 * s, buttonsLeft - 40 - block * 2));
+      barBlock('drive', model.drive, 22 + block, 4, wide, 0x7fd8ff);
+      barBlock('enemy', model.enemy, 34 + block + wide, 4, block, 0xaeb8cc);
     }
     const pause = this.button('pause');
     const want = model.paused ? 'shipbattle.ui.go' : 'shipbattle.ui.pause';
