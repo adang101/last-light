@@ -1,7 +1,7 @@
 /** A queue held up by a price its head cannot meet: the screen and the notice say so, and one press moves it back. */
 import { describe, expect, it } from 'vitest';
 import { waitingList } from '../../src/game/notices/model';
-import { queueModel, treesLayout } from '../../src/game/research/researchModel';
+import { queueModel, treeActNote, treesLayout } from '../../src/game/research/researchModel';
 import { applyAction } from '../../src/shared/colony/actions';
 import { createColony } from '../../src/shared/colony/state';
 import type { ColonyState } from '../../src/shared/colony/types';
@@ -54,5 +54,13 @@ describe('a research queue held up at its head', () => {
       expect(queueModel(researchView(s)).rows.some((r) => r.holds)).toBe(false);
       expect(waitingList(s, 0).some((n) => n.title === 'Research is held up')).toBe(false);
     }
+  });
+});
+
+describe('the tier headings', () => {
+  it('say Act III for tier 3, but not over Kindling Refit, which opens in Act II', () => {
+    expect(treeActNote(3, 2, 'doctrine')).toBe(3);
+    expect(treeActNote(3, 2, 'precursor')).toBeNull();
+    expect(treeActNote(3, 1, 'precursor')).toBe(2);
   });
 });

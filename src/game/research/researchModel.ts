@@ -9,7 +9,13 @@ import { OFFICERS, OFFICER_TREE } from '../../data/campaign/trust';
 import type { Officer } from '../../data/campaign/trust';
 import { getRoomDef } from '../../data/colony/rooms';
 import { TIER3_SALVAGE } from '../../data/colony/balance';
-import { BREAKTHROUGH_DETECTION, TIER_ACT, TREE_IDS, getNode } from '../../data/research';
+import {
+  BREAKTHROUGH_DETECTION,
+  RESEARCH_NODES,
+  TIER_ACT,
+  TREE_IDS,
+  getNode,
+} from '../../data/research';
 import type { TreeId } from '../../data/research';
 import { canPerform, tier3Cost, upgradeCost } from '../../shared/colony';
 import type { ColonyEvent, ColonyState, Room, StockId } from '../../shared/colony';
@@ -802,7 +808,13 @@ export function officersLayout(cw: number, notes: readonly boolean[] = [], k = 1
 /** The tab's column width in a viewport `vw` wide. */
 export const columnWidth = (vw: number): number => Math.max(200, Math.min(560, vw - 24));
 
-export const treeActNote = (tier: number, act: number): number | null => {
-  const need = TIER_ACT[tier as 1 | 2 | 3];
-  return need !== undefined && need > act ? need : null;
+export const treeActNote = (tier: number, act: number, tree?: TreeId): number | null => {
+  // a tree's tier opens with the earliest of its nodes: one may open before its tier does (Kindling Refit)
+  const early = RESEARCH_NODES.filter((n) => n.tree === tree && n.tier === tier).flatMap((n) =>
+    n.opensAct === undefined ? [] : [n.opensAct],
+  );
+  const base = TIER_ACT[tier as 1 | 2 | 3];
+  if (base === undefined) return null;
+  const need = Math.min(base, ...early);
+  return need > act ? need : null;
 };

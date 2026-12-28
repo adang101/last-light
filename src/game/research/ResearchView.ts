@@ -867,7 +867,7 @@ export class ResearchView {
     for (const th of lay.tiers) {
       if (!this.onScreen(th.head)) continue;
       const b = shift(th.head);
-      const need = treeActNote(th.tier, this.host.state.campaign.act);
+      const need = treeActNote(th.tier, this.host.state.campaign.act, this.tree);
       this.text(
         need === null
           ? t('ui.research.tier_head', { tier: th.tier })
