@@ -5,6 +5,7 @@
 import { DECK, emberBattleLayout, type EmberBattleLayout } from '../pixel/shipbattle/emberHull';
 import type { Rect } from '../colony/layout';
 import { YARD_LOOK, lookAfter, type HullLook } from '../colony/shipHull';
+import { KINDLING_NUMBERS } from '../../data/hangar/balance';
 import { BULKHEAD_PX } from '../../data/shipbattle/balance';
 import { AFT_COLUMNS, FORWARD_SECTIONS } from '../../data/colony/shipGrid';
 import { decksOf, rectsOverlap, roomRect } from '../../shared/colony/grid';
@@ -77,16 +78,18 @@ export interface EmberState {
 }
 /**
  * What is open of her, read off the rooms she fights with: a deck or a section that holds one is, and every one before it.
- * `before` is before the Fall: her forward half closed, the wing in its hangars.
+ * `before` is before the Fall: her forward half closed, the wing in its hangars. After it, `wrecks` are the Kindlings that still
+ * lie in theirs (`wrecksLying`).
  */
 export function emberState(
   rooms: readonly { x: number; cells: number; layer: number; type: RoomTypeId }[],
   before: boolean,
+  wrecks: readonly number[] = KINDLING_NUMBERS,
 ): EmberState {
   const aft = rooms.filter((r) => r.x < AFT_COLUMNS);
   const layersOpen = Math.max(1, ...aft.map((r) => r.layer + decksOf(r.type) - 1));
   const holds = FORWARD_SECTIONS.map((f) => rooms.some((r) => rectsOverlap(roomRect(r), f)));
   const sectionsOpen = holds.lastIndexOf(true) + 1;
-  const look = before ? YARD_LOOK : lookAfter({ layersOpen, sectionsOpen }, 0);
+  const look = before ? YARD_LOOK : lookAfter({ layersOpen, sectionsOpen }, 0, wrecks);
   return { layersOpen, sectionsOpen, look: { ...look, scars: true } };
 }

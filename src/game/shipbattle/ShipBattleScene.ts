@@ -88,8 +88,7 @@ import { battleLayout, type BattleLayout } from './layout';
 import { clock, driveAdvice, powerTakers } from './advice';
 import { BattleSession, type BattleHandover } from './session';
 import { Teach } from './teach';
-import { flyers } from './bays';
-import type { HangarBay } from '../../shared/hangar/rules';
+import { flyers, type Aboard } from './bays';
 
 export interface ShipBattleData {
   setup: ShipBattleSetup;
@@ -103,10 +102,10 @@ export interface ShipBattleData {
   /** How she stands, when the caller knows better than her rooms tell. */
   her?: EmberState;
   /**
-   * What stands in her Hangars (`hangarBays` of the colony that fights). Absent: before the Fall there are none, and nothing
-   * is drawn in one. The Kindlings that fly are those ready here, as many as the setup's `wing`.
+   * What stands in her Hangars, and who lies in the forward ones (`aboardOf` the colony that fights). Absent: before the Fall
+   * there are none, and nothing is drawn in one. The Kindlings that fly are those ready here, as many as the setup's `wing`.
    */
-  bays?: readonly HangarBay[];
+  aboard?: Aboard;
   onDone(handover: BattleHandover): void;
   /**
    * Called once the screen stands, for a story to teach over it: `scene.teach` holds hints, lines, barks and cards, and
@@ -226,13 +225,15 @@ export class ShipBattleScene extends Phaser.Scene {
 
   /** The Kindlings (1 or 2) out of her Hangars that fly. */
   private get flying(): number[] {
-    return flyers(this.opts.bays ?? [], this.session.setup.wing);
+    return flyers(this.opts.aboard?.bays ?? [], this.session.setup.wing);
   }
   private get half(): boolean {
     return this.opts.half ?? false;
   }
   private get her(): EmberState {
-    return this.opts.her ?? emberState(this.session.setup.rooms, this.half);
+    return (
+      this.opts.her ?? emberState(this.session.setup.rooms, this.half, this.opts.aboard?.wrecks)
+    );
   }
 
   create(): void {
@@ -346,7 +347,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.faces(),
       this.party,
       this.her,
-      this.opts.bays,
+      this.opts.aboard?.bays,
       this.flying,
     );
     this.carry = new CarryView(this, this.ember.layer);

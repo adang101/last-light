@@ -268,7 +268,7 @@ export interface HullJob {
   /** The wounds to paint with the whole hull, each under its number. */
   wounds: readonly (HullWound & { i: number })[];
 }
-/** What comes back: a piece of a sheet, the picture of one wound, or one of the wing's boats (1 to 16). */
+/** What comes back: a piece of a sheet, the picture of one wound, or one of the wing's boats (1 to 16), whole or burnt. */
 export type HullPart = {
   sheet: SheetId;
   kind: 'piece' | 'wound' | 'boat';
@@ -306,7 +306,10 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
         } else yield* cut(c);
       }
     } else if (sheet.startsWith('wreck.')) {
-      for (const c of wrecks(sheet.slice(6) as ForwardSectionId)) yield* cut(c);
+      for (const c of wrecks(sheet.slice(6) as ForwardSectionId))
+        if (c.boat)
+          for (const p of cutUp(c, o.near)) yield { sheet, kind: 'boat', i: c.boat, ...p };
+        else yield* cut(c);
     } else if (sheet.startsWith('gun.')) {
       const n = sheet.slice(4);
       const p = yield* steps(gunSteps(n === 'new' ? n : (Number(n) as GunState)));

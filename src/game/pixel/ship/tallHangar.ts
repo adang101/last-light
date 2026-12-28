@@ -359,8 +359,42 @@ export function wingHangar(no: string, first: number): PixelBuffer {
   return b;
 }
 
-/** What the fight over Eden left of one of them; `lost` is the Kindling that lies burnt in it. */
-export function wreckedHangar(no: string, lost?: 1 | 2): PixelBuffer {
+/** The cradle her crew cut her out of: straps hanging from the trestles, their other ends on the deck. */
+function cutCradle(b: PixelBuffer, x: number, floor: number): void {
+  const c = new PixelBuffer(b.w, b.h);
+  cradle(c, x, floor, 130);
+  const web = (x: number, y: number, w: number, h: number, q: number): void => {
+    c.rect(x, y, w, h, OUTLINE);
+    const t = tn(ORANGE, q % 9 < 2 ? 1 : 3);
+    if (w === 1) c.rect(x, y + 1, w, h - 2, t);
+    else c.rect(x + 1, y, w - 2, h, t);
+  };
+  // over the bar's end and down beside the leg, swinging a little, frayed where it was cut
+  const strap = (at: number, side: 1 | -1, y: number, len: number): void => {
+    c.rect(side > 0 ? at + 6 : at - 22, y - 1, 17, 6, OUTLINE);
+    c.rect(side > 0 ? at + 6 : at - 21, y, 15, 4, tn(ORANGE, 3));
+    for (let q = 0; q < len; q++) {
+      const x = at + side * 19 - 3 + Math.round(side * 2 * Math.sin(q * 0.16));
+      web(x, y + 3 + q, q > len - 5 ? 7 - 2 * (q % 2) : 7, 1, q);
+    }
+  };
+  for (const s of [-1, 1] as const) {
+    const at = x + s * 78;
+    const y = floor - CRADLE - 8;
+    strap(at, -1, y, s < 0 ? 40 : 25);
+    strap(at, 1, y, s < 0 ? 22 : 36);
+    // the piece that fell, on the deck behind
+    for (let q = 0; q < 46; q++)
+      web(x - s * 34 - 23 + q, floor - 26 - Math.round(2.5 * Math.sin(q * 0.2 + s)), 1, 6, q);
+  }
+  for (let i = 0; i < c.px.length; i++) if (c.px[i]) b.px[i] = DIM[c.px[i]!]!;
+}
+
+/**
+ * What the fight over Eden left of one of them; `lost` is the Kindling whose hangar it was, burnt on its deck, or `taken` out
+ * of it for good.
+ */
+export function wreckedHangar(no: string, lost?: 1 | 2, taken = false): PixelBuffer {
   const b = shell(no, true);
   const seed = no.charCodeAt(0);
   b.px.forEach((c, i) => {
@@ -386,9 +420,12 @@ export function wreckedHangar(no: string, lost?: 1 | 2): PixelBuffer {
     }
   };
   if (lost) {
-    const c = parkedKindling(lost, 'burnt');
-    // she lies on her belly, off her trestles
-    b.blit(c.buf, 176 - c.ax, H - 10 - c.ay);
+    if (taken) cutCradle(b, 160, H - 16);
+    else {
+      // she lies on her belly, off her trestles
+      const c = parkedKindling(lost, 'burnt');
+      b.blit(c.buf, 176 - c.ax, H - 10 - c.ay);
+    }
     beam(258, 180, 312, H - 16, 12);
   } else {
     beam(seed % 4 ? 250 : 96, 170, seed % 4 ? 150 : 210, H - 16, 13);

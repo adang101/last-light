@@ -10,6 +10,7 @@
 import type { ForwardSectionId } from '../../data/colony/shipGrid';
 import type { ColonyState } from '../../shared/colony';
 import { forwardSectionsOpen } from '../../shared/colony/grid';
+import { wrecksLying } from '../../shared/hangar/rules';
 import { isWrecked } from '../../shared/vault/rooms';
 import type { GunState } from '../pixel/ember/dawnbreaker';
 import type { SheetId } from '../pixel/ember/everyday';
@@ -22,6 +23,7 @@ import {
   MOUNTS,
   TURRET,
   TURRETS,
+  WING_HANGARS,
   WOUNDS,
   dorsal,
 } from '../pixel/ember/shipPlan';
@@ -79,13 +81,21 @@ export interface HullLook {
   gun: GunState;
   /** What stands before her forward half: her own plate, or the wrecked hangars of the sections still sealed. */
   covers: readonly SheetId[];
+  /** The Kindlings (1, 2) that lie burnt in those hangars; the others' cradles are empty. */
+  wrecks: readonly number[];
   /** The wounds still open: indices into `WOUNDS`. */
   open: readonly number[];
   /** A battle's own wounds are wanted too: painted now, shown as she takes them. */
   scars?: boolean;
 }
 /** As the yard left her, until the fight over Eden is done. */
-export const YARD_LOOK: HullLook = { half: true, gun: 'new', covers: ['flank'], open: [] };
+export const YARD_LOOK: HullLook = {
+  half: true,
+  gun: 'new',
+  covers: ['flank'],
+  wrecks: [],
+  open: [],
+};
 /** The pictures a look is made of, the hull first. */
 export const hullSheets = (l: HullLook): SheetId[] => [
   l.half ? 'hull.half' : 'hull.whole',
@@ -99,22 +109,24 @@ export const hullSheets = (l: HullLook): SheetId[] => [
  * - In the slip and until the fight over Eden is done she is half built but closed: plate over her forward half, her
  *   hangars open in it, the gun new.
  * - Then her forward sections lie open to space, with what is left of the hangars in them until each is cleared.
+ * - K-01 and K-02 lie in two of them until their repair begins (`wrecksLying`): after that they are drawn where they are.
  * - Every section opened mends the gun a step.
  * - Her big wounds close two with each deck restored below the two she starts with, and with each section.
  * - The small ones over the rooms are open while rooms lie Wrecked: one for each, three at most.
  */
 export function hullLook(
-  s: Pick<ColonyState, 'layersOpen' | 'rooms' | 'campaign' | 'sectionsOpen'>,
+  s: Pick<ColonyState, 'layersOpen' | 'rooms' | 'campaign' | 'sectionsOpen' | 'hangar'>,
 ): HullLook {
   const step = s.campaign.opening?.step;
   const slip = s.campaign.mode === 'unstarted' && step === undefined;
   if (slip || step === 'slip' || step === 'escape' || step === 'eden') return YARD_LOOK;
-  return lookAfter(s, s.rooms.filter(isWrecked).length);
+  return lookAfter(s, s.rooms.filter(isWrecked).length, wrecksLying(s));
 }
-/** From the arrival on: by the decks and sections open, and how many rooms lie Wrecked. */
+/** From the arrival on: by the decks and sections open, how many rooms lie Wrecked, and which Kindlings do. */
 export function lookAfter(
   s: Pick<ColonyState, 'layersOpen' | 'sectionsOpen'>,
   wrecked: number,
+  wrecks: readonly number[],
 ): HullLook {
   const cleared: readonly ForwardSectionId[] = forwardSectionsOpen(s);
   const isOpen = (w: (typeof WOUNDS)[number]): boolean =>
@@ -129,6 +141,9 @@ export function lookAfter(
     covers: (['upper_mid', 'lower_mid'] as const)
       .filter((id) => !cleared.includes(id))
       .map((id) => `wreck.${id}` as const),
+    wrecks: WING_HANGARS.flatMap((h) =>
+      wrecks.includes(h.no) && !cleared.includes(h.section) ? [h.no] : [],
+    ),
     open: WOUNDS.flatMap((w, i) => (isOpen(w) ? [i] : [])),
   };
 }

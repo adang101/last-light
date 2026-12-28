@@ -5,8 +5,7 @@
 import type Phaser from 'phaser';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import { shipBattleSetup, type EnemyId } from '../../shared/shipbattle';
-import { hangarBays } from '../../shared/hangar/rules';
-import { flyers } from './bays';
+import { aboardOf, flyers } from './bays';
 import { devColony, isDevShip } from './devShips';
 import { ShipBattleScene, type ShipBattleData } from './ShipBattleScene';
 
@@ -19,14 +18,15 @@ export function openShipBattle(game: Phaser.Game, search: string): boolean {
   const colony = devColony(shipId);
   const seed = Number(q.get('seed')) || 7;
   const saveKey = `lastlight.shipbattle.${enemy}.${shipId}.${seed}`;
-  const bays = hangarBays(colony);
+  const aboard = aboardOf(colony);
+  const { bays } = aboard;
   const data: ShipBattleData = {
     setup: shipBattleSetup(
       colony,
       enemy as EnemyId,
       bays.length ? { wing: flyers(bays, 2).length } : {},
     ),
-    bays,
+    aboard,
     seed,
     saveKey,
     // both came before the Fall: her forward half closed, the wing aboard

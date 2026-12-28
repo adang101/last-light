@@ -63,6 +63,10 @@ export function berthsUsed(
 
 /** A small craft fit to fly (not in repair). */
 export const craftReady = (c: SmallCraft, now: number): boolean => c.until <= now;
+/** The Kindlings (1 or 2) that still lie where the fight over Eden left them: until a repair begins, and never after it. */
+export const wrecksLying = (s: Pick<ColonyState, 'hangar'>): number[] =>
+  s.hangar.kindlings.filter((k) => k.status === 'wreck').map((k) => k.no);
+
 export const kindlingReady = (k: HangarKindling, now: number): boolean =>
   k.status === 'ready' && k.until <= now;
 

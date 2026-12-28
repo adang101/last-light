@@ -11,6 +11,7 @@
 import type Phaser from 'phaser';
 import type { HullJob, HullPart, SheetId } from '../pixel/ember/everyday';
 import { BOX, WOUNDS } from '../pixel/ember/shipPlan';
+import { KINDLING_NUMBERS } from '../../data/hangar/balance';
 import { zoomLevels, type Rect } from './layout';
 import { HULL_X, HULL_Y, hullSheets, nearPart, type HullLook } from './shipHull';
 
@@ -239,6 +240,10 @@ export class HullView {
   /** The state changed: a wound closed, a section was opened, or the yard's ship was made whole. */
   sync(look: HullLook): void {
     this.look = look;
+    // the wrecks are put away, never painted again: at once, whatever is still being painted
+    for (const s of look.covers)
+      if (s.startsWith('wreck.'))
+        for (const no of KINDLING_NUMBERS) this.setPart(s, 'boat', no, look.wrecks.includes(no));
     const now = paintedIn(this.scene.textures);
     const want = hullSheets(look);
     if (!lacking(now, look).length) {
@@ -328,7 +333,7 @@ export class HullView {
   private isOff(s: SheetId, at: Part): boolean {
     return this.off.size > 0 && this.off.has(`${s} ${at.kind} ${at.i}`);
   }
-  /** Show a wound or a boat, or put it away. `setView` draws what has changed. */
+  /** Show a wound or a boat (a wreck too), or put it away. `setView` draws what has changed. */
   setPart(s: SheetId, kind: 'wound' | 'boat', i: number, on: boolean): void {
     const key = `${s} ${kind} ${i}`;
     if (on) this.off.delete(key);

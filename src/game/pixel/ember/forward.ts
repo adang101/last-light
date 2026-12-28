@@ -5,7 +5,7 @@
  * cleared. Each is a picture with its place in ship px. DOM-free and deterministic.
  */
 import type { ForwardSectionId } from '../../../data/colony/shipGrid';
-import type { PixelBuffer } from '../buffer';
+import { PixelBuffer } from '../buffer';
 import { HULL, ORANGE, RUST } from '../palette';
 import {
   NUMBER,
@@ -25,7 +25,10 @@ export interface Cover {
   b: PixelBuffer;
   x: number;
   y: number;
-  /** One of the wing's Kindlings in its hangar, 1 to 16: she leaves it when the wing launches. */
+  /**
+   * One of the wing's Kindlings in its hangar, 1 to 16: she leaves it when the wing launches; or K-01 or K-02 lying burnt in
+   * hers, until her repair begins.
+   */
   boat?: number;
   /** The same picture as the last one so marked, in another place: it need not be kept twice. */
   again?: 'first' | 'more';
@@ -36,14 +39,38 @@ const FLANK = { x: X0, y: -4, w: BLOCK.w + 6 - X0, h: BLOCK.h + 8 } as const;
 
 /** One of the wing's hangars as it stood before the Fall, by its place in the ship. */
 export const hangarBefore = (no: number): PixelBuffer => wingHangar(String(no), no * 4 - 3);
-/** And as the arrival found it: K-01 lies in the first, K-02 in the second. */
-export const hangarAfter = (no: number): PixelBuffer =>
-  wreckedHangar(String(no), no === 1 ? 1 : no === 2 ? 2 : undefined);
+/** Whose wreck lies in a hangar: K-01 in the first, K-02 in the second. */
+const wreckIn = (no: number): 1 | 2 | undefined => (no === 1 || no === 2 ? no : undefined);
+/** And as the arrival found it, or with its Kindling `taken` out of it since. */
+export const hangarAfter = (no: number, taken = false): PixelBuffer =>
+  wreckedHangar(String(no), wreckIn(no), taken);
 
-/** The wrecks among a section's cells, from the arrival until it is opened. */
+/**
+ * The wrecks among a section's cells, from the arrival until it is opened: each hangar as it is without its Kindling, and
+ * she, with the piece of the hangar round her, over it.
+ */
 export function* wrecks(section: ForwardSectionId): Generator<Cover, void> {
-  for (const h of WING_HANGARS)
-    if (h.section === section) yield { b: hangarAfter(h.no), x: h.x, y: h.y };
+  for (const h of WING_HANGARS) {
+    if (h.section !== section) continue;
+    const boat = wreckIn(h.no);
+    const empty = hangarAfter(h.no, true);
+    yield { b: empty, x: h.x, y: h.y };
+    if (!boat) continue;
+    const full = hangarAfter(h.no);
+    // on even px, so that she may be shown at half size
+    let [x0, y0, x1, y1] = [full.w, full.h, 0, 0];
+    full.px.forEach((c, i) => {
+      if (c === empty.px[i]) return;
+      const [x, y] = [i % full.w, Math.floor(i / full.w)];
+      x0 = Math.min(x0, x & ~1);
+      y0 = Math.min(y0, y & ~1);
+      x1 = Math.max(x1, (x | 1) + 1);
+      y1 = Math.max(y1, (y | 1) + 1);
+    });
+    const b = new PixelBuffer(Math.min(x1, full.w) - x0, Math.min(y1, full.h) - y0);
+    b.blit(full, -x0, -y0);
+    yield { b, x: h.x + x0, y: h.y + y0, boat };
+  }
 }
 
 /** Her flank, whole: belts over and under the gun's cut, holes for the hangars. */

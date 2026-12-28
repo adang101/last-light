@@ -357,7 +357,10 @@ describe('the Ember in a battle', () => {
       const [bx, by] = [d.x - L.inner.x, d.y - L.inner.y];
       expect(bx > p.x && bx < p.x + p.w && by > p.y && by < p.y + p.h, `K-${i + 1}`).toBe(true);
     });
-    expect(after.some((p) => p.kind === 'boat')).toBe(false);
+    // after the Fall only the two that came home, burnt
+    expect(new Set(after.flatMap((p) => (p.kind === 'boat' ? [p.i] : [])))).toEqual(
+      new Set([1, 2]),
+    );
   });
 
   it('has her muzzles over the rooms and the Dawnbreaker in front of everything', () => {

@@ -25,8 +25,7 @@ const PLANS: Readonly<Record<'weak' | 'normal' | 'strong' | 'hangar', readonly P
     ['mess_hall', 2, 0, 2, 1],
     ['quarters', 2, 2, 2, 2],
   ],
-  // the normal ship once K-01 flies again: the section where her wreck lay is cleared (the Storage Depot stands there), and
-  // she is in a Hangar with a Lantern over her
+  // the normal ship once K-01 flies again, in a Hangar with a Lantern over her; where her wreck lay is an empty cradle
   hangar: [
     ['barracks', 1, 4, 2, 1],
     ['mine_shaft', 1, 6, 1, 1],
@@ -34,7 +33,6 @@ const PLANS: Readonly<Record<'weak' | 'normal' | 'strong' | 'hangar', readonly P
     ['medbay', 0, 4, 1, 1],
     ['mess_hall', 0, 5, 2, 1],
     ['hangar', 0, 8, 2, 3],
-    ['storage_depot', 0, 10, 1, 1],
   ],
 };
 
@@ -55,7 +53,6 @@ export function devColony(id: DevShipId, seed = 1): ColonyState {
   }
   if (id === 'hangar') {
     s.layersOpen = 3;
-    s.sectionsOpen = 1;
     s.hangar.craft.push({ id: 'c1', kind: 'lantern', post: 'cargo', until: 0 });
     for (const k of s.hangar.kindlings) if (k.no === 1) k.status = 'ready';
   }
