@@ -22,7 +22,6 @@
 import { bakeFrame, PIXEL_UNITS, type PixelUnitKind, type UnitPose } from '../atlas';
 import { PixelBuffer, outline } from '../buffer';
 import { crawler } from '../eden/actTwo';
-import { kindlingFlight } from '../ember/kindling';
 import { emberSide } from '../ember/side';
 import {
   ACCENT,
@@ -1090,7 +1089,6 @@ function boarding(): PixelBuffer {
   gun.line(150, 104, 153, 95, tn(GUN, 3));
   outline(gun, OUTLINE);
   b.blit(gun, 0, 0);
-  b.blit(kindlingFlight(1, 'side'), 20, 82);
   return foot(b);
 }
 
