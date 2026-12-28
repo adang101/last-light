@@ -161,6 +161,11 @@ async function open(browser, name, device, keys = false) {
 /** Out to all of her with the Zoom button, then press the room: the view closes in on it. */
 async function closeInOn(p, type) {
   const zoom = () => p.page.evaluate(() => window.__colony.scene.view.zoom);
+  // a miss can leave a room's sheet open, and the Zoom button gives way to it on a phone
+  if (await p.find(/^Close$/)) {
+    await p.tap(/^Close$/, 20_000);
+    await p.wait(400);
+  }
   const near = await zoom();
   // from a view already far out the first press comes back in, and the second goes out
   for (let i = 0; i < 2 && !((await zoom()) < near * 0.5); i++) {
