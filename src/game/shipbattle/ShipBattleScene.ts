@@ -1711,7 +1711,10 @@ export class ShipBattleScene extends Phaser.Scene {
     } else if (result === 'escaped' || result === 'broke_off') {
       this.jumping = 0;
       // she is seen whole as she goes
-      if (!reducedMotion()) flyTo(this.cam, this.clamped(wholeView(this.geo.hull, this.lay.view)), this.lay.view, false); // prettier-ignore
+      // whatever the view was doing, that is over
+      this.back = null;
+      if (!reducedMotion())
+        this.glide = { from: this.cam.view, to: this.clamped(wholeView(this.geo.hull, this.lay.view)), t: 0, wait: 0, ms: 420 }; // prettier-ignore
       wait = (reducedMotion() ? JUMP_STILL_MS : JUMP_MS) + 300;
     }
     this.endAt = wait;
