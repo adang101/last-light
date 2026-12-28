@@ -1292,6 +1292,8 @@ export type ColonyAction =
   | { type: 'queueResearch'; nodeId: string }
   /** Take a waiting node out of the queue (a running node cannot be taken out). */
   | { type: 'unqueueResearch'; nodeId: string }
+  /** Send a waiting node to the back of the queue: nothing is paid or lost. */
+  | { type: 'deferResearch'; nodeId: string }
   /** Learn the ability a rank earned: `slot` private (one of two), branch (a branch id) or command (one of three) (M4b). */
   | { type: 'pickAbility'; colonistId: string; slot: 'private' | 'branch' | 'command'; id: string }
   /** Clear a soldier's picks for 50 Data per rank level and 12 hours off the roster's duties (M4b). */

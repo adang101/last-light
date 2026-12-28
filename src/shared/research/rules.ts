@@ -139,6 +139,19 @@ export function canPayNode(s: Pick<S, 'resources'>, def: ResearchNodeDef): boole
   return s.resources.data >= c.data && s.resources.salvage >= c.salvage;
 }
 
+/**
+ * The node at the head of the queue that a free place cannot start for want of its price, so that everything behind it
+ * waits too; null when the queue is not held up this way.
+ */
+export function queueHeldUp(
+  s: Pick<S, 'research' | 'resources' | 'rooms'>,
+): ResearchNodeDef | null {
+  const first = s.research.queue[0];
+  const def = first && getNode(first.id);
+  if (!def || s.research.active.length >= researchSlots(s)) return null;
+  return canPayNode(s, def) ? null : def;
+}
+
 // ---- tier 3 rooms ------------------------------------------------------------------------------------------------
 
 /** The node the tree names for a room's tier 3, if it names one. */
@@ -270,7 +283,12 @@ export interface ResearchView {
   queueLength: number;
   trees: { tree: TreeId; officer: Officer; nodes: NodeView[]; done: number; total: number }[];
   active: ActiveView[];
-  queue: { id: string; nameKey: string; recommended: boolean; waitingFor: 'free_slot' | 'cost' }[];
+  queue: {
+    id: string;
+    nameKey: string;
+    recommended: boolean;
+    waitingFor: 'free_slot' | 'cost' | 'behind';
+  }[];
   /** Finished Precursor Engineering nodes (breakthroughs), and how many count as Detection (Act II and later). */
   breakthroughs: number;
   salvage: number;
@@ -332,7 +350,12 @@ export function researchView(s: S): ResearchView {
         id: q.id,
         nameKey: def.nameKey,
         recommended: q.rec === true,
-        waitingFor: i >= slots - s.research.active.length ? 'free_slot' : 'cost',
+        waitingFor:
+          i > 0 && queueHeldUp(s) !== null
+            ? 'behind'
+            : i >= slots - s.research.active.length
+              ? 'free_slot'
+              : 'cost',
       };
     }),
     breakthroughs: s.research.breakthroughs.length,

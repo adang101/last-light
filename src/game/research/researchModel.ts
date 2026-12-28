@@ -273,6 +273,8 @@ export interface QueueRowModel {
   glyphKey: string;
   /** 1-based place in the queue (waiting rows). */
   position: number | null;
+  /** The head that holds the rest up: it offers the way to the back. */
+  holds?: boolean;
 }
 
 export interface QueueModel {
@@ -311,11 +313,20 @@ export function queueModel(view: ResearchView): QueueModel {
       id: q.id,
       nameKey: q.nameKey,
       progress: 0,
+      ...(i === 0 && view.queue[1]?.waitingFor === 'behind' ? { holds: true } : {}),
       detailKey:
-        q.waitingFor === 'free_slot'
-          ? 'ui.research.queue.waits_slot'
-          : 'ui.research.queue.waits_cost',
-      detailVars: { data: cost.data, salvage: cost.salvage },
+        q.waitingFor === 'behind'
+          ? 'ui.research.queue.waits_behind'
+          : q.waitingFor === 'free_slot'
+            ? 'ui.research.queue.waits_slot'
+            : view.queue[1]?.waitingFor === 'behind' && i === 0
+              ? 'ui.research.queue.holds'
+              : 'ui.research.queue.waits_cost',
+      detailVars: {
+        data: cost.data,
+        salvage: cost.salvage,
+        name: t(view.queue[0]!.nameKey),
+      },
       recommended: q.recommended,
       frameKey: researchKeys.frame('queued'),
       glyphKey: researchKeys.node(q.id),
@@ -647,7 +658,13 @@ export const MIN_TARGET = 44;
 export interface TreesLayout {
   contentH: number;
   queueHead: Box;
-  queueRows: { id: string; kind: 'active' | 'queued'; box: Box; remove: Box | null }[];
+  queueRows: {
+    id: string;
+    kind: 'active' | 'queued';
+    box: Box;
+    remove: Box | null;
+    later: Box | null;
+  }[];
   queueIdle: Box | null;
   tabs: { tree: TreeId; box: Box }[];
   treeHead: Box;
@@ -673,7 +690,9 @@ export function treesLayout(
   y += 26 * k;
   const queueRows: TreesLayout['queueRows'] = [];
   for (const r of q.rows) {
-    const box: Box = { x: 0, y, w: cw, h: ROW_H * k };
+    // the row that holds the queue up says more, and has a second button
+    const h = ROW_H * k * (r.holds ? 1.5 : 1);
+    const box: Box = { x: 0, y, w: cw, h };
     queueRows.push({
       id: r.id,
       kind: r.kind,
@@ -682,13 +701,16 @@ export function treesLayout(
         r.kind === 'queued'
           ? {
               x: cw - MIN_TARGET - 4,
-              y: y + (ROW_H * k - MIN_TARGET) / 2,
+              y: y + (h - MIN_TARGET) / 2,
               w: MIN_TARGET,
               h: MIN_TARGET,
             }
           : null,
+      later: r.holds
+        ? { x: cw - 2 * MIN_TARGET - 8, y: y + (h - MIN_TARGET) / 2, w: MIN_TARGET, h: MIN_TARGET }
+        : null,
     });
-    y += ROW_H * k + 4;
+    y += h + 4;
   }
   let queueIdle: Box | null = null;
   if (q.rows.length === 0) {

@@ -107,6 +107,7 @@ const SPENDS: Record<ActionType, boolean> = {
   trainSoldier: false,
   unequip: false,
   unqueueResearch: false,
+  deferResearch: false,
   upgrade: false,
   upgradeHull: false,
   upgradeShip: false,

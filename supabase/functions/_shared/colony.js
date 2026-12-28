@@ -11223,6 +11223,12 @@ function canPayNode(s, def2) {
   const c2 = nodeCost(def2);
   return s.resources.data >= c2.data && s.resources.salvage >= c2.salvage;
 }
+function queueHeldUp(s) {
+  const first = s.research.queue[0];
+  const def2 = first && getNode(first.id);
+  if (!def2 || s.research.active.length >= researchSlots(s)) return null;
+  return canPayNode(s, def2) ? null : def2;
+}
 var tier3NodeOf = (room2) => RESEARCH_NODES.find((n) => n.opensRoomTier3 === room2)?.id;
 var finishedTier2 = (s) => s.research.done.filter((id) => getNode(id)?.tier === 2).length;
 function tier3Lock(s, room2) {
@@ -11315,7 +11321,7 @@ function researchView(s) {
         id: q.id,
         nameKey: def2.nameKey,
         recommended: q.rec === true,
-        waitingFor: i >= slots - s.research.active.length ? "free_slot" : "cost"
+        waitingFor: i > 0 && queueHeldUp(s) !== null ? "behind" : i >= slots - s.research.active.length ? "free_slot" : "cost"
       };
     }),
     breakthroughs: s.research.breakthroughs.length,
@@ -18566,7 +18572,8 @@ function performGround(s, a2) {
 // src/shared/research/actions.ts
 var RESEARCH_ACTION_TYPES = [
   "queueResearch",
-  "unqueueResearch"
+  "unqueueResearch",
+  "deferResearch"
 ];
 var isResearchAction = (a2) => RESEARCH_ACTION_TYPES.includes(a2.type);
 var fail16 = (error) => ({ error });
@@ -18585,7 +18592,11 @@ function performResearch(s, a2, now) {
   }
   const at = s.research.queue.findIndex((q) => q.id === a2.nodeId);
   if (at < 0) return fail16("colony.error.research_not_queued");
-  s.research.queue.splice(at, 1);
+  const [entry] = s.research.queue.splice(at, 1);
+  if (a2.type === "deferResearch") {
+    s.research.queue.push(entry);
+    startQueued(s, now, events);
+  }
   return { ok: true, events };
 }
 
@@ -24735,6 +24746,7 @@ var SyncError = class extends Error {
 var ACTION_TYPES = /* @__PURE__ */ new Set([
   "queueResearch",
   "unqueueResearch",
+  "deferResearch",
   "pickAbility",
   "respec",
   "trainSoldier",
@@ -24870,6 +24882,7 @@ function validEdenShape(a2) {
       return isStringList(a2.colonistIds);
     case "queueResearch":
     case "unqueueResearch":
+    case "deferResearch":
       return isString(a2.nodeId);
     case "cancelShuttle":
       return isString(a2.colonistId);
