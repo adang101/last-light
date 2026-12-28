@@ -60,7 +60,7 @@ import { EMBER_WEAPONS, MAX_TICKS } from '../../data/shipbattle/balance';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
 import { dropBattleArt, ensureBattleTexture, prepareBattleArt } from './battleArt';
-import { prepareCutaway, starField } from './art';
+import { prepareCutaway, prepareYard, starField } from './art';
 import {
   battleWorld,
   between,
@@ -99,6 +99,8 @@ export interface ShipBattleData {
   named?: Readonly<Record<string, string>>;
   /** Before the Fall: she is half built, her forward half closed, and the wing's sixteen stand in their four hangars. */
   half?: boolean;
+  /** Nothing has hit her before this battle (the way out of the slip). */
+  unhurt?: boolean;
   /** How she stands, when the caller knows better than her rooms tell. */
   her?: EmberState;
   /**
@@ -140,7 +142,6 @@ export class ShipBattleScene extends Phaser.Scene {
   private farCam!: Phaser.Cameras.Scene2D.Camera;
   /** Where the enemy's window lies. */
   private ahead!: Rect;
-  private aheadSky!: Phaser.GameObjects.Graphics;
   private hud!: Hud;
   private emberCam!: Phaser.Cameras.Scene2D.Camera;
   private cam!: Camera;
@@ -231,9 +232,9 @@ export class ShipBattleScene extends Phaser.Scene {
     return this.opts.half ?? false;
   }
   private get her(): EmberState {
-    return (
-      this.opts.her ?? emberState(this.session.setup.rooms, this.half, this.opts.aboard?.wrecks)
-    );
+    const { setup } = this.session;
+    const her = this.opts.her ?? emberState(setup.rooms, this.half, this.opts.aboard?.wrecks);
+    return this.opts.unhurt ? { ...her, unhurt: setup.hull } : her;
   }
 
   create(): void {
@@ -284,6 +285,7 @@ export class ShipBattleScene extends Phaser.Scene {
     const enemy = setup.enemy;
     const screens = ENEMIES[enemy].screen + 1;
     prepareCutaway(this, [...new Set(setup.rooms.map((r) => r.cells))]);
+    if (this.opts.unhurt) prepareYard(this);
     let live = true;
     this.events.once('shutdown', () => (live = false));
     // her hull is painted by workers meanwhile (nothing, when the ship's own view has it already)
@@ -321,7 +323,6 @@ export class ShipBattleScene extends Phaser.Scene {
     back.add(this.add.image(0, 0, starField(this, Math.ceil(w), Math.ceil(h))).setOrigin(0, 0));
     const seen = (this.ahead = enemyArea(this.geo.hull, this.lay, this.roomsView()));
     const { sky, frame } = sensorWindow(this, seen);
-    this.aheadSky = sky;
     this.opts.backdrop?.(this, back);
     const vp = this.lay.view;
     this.zoneObj = this.add.zone(vp.x, vp.y, vp.w, vp.h).setOrigin(0, 0).setInteractive();
@@ -632,11 +633,6 @@ export class ShipBattleScene extends Phaser.Scene {
     window: Rect;
   } {
     return { at: (x, y) => this.project(x, y), zoom: this.cam?.view.zoom ?? 1, hull: this.geo.hull, lay: this.lay, window: this.ahead }; // prettier-ignore
-  }
-
-  /** The window without its plain sky: what goes on behind the fight is seen in it, where a phone has no other sky. */
-  openWindow(): void {
-    this.aheadSky.setVisible(false);
   }
 
   private toWorld(x: number, y: number): Point {

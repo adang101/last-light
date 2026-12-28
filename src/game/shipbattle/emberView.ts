@@ -28,12 +28,13 @@ import {
   motionFrame,
   secondWork,
 } from '../pixel/ship/crewMotions';
-import { hullStage, shipbattleKeys } from '../pixel/shipbattle';
+import { shipbattleKeys } from '../pixel/shipbattle';
 import { DECK, DRIVE_R, FLAK_HEIGHT, PLUME, SPOOL, spoolMs } from '../pixel/shipbattle/emberHull';
 import { BREECH_WINDOW, chargeCoils } from '../pixel/ember/dawnbreaker';
 import { BATTLE_WOUNDS } from '../pixel/ember/shipPlan';
 import { HullView } from '../colony/HullView';
 import { HULL_X, HULL_Y } from '../colony/shipHull';
+import { yardVariant } from '../pixel/shipbattle/yardDecks';
 import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
 import { reducedMotion, loopFrame, wave } from '../motion';
 import { DPR } from '../ui/display';
@@ -46,7 +47,9 @@ import { cellOpen, decksOf, sectionOpen } from '../../shared/colony/grid';
 import { hasSlab } from '../colony/layout';
 import {
   cellBox,
+  burned,
   columnLeft,
+  holed,
   slotOffset,
   spotX,
   spotY,
@@ -156,6 +159,9 @@ export class EmberView {
   private readonly mouth: Phaser.GameObjects.Image;
   private readonly screens: Phaser.GameObjects.Image[] = [];
   private stage = -1;
+  /** Her closed decks where nothing had hit them yet, each till it burns; and the hull they were last looked at with. */
+  private yard: { img: Phaser.GameObjects.Image; layer: number; x: number }[] = [];
+  private hullWas = -1;
   private readonly bound = new Map<string, number>();
   private readonly seen = new Map<string, number>();
   private view!: ShipBattleView;
@@ -205,15 +211,17 @@ export class EmberView {
     for (let layer = 0; layer < SHIP_DECKS; layer++) {
       const y = y0 + layer * DECK.pitch;
       const open = layer <= reach;
-      const shaft = fixed(open ? KEY.lift : KEY.sealed(rockVariant(layer, -1)), liftX, y, DEPTH.cell); // prettier-ignore
+      const shaft = fixed(open ? KEY.lift : this.sealed(layer, -1), liftX, y, DEPTH.cell);
+      if (!open && her.unhurt !== undefined) this.yard.push({ img: shaft, layer, x: -1 });
       // it ends with the last deck it serves
       if (!open || layer === reach) shaft.setCrop(0, 0, DECK.lift, DECK.room);
       if (!open) fixed(KEY.slab, liftX, y - (DECK.pitch - DECK.room), DEPTH.cell).setCrop(0, 0, DECK.lift, DECK.pitch); // prettier-ignore
       for (let x = 0; x < columns; x++) {
         // the gun and the bow's cut corners are the hull's
         if (!isShipCell(layer, x) || taken.has(`${layer}.${x}`)) continue;
-        const key = cellOpen(her, layer, x) ? KEY.cell : KEY.sealed(rockVariant(layer, x));
-        fixed(key, columnLeft(geo, x), y, DEPTH.cell);
+        const shut = !cellOpen(her, layer, x);
+        const img = fixed(shut ? this.sealed(layer, x) : KEY.cell, columnLeft(geo, x), y, DEPTH.cell); // prettier-ignore
+        if (shut && her.unhurt !== undefined) this.yard.push({ img, layer, x });
       }
       // the deck between two rows of rooms; the lift goes through it
       for (let x = 0; x < columns; x++)
@@ -286,6 +294,12 @@ export class EmberView {
   /** The carried person's picture goes over everything. */
   overlay(o: Phaser.GameObjects.Container | Phaser.GameObjects.Image): void {
     this.layer.add(o);
+  }
+
+  /** A closed cell as she comes into the battle; col -1 is the lift's shaft. */
+  private sealed(layer: number, col: number): string {
+    if (this.her.unhurt === undefined) return KEY.sealed(rockVariant(layer, col));
+    return col < 0 ? KEY.yardShaft : KEY.yard(yardVariant(layer, col));
   }
 
   private label(size: number, color: string): Phaser.GameObjects.Text {
@@ -439,7 +453,16 @@ export class EmberView {
     const view = this.view;
     const e = view.ember;
     const still = reducedMotion();
-    const stage = hullStage(e.hull / e.hullMax);
+    if (e.hull !== this.hullWas) {
+      this.hullWas = e.hull;
+      this.yard = this.yard.filter(({ img, layer, x }) => {
+        if (!burned(this.her, e.hull, layer, x)) return true;
+        img.setTexture(KEY.sealed(rockVariant(layer, x)));
+        if (x < 0) img.setCrop(0, 0, DECK.lift, DECK.room);
+        return false;
+      });
+    }
+    const stage = holed(this.her, e.hull, e.hullMax);
     if (stage !== this.stage) {
       this.stage = stage;
       const sheet = this.her.look.half ? 'scars.half' : 'scars.whole';

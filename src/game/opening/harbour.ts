@@ -17,7 +17,8 @@ import { FLEET_LOOKS, cradleFar, lampGlare, warship } from '../pixel/shipbattle/
 import { groundDrop, steadfastGround } from '../pixel/shipbattle/worlds';
 import { hash } from '../pixel/tiles';
 import { ensureBattleTexture } from '../shipbattle/battleArt';
-import { battleLayout } from '../shipbattle/layout';
+import { battleLayout, type BattleLayout } from '../shipbattle/layout';
+import type { Rect } from '../colony/layout';
 import type { ShipBattleScene } from '../shipbattle/ShipBattleScene';
 import { textScale } from '../ui/theme';
 import { viewSize } from '../ui/display';
@@ -94,6 +95,10 @@ export async function paintHarbour(scene: Phaser.Scene): Promise<void> {
   }
 }
 
+/** The sky the enemy's window leaves: on a desktop beside and under it, on a phone only what is in the Ember's own view. */
+export const openSky = (lay: BattleLayout): Rect =>
+  lay.kind === 'desktop' ? { x: 0, y: lay.top.h, w: lay.view.w, h: lay.view.h } : lay.ember;
+
 /** Steadfast on this screen: its top, its size in art px, and the whole scale it is drawn at. */
 function place(scene: Phaser.Scene): { s: number; top: number; gw: number; gh: number } {
   const { w, h } = viewSize(scene);
@@ -103,7 +108,9 @@ function place(scene: Phaser.Scene): { s: number; top: number; gw: number; gh: n
   const top =
     lay.kind === 'landscape'
       ? h * 0.55
-      : lay.enemy.y + lay.enemy.h - (lay.kind === 'desktop' ? 96 : 34);
+      : lay.kind === 'desktop'
+        ? lay.enemy.y + lay.enemy.h - 96
+        : lay.ember.y + lay.ember.h * 0.24;
   const foot = lay.kind === 'landscape' ? h : lay.weapons.y;
   return { s, top: Math.round(top), gw: Math.ceil(w / s), gh: Math.ceil((foot - top) / s) };
 }
@@ -116,8 +123,7 @@ export function harbour(
 ): () => void {
   const { w } = viewSize(scene);
   const { lay, window: ahead } = scene.scenery();
-  // a phone has no open sky but the one the enemy is seen in
-  if (lay.kind !== 'desktop') scene.openWindow();
+  const sky = openSky(lay);
   const far = scene.add.container(0, 0);
   back.add(far);
   let step: ((p: number) => void) | null = null;
@@ -150,17 +156,17 @@ export function harbour(
     const cy = g.top + groundDrop(cx / g.s, g.gw) * g.s;
     const cradle = image('cradle.0').setOrigin(0.5, 1).setScale(g.s);
     // --- the fleet: in from astern over the slip, then away until it is only lights
-    // (upright, where the enemy fills the sky, they go round under her and up into the corner)
+    // (a phone's own window hides the sky it covers: there all this goes by over her back)
     const from = wide
       ? { x: 0.16 * w, y: lay.enemy.y + lay.enemy.h * 0.68 }
-      : { x: -0.1 * w, y: lay.enemy.y + lay.enemy.h * 0.86 };
+      : { x: -0.1 * w, y: sky.y + sky.h * 0.3 };
     const to =
       lay.kind === 'desktop'
         ? { x: w * 0.42, y: lay.enemy.y + lay.enemy.h * 0.24 }
-        : { x: lay.enemy.x + lay.enemy.w * 0.86, y: lay.enemy.y + 20 };
+        : { x: sky.x + sky.w * 0.8, y: sky.y + sky.h * 0.14 };
     const by = wide
       ? { x: (from.x + to.x) / 2, y: to.y + (from.y - to.y) * 0.35 }
-      : { x: lay.enemy.x + lay.enemy.w * 0.95, y: from.y };
+      : { x: sky.x + sky.w * 0.9, y: from.y };
     const ships = FLEET.map(([, , look]) => image(`ship.${look}`).setVisible(false));
     const lights = scene.add.graphics().setPosition(to.x, to.y);
     far.add(lights);
@@ -171,7 +177,7 @@ export function harbour(
     const towers = [true, false].map((lit, i) => {
       const key = shipbattleKeys.tower(lit);
       ensureBattleTexture(scene, key);
-      const o = scene.add.image(0, lay.top.h, key).setOrigin(i, 0).setAlpha(0.6);
+      const o = scene.add.image(0, sky.y, key).setOrigin(i, 0).setAlpha(0.6);
       far.add(o);
       return o;
     });
@@ -194,7 +200,7 @@ export function harbour(
         .setAlpha(cradleLit(p) ? 1 : 0.7)
         .setPosition(Math.round(cx), Math.round(cy + 6 + (p - 0.2) * 16 * g.s));
       towers.forEach((o, i) => {
-        o.setVisible(p < 0.35).setX(Math.round(i * w - p * w * (i === 0 ? 1.1 : 3)));
+        o.setVisible(p < 0.35).setX(Math.round(sky.x + i * sky.w - p * w * (i === 0 ? 1.1 : 3)));
       });
 
       const at = fleetAt(p);
@@ -251,7 +257,7 @@ export function harbour(
         const x = hidden
           ? wide
             ? ahead.x - span * 0.6
-            : lay.enemy.x + lay.enemy.w * 0.78
+            : sky.x + sky.w * 0.78
           : stern.x - (pushing ? 0 : 10 * s.zoom);
         const y = hidden ? (wide ? ahead.y + ahead.h * 0.62 : g.top - 10) : stern.y;
         tug

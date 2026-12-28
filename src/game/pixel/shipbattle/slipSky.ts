@@ -127,7 +127,7 @@ export function steadfastBand(w: number): PixelBuffer {
 }
 
 /** A heap of hull plates on a deck whose top is at `y`: slabs with a lit upper edge, grey or in primer. */
-function plates(
+export function plates(
   b: PixelBuffer,
   x: number,
   y: number,
@@ -185,7 +185,7 @@ export interface Prop {
 }
 const GALLERY = 276;
 /** A cable drum on its stand, `r` px. */
-function drum(r: number, lit: boolean): PixelBuffer {
+export function drum(r: number, lit: boolean): PixelBuffer {
   const b = new PixelBuffer(r * 2 + 6, r * 2 + 4);
   const k = lit ? 1 : 0;
   const c = r + 2;

@@ -61,6 +61,7 @@ export function fightOpeningBattle(
     saveKey: `lastlight.opening.${battle}.${slot}.${s.seed}`,
     named,
     half: true,
+    unhurt: battle === 'escape',
     ...(battle === 'escape'
       ? { backdrop: (scene, back) => (tick = harbour(scene, back, painted!)) }
       : battle === 'eden'
