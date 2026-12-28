@@ -165,18 +165,29 @@ async function open(browser, name, device, keys = false) {
   return { page, context, labels, check, shot, goto, tap, find, wait, colony, at, card, cardUp, resume, reload, drag, press, keys }; // prettier-ignore
 }
 
+/**
+ * Press Zoom. A room's sheet hides the button on a phone, and a press that lands late on a loaded machine can open one
+ * at any moment: whatever sheet is up is closed first, for as long as the button is being looked for.
+ */
+async function pressZoom(p) {
+  const end = Date.now() + 20_000;
+  while (Date.now() < end) {
+    if (await p.find(/^Close$/)) {
+      await p.tap(/^Close$/, 20_000);
+      await p.wait(400);
+    } else if (await p.find(/^Zoom/)) break;
+    else await p.wait(200);
+  }
+  await p.tap(/^Zoom/, 1); // there now, or this says what stands in its place
+}
+
 /** Out to all of her with the Zoom button, then press the room: the view closes in on it. */
 async function closeInOn(p, type) {
   const zoom = () => p.page.evaluate(() => window.__colony.scene.view.zoom);
-  // a miss can leave a room's sheet open, and the Zoom button gives way to it on a phone
-  if (await p.find(/^Close$/)) {
-    await p.tap(/^Close$/, 20_000);
-    await p.wait(400);
-  }
   const near = await zoom();
   // from a view already far out the first press comes back in, and the second goes out
   for (let i = 0; i < 2 && !((await zoom()) < near * 0.5); i++) {
-    await p.tap(/^Zoom/, 20_000);
+    await pressZoom(p);
     await p.wait(900); // the flight there
   }
   const at = await p.page.evaluate((type) => {
