@@ -131,6 +131,9 @@ export class ShipBattleScene extends Phaser.Scene {
   /** What is seen in the enemy's window. */
   private far!: Effects;
   private farCam!: Phaser.Cameras.Scene2D.Camera;
+  /** Where the enemy's window lies. */
+  private ahead!: Rect;
+  private aheadSky!: Phaser.GameObjects.Graphics;
   private hud!: Hud;
   private emberCam!: Phaser.Cameras.Scene2D.Camera;
   private cam!: Camera;
@@ -303,12 +306,13 @@ export class ShipBattleScene extends Phaser.Scene {
     this.view = shipBattleView(this.session.state);
     const back = this.add.container(0, 0);
     back.add(this.add.image(0, 0, starField(this, Math.ceil(w), Math.ceil(h))).setOrigin(0, 0));
+    const seen = (this.ahead = enemyArea(this.geo.hull, this.lay, this.roomsView()));
+    const { sky, frame } = sensorWindow(this, seen);
+    this.aheadSky = sky;
     this.opts.backdrop?.(this, back);
     const vp = this.lay.view;
     this.zoneObj = this.add.zone(vp.x, vp.y, vp.w, vp.h).setOrigin(0, 0).setInteractive();
     back.add(mute(this.zoneObj));
-    const seen = enemyArea(this.geo.hull, this.lay, this.roomsView());
-    const { sky, frame } = sensorWindow(this, seen);
     this.enemy = new EnemyView(
       this,
       this.view,
@@ -610,8 +614,14 @@ export class ShipBattleScene extends Phaser.Scene {
     zoom: number;
     hull: EmberGeometry['hull'];
     lay: BattleLayout;
+    window: Rect;
   } {
-    return { at: (x, y) => this.project(x, y), zoom: this.cam?.view.zoom ?? 1, hull: this.geo.hull, lay: this.lay }; // prettier-ignore
+    return { at: (x, y) => this.project(x, y), zoom: this.cam?.view.zoom ?? 1, hull: this.geo.hull, lay: this.lay, window: this.ahead }; // prettier-ignore
+  }
+
+  /** The window without its plain sky: what goes on behind the fight is seen in it, where a phone has no other sky. */
+  openWindow(): void {
+    this.aheadSky.setVisible(false);
   }
 
   private toWorld(x: number, y: number): Point {
@@ -773,7 +783,7 @@ export class ShipBattleScene extends Phaser.Scene {
   }
 
   private get sight(): Sight {
-    return { view: this.lay.view, window: this.enemy.area };
+    return { view: this.lay.view, window: this.ahead };
   }
 
   /** A shot's way out of one picture and into the other, on the screen as it stands. */
@@ -839,7 +849,7 @@ export class ShipBattleScene extends Phaser.Scene {
     if (this.lay.kind === 'desktop') {
       // beside the window, and in and out under it
       const lane = Math.min(floor, skyFoot(this.sight) + 26);
-      field = { berths, right, floor, lane, cx: e.x - 215, cy: e.y + e.h * 0.44, rx: 180, ry: 70 };
+      field = { berths, right, floor, lane, cx: e.x - 215, cy: e.y + e.h * 0.5, rx: 180, ry: 54 };
     } else {
       // in the open space over the Ember, under their weapon boxes: no run crosses anything
       const top = this.lay.ember.y;

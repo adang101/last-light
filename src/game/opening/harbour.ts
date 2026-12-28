@@ -115,7 +115,9 @@ export function harbour(
   painted: Promise<void>,
 ): () => void {
   const { w } = viewSize(scene);
-  const { lay } = scene.scenery();
+  const { lay, window: ahead } = scene.scenery();
+  // a phone has no open sky but the one the enemy is seen in
+  if (lay.kind !== 'desktop') scene.openWindow();
   const far = scene.add.container(0, 0);
   back.add(far);
   let step: ((p: number) => void) | null = null;
@@ -244,10 +246,14 @@ export function harbour(
         const frame = pushing ? motionStep(scene.time.now, 170) % 2 : 2;
         const key = shipbattleKeys.tug(frame);
         if (tug.texture.key !== key) tug.setTexture(key);
-        // her stern out of view: the tug is seen in the open sky between the ships as it falls back
-        const hidden = stern.x < span * 0.5 + 8;
-        const x = hidden ? lay.enemy.x + lay.enemy.w * 0.78 : stern.x - (pushing ? 0 : 10 * s.zoom);
-        const y = hidden ? g.top - 10 : stern.y;
+        // her stern out of view: the tug is seen in the open sky as it falls back
+        const hidden = stern.x < span * 0.5 + 8 || stern.y > lay.view.y + lay.view.h - 8;
+        const x = hidden
+          ? wide
+            ? ahead.x - span * 0.6
+            : lay.enemy.x + lay.enemy.w * 0.78
+          : stern.x - (pushing ? 0 : 10 * s.zoom);
+        const y = hidden ? (wide ? ahead.y + ahead.h * 0.62 : g.top - 10) : stern.y;
         tug
           .setVisible(!hidden || !pushing)
           .setScale(s.zoom)
