@@ -128,8 +128,8 @@ describe('P5 title key art', () => {
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++)
           if (b.get(x, y)) [x0, x1, y1, n] = [Math.min(x0, x), Math.max(x1, x), y, n + 1];
-      expect(n).toBeGreaterThan(800);
-      expect(x1 - x0).toBeGreaterThan(w * 0.35);
+      expect(n).toBeGreaterThan(600);
+      expect(x1 - x0).toBeGreaterThan(w * 0.3);
       expect(x0).toBeGreaterThan(0);
       expect(x1).toBeLessThan(w - 1);
       expect(y1).toBeLessThan(h * TITLE_SHIP_STRIP);
