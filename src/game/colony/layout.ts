@@ -269,6 +269,19 @@ export function stepZoomIndex(index: number, dir: number): number {
   return Math.min(levels.length - 1, Math.max(0, index + Math.sign(dir)));
 }
 
+/** The space left between the lowest deck and the buttons over it, screen px. */
+const FOOT_GAP = 8;
+
+/**
+ * How far past the bounds' foot (`boundsFoot`, world y) a view must be able to pull, in screen px, so that the lowest
+ * deck stands clear above the buttons: none while the hull under her rooms already leaves that room.
+ */
+export function footCover(vp: Viewport, buttons: Rect, boundsFoot: number, zoom: number): number {
+  if (buttons.h <= 0) return 0;
+  const below = (boundsFoot - (layerTop(MAX_LAYERS) + CELL_H)) * zoom;
+  return Math.max(0, vp.y + vp.h - buttons.y + FOOT_GAP - below);
+}
+
 /** World rectangle of a colonist standing at x with feet at y (the sprite's origin is bottom-centre). */
 export function colonistBounds(x: number, y: number, w: number): Rect {
   return { x: x - w / 2, y: y - COLONIST_H, w, h: COLONIST_H };
