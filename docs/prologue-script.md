@@ -29,7 +29,7 @@ _The Ember in cutaway, side on, in the Cradle. A third of the hull plates are mi
 >
 > \---
 >
-> She was being built to carry people away. An enemy called the Pale was taking humanity's worlds one after another. Their ships came without lights and without a word, drew out of a planet everything that could live on it, and left gray ash behind. So far as the crew had been told, they had never found a distant world called Harrow IV, and the _Ember_ was to start a colony there.
+> She was a flagship, and she was being built to carry people away. An enemy called the Pale was taking humanity's worlds one after another. Their ships came without lights and without a word, drew out of a planet everything that could live on it, and left gray ash behind. So far as the crew had been told, they had never found a distant world called Harrow IV, and the _Ember_ was to start a colony there.
 >
 > \---
 >
@@ -308,7 +308,7 @@ _Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at
 
 ### The wing goes
 
-_The hangar galleries, both flanks. Sixteen small ships in their cradles, numbers painted large on the nose._
+_The four forward hangars. Sixteen frigates, four to a hangar, numbers painted large on the hull._
 
 **CAPTION 1:** The _Ember_ had been built as a flagship, and she carried her own escort so that nobody could catch her alone. It was sixteen small frigates, called Kindlings and known by their numbers. Their crews, three hundred to a ship, were some of the forty thousand. They had slept at their stations and been woken when the Pale were sighted.
 
@@ -341,9 +341,9 @@ _Each number falls toward the planet as a spark and stays on the plot, dimmed, w
 
 ## Step 4. The hangar deck (ground battle)
 
-**PAGES. The hangar.** _Kicker: Hangar deck, port gallery. Picture: K-01 and K-02 burned across the deck; a circle of light being cut in the outer door. Eyes: the corporal, Marine 1._
+**PAGES. The hangar.** _Kicker: Hangar 1. Picture: K-01 and K-02 burned black; a circle of light being cut in the outer door. Eyes: the corporal, Marine 1._
 
-> Sixteen Kindlings had gone out and two had come back. K-01 and K-02 had been too badly hit to use their cradles and lay across the hangar deck where they had stopped, still smoking, with medics working between them. Three Marines were helping to lift a stretcher when the outer door began to glow.
+> Sixteen Kindlings had gone out and two had come back. K-01 and K-02 lay in Hangar 1, one above the other, burned black and still smoking, with medics carrying their crews out. Three Marines were helping to lift a stretcher when the outer door began to glow.
 >
 > The glow became a line. It moved round in a circle about as wide as a truck.
 >
