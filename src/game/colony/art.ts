@@ -378,17 +378,9 @@ export const DROP_TUBE_FRAMES: Readonly<Record<DropTubeState, number>> = {
 export const CHARGE_LEVELS = 6;
 export const CHARGE_FRAMES = 2;
 export const WEAPONS_FIRE_FRAMES = 3;
-/**
- * A support unit parked in the Hangar (HANGAR_UNIT_W x HANGAR_UNIT_H, its ground point at (W / 2, H - 2): draw it on
- * the pixel art's `berthAt`, filled in order, one per unit held).
- */
-export const HANGAR_UNIT_W = 80;
-export const HANGAR_UNIT_H = 52;
-export const HANGAR_UNITS = ['drone', 'turret_kit', 'mule', 'bulldog'] as const;
 /** The number plate over a Hangar's door (its place in the tall picture: pixel/ship/tallHangar.ts `NUMBER`). */
 export const HANGAR_NO = { w: 76, h: 59 } as const;
 export const HANGAR_NUMBERS = 16;
-export type HangarUnitId = (typeof HANGAR_UNITS)[number];
 /** Ground war icons (GROUND_ICON nominal px square): see src/game/pixel/icons/groundIcons.ts for the ids. */
 export const GROUND_ICON = 32;
 export const GROUND_ICONS = [
@@ -612,8 +604,6 @@ export const colonyKeys = {
   weaponsCharge: (level: number, frame: number) => `colony.ground.charge.${level}.${frame}`,
   /** An orbital strike leaving the Weapons Deck, frame 0..WEAPONS_FIRE_FRAMES-1 (a two-cell room overlay). */
   weaponsFire: (frame: number) => `colony.ground.fire.${frame}`,
-  /** A support unit parked in the Hangar. */
-  hangarUnit: (unit: HangarUnitId) => `colony.ground.hangar.${unit}`,
   /** The number over a Hangar's door, 1 up. */
   hangarNo: (n: number) => `colony.ground.hangarno.${n}`,
   /** A ground war icon. */
@@ -688,7 +678,6 @@ export function groundTextures(): { key: string; w: number; h: number }[] {
       add(colonyKeys.weaponsCharge(lv, i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
   for (let i = 0; i < WEAPONS_FIRE_FRAMES; i++)
     add(colonyKeys.weaponsFire(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
-  for (const u of HANGAR_UNITS) add(colonyKeys.hangarUnit(u), HANGAR_UNIT_W, HANGAR_UNIT_H);
   for (let n = 1; n <= HANGAR_NUMBERS; n++) add(colonyKeys.hangarNo(n), HANGAR_NO.w, HANGAR_NO.h);
   for (const id of GROUND_ICONS) add(colonyKeys.groundIcon(id), GROUND_ICON, GROUND_ICON);
   return out;

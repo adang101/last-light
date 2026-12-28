@@ -2,7 +2,8 @@
  * The Hangar as the 24 by 7 ship has it (bible: "The rooms follow the ship: 24 by 7 round the gun"): two cells wide, three
  * decks tall, one open space. A great door in the back wall with the hangar's number over it, a crane under the roof,
  * galleries and ladders on both sides at the deck lines. What it holds stands on berths, two to a level, from the
- * floor up: a level more with each tier (`berthsAt`, `stow`); the craft are pictures of their own (./hangarCraft.ts).
+ * floor up: a level more with each tier (`berthsAt`, `stow`); the craft are pictures of their own (./hangarCraft.ts),
+ * and so are the rack or cradle under them (`hangarFitting`), which follow what stands there.
  * The same space is scenery twice: as the yard fitted it for the wing, and as the fight over Eden left it.
  * DOM-free and deterministic.
  */
@@ -14,7 +15,7 @@ import { shiftTable } from '../remap';
 import { hash } from '../tiles';
 import { CELL_H, CELL_W, ROOM_PAD_TOP as PAD_TOP } from './box';
 import { SLAB_H } from './cells';
-import { parkedKindling, parkedLantern, parkedFlint, parkedUnit, rackedKindling, type Craft, type KindlingState } from './hangarCraft'; // prettier-ignore
+import { CRADLE, parkedKindling, parkedLantern, parkedFlint, parkedUnit, rackedKindling, type Craft, type KindlingState } from './hangarCraft'; // prettier-ignore
 import type { HangarUnit } from './groundwar';
 import type { ShipRoomArt } from './rooms';
 
@@ -36,9 +37,10 @@ export const TALL_HANGAR = {
 /** What may stand in a Hangar, and the berths it takes (bible: "Two Kindlings, never sixteen"). */
 export type Load =
   | { kind: 'kindling'; n: 1 | 2; state: KindlingState }
-  | { kind: 'flint' }
-  | { kind: 'lantern' }
-  | { kind: HangarUnit };
+  /** `look` keeps a Flint's own odd panels, wherever it stands. */
+  | { kind: 'flint'; look?: number; repair?: boolean }
+  | { kind: 'lantern'; repair?: boolean }
+  | { kind: HangarUnit; repair?: boolean };
 export const LOAD_BERTHS = {
   kindling: 4,
   lantern: 2,
@@ -50,8 +52,8 @@ export const LOAD_BERTHS = {
 } as const satisfies Record<Load['kind'], number>;
 export const berthsAt = (tier: number): number => Math.max(1, Math.min(3, tier)) * 2;
 
-export interface Stowed {
-  load: Load;
+export interface Stowed<T extends Load = Load> {
+  load: T;
   /** The craft's foot in the room. */
   x: number;
   y: number;
@@ -60,8 +62,8 @@ export interface Stowed {
  * Where each thing stands: the largest first, from the floor up. A Kindling takes the two lowest levels to herself, a
  * Lantern a level, the rest half of one. What does not fit is left out.
  */
-export function stow(tier: number, loads: readonly Load[]): Stowed[] {
-  const out: Stowed[] = [];
+export function stow<T extends Load>(tier: number, loads: readonly T[]): Stowed<T>[] {
+  const out: Stowed<T>[] = [];
   const free = berthsAt(tier);
   let at = 0;
   for (const load of [...loads].sort((a, b) => LOAD_BERTHS[b.kind] - LOAD_BERTHS[a.kind])) {
@@ -77,16 +79,23 @@ export function stow(tier: number, loads: readonly Load[]): Stowed[] {
   }
   return out;
 }
-/** Where something small stands, by its berth: two to a level, from the floor up. */
-export const berthAt = (i: number): { x: number; y: number } => ({
-  x: i % 2 ? W - 98 : 98,
-  y: TALL_HANGAR.levels[Math.min(2, i >> 1)]!,
-});
-export function craftOf(load: Load, i = 0): Craft {
+/** A load's picture. */
+export function craftOf(load: Load): Craft {
   if (load.kind === 'kindling') return parkedKindling(load.n, load.state);
-  if (load.kind === 'flint') return parkedFlint(i);
-  if (load.kind === 'lantern') return parkedLantern();
-  return parkedUnit(load.kind);
+  if (load.kind === 'flint') return parkedFlint(load.look, load.repair);
+  if (load.kind === 'lantern') return parkedLantern(load.repair);
+  return parkedUnit(load.kind, load.repair);
+}
+/** What holds the craft on the two lowest levels, clear round it: the rack between them, or a Kindling's cradle. */
+export type Fitting = 'rack' | 'cradle';
+export const fittingOf = (tier: number, loads: readonly Load[]): Fitting | null =>
+  stow(tier, loads).some((s) => s.load.kind === 'kindling') ? 'cradle' : tier >= 2 ? 'rack' : null;
+/** The same in a picture as large as the hangar. */
+export function hangarFitting(f: Fitting): PixelBuffer {
+  const b = new PixelBuffer(W, H);
+  if (f === 'rack') rack(b, TALL_HANGAR.levels[1]);
+  else cradle(b, W >> 1, TALL_HANGAR.levels[0], 130);
+  return b;
 }
 
 const DIM = shiftTable(1, 0, false);
@@ -220,8 +229,6 @@ function rack(b: PixelBuffer, y: number): void {
   b.rect(x0 + 1, y + 1, x1 - x0 - 2, 4, tn(HAZARD, 1));
   b.rect(x0 + 1, y + 5, x1 - x0 - 2, 4, tn(HAZARD, 0));
 }
-/** How high over the floor a Kindling stands in her cradle, so that hands can work under her. */
-const CRADLE = 54;
 /** The cradle: two trestles with a bar each. */
 function cradle(b: PixelBuffer, x: number, floor: number, half: number): void {
   const y = floor - CRADLE + 4;
@@ -238,13 +245,11 @@ function cradle(b: PixelBuffer, x: number, floor: number, half: number): void {
   }
 }
 
-/** A Hangar the player has built, by its number and tier, empty but for its racks; a Kindling in it leaves the second level clear. */
-export function tallHangar(no: string, tier: number, kindling = false): PixelBuffer {
+/** A Hangar the player has built, by its number and tier, without what holds its craft (`hangarFitting`) but for the top rack. */
+export function tallHangar(no: string, tier: number): PixelBuffer {
   const b = shell(no, false);
-  const { levels } = TALL_HANGAR;
-  if (tier >= 2 && !kindling) rack(b, levels[1]);
-  if (tier >= 3) rack(b, levels[2]);
-  if (kindling) cradle(b, W >> 1, levels[0], 130);
+  if (tier >= 3) rack(b, TALL_HANGAR.levels[2]);
+  workshop(b, tier);
   // carts and bottles along the wall
   const x0 = (W >> 1) - 20;
   b.rect(x0, H - 48, 40, 16, OUTLINE);
@@ -252,6 +257,59 @@ export function tallHangar(no: string, tier: number, kindling = false): PixelBuf
   b.rect(x0 + 1, H - 41, 38, 8, tn(HULL, 3));
   for (const x of [x0 + 5, x0 + 30]) b.rect(x, H - 34, 6, 5, OUTLINE);
   return b;
+}
+/**
+ * What a working bay keeps along its walls, so that an empty one is a place between flights: two berths painted on the
+ * deck, a bench and its tools, drums and a hose; from tier 2 a fuel line up the wall, from tier 3 a second trolley.
+ */
+function workshop(b: PixelBuffer, tier: number): void {
+  const r = (x: number, y: number, w: number, h: number, c: number): void => b.rect(x, y, w, h, c);
+  const f = H - 50;
+  // the berths: corner marks and a line down the middle
+  for (const x of [98, W - 98]) {
+    for (const s of [-1, 1]) {
+      r(x + s * 46 - (s > 0 ? 9 : 0), f + 14, 10, 2, tn(HAZARD, 2));
+      r(x + s * 46, f + 14, 2, 8, tn(HAZARD, 2));
+      r(x + s * 58 - (s > 0 ? 9 : 0), H - 13, 10, 2, tn(HAZARD, 2));
+    }
+    for (let y = f + 12; y < H - 10; y += 8) r(x, y, 2, 4, tn(IVORY, 2));
+  }
+  // the bench, its tools on the board over it
+  r(66, f - 46, 58, 24, OUTLINE);
+  r(67, f - 45, 56, 22, tn(HULL, 4));
+  for (const [i, h] of [12, 8, 15, 10, 13, 7].entries()) {
+    r(71 + i * 9, f - 42, 2, h, tn(HULL, 6));
+    r(70 + i * 9, f - 42, 4, 3, i % 3 ? tn(HULL, 5) : tn(ORANGE, 3));
+  }
+  r(64, f - 16, 62, 4, OUTLINE);
+  r(65, f - 15, 60, 2, tn(OLIVE, 4));
+  for (const x of [66, 92, 118]) r(x, f - 12, 6, 14, OUTLINE);
+  r(73, f - 10, 18, 11, tn(ALERT, 1));
+  r(73, f - 5, 18, 1, OUTLINE);
+  r(78, f - 21, 9, 5, tn(SCREEN, 2));
+  // drums and a hose on its reel
+  for (const [i, x] of [232, 250, 241].entries()) {
+    const y = f - 20 - (i === 2 ? 23 : 0);
+    r(x, y, 17, 23, OUTLINE);
+    r(x + 1, y + 1, 15, 21, tn(i === 1 ? ORANGE : OLIVE, 2));
+    r(x + 1, y + 1, 4, 21, tn(i === 1 ? ORANGE : OLIVE, 3));
+    r(x + 1, y + 8, 15, 1, OUTLINE);
+    r(x + 1, y + 15, 15, 1, OUTLINE);
+  }
+  if (tier >= 2)
+    for (const x of [48, W - 51]) {
+      r(x, 60, 4, H - 110, OUTLINE);
+      r(x + 1, 60, 2, H - 110, tn(RUST, 3));
+      for (let y = 84; y < H - 60; y += 62) r(x - 2, y, 8, 4, tn(HULL, 5));
+    }
+  if (tier >= 3) {
+    r(262, 16, 44, 32, OUTLINE);
+    r(263, 17, 42, 30, tn(HULL, 5));
+    r(270, 26, 28, 12, tn(HULL, 2));
+    r(283, 48, 2, 14, tn(HULL, 5));
+    r(278, 61, 12, 8, OUTLINE);
+    r(279, 62, 10, 5, tn(HAZARD, 2));
+  }
 }
 /** The colony's room picture of a Hangar: the same, with the strip of its ceiling every room has over its cells. */
 export function tallHangarRoom(tier: number): ShipRoomArt {
@@ -265,11 +323,13 @@ export function tallHangarRoom(tier: number): ShipRoomArt {
 }
 /** A Hangar with its craft in it, for pictures and tests: the game draws them apart. */
 export function fullHangar(no: string, tier: number, loads: readonly Load[]): PixelBuffer {
-  const b = tallHangar(no, tier, loads.some((l) => l.kind === 'kindling')); // prettier-ignore
-  stow(tier, loads).forEach((s, i) => {
-    const c = craftOf(s.load, i);
+  const b = tallHangar(no, tier);
+  const f = fittingOf(tier, loads);
+  if (f) b.blit(hangarFitting(f), 0, 0);
+  for (const s of stow(tier, loads)) {
+    const c = craftOf(s.load);
     b.blit(c.buf, s.x - c.ax, s.y - c.ay);
-  });
+  }
   return b;
 }
 

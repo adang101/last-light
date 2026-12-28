@@ -1,17 +1,20 @@
 /**
- * The craft a tall Hangar can hold (bible: "Two Kindlings, never sixteen"), each a picture of its own standing on the point
+ * The craft a tall Hangar can hold (all but the wing's also in repair, work stands about them) (bible: "Two Kindlings, never sixteen"), each a picture of its own standing on the point
  * at the middle of its foot: K-01 and K-02 whole, on the mend and burnt; a Flint (fighter), a Lantern (carrier), and the
  * ground vehicles of ./groundwar.ts. Before the Fall the wing's sixteen stand nose out, their wings folded, four to a
  * hangar. Sculpted with the rig, side on from a little above. DOM-free and deterministic.
  */
 import { PixelBuffer } from '../buffer';
 import {
+  AMBER,
+  FLASH,
   GUN,
   HAZARD,
   HULL,
   IVORY,
   LAMP,
   ORANGE,
+  OUTLINE,
   RUST,
   SCREEN,
   TRANSPARENT,
@@ -24,6 +27,8 @@ import { hash } from '../tiles';
 import { hangarUnit, type HangarUnit } from './groundwar';
 
 export type KindlingState = 'whole' | 'repair' | 'burnt';
+/** How high over the floor a Kindling stands in her cradle, so that hands can work under her. */
+export const CRADLE = 54;
 /** A picture and the point of it that stands on the floor or the rack. */
 export interface Craft {
   buf: PixelBuffer;
@@ -164,6 +169,61 @@ function panels(b: PixelBuffer, pw: number, ph: number, seed: number): void {
   }
 }
 
+/** Plates taken off: the frames and stringers under them, a new sheet in primer beside the hole. */
+function opened(b: PixelBuffer, x0: number, y0: number, w: number, h: number): void {
+  for (let y = y0; y < y0 + h; y++)
+    for (let x = x0; x < x0 + w; x++) {
+      const t = PLATE.indexOf(b.get(x, y));
+      if (t < 1) continue;
+      const edge = x === x0 || y === y0;
+      const c = x >= x0 + w - (w >> 2) ? tn(RUST, y % 9 === 0 ? 1 : 3) : edge ? OUTLINE : (x - x0) % 9 < 2 ? tn(HULL, 5) : (y - y0) % 8 < 1 ? tn(HULL, 4) : tn(HULL, 0); // prettier-ignore
+      b.set(x, y, c);
+    }
+}
+/** A work stand from the floor up: two uprights, braces, a plank with a rail to a level, a lamp on its mast. */
+function stand(
+  b: PixelBuffer,
+  x: number,
+  top: number,
+  floor: number,
+  w: number,
+  lift: number,
+): void {
+  for (const q of [x, x + w - 4]) {
+    b.rect(q, top, 4, floor - top, OUTLINE);
+    b.rect(q + 1, top, 2, floor - top, tn(HULL, 5));
+  }
+  for (let y = floor - lift; y > top + 6; y -= lift) {
+    for (let i = 4; i < w - 4; i++) {
+      const at = y + Math.round(((lift - 6) * (i - 4)) / (w - 8)) + 4;
+      if (at < floor) b.set(x + i, at, tn(HULL, 4));
+    }
+    b.rect(x - 3, y, w + 6, 5, OUTLINE);
+    b.rect(x - 2, y + 1, w + 4, 2, tn(HAZARD, 2));
+    b.rect(x - 2, y + 3, w + 4, 1, tn(HAZARD, 0));
+  }
+  b.rect(x, top, w, 2, tn(HAZARD, 1));
+  const l = x + (w >> 1) - 4;
+  b.rect(l + 3, top - 5, 2, 5, OUTLINE);
+  b.rect(l, top - 10, 8, 6, OUTLINE);
+  b.rect(l + 1, top - 9, 6, 4, tn(AMBER, 3));
+  b.rect(l + 2, top - 8, 3, 2, tn(LAMP, 5));
+}
+/** A torch at work. */
+function torch(b: PixelBuffer, x: number, y: number): void {
+  for (const [dx, dy] of [[-3, -1], [3, -2], [-2, 3], [4, 4], [1, 6], [-5, 5]] as const) b.set(x + dx, y + dy, tn(AMBER, 3)); // prettier-ignore
+  b.rect(x - 1, y - 2, 3, 5, tn(FLASH, 3));
+  b.rect(x - 2, y - 1, 5, 3, tn(FLASH, 3));
+  b.set(x, y, tn(IVORY, 5));
+}
+/** The same craft laid up: `up` px more over it for the stand's lamp. */
+function laidUp(c: Craft, up: number, work: (b: PixelBuffer, floor: number) => void): Craft {
+  const buf = new PixelBuffer(c.buf.w, c.buf.h + up);
+  buf.blit(c.buf, 0, up);
+  work(buf, c.ay + up);
+  return { buf, ax: c.ax, ay: c.ay + up };
+}
+
 const cache = new Map<string, Craft>();
 const once = (key: string, f: () => Craft): Craft => {
   const had = cache.get(key) ?? f();
@@ -209,6 +269,16 @@ export function parkedKindling(n: number, state: KindlingState): Craft {
         }
       for (let y = 100; y < 122; y++) for (let x = 118; x < 148; x++) on(x, y, tn(RUST, y < 103 ? 4 : 3)); // prettier-ignore
       for (let i = 0; i < 12; i++) on(228 + i * 2, 118 - (i >> 1), tn(HAZARD, 2));
+      opened(b, 84, 62, 62, 34);
+      opened(b, 226, 96, 40, 26);
+      // the stands reach down past her cradle to the floor
+      const c = fitted(b);
+      const buf = new PixelBuffer(c.buf.w, c.buf.h + CRADLE);
+      buf.blit(c.buf, 0, 0);
+      stand(buf, 78, 44, buf.h, 30, 38);
+      stand(buf, 228, 72, buf.h, 24, 38);
+      torch(buf, 106, 62);
+      return { ...c, buf };
     }
     if (state === 'burnt') {
       const holes = [[128, 104, 20], [226, 108, 15], [168, 78, 11], [92, 116, 13]] as const; // prettier-ignore
@@ -246,7 +316,15 @@ export function rackedKindling(n: number): Craft {
 }
 
 /** A Flint: two seats, one engine, a gun under each wing root. Built aboard, so no two panels match. */
-export function parkedFlint(i = 0): Craft {
+export function parkedFlint(i = 0, repair = false): Craft {
+  if (repair)
+    return once(`flint.${i % 2}.repair`, () =>
+      laidUp(parkedFlint(i), 8, (b, floor) => {
+        opened(b, 34, floor - 36, 26, 16);
+        stand(b, 78, floor - 44, floor, 20, 20);
+        torch(b, 62, floor - 26);
+      }),
+    );
   return once(`flint.${i % 2}`, () => {
     const G = PLATE;
     const b = renderPrims(
@@ -275,7 +353,16 @@ export function parkedFlint(i = 0): Craft {
 }
 
 /** A Lantern: an unarmed lifter, a lit hold between two pairs of engines, its ramp to the rear. */
-export function parkedLantern(): Craft {
+export function parkedLantern(repair = false): Craft {
+  if (repair)
+    return once('lantern.repair', () =>
+      laidUp(parkedLantern(), 4, (b, floor) => {
+        opened(b, 66, floor - 78, 52, 30);
+        opened(b, 160, floor - 62, 34, 26);
+        stand(b, 118, floor - 90, floor, 26, 28);
+        torch(b, 110, floor - 56);
+      }),
+    );
   return once('lantern', () => {
     const G = PLATE;
     const b = renderPrims(
@@ -306,9 +393,20 @@ export function parkedLantern(): Craft {
   });
 }
 
-/** A ground vehicle or drone, on its own point. */
-export const parkedUnit = (u: HangarUnit): Craft =>
-  once(`u.${u}`, () => {
+/** A ground vehicle or drone, on its own point; in repair on its stand's near side, a panel off and a torch at it. */
+export function parkedUnit(u: HangarUnit, repair = false): Craft {
+  if (repair)
+    return once(`u.${u}.repair`, () =>
+      laidUp(parkedUnit(u), 4, (b, floor) => {
+        stand(b, 4, floor - 40, floor, 18, 18);
+        // what has come off it, on the deck
+        b.rect(61, floor - 5, 16, 5, OUTLINE);
+        b.rect(62, floor - 4, 14, 2, tn(RUST, 3));
+        torch(b, 28, floor - 12);
+      }),
+    );
+  return once(`u.${u}`, () => {
     const buf = hangarUnit(u);
     return { buf, ax: buf.w >> 1, ay: buf.h - 1 };
   });
+}

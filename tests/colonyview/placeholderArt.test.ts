@@ -42,7 +42,6 @@ import {
   DROP_TUBE_STATES,
   GROUND_ICONS,
   HANGAR_NUMBERS,
-  HANGAR_UNITS,
   WEAPONS_FIRE_FRAMES,
   CRYO_THAW_FRAMES,
   REGION_ICONS,
@@ -107,7 +106,6 @@ function contractKeys(): string[] {
   for (let lv = 0; lv < CHARGE_LEVELS; lv++)
     for (let f = 0; f < CHARGE_FRAMES; f++) keys.push(colonyKeys.weaponsCharge(lv, f));
   for (let f = 0; f < WEAPONS_FIRE_FRAMES; f++) keys.push(colonyKeys.weaponsFire(f));
-  for (const u of HANGAR_UNITS) keys.push(colonyKeys.hangarUnit(u));
   for (let n = 1; n <= HANGAR_NUMBERS; n++) keys.push(colonyKeys.hangarNo(n));
   for (const id of GROUND_ICONS) keys.push(colonyKeys.groundIcon(id));
   // The Act II regions (M4f).

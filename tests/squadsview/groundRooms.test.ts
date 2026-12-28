@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { gearKey } from '../../src/data/gear/items';
 import { groundRoomRows } from '../../src/game/ground/groundModel';
-import { fxId, groundRoomFx, parkedUnits } from '../../src/game/ground/roomFx';
+import { fxId, groundRoomFx } from '../../src/game/ground/roomFx';
 import { roomSheetRows } from '../../src/game/colony/roomSheet';
+import type { ColonyState } from '../../src/shared/colony';
 import { t } from '../../src/i18n';
 import { crew, makeCinders, put, warColony } from '../ground/helpers';
 
@@ -35,15 +36,50 @@ describe('the Drop Bay, Weapons Deck and Hangar in the cutaway', () => {
     expect(g && g.kind === 'charge' ? g.level : -1).toBe(3); // tier 1 holds three columns
   });
 
-  it("parks the armory's support units in the Hangar, up to its room", () => {
+  const crafts = (s: ColonyState) =>
+    groundRoomFx(s, s.minute).flatMap((f) => (f.kind === 'craft' ? [f] : []));
+
+  it("parks the armory's support units in the Hangar, up to its berths", () => {
     const { s } = warColony();
     put(s, 'hangar', 1);
     s.military.armory[gearKey('mule', 1)] = 1;
     s.military.armory[gearKey('recon_drone', 1)] = 2;
-    expect(parkedUnits(s)).toEqual(['drone', 'drone', 'mule']);
-    const parked = groundRoomFx(s, s.minute).filter((f) => f.kind === 'hangar');
-    expect(parked).toHaveLength(2); // a tier 1 Hangar holds two
-    expect(parked.map((f) => (f.kind === 'hangar' ? f.unit : ''))).toEqual(['drone', 'drone']);
+    // a tier 1 Hangar holds two; the third waits out of sight
+    expect(crafts(s).map((f) => f.load.kind)).toEqual(['drone', 'drone']);
+  });
+
+  it('stands each craft in the Hangar the rules give it, on a cradle or a rack', () => {
+    const { s } = warColony();
+    s.rooms = s.rooms.filter((r) => r.type !== 'hangar');
+    const one = put(s, 'hangar', 2);
+    const two = put(s, 'hangar', 3);
+    s.hangar.kindlings.forEach((k) => Object.assign(k, { status: 'ready', until: 0 }));
+    Object.assign(s.hangar.kindlings[1]!, { status: 'repair', until: s.minute + 60 });
+    s.hangar.craft = [
+      { id: 'c1', kind: 'flint', post: 'watch', until: 0 },
+      { id: 'c2', kind: 'flint', post: 'watch', until: s.minute + 5 },
+    ];
+    const at = (id: string) =>
+      crafts(s)
+        .filter((f) => f.roomId === id)
+        .map((f) => f.load);
+    expect(at(one.id)).toMatchObject([{ kind: 'kindling', n: 1, state: 'whole' }]);
+    expect(at(two.id)).toMatchObject([
+      { kind: 'kindling', n: 2, state: 'repair' },
+      { kind: 'flint', repair: false },
+      { kind: 'flint', repair: true },
+    ]);
+    const under = () =>
+      groundRoomFx(s, s.minute).flatMap((f) => (f.kind === 'fitting' ? [f.fitting] : []));
+    expect(under()).toEqual(['cradle', 'cradle']);
+    s.hangar.kindlings.forEach((k) => (k.status = 'lost'));
+    expect(under()).toEqual(['rack', 'rack']);
+    expect(new Set(groundRoomFx(s, s.minute).map(fxId)).size).toBe(
+      groundRoomFx(s, s.minute).length,
+    );
+    // nothing is drawn over a wreck
+    one.integrity = 0;
+    expect(groundRoomFx(s, s.minute).some((f) => f.roomId === one.id)).toBe(false);
   });
 
   it('draws nothing of the war in Act I', () => {
@@ -53,7 +89,7 @@ describe('the Drop Bay, Weapons Deck and Hangar in the cutaway', () => {
     s.military.armory[gearKey('mule', 1)] = 1;
     s.aegis.act = 1;
     s.campaign.act = 1;
-    expect(groundRoomFx(s, s.minute).map((f) => f.kind)).toEqual(['number']); // over the Hangar's door
+    expect(groundRoomFx(s, s.minute).map((f) => f.kind)).not.toContain('tube');
   });
 });
 

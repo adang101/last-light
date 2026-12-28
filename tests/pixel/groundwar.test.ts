@@ -8,10 +8,7 @@ import {
   DROP_TUBE_W,
   GROUND_ICON,
   GROUND_ICONS,
-  HANGAR_UNIT_H,
-  HANGAR_UNIT_W,
   HANGAR_NUMBERS,
-  HANGAR_UNITS,
   ROOM_H,
   WEAPONS_FIRE_FRAMES,
   colonyKeys,
@@ -160,8 +157,6 @@ describe('M4e the ground war: the cutaway', () => {
     expect(SG.CHARGE_LEVELS).toBe(CHARGE_LEVELS);
     expect(SG.CHARGE_FRAMES).toBe(CHARGE_FRAMES);
     expect(SG.FIRE_FRAMES).toBe(WEAPONS_FIRE_FRAMES);
-    expect(SG.HANGAR_UNITS).toEqual(HANGAR_UNITS);
-    expect([SG.HANGAR_UNIT_W, SG.HANGAR_UNIT_H]).toEqual([HANGAR_UNIT_W, HANGAR_UNIT_H]);
     const levels = new Set<number>();
     for (let lv = 0; lv < CHARGE_LEVELS; lv++) levels.add(lit(SG.weaponsCharge(lv, 0)));
     expect(levels.size).toBe(CHARGE_LEVELS);
@@ -187,7 +182,6 @@ describe('M4e the ground war: the cutaway', () => {
       n +
         CHARGE_LEVELS * CHARGE_FRAMES +
         WEAPONS_FIRE_FRAMES +
-        HANGAR_UNITS.length +
         HANGAR_NUMBERS +
         GROUND_ICONS.length,
     );

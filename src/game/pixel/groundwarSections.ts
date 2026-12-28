@@ -12,7 +12,7 @@ import { PixelBuffer as Buf } from './buffer';
 import { shipRoom, type ShipRoomType } from './ship/rooms';
 import { spaceTile } from './ship/space';
 import { DROP_BAY, capsAtTier } from './ship/groundRooms';
-import { tallHangarRoom } from './ship/tallHangar';
+import { fullHangar, tallHangarRoom, type Load } from './ship/tallHangar';
 import {
   CHARGE_FRAMES,
   FIRE_FRAMES,
@@ -179,8 +179,23 @@ function rooms(): LabSection[] {
       sec: 'hangar units (2x more)',
       items: HANGAR_UNITS.map((u) => ({ name: u, buf: hangarUnit(u), k: 2 })),
     },
+    {
+      sec: 'hangar: what stands in it, ready and in repair',
+      items: HANGAR_LOADS.map(([name, tier, loads], i) => ({
+        name,
+        buf: fullHangar(String(i + 1), tier, loads),
+      })),
+    },
   ];
 }
+
+const HANGAR_LOADS: readonly (readonly [string, number, readonly Load[]])[] = [
+  ['K-01 ready', 2, [{ kind: 'kindling', n: 1, state: 'whole' }]],
+  ['K-02 in repair, a Lantern', 3, [{ kind: 'kindling', n: 2, state: 'repair' }, { kind: 'lantern' }]], // prettier-ignore
+  ['small craft', 3, [{ kind: 'lantern', repair: true }, { kind: 'lantern' }, { kind: 'flint', repair: true }, { kind: 'flint', look: 1 }]], // prettier-ignore
+  ['units', 2, HANGAR_UNITS.map((kind) => ({ kind }))],
+  ['units in repair', 2, HANGAR_UNITS.map((kind) => ({ kind, repair: true }))],
+];
 
 function icons(): LabSection[] {
   const up = (b: Buf, k: number): Buf => {
