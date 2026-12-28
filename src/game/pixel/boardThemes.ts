@@ -166,7 +166,14 @@ export function crashSiteTheme(
           (isHull(x, y + 1) ? 4 : 0) |
           (isHull(x - 1, y) ? 8 : 0);
         const touching = Math.max(Math.abs(x - wreck.x), Math.abs(y - wreck.y)) <= 1;
-        const v = tear && tear.x === x && tear.y === y ? 1 : touching ? 2 : 0;
+        const v =
+          tear && tear.x === x && tear.y === y
+            ? 1
+            : touching
+              ? 2
+              : tileHash(x >> 1, y >> 1, 35) > 0.55
+                ? 3
+                : 0;
         return { frame: `r:wreck_hull:${rotateMask(mask, rot)}:${v % runVariants('wreck_hull')}` };
       }
       if (type === 'half' && near(x, y, 3)) {
