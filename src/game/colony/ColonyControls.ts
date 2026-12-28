@@ -3,6 +3,7 @@
  * thumb and the mode banner ("tap a glowing spot", with Cancel). Words are string keys; numbers and rules come
  * from the pure models in `buildPlan.ts`.
  */
+import { gesture } from '../ui/pointer';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { MessageVars } from '../../i18n';
@@ -272,7 +273,7 @@ export class ModeBanner {
     for (const o of this.objects) (o as unknown as Phaser.GameObjects.Image).setVisible(true);
     const w = Math.min(vp.w - EDGE * 2, 560);
     const cw = this.cancel.width;
-    this.label.setWordWrapWidth(Math.max(80, w - cw - 28)).setText(t(key, vars));
+    this.label.setWordWrapWidth(Math.max(80, w - cw - 28)).setText(gesture(key, vars));
     const h = Math.max(this.cancel.height + 12, this.label.height + 20);
     const x = vp.x + EDGE;
     const y = vp.y + EDGE;

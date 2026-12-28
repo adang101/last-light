@@ -5,6 +5,7 @@
  * mission after-action uses: one sheet at a time, and the toast keeps clear of it.
  * Names are looked up in the state before as well as after: the fallen are gone from the state after.
  */
+import { gesture } from '../ui/pointer';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
 import { t } from '../../i18n';
@@ -21,7 +22,7 @@ type Of<T extends ColonyEvent['type']> = Extract<ColonyEvent, { type: T }>;
 const namesOf = (ids: readonly string[], ...states: ColonyState[]): string =>
   ids.map((id) => nameOf(id, ...states)).join(', ');
 
-const tap = (line: string): string => `${line} ${t('ui.aegis.news.tap')}`;
+const tap = (line: string): string => `${line} ${gesture('ui.aegis.news.tap')}`;
 
 function resolved(
   e: Of<'counterattack_resolved'>,

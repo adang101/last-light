@@ -1,8 +1,8 @@
-/** A mouse user is never told to tap on the ground battle's screen. */
+/** A mouse user is never told to tap, on any screen. */
 import { afterAll, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import en from '../src/i18n/locales/en.json';
-import { gesture, lastPointerTouch, notePointer } from '../src/game/ui/pointer';
+import { gesture, gestureKey, lastPointerTouch, notePointer } from '../src/game/ui/pointer';
 
 const TAP = /\btap(s|ped|ping)?\b/i;
 const words: Record<string, string> = en;
@@ -39,5 +39,58 @@ describe('the ground battle says click to a mouse', () => {
       .join('\n');
     for (const key of new Set(used))
       if (TAP.test(words[key] ?? '')) expect(source).not.toContain(`t('${key}')`);
+  });
+});
+
+/** "Tap" that needs no mouse twin, and why. */
+const EXEMPT: Record<string, string> = {
+  'campaign.event.faint_beacon.result.1': 'a survivor tapping a transmitter, not the player',
+  'ui.opening.escape.hint.start_touch': 'is itself the finger-only twin of hint.start',
+};
+
+const sources = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory()
+      ? sources(`${dir}/${d.name}`)
+      : d.name.endsWith('.ts')
+        ? [`${dir}/${d.name}`]
+        : [],
+  );
+
+describe('no screen says tap to a mouse', () => {
+  const tapping = Object.keys(words).filter(
+    (k) => !k.endsWith('_mouse') && TAP.test(words[k]!) && !(k in EXEMPT),
+  );
+
+  it('has a mouse twin, without "tap", for every string that says tap', () => {
+    expect(tapping.length).toBeGreaterThan(40);
+    for (const key of tapping) {
+      expect(words[`${key}_mouse`], `${key} needs a ${key}_mouse`).toBeDefined();
+      expect(words[`${key}_mouse`], key).not.toMatch(TAP);
+    }
+  });
+
+  it('turns none of them into words with a plain t() or a plain labelKey', () => {
+    const plain: string[] = [];
+    for (const file of sources('src/game')) {
+      const code = readFileSync(file, 'utf8');
+      for (const key of tapping) {
+        const k = key.replaceAll('.', '\\.');
+        if (new RegExp(`\\bt\\([^()]*'${k}'|labelKey:[^,()]*'${k}'`).test(code))
+          plain.push(`${file}: ${key}`);
+      }
+    }
+    expect(plain).toEqual([]);
+  });
+
+  it('words a tip, a banner and a button for the hand last used', () => {
+    notePointer('mouse');
+    expect(gesture('colony.tip.tap_room')).toMatch(/^Click a room/);
+    expect(gesture('ui.colony.mode.assign', { name: 'Vale' })).toBe(
+      'Click a room to send Vale there.',
+    );
+    expect(gestureKey('ui.research.action.confirm')).toBe('ui.research.action.confirm_mouse');
+    notePointer('touch');
+    expect(gestureKey('ui.research.action.confirm')).toBe('ui.research.action.confirm');
   });
 });

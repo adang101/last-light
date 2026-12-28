@@ -5,6 +5,7 @@
  * container; only the pulses, the shuttle marker and the rings animate. The pure parts (plans, camera, sheet
  * models, strip text) live in sibling modules and are tested without Phaser.
  */
+import { gesture } from '../ui/pointer';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { ColonyAction, ColonyErrorKey, ColonyEvent, ColonyState } from '../../shared/colony';
@@ -1453,7 +1454,10 @@ export class EdenView {
             this.picker.setRows(rows());
             this.picker.setNotice(
               next.changed
-                ? t('ui.squads.pick.count', { count: next.draft.soldierIds.length, max: MAX_SQUAD })
+                ? gesture('ui.squads.pick.count', {
+                    count: next.draft.soldierIds.length,
+                    max: MAX_SQUAD,
+                  })
                 : t('ui.squads.pick.full', { max: MAX_SQUAD }),
             );
             this.sheetSig = '';
@@ -1480,7 +1484,7 @@ export class EdenView {
       notice ??
         (m.missionKind === 'capture'
           ? t('ui.squads.pick.capture_note', { count: m.draft.soldierIds.length, max: MAX_SQUAD })
-          : t('ui.squads.pick.count', { count: m.draft.soldierIds.length, max: MAX_SQUAD })),
+          : gesture('ui.squads.pick.count', { count: m.draft.soldierIds.length, max: MAX_SQUAD })),
     );
   }
 
@@ -1518,7 +1522,7 @@ export class EdenView {
               this.mode = { ...this.mode, soldierIds: next };
               this.picker.setRows(rows());
               this.picker.setNotice(
-                t('ui.squads.pick.count', { count: next.length, max: DEFENSE_DROP_MAX }),
+                gesture('ui.squads.pick.count', { count: next.length, max: DEFENSE_DROP_MAX }),
               );
               this.sheetSig = '';
               this.refreshSheet();
@@ -1536,7 +1540,7 @@ export class EdenView {
       this.pickPlace(),
     );
     this.picker.setNotice(
-      t('ui.squads.pick.count', { count: m.soldierIds.length, max: DEFENSE_DROP_MAX }),
+      gesture('ui.squads.pick.count', { count: m.soldierIds.length, max: DEFENSE_DROP_MAX }),
     );
   }
 
@@ -1656,7 +1660,7 @@ export class EdenView {
       },
       this.pickPlace(),
     );
-    this.picker.setNotice(notice ?? t('ui.aegis.pick.note'));
+    this.picker.setNotice(notice ?? gesture('ui.aegis.pick.note'));
   }
 
   /** Aboard colonists with their skills; a tap queues one for the shuttle. */

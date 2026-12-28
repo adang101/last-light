@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { notePointer } from '../../src/game/ui/pointer';
 import { t } from '../../src/i18n';
 import { TIER3_SALVAGE } from '../../src/data/colony/balance';
 import { applyAction, cloneState } from '../../src/shared/colony';
@@ -162,6 +163,7 @@ describe('the node sheet', () => {
   });
 
   it('asks for a second tap on one side of an exclusive choice and names what it shuts', () => {
+    notePointer('touch'); // the words for a finger
     const s = researchColony(2);
     const node = nodeOf(s, 'fortress_settlements');
     expect(needsConfirm(node)).toBe(true);

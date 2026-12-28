@@ -5,6 +5,7 @@
  * The pure parts (tiles, sheets, meters, cards, layout) are in ./researchModel; this class only draws them and routes
  * taps. Content scrolls under the header and the sheet, which are opaque covers drawn above it.
  */
+import { gesture } from '../ui/pointer';
 import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
@@ -779,7 +780,7 @@ export class ResearchView {
     });
     if (lay.queueIdle && this.onScreen(lay.queueIdle)) {
       const b = shift(lay.queueIdle);
-      this.text(t('ui.research.queue.idle'), b.x, b.y + 6 * k_, {
+      this.text(gesture('ui.research.queue.idle'), b.x, b.y + 6 * k_, {
         size: 12,
         color: COLORS.textDim,
         wrap: b.w,

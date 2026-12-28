@@ -3,6 +3,7 @@
  * Memorial Wall's list of the fallen, and the list of crew to arm first. All three are `PickList`s built from the pure
  * rows in `shipModel.ts` and `boardersModel.ts`; the choices run through `host.dispatch`.
  */
+import { gesture } from '../ui/pointer';
 import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import { armPlaces, armRows, togglePin } from './boardersModel';
@@ -240,7 +241,7 @@ export class ShipUi {
     this.list.setNotice(
       armPlaces(state, state.minute) === 0
         ? t('ui.boarders.arm_no_places')
-        : t('ui.boarders.arm_hint'),
+        : gesture('ui.boarders.arm_hint'),
     );
     this.sig = this.signature();
   }

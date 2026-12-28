@@ -4,6 +4,7 @@
  * The pure parts (roster rows, enlist plan, sheet models) live in sibling modules and are tested without Phaser; this
  * class only draws them and routes taps.
  */
+import { gesture } from '../ui/pointer';
 import { TapScroll } from '../ui/TapScroll';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
@@ -579,7 +580,7 @@ export class SquadsView {
           .setPosition(x + 12, ry + 10);
         s.name.setVisible(true);
         s.detail
-          .setText(t('ui.squads.empty_hint'))
+          .setText(gesture('ui.squads.empty_hint'))
           .setWordWrapWidth(w - 24)
           .setPosition(x + 12, ry + 38)
           .setVisible(true);

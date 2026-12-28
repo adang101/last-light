@@ -3,6 +3,7 @@
  * equip list, a squad preset and the armory's stock, all on one `PickList`. The rows and what a tap does come from
  * `pickerRows` (pure); this routes the tap through `host.dispatch` and keeps the list in step with the colony.
  */
+import { gesture } from '../ui/pointer';
 import { groundWarOn } from '../../shared/ground/effects';
 import type Phaser from 'phaser';
 import { t } from '../../i18n';
@@ -81,7 +82,7 @@ export class SoldierPickers {
       title: t('ui.range.title'),
       rows: () => traineeRows(this.host.state),
       empty: t('ui.squads.reason.no_roster'),
-      notice: t('ui.range.picker_note'),
+      notice: gesture('ui.range.picker_note'),
     });
   }
 
@@ -91,7 +92,7 @@ export class SoldierPickers {
       title: t(`ui.soldier.equip_title.${slot}`),
       rows: () => equipRows(this.host.state, colonistId, slot),
       empty: t('ui.soldier.equip_empty'),
-      notice: t('ui.soldier.equip_note'),
+      notice: gesture('ui.soldier.equip_note'),
     });
   }
 
@@ -101,7 +102,7 @@ export class SoldierPickers {
       title: t('ui.squads.preset_title', { n: slot + 1 }),
       rows: () => presetRows(this.host.state, this.host.nowMinute(), slot),
       empty: t('ui.squads.reason.no_roster'),
-      notice: t('ui.squads.preset_note'),
+      notice: gesture('ui.squads.preset_note'),
     });
   }
 

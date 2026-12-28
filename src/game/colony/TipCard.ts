@@ -3,6 +3,7 @@
  * text, "Got it" and a small "Skip tips". It sits under the top bar, clear of the tab bar and the build and
  * collect buttons. All words are string keys.
  */
+import { gestureKey } from '../ui/pointer';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { Button } from '../ui/Button';
@@ -78,9 +79,10 @@ export class TipCard {
     }
     this.shown = true;
     const w = Math.min(vp.w - EDGE * 2, MAX_W);
-    if (key !== this.key) {
-      this.key = key;
-      this.label.setText(t(key));
+    const worded = gestureKey(key);
+    if (worded !== this.key) {
+      this.key = worded;
+      this.label.setText(t(worded));
     }
     this.label.setWordWrapWidth(Math.max(80, w - PAD * 2));
     const btnH = Math.max(this.gotIt.height, this.skip.height);

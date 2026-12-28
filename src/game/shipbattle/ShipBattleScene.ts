@@ -4,6 +4,7 @@
  * Three cameras keep the parts apart: space, the Ember (panned and zoomed by the ship's own hand code),
  * and on top what crosses between them and the controls.
  */
+import { gesture } from '../ui/pointer';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { announce } from '../access/announce';
@@ -939,7 +940,7 @@ export class ShipBattleScene extends Phaser.Scene {
         short: name,
         icon: 'kindlings',
         charge: out ? e.wing.craft / s.setup.wing : 1,
-        state: t(out ? 'shipbattle.ui.wing_out' : 'shipbattle.ui.wing_ready'),
+        state: gesture(out ? 'shipbattle.ui.wing_out' : 'shipbattle.ui.wing_ready'),
         tone: out ? 'plain' : 'ready',
         selected: false,
       });
@@ -1041,7 +1042,7 @@ export class ShipBattleScene extends Phaser.Scene {
   private freeWords(): string {
     const takers = powerTakers(this.view);
     if (takers.length === 0) return '';
-    return t('shipbattle.ui.prompt.free', {
+    return gesture('shipbattle.ui.prompt.free', {
       free: this.view.ember.power.free,
       systems: takers.map((k) => t(`shipbattle.system.${k}`)).join(', '),
     });
@@ -1060,7 +1061,7 @@ export class ShipBattleScene extends Phaser.Scene {
       return {
         prompt:
           over === null
-            ? t('shipbattle.ui.prompt.aim', { weapon: t(`shipbattle.weapon.${w.id}`) })
+            ? gesture('shipbattle.ui.prompt.aim', { weapon: t(`shipbattle.weapon.${w.id}`) })
             : `${t(`shipbattle.enemy_room.${this.view.enemy.rooms[over]!.kind}`)}. ${this.effectOf(over)}`,
         actions: [
           { key: 'hold', labelKey: w.held ? 'shipbattle.ui.fire_again' : 'shipbattle.ui.hold', hot: 'H' }, // prettier-ignore
@@ -1071,7 +1072,7 @@ export class ShipBattleScene extends Phaser.Scene {
     }
     if (this.selPerson) {
       return {
-        prompt: t(this.party.has(this.selPerson) ? 'shipbattle.ui.prompt.party' : 'shipbattle.ui.prompt.person', { name: this.personName(this.selPerson) }), // prettier-ignore
+        prompt: gesture(this.party.has(this.selPerson) ? 'shipbattle.ui.prompt.party' : 'shipbattle.ui.prompt.person', { name: this.personName(this.selPerson) }), // prettier-ignore
         actions: [{ key: 'cancel', labelKey: 'shipbattle.ui.cancel', hot: 'Esc' }],
       };
     }

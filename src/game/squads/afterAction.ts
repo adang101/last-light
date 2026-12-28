@@ -3,6 +3,7 @@
  * a snapshot taken at the moment of resolution: the fallen leave the colony then, so their names come from the state
  * before. The loot and XP are delivered, and ranks given, when the squad is home (the sheet says so).
  */
+import { gesture } from '../ui/pointer';
 import { nobodyOut } from '../../shared/calls/mission';
 import { t } from '../../i18n';
 import { sheetRows } from '../story/pages';
@@ -63,7 +64,7 @@ export function afterAction(
   const callFailed = m.callKind !== undefined && nobodyOut({ archetype: m.callKind }, m.result);
   return {
     missionId: m.id,
-    toast: t('ui.squads.after.toast', {
+    toast: gesture('ui.squads.after.toast', {
       kind,
       place,
       outcome: t(

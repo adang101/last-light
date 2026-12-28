@@ -5,6 +5,7 @@
  * read models (`src/shared/signal/view.ts`); this only words them. Every model is null (or empty) in Act I: nothing
  * about the Signal is shown there.
  */
+import { gesture } from '../ui/pointer';
 import { MAX_PRIORITIES, PRIORITY_FROM_ACT, PRIORITY_IDS } from '../../data/signal/priorities';
 import { SWEEP_FROM_DETECTION } from '../../data/signal/balance';
 import { regionName } from '../../data/eden/regions';
@@ -199,7 +200,7 @@ export function signalSheetRows(state: ColonyState, now: number = state.minute):
   // What the buttons below do.
   const notes = signalSheetNotes(state);
   rows.push({ kind: 'head', text: t('ui.signal.sheet.actions') });
-  if (notes.comms) rows.push({ kind: 'dim', text: t('ui.signal.action.comms_hint') });
+  if (notes.comms) rows.push({ kind: 'dim', text: gesture('ui.signal.action.comms_hint') });
   rows.push({ kind: 'dim', text: t('ui.signal.sheet.priorities_hint', { max: MAX_PRIORITIES }) });
   if (notes.quiet) {
     rows.push({
