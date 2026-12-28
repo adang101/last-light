@@ -1161,7 +1161,7 @@ export function runVariants(kind: RunKind): number {
 const KPLATE = ROCK;
 
 /**
- * The broken hull, a full-cover run: a gunmetal slab buckled at the top that joins its hull neighbours, rounded where
+ * The broken hull, a full-cover run: a gunmetal slab buckled at the top that joins its hull neighbours, square where
  * the hull ends. Variant 1 tears a walk-in gash in a free side (dark interior, a bent frame); variant 2 carries the
  * hazard band behind the nose.
  */
@@ -1172,7 +1172,10 @@ function wreckHull(mask: number, variant: number): { prims: Prim[]; decals: Deca
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   const prims: Prim[] = [
-    box([cx, cy, H / 2], [(x1 - x0) / 2, (y1 - y0) / 2, H / 2], KPLATE, 1, { round: 9, rim: true }),
+    box([cx, cy, H / 2], [(x1 - x0) / 2, (y1 - y0) / 2, H / 2], KPLATE, 1, {
+      round: 2.4,
+      rim: true,
+    }),
     // soot streaked up the flank from the belly
     box([cx, cy, H * 0.22], [(x1 - x0) / 2 + 0.3, (y1 - y0) / 2 + 0.3, H * 0.22], HULL, 9, {
       round: 6,
@@ -1237,16 +1240,25 @@ const G_HBAND: Grid = {
 };
 const G_KSEAM: Grid = { rows: ['a', 'a', 'a', 'a', 'a', 'a'], key: { a: ROCK[1] as number } };
 
-/** The sheared wing lying tilted in the dirt, its down-turned tip in the air (half cover). */
+/** One of her two prows, sheared off and lying in the dirt, its band still orange (half cover). */
 function wreckWing(): Prim[] {
   return [
-    box([0, 0, 9], [18, 11, 1.4], KPLATE, 1, {
-      round: 0.6,
-      rot: mm(rotZ(0.5), rotX(0.42)),
+    box([-3, -1.6, 9], [14, 6.4, 7], KPLATE, 1, {
+      round: 1,
+      rot: mm(rotZ(0.5), rotX(0.2)),
       rim: true,
     }),
-    box([-12, 9, 18], [5, 1, 5], KPLATE, 2, { round: 0.4, rot: rotZ(0.5), rim: true }),
-    box([-10, 10.5, 22], [1.6, 0.6, 0.8], ACCENT, 3, { glow: 2, round: 0 }),
+    box([12.6, 7, 8.4], [4.4, 4.4, 4.6], KPLATE, 2, {
+      round: 1.2,
+      rot: mm(rotZ(0.5), rotX(0.2)),
+      rim: true,
+    }),
+    box([5.4, 3, 9], [1.7, 6.8, 7.4], ORANGE, 3, {
+      round: 0.3,
+      lo: 1,
+      hi: 3,
+      rot: mm(rotZ(0.5), rotX(0.2)),
+    }),
     box([12, -8, 3], [5, 4, 1], KPLATE, 4, { round: 0.3, rot: rotZ(1.1), bias: -1 }),
     ell([0, -8, 1.5], [12, 5, 3], SOIL, 5, { rim: true }),
   ];
@@ -1285,13 +1297,13 @@ function wreckPod(): Prim[] {
   ];
 }
 
-/** The cockpit: the Kindling's nose ploughed in, the bridge glass shattered, the black box's socket glowing amber. */
+/** Her bridge, torn off and set down in its steps, the glass shattered, the black box's socket glowing amber. */
 function wreckCockpit(): { prims: Prim[]; decals: Decal[] } {
   const r = rotY(0.35);
   return {
     prims: [
       ell([0, 0, 2], [16, 13, 4], SOIL, 1, { rim: true }),
-      box([0, 0, 11], [12, 10, 8], KPLATE, 2, { round: 5, rot: r, rim: true }),
+      box([0, 0, 11], [12, 10, 8], KPLATE, 2, { round: 1.4, rot: r, rim: true }),
       box([-4, 0, 19], [6, 7, 2.6], KPLATE, 3, { round: 1, rot: r, rim: true }),
       box([2, 0, 19.5], [1, 6.4, 1.2], HULL, 4, { round: 0, rot: r }),
       box([-8, 0, 13], [1.2, 10.4, 3], ORANGE, 5, { round: 0.4, lo: 2, hi: 3, rot: r }),

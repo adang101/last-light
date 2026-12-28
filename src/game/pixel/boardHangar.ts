@@ -31,7 +31,7 @@ import {
   type Ramp,
 } from './palette';
 import type { Grid } from './buffer';
-import { rotX, rotY, rotZ, type Decal, type Prim, type V3 } from './rig';
+import { rotY, rotZ, type Decal, type Prim, type V3 } from './rig';
 import { P, box, cap, ell, resetParts } from './boardWar';
 import { hash } from './tiles';
 
@@ -58,7 +58,7 @@ export type HangarPropKind = (typeof HANGAR_PROP_KINDS)[number];
 const T = 22.6;
 type Model = { prims: Prim[]; decals: Decal[] };
 
-/** Digits of the boats' numbers, burnt into the ivory (3 x 5). */
+/** Digits of the boats' numbers, white on their plates (3 x 5). */
 const DIGIT: Record<string, readonly string[]> = {
   K: ['a.a', 'a.a', 'aa.', 'a.a', 'a.a'],
   '-': ['...', '...', 'aaa', '...', '...'],
@@ -71,7 +71,7 @@ function words(s: string): Grid {
   [...s].forEach((c, i) =>
     rows.forEach((_, r) => (rows[r] += (i ? '.' : '') + (DIGIT[c] as readonly string[])[r])),
   );
-  return { rows, key: { a: OUTLINE } };
+  return { rows, key: { a: IVORY[4] as number } };
 }
 const STRIPE: Grid = {
   rows: ['aabbaabbaabbaabb', 'abbaabbaabbaabba', 'bbaabbaabbaabbaa'],
@@ -155,15 +155,6 @@ function door(cut: 0 | -1 | 1): Model {
   return { prims, decals };
 }
 
-/** An eight-sided tube along x: a round hull that joins the next tile's without a seam at the ends. */
-function hull(x0: number, x1: number, r: number, ramp: Ramp, part: number): Prim[] {
-  const c: V3 = [(x0 + x1) / 2, 0, r + 1];
-  const hx = (x1 - x0) / 2;
-  const k = r * 0.44;
-  return [0, 1, 2, 3].map((i) =>
-    box(c, [hx, r, k], ramp, part, { round: 0.6, rot: rotX((i * Math.PI) / 4), rim: true }),
-  );
-}
 /** An eight-sided drum standing on the deck. */
 const drum = (
   x: number,
@@ -184,49 +175,65 @@ const drum = (
   );
 const char = (at: V3, s: V3): Prim => ell(at, s, GUN, P(), { bias: -1 });
 
+/** Her long slab side: a deep lower body with its armour belt, a narrower one on it, a pipe trench between. */
+function slabs(x0: number, x1: number, part: number): Prim[] {
+  const [c, hx] = [(x0 + x1) / 2, (x1 - x0) / 2];
+  return [
+    box([c, 0, 13], [hx, 13, 12], ROCK, part, { round: 0.8, rim: true }),
+    box([c, 0, 27], [hx, 8.6, 3.6], ROCK, part + 1, { round: 0.6, rim: true }),
+    ...[-1, 1].flatMap((e) => [
+      box([c, e * 13.4, 9], [hx, 2.4, 6], ROCK, part + 2, { round: 0.8, rim: true }),
+      box([c, e * 12.8, 20.6], [hx, 0.8, 1.2], RUST, part + 3, { round: 0.2 }),
+    ]),
+  ];
+}
+
+/** A burnt frigate, a tile at a time (bible: "What the craft look like"): stern and bridge, waist, the two prows. */
 function boat(seg: 'tail' | 'mid1' | 'mid2' | 'nose'): Model {
   const prims: Prim[] = [];
   const decals: Decal[] = [];
   if (seg === 'tail') {
     prims.push(
-      ...hull(-10, T + 0.6, 16, IVORY, 9500),
-      cap([-19, 6, 15], [-8, 6, 15], 6.4, ROCK, P(), { rim: true }),
-      cap([-19, -6, 15], [-8, -6, 15], 6.4, ROCK, P(), { rim: true }),
-      box([-19.6, 6, 15], [0.8, 4, 4], GUN, P(), { round: 3.4 }),
-      box([-19.6, -6, 15], [0.8, 4, 4], GUN, P(), { round: 3.4 }),
-      box([2, 0, 38], [9, 1.2, 9], ORANGE, P(), { round: 0.6, rot: rotY(-0.35), rim: true, hi: 3 }),
-      char([13, 9, 25], [9, 7, 6]),
-      ell([12, 10, 29], [3, 3, 3.6], EMBER, P(), { glow: 2 }),
-      ell([13, 10.6, 32], [1.8, 1.8, 3], EMBER, P(), { glow: 3 }),
+      ...slabs(-13, T + 0.6, 9500),
+      ...[-8, 0, 8].flatMap((y) => [
+        cap([-20, y, 13], [-12, y, 13], 3.6, ROCK, P(), { rim: true }),
+        box([-21.6, y, 13], [0.8, 2.2, 2.2], GUN, P(), { round: 1.8 }),
+      ]),
+      // the bridge in its steps, its glass dark
+      box([2, 0, 33], [13, 8, 3], ROCK, P(), { round: 0.5, rim: true, bias: 1 }),
+      box([-1, 0, 38.6], [8, 6, 2.8], ROCK, P(), { round: 0.5, rim: true, bias: 1 }),
+      box([7.2, 0, 39], [0.6, 5, 1], VISOR, P(), { round: 0, lo: 0, hi: 1 }),
+      char([13, 10, 24], [8, 6, 6]),
+      ell([12, 10, 28], [3, 3, 3.6], EMBER, P(), { glow: 2 }),
+      ell([13, 10.6, 31], [1.8, 1.8, 3], EMBER, P(), { glow: 3 }),
     );
   } else if (seg === 'nose') {
     prims.push(
-      ...hull(-T - 0.6, 6, 16, IVORY, 9500),
-      ell([6, 0, 16.4], [15, 15.4, 15], IVORY, 9500, { rim: true }),
-      box([-6, 0, 30], [9, 8, 4.4], GUN, P(), { round: 3 }),
-      box([-5, 0, 31.4], [7.6, 7, 3.6], VISOR, P(), { round: 2.6, hi: 2, lo: 0 }),
-      char([-15, 11, 22], [6, 5, 7]),
-      cap([14, 7, 6], [T, 7, 6], 1.6, GUN, P()),
+      ...slabs(-T - 0.6, -13, 9500),
+      // side by side, a dark gap between them; the far one has lost its tip
+      box([1, 8, 13], [16, 5, 9], ROCK, P(), { round: 0.8, rim: true }),
+      box([18.6, 8, 11], [3, 3.6, 6], ROCK, P(), { round: 1, rim: true, rot: rotY(0.3) }),
+      box([-3, -8, 15], [12, 5, 9], ROCK, P(), { round: 0.8, rim: true }),
+      box([9.4, -8, 15], [0.8, 4, 7], GUN, P(), { round: 0 }),
+      box([9, 8, 13], [2, 5.4, 9.4], ORANGE, P(), { round: 0.3, lo: 1, hi: 2 }),
+      box([-2, -8, 25], [3, 3, 1.6], ROCK, P(), { round: 0.5, rim: true }),
+      cap([-2, 8, 24], [9, 8, 24.6], 1, GUN, P()),
+      cap([-12, 0, 5], [T, 0, 5], 1.8, GUN, P()),
+      char([-12, 10, 22], [6, 5, 6]),
     );
   } else {
     const n = seg === 'mid1' ? 1 : 2;
     prims.push(
-      ...hull(-T - 0.6, T + 0.6, 16, IVORY, 9500),
-      // the wing: whole and drooping on K-01, gone on K-02 but for its root
-      n === 1
-        ? box([2, 19, 5], [13, 8, 1.6], ORANGE, P(), {
-            round: 0.6,
-            rot: rotX(-0.35),
-            rim: true,
-            hi: 3,
-          })
-        : box([2, 15.4, 9], [11, 2.6, 2.6], GUN, P(), { round: 0.8, rim: true }),
-      char([n === 1 ? -16 : 17, 6, 31], [9, 8, 4.4]),
-      char([n === 1 ? 17 : -18, -12, 20], [6, 5, 8]),
-      box([n === 1 ? -14 : 15, 5, 34], [1, 7, 1], ROCK, P(), { rot: rotZ(0.4) }),
+      ...slabs(-T - 0.6, T + 0.6, 9500),
+      box([n === 1 ? 10 : -10, 0, 32], [5, 5, 2], ROCK, P(), { round: 0.5, rim: true, bias: 1 }),
+      cap([n === 1 ? 14 : -6, 0, 33], [n === 1 ? 21 : 2, 0, 33.6], 1, GUN, P()),
+      // where she was hit
+      char([n === 1 ? -14 : 15, 6, 28], [9, 8, 4.4]),
+      char([n === 1 ? 16 : -17, -12, 18], [6, 5, 8]),
+      box([n === 1 ? -13 : 14, 5, 31], [1, 7, 1], ROCK, P(), { rot: rotZ(0.4) }),
     );
     for (const e of [-1, 1])
-      decals.push({ at: [0, e * 16.1, 19], n: [0, e, 0], grid: words(`K-0${n}`), minFacing: 0.1 });
+      decals.push({ at: [0, e * 15.9, 10], n: [0, e, 0], grid: words(`K-0${n}`), minFacing: 0.1 });
   }
   return { prims, decals };
 }

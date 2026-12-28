@@ -1,7 +1,7 @@
 /**
  * Dev lab for the P7 Ember and Kindling art (pixel-lab.html?only=ember[&s=2]): the Ember side-on at hero size and down
  * the size ladder (title, plot strip, war table), the Dawnbreaker's charge, the Undying Flame, the
- * Kindling in flight (K-03 and K-12), the swarm sprite, the war table's wreck markers for all sixteen and the beacon
+ * Kindling (K-03), the war table's wreck markers for all sixteen and the beacon
  * fix, the crash site at the 4 camera rotations, and the cutaway's outer hull. Labels are dev text (DOM).
  */
 import { PixelBuffer } from '../buffer';
@@ -9,14 +9,12 @@ import { toCanvas } from '../canvas';
 import { SPACE } from '../palette';
 import {
   KINDLING_NAMES,
-  KINDLING_VIEWS,
   kindlingBeaconFix,
   kindlingCrashSite,
-  kindlingFlight,
   kindlingLabel,
-  kindlingSwarm,
   kindlingWreckMarker,
 } from './kindling';
+import { frigate, smallFrigate } from '../ship/frigate';
 import { undyingFlame } from './marks';
 import { emberSide } from './side';
 
@@ -84,19 +82,13 @@ export function runEmberLab(out: HTMLElement, q: URLSearchParams): void {
   }
 
   const kin = section(
-    'Kindlings in flight: K-03 and K-12, every view (4x), the 16 x 8 swarm sprite',
+    'the Kindling: under way, as the fight left her, and small (pictures, cards, maps)',
     'kindling',
   );
-  for (const n of [3, 12]) {
-    const r = row(kin);
-    for (const v of KINDLING_VIEWS) cell(r, kindlingFlight(n, v), 4, `${kindlingLabel(n)} ${v}`);
-  }
+  const kw = row(kin);
+  for (const state of ['fly0', 'burnt'] as const) cell(kw, frigate(3, state), 1, `K-03 ${state}`);
   const sr = row(kin);
-  cell(sr, kindlingSwarm(), 6, 'swarm 16x8');
-  const wing = new PixelBuffer(130, 50);
-  for (let i = 0; i < 16; i++)
-    wing.blit(kindlingSwarm(), 4 + ((i * 53) % 7) * 16 + (i % 2) * 6, 3 + ((i * 29) % 5) * 9);
-  cell(sr, wing, 4, 'the wing (16)');
+  for (const w of [220, 122, 60, 40]) cell(sr, smallFrigate(w), 2, `${w} px`);
 
   const marks = section(
     'war table: wreck markers K-01 to K-16 (name in the log), beacon fix (3x)',
