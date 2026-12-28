@@ -217,6 +217,7 @@ import { armedIds, hasChapel } from '../../shared/vault';
 import { EdenView } from '../eden/EdenView';
 import type { EdenHost } from '../eden/EdenView';
 import { chooseEdenArt, loadEdenArt } from '../eden/artSource';
+import { pickPerson } from './feel/pick';
 import { TipCard } from './TipCard';
 import { applyFontChoice } from '../ui/fonts';
 import { TipEngine } from './tips';
@@ -4703,23 +4704,24 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   hitTest(sx: number, sy: number): Selection {
     if (!this.inViewport(sx, sy)) return null;
     const w = screenToWorld(this.view, this.viewport, sx, sy);
-    const z = this.view.zoom;
-    const hw = Math.max(COLONIST_W / 2, 22 / z);
-    const hh = Math.max(COLONIST_H, 44 / z);
-    let best: Actor | null = null;
-    let bestD = Infinity;
-    for (const a of this.actors.values()) {
-      if (!a.img.visible) continue;
-      const dx = Math.abs(w.x - a.x);
-      if (dx > hw || w.y > a.y + 6 / z || w.y < a.y - hh) continue;
-      if (dx < bestD) {
-        bestD = dx;
-        best = a;
-      }
-    }
-    if (best) return { kind: 'colonist', id: best.id };
+    const people = [...this.actors.values()]
+      .filter((a) => a.img.visible)
+      .map((a) => ({ id: a.id, x: a.x, y: a.y, vx: this.walkingAt(a) }));
+    const person = pickPerson(people, w.x, w.y, this.view.zoom);
+    if (person !== null) return { kind: 'colonist', id: person };
     const room = this.state.rooms.find((r) => inRoom(r, w.x, w.y));
     return room ? { kind: 'room', id: room.id } : null;
+  }
+
+  /** How fast somebody is going along the floor now, in world px/s (0: standing, climbing, riding or falling). */
+  private walkingAt(a: Actor): number {
+    if (a.fall || a.climb || this.carry?.id === a.id) return 0;
+    if (a.route) {
+      const step = a.route.stage === 'walk' ? a.route.steps[a.route.i] : undefined;
+      if (!step || step.kind === 'ride' || step.kind === 'climb') return 0;
+      return Math.sign(step.x - a.x) * RUN_SPEED;
+    }
+    return a.phase === 'walk' ? Math.sign(a.tx - a.x) * a.speed : 0;
   }
 
   private tap(sx: number, sy: number): void {
