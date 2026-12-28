@@ -209,7 +209,7 @@ _The clamp parts. The ship tears free and everybody aboard staggers. In the Brid
 | +3 s | CAPTION | Okafor-Reyes's mug went off the edge of the console and broke in two on the deck. She moved the halves aside with her foot and did not look down again. |
 | The cutter turns | RADIO, Wren | One contact has left the formation and is turning toward us. It's small. I make it twice our length. |
 
-**CAPTION**, as it comes on: The jump drive had twenty minutes left to charge. Until it was ready the _Ember_ could only take what the cutter gave her, and stay in one piece.
+**CAPTION**, as it comes on: The jump drive was still charging. Until it was ready the _Ember_ could only take what the cutter gave her, and stay in one piece.
 
 _One Pale cutter comes on. It makes no sound and has no lights. Its shots cannot be seen until they are close._
 
