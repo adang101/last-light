@@ -14,7 +14,7 @@ import { shiftTable } from '../remap';
 import { hash } from '../tiles';
 import { CELL_H, CELL_W, ROOM_PAD_TOP as PAD_TOP } from './box';
 import { SLAB_H } from './cells';
-import { parkedKindling, parkedLantern, parkedSpark, parkedUnit, rackedKindling, type Craft, type KindlingState } from './hangarCraft'; // prettier-ignore
+import { parkedKindling, parkedLantern, parkedFlint, parkedUnit, rackedKindling, type Craft, type KindlingState } from './hangarCraft'; // prettier-ignore
 import type { HangarUnit } from './groundwar';
 import type { ShipRoomArt } from './rooms';
 
@@ -36,13 +36,13 @@ export const TALL_HANGAR = {
 /** What may stand in a Hangar, and the berths it takes (bible: "Two Kindlings, never sixteen"). */
 export type Load =
   | { kind: 'kindling'; n: 1 | 2; state: KindlingState }
-  | { kind: 'spark' }
+  | { kind: 'flint' }
   | { kind: 'lantern' }
   | { kind: HangarUnit };
 export const LOAD_BERTHS = {
   kindling: 4,
   lantern: 2,
-  spark: 1,
+  flint: 1,
   drone: 1,
   turret_kit: 1,
   mule: 1,
@@ -84,7 +84,7 @@ export const berthAt = (i: number): { x: number; y: number } => ({
 });
 export function craftOf(load: Load, i = 0): Craft {
   if (load.kind === 'kindling') return parkedKindling(load.n, load.state);
-  if (load.kind === 'spark') return parkedSpark(i);
+  if (load.kind === 'flint') return parkedFlint(i);
   if (load.kind === 'lantern') return parkedLantern();
   return parkedUnit(load.kind);
 }

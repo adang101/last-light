@@ -1,6 +1,6 @@
 /**
  * The craft a tall Hangar can hold (bible: "Two Kindlings, never sixteen"), each a picture of its own standing on the point
- * at the middle of its foot: K-01 and K-02 whole, on the mend and burnt; a Spark (fighter), a Lantern (carrier), and the
+ * at the middle of its foot: K-01 and K-02 whole, on the mend and burnt; a Flint (fighter), a Lantern (carrier), and the
  * ground vehicles of ./groundwar.ts. Before the Fall the wing's sixteen stand nose out, their wings folded, four to a
  * hangar. Sculpted with the rig, side on from a little above. DOM-free and deterministic.
  */
@@ -245,9 +245,9 @@ export function rackedKindling(n: number): Craft {
   });
 }
 
-/** A Spark: two seats, one engine, a gun under each wing root. Built aboard, so no two panels match. */
-export function parkedSpark(i = 0): Craft {
-  return once(`spark.${i % 2}`, () => {
+/** A Flint: two seats, one engine, a gun under each wing root. Built aboard, so no two panels match. */
+export function parkedFlint(i = 0): Craft {
+  return once(`flint.${i % 2}`, () => {
     const G = PLATE;
     const b = renderPrims(
       [
