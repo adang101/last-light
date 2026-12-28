@@ -268,6 +268,7 @@ import {
   flyTo,
   goTo as camGoTo,
   newCamera,
+  zoomToShow,
   openingZoom,
   rectShows,
   stepCamera,
@@ -1117,6 +1118,22 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         camGoTo(
           scene.cam,
           centerOn(scene.view, scene.clearRect(), cx, r.y + r.h / 2),
+          reducedMotion(),
+        );
+      },
+      showRooms: (ids) => {
+        const boxes = scene.state.rooms.filter((o) => ids.includes(o.id)).map(roomRect);
+        if (boxes.length === 0) return;
+        const x = Math.min(...boxes.map((r) => r.x));
+        const y = Math.min(...boxes.map((r) => r.y));
+        const w = Math.max(...boxes.map((r) => r.x + r.w)) - x;
+        const h = Math.max(...boxes.map((r) => r.y + r.h)) - y;
+        const vp = scene.clearRect();
+        const zoom = zoomToShow({ w, h }, vp, scene.view.zoom, zoomLevels());
+        flyTo(
+          scene.cam,
+          centerOn({ ...scene.view, zoom }, vp, x + w / 2, y + h / 2),
+          scene.viewport,
           reducedMotion(),
         );
       },

@@ -435,3 +435,19 @@ export function openingZoom(
   const fits = list.filter((s) => s <= usual && deckWidth * s <= screenWidth);
   return fits.length > 0 ? fits[fits.length - 1]! : list[0]!;
 }
+
+/**
+ * The zoom that shows a box of the world whole: the current one if it does, else the closest step that does, else
+ * whatever it takes.
+ */
+export function zoomToShow(
+  box: { w: number; h: number },
+  screen: { w: number; h: number },
+  now: number,
+  steps: readonly number[],
+): number {
+  const shows = (z: number) => box.w * z <= screen.w && box.h * z <= screen.h;
+  if (shows(now)) return now;
+  const step = [...steps].reverse().find((z) => z < now && shows(z));
+  return step ?? Math.min(screen.w / box.w, screen.h / box.h);
+}
