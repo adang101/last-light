@@ -1016,18 +1016,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   /** M4k: a finished hangar fight left its log on this device: the colony files it. */
   private fileHangarReport(): void {
     const record = readHangar(localStorage, this.slot);
-    if (!record?.done) return;
-    if (this.state.campaign.opening?.step === 'hangar') {
-      // The log stays on this device until the colony has taken it; only one it can never take is thrown away.
-      const err = this.dispatch({
-        type: 'reportOpeningBattle',
-        battle: 'hangar',
-        seed: record.seed,
-        log: record.log,
-      });
-      if (err && err !== 'colony.error.prologue_bad_result') return;
-    }
+    if (!record?.done || !this.ready) return;
+    const waiting = this.state.campaign.opening?.step === 'hangar';
+    const refusal = waiting
+      ? this.dispatch({
+          type: 'reportOpeningBattle',
+          battle: 'hangar',
+          seed: record.seed,
+          log: record.log,
+        })
+      : null;
+    // a log the colony would not take must not be resumed: it would only be refused again
     dropHangar(localStorage, this.slot);
+    if (waiting && (refusal !== null || this.state.campaign.opening?.step === 'hangar'))
+      this.opening.refused();
   }
 
   /** Leave the ship for the hangar deck (the opening's ground battle). */

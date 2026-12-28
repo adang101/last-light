@@ -4303,6 +4303,7 @@
   "ui.opening.lances.bridge": "All parties to {room}.",
   "ui.opening.lances.button": "Let the Bridge choose",
   "ui.opening.slip.goal.hydro": "Crew Hydroponics",
+  "ui.opening.ui.refused": "That fight could not be recorded. It has to be fought again.",
   "ui.opening.slip.hint.hydro": "Drag people into Hydroponics until every place is filled.",
   "ui.opening.slip.progress": "{n} of {max} at their posts",
   "ui.opening.slip.goal.reactor": "Build a Reactor",

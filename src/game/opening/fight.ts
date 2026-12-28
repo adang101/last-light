@@ -15,6 +15,7 @@ import { BATTLE_EVENTS, ShipBattleScene, type ShipBattleData } from '../shipbatt
 import { edenBehind } from './edenBackdrop';
 import { harbour, paintHarbour } from './harbour';
 import { Director, escapeEnding, type Said } from './director';
+import { dropStaleBattle } from './record';
 
 export interface FightResult {
   seed: number;
@@ -46,6 +47,8 @@ export function fightOpeningBattle(
 ): void {
   const setup = openingBattleSetup(s, battle);
   const seed = openingSeed(s, battle);
+  const saveKey = `lastlight.opening.${battle}.${slot}.${s.seed}`;
+  dropStaleBattle(localStorage, saveKey, setup);
   let director: Director | null = null;
   let tick: (() => void) | null = null;
   const painted = battle === 'escape' ? paintHarbour(host) : null;
@@ -58,7 +61,7 @@ export function fightOpeningBattle(
   const data: ShipBattleData = {
     setup,
     seed,
-    saveKey: `lastlight.opening.${battle}.${slot}.${s.seed}`,
+    saveKey,
     named,
     half: true,
     ...(battle === 'escape'

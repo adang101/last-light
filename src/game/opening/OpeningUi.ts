@@ -287,8 +287,7 @@ export class OpeningUi {
         this.line = null;
         this.drawStrip();
         fightOpeningBattle(this.scene, state, this.host.slot, battle, (r) => {
-          this.hear(r.after);
-          this.host.dispatch({ type: 'reportOpeningBattle', battle, seed: r.seed, log: r.log });
+          this.report(battle, r);
           this.host.changed();
           this.relayout();
         });
@@ -298,6 +297,34 @@ export class OpeningUi {
         this.launching = false;
         this.key = ''; // enter the step again
       });
+  }
+
+  /**
+   * Send a finished fight to the colony. A refusal, or a report that moves nothing, must not leave a screen with
+   * nothing to press: the step is entered again.
+   */
+  private report(battle: ShipStep, r: { seed: number; log: unknown[]; after: Said[] }): void {
+    const was = this.stepKey();
+    let refusal: ColonyErrorKey | 'threw' | null;
+    try {
+      refusal = this.host.dispatch({
+        type: 'reportOpeningBattle',
+        battle,
+        seed: r.seed,
+        log: r.log,
+      });
+    } catch (err) {
+      console.warn('[opening] could not report the battle', err);
+      refusal = 'threw';
+    }
+    if (refusal !== null || this.stepKey() === was) this.refused();
+    else this.hear(r.after);
+  }
+
+  /** The colony would not take what a fight sent home: say so, and enter the step again. */
+  refused(): void {
+    this.again();
+    this.keep(said('ui.refused'));
   }
 
   private showCard(b: Extract<Beat, { kind: 'card' }>): void {
