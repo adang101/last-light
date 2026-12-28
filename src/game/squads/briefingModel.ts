@@ -39,6 +39,7 @@ import {
   garrisonOf,
   intelOf,
   isWounded,
+  fighting,
   lootFor,
   soldierStrength,
   timeoutResolveAt,
@@ -144,8 +145,8 @@ export function squadCandidates(
 ): SquadCandidate[] {
   const out: SquadCandidate[] = [];
   for (const c of state.colonists) {
-    const r = c.soldier;
-    if (!r?.active || !isAboard(state, c)) continue;
+    if (!c.soldier?.active || !isAboard(state, c)) continue;
+    const r = fighting(c);
     if (cindersOnly && !isCinder(c)) continue;
     out.push({
       id: c.id,
@@ -815,7 +816,7 @@ export function briefingModel(
     rows.push({
       kind: 'kv',
       text: colonistName(c, t),
-      value: `${t(`class.${c.soldier.classId}.name`)}${isWounded(c.soldier, minute) ? `, ${t('ui.squads.brief.wounded_tag')}` : ''}`,
+      value: `${t(`class.${c.soldier.classId}.name`)}${isWounded(fighting(c), minute) ? `, ${t('ui.squads.brief.wounded_tag')}` : ''}`,
     });
   }
 

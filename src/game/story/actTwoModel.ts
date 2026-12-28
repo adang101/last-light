@@ -8,7 +8,7 @@ import { soldiersOutRows } from '../calls/model';
 import { ENDING_ACT_TWO_ID } from './storyMemory';
 import { getSite } from '../../data/campaign/chapters';
 import { isSuccess } from '../../shared/missions/autoresolve';
-import { isWounded } from '../../shared/missions/squad';
+import { fighting, isWounded } from '../../shared/missions/squad';
 import { CONVOY_ROUTES, CONVOY_SETTLERS } from '../../data/campaign/actTwo';
 import type { EventEffect } from '../../data/campaign/events';
 import { getEvent } from '../../data/campaign/events';
@@ -599,7 +599,7 @@ const freeSoldiers = (state: ColonyState, minute: number): Colonist[] =>
 
 /** Those who are ready: a wounded soldier is not. */
 const readySoldiers = (state: ColonyState, minute: number): Colonist[] =>
-  freeSoldiers(state, minute).filter((c) => !isWounded(c.soldier!, minute));
+  freeSoldiers(state, minute).filter((c) => !isWounded(fighting(c), minute));
 
 /** Soldiers who could walk with the column now. */
 export const escortCandidates = readySoldiers;
@@ -680,7 +680,7 @@ export function convoySheet(
       });
     }
     for (const c of freeSoldiers(state, minute)) {
-      if (!isWounded(c.soldier!, minute)) continue;
+      if (!isWounded(fighting(c), minute)) continue;
       actions.push({
         id: `escort_${c.id}`,
         labelKey: 'ui.act2.convoy.wounded',

@@ -18,7 +18,7 @@ import { alertTier } from './alert';
 import { missionOdds } from './autoresolve';
 import type { Odds } from './autoresolve';
 import { intelOf } from './intel';
-import { squadStrength } from './squad';
+import { fighting, squadStrength } from './squad';
 import { timeoutResolveAt } from './timeout';
 import { handField } from './handField';
 import { HAND_FIELD_ELITE } from '../../data/missions/balance';
@@ -111,8 +111,8 @@ export function oddsFor(
   reveal = false,
 ): MissionOdds {
   const records = m.soldierIds.flatMap((id) => {
-    const r = s.colonists.find((c) => c.id === id)?.soldier;
-    return r ? [r] : [];
+    const c = s.colonists.find((x) => x.id === id);
+    return c?.soldier ? [fighting(c)] : [];
   });
   const strength = squadStrength(records, m.supportId, minute);
   // The ground war (M4e): modifiers (Night +10%, Storm +10%, Elite +25%, Hostages +15% of G), an event's choice and support.

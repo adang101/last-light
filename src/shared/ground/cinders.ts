@@ -14,7 +14,7 @@ import type {
 } from '../colony/types';
 import { isAboard } from '../colony/colonists';
 import { addSpike, regionOfHex } from '../signal/spikes';
-import { soldierStrength } from '../missions/squad';
+import { fighting, soldierStrength } from '../missions/squad';
 import { hexGarrison } from '../aegis/garrison';
 import { notReady } from '../soldiers/readiness';
 import { groundWarOn } from './effects';
@@ -53,8 +53,8 @@ export function stepCinderCourses(s: ColonyState, now: number, events: ColonyEve
 /** The strength a team of Cinders adds to a hex's garrison. */
 export const teamStrength = (s: ColonyState, ids: readonly string[], now: number): number =>
   ids.reduce((n, id) => {
-    const rec = s.colonists.find((c) => c.id === id)?.soldier;
-    return rec ? n + soldierStrength(rec, now) : n;
+    const c = s.colonists.find((x) => x.id === id);
+    return c?.soldier ? n + soldierStrength(fighting(c), now) : n;
   }, 0);
 
 /**

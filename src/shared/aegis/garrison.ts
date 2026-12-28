@@ -18,7 +18,7 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import type { Colonist, ColonyState, Settlement } from '../colony/types';
 import { hexDistance, parseHexKey } from '../eden/hex';
 import { crewOf, edenIndex, ownerOf, settlementKey, settlementPops } from '../eden/rules';
-import { isWounded, soldierStrength } from '../missions/squad';
+import { fighting, isWounded, soldierStrength } from '../missions/squad';
 import { fortressFactor } from '../research/effects';
 
 /** The soldiers stationed at a settlement, in colonist order (wounded ones included: they count half). */
@@ -41,7 +41,7 @@ export function defendersAt(
   minute: number,
   taken: ReadonlySet<string> = new Set(),
 ): Colonist[] {
-  const rec = (c: Colonist) => c.soldier as NonNullable<Colonist['soldier']>;
+  const rec = (c: Colonist) => fighting(c);
   return stationedAt(s, settlementId)
     .filter((c) => hasArrived(c, minute) && !taken.has(c.id))
     .sort(
@@ -102,7 +102,7 @@ export function hexGarrison(
   const share = stationShare(owner, key);
   let soldiers = 0;
   for (const c of defenders ?? defendersAt(s, owner.id, minute)) {
-    soldiers += soldierStrength(c.soldier as NonNullable<Colonist['soldier']>, minute) * share;
+    soldiers += soldierStrength(fighting(c), minute) * share;
   }
   let wall = 0;
   let turret = 0;

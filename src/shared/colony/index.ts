@@ -33,6 +33,7 @@ export {
   intelOf,
   isSuccess,
   isWounded,
+  fighting,
   lootFor,
   missionBattleSpec,
   missionOdds,
