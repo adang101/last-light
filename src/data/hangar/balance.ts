@@ -9,9 +9,9 @@ export const KINDLING_NUMBERS = [1, 2] as const;
 
 export const KINDLING_REPAIR = {
   hangarTier: 2,
-  alloys: 2000,
-  salvage: 300,
-  data: 400,
+  alloys: 1500,
+  salvage: 150,
+  data: 300,
   minutes: 3 * 24 * 60,
   cryo: 50,
   wakes: 6,

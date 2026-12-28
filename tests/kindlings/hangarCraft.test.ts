@@ -143,9 +143,9 @@ describe('Kindling Refit and the repair', () => {
     const s = fleet();
     const repair: ColonyAction = { type: 'repairKindling', no: 1, pilotId: pilot(s, 0) };
     const r = must(s, repair);
-    expect(s.resources.alloys - r.resources.alloys).toBe(2000);
-    expect(s.resources.salvage - r.resources.salvage).toBe(300);
-    expect(s.resources.data - r.resources.data).toBe(400);
+    expect(s.resources.alloys - r.resources.alloys).toBe(1500);
+    expect(s.resources.salvage - r.resources.salvage).toBe(150);
+    expect(s.resources.data - r.resources.data).toBe(300);
     expect(s.resources.cryo - r.resources.cryo).toBe(50);
     expect(r.colonists.length).toBe(s.colonists.length); // her crew are a headcount aboard her
     expect(berthsUsed(r)).toBe(4);

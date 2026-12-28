@@ -15,9 +15,9 @@ var BERTHS = { flint: 1, lantern: 2, kindling: 4 };
 var KINDLING_NUMBERS = [1, 2];
 var KINDLING_REPAIR = {
   hangarTier: 2,
-  alloys: 2e3,
-  salvage: 300,
-  data: 400,
+  alloys: 1500,
+  salvage: 150,
+  data: 300,
   minutes: 3 * 24 * 60,
   cryo: 50,
   wakes: 6

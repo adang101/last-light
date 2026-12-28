@@ -2,6 +2,7 @@
  * The K8 measure (`npm run balance:craft`): the scripted Act II player as ever, and the same player who also builds a
  * Hangar and craft whenever they can be afforded with a reserve kept back.
  */
+import { SALVAGE_CAP } from '../../src/data/colony/balance';
 import { pickBuilder } from '../../src/game/colony/buildPlan';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction } from '../../src/shared/colony/actions';
@@ -9,7 +10,8 @@ import { occupied, placeRefusal, roomRect } from '../../src/shared/colony/grid';
 import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
 import { interceptionOdds } from '../../src/shared/eden/shuttle';
 import { berthsTotal } from '../../src/shared/hangar/rules';
-import { pilotFor } from '../../src/game/colony/hangarSheet';
+import { pilotFor, repairNeeds } from '../../src/game/colony/hangarSheet';
+import { storageCap } from '../../src/shared/colony/core';
 import { runActTwo } from '../campaign/actTwoPlayer';
 
 /** Alloys kept back for the story's own repairs and builds. */
@@ -92,10 +94,92 @@ export interface CraftRun {
   flints: number;
   lanterns: number;
   kindlings: number;
+  at: Milestones;
+  /** At the end: what K-01's repair still needs (K-02's once K-01 is under way), and the most salvage seen. */
+  needs: string[];
+  mostSalvage: number;
+  pilots: number;
 }
 
 /** `given`: handed K-01 and three Flints on escort as Act II opens, to show what the posts are worth. */
-export type CraftPlay = 'never' | 'builds' | 'given';
+/** `aimsDig`: what if the aiming player had a crewed Dig Site (1 salvage an hour) from the start of Act II. */
+export type CraftPlay = 'never' | 'builds' | 'given' | 'aims' | 'aimsDig';
+
+/** The step a player aiming for a Kindling has reached, as the Act II session it was first seen done. */
+export interface Milestones {
+  hangar?: number;
+  vault?: number;
+  refit?: number;
+  tier2?: number;
+  k1?: number;
+  k1Ready?: number;
+  k2?: number;
+}
+
+/** A player who wants a Kindling: everything it needs, in the order it needs it, and nothing else bought for craft. */
+function aim(s: ColonyState): void {
+  if (s.campaign.act !== 2 || s.campaign.phase === 'complete') return;
+  const has = (type: RoomTypeId) => s.rooms.some((r) => r.type === type);
+  const rich = (n: number) => s.resources.alloys >= n + RESERVE;
+  const refit = s.research.done.includes('kindling_refit');
+  // the tier 2 upgrade costs 1,750 Alloys: more than a ship without stores can hold, so stores come first
+  if (storageCap(s.rooms, 'alloys') < 2000) build(s, 'storage_depot');
+  if (!has('hangar') && !build(s, 'hangar') && !s.dig && rich(1000))
+    attempt(s, { type: 'dig', forward: true });
+  if (has('hangar') && !has('precursor_vault') && rich(800)) build(s, 'precursor_vault');
+  // at the head of the queue and paid for: nothing waits behind a price it cannot meet
+  if (
+    !refit &&
+    s.research.queue.length === 0 &&
+    s.resources.data >= 600 &&
+    s.resources.salvage >= 100
+  )
+    attempt(s, { type: 'queueResearch', nodeId: 'kindling_refit' });
+  // salvage comes from a Dig Site on a ruin that is held
+  for (const settlement of s.eden.settlements) {
+    for (const hex of settlement.held) {
+      attempt(s, { type: 'improve', settlementId: settlement.id, hex, improvement: 'dig_site' });
+    }
+  }
+  const hangar = s.rooms.find((r) => r.type === 'hangar' && !r.construction);
+  const builderId = pickBuilder(s);
+  if (hangar && hangar.tier < 2 && builderId && rich(1750))
+    attempt(s, { type: 'upgrade', roomId: hangar.id, builderId });
+  for (const no of [1, 2]) {
+    const pilot = pilotFor(s);
+    if (pilot) attempt(s, { type: 'repairKindling', no, pilotId: pilot.id });
+  }
+  for (const k of s.hangar.kindlings) {
+    if (k.status === 'ready' && k.post !== 'escort')
+      attempt(s, { type: 'setPost', craftId: `k${k.no}`, post: 'escort' });
+  }
+}
+
+function note(m: Milestones, s: ColonyState, session: number): void {
+  const mark = (key: keyof Milestones, done: boolean) => {
+    if (done) m[key] ??= session;
+  };
+  const started = s.hangar.kindlings.filter((k) => k.status !== 'wreck').length;
+  mark(
+    'hangar',
+    s.rooms.some((r) => r.type === 'hangar' && !r.construction),
+  );
+  mark(
+    'vault',
+    s.rooms.some((r) => r.type === 'precursor_vault' && !r.construction),
+  );
+  mark('refit', s.research.done.includes('kindling_refit'));
+  mark(
+    'tier2',
+    s.rooms.some((r) => r.type === 'hangar' && r.tier >= 2),
+  );
+  mark('k1', started >= 1);
+  mark(
+    'k1Ready',
+    s.hangar.kindlings.some((k) => k.status === 'ready'),
+  );
+  mark('k2', started >= 2);
+}
 
 function give(s: ColonyState): void {
   if (s.campaign.act !== 2 || s.hangar.kindlings[0]!.status !== 'wreck') return;
@@ -110,8 +194,27 @@ export function craftRun(seed: number, play: CraftPlay): CraftRun {
   let escort = 0;
   let flints = 0;
   let lanterns = 0;
+  const at: Milestones = {};
+  let actTwo = 0;
+  let mostSalvage = 0;
+  const aims = play === 'aims' || play === 'aimsDig';
+  let dug: number | null = null;
   const r = runActTwo(seed, {
+    before: (s) => {
+      if (play === 'aimsDig' && s.campaign.act === 2) {
+        const hours = Math.floor((s.minute - (dug ??= s.minute)) / 60);
+        s.resources.salvage = Math.min(SALVAGE_CAP, s.resources.salvage + hours);
+        dug += hours * 60;
+      }
+      if (aims) {
+        mostSalvage = Math.max(mostSalvage, s.resources.salvage);
+        aim(s);
+      }
+      return false;
+    },
     after: (s) => {
+      if (s.campaign.act === 2) note(at, s, ++actTwo);
+      if (aims) aim(s);
       if (play === 'builds') buildCraft(s);
       if (play === 'given') give(s);
       if (s.campaign.act !== 2) return;
@@ -140,7 +243,16 @@ export function craftRun(seed: number, play: CraftPlay): CraftRun {
     flints,
     lanterns,
     kindlings: r.state.hangar.kindlings.filter((k) => k.status !== 'wreck').length,
+    at: {},
+    needs: [],
+    mostSalvage: 0,
+    pilots: 0,
   };
+  out.at = at;
+  out.mostSalvage = mostSalvage;
+  const next = r.state.hangar.kindlings.find((k) => k.status === 'wreck');
+  out.needs = next ? repairNeeds(r.state, next.no) : [];
+  out.pilots = r.state.colonists.filter((c) => c.kindling?.role === 'pilot').length;
   for (const e of r.log.events) {
     if (e.type !== 'shuttle_run') continue;
     out.runs++;

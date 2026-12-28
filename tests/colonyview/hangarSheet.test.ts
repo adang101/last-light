@@ -56,7 +56,7 @@ describe('a Hangar sheet', () => {
     const needs = repairNeeds(s, 1);
     expect(needs).toContain('Kindling Refit research');
     expect(needs).toContain('a recovered pilot');
-    expect(needs).toContain('2000 Alloys');
+    expect(needs).toContain('1500 Alloys');
     const rows = roomSheetRows(s, 'r90', 0)!;
     expect(rows).toContainEqual({ kind: 'kv', text: 'Flint 1', value: 'Stood down' });
     expect(rows).toContainEqual({ kind: 'kv', text: 'K-01', value: 'Wrecked' });
@@ -81,7 +81,7 @@ describe('a Hangar sheet', () => {
     s.rooms.find((r) => r.id === 'r90')!.tier = 3; // 6 berths: a Kindling's 4 beside the Flint
     s.colonists[0]!.kindling = { role: 'pilot', rating: 2 } as never;
     s.colonists[0]!.roomId = null;
-    Object.assign(s.resources, { alloys: 2000, salvage: 300, data: 400, cryo: 50 });
+    Object.assign(s.resources, { alloys: 1500, salvage: 150, data: 300, cryo: 50 });
     s.rooms.push({
       id: 'r91',
       type: 'reactor',

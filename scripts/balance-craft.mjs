@@ -42,12 +42,16 @@ await build({
 const { craftRun } = await import(pathToFileURL(bundle).href);
 const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
 const rows = {};
+const results = {};
 for (const [name, play] of [
   ['never builds', 'never'],
   ['builds craft', 'builds'],
   ['K-01 and 3 Flints given', 'given'],
+  ['aims for a Kindling', 'aims'],
+  ['aims, with a Dig Site', 'aimsDig'],
 ]) {
   const runs = Array.from({ length: n }, (_, i) => craftRun(i + 1, play));
+  results[play] = runs;
   const all = (f) => Math.round(mean(runs.map(f)) * 10) / 10;
   rows[name] = {
     'Act II finished': `${runs.filter((r) => r.finished !== null).length}/${n}`,
@@ -76,4 +80,29 @@ for (const [name, play] of [
   };
 }
 console.table(rows);
+for (const [play, title] of [
+  ['aims', 'The player who aims for a Kindling'],
+  ['aimsDig', 'The same, as if a Dig Site worked from the start of Act II'],
+]) {
+  const aimed = results[play];
+  console.log(
+    '\nThe player who aims for a Kindling, by seed (the Act II session each step was first done; - never):',
+  );
+  console.table(
+    aimed.map((r, i) => ({
+      seed: i + 1,
+      'Act II ends': r.finished ?? '-',
+      Hangar: r.at.hangar ?? '-',
+      Vault: r.at.vault ?? '-',
+      Refit: r.at.refit ?? '-',
+      'tier 2': r.at.tier2 ?? '-',
+      'K-01 started': r.at.k1 ?? '-',
+      'K-01 ready': r.at.k1Ready ?? '-',
+      'K-02 started': r.at.k2 ?? '-',
+      pilots: r.pilots,
+      'most salvage': r.mostSalvage,
+      'still needs': r.needs.join(', '),
+    })),
+  );
+}
 rmSync(dir, { recursive: true, force: true });
