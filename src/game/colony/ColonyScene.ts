@@ -480,10 +480,10 @@ const typingNow = (): boolean => {
   return !!el?.closest?.('input, textarea, select, [contenteditable="true"]');
 };
 
-/** The colony cutaway: rooms, colonists, the top bar and the read-only detail panels (M2c). */
 /** The room round a story chip (StoryUi's own edge). */
 const CHIP_GAP = 8;
 
+/** The colony cutaway: rooms, colonists, the top bar and the read-only detail panels (M2c). */
 export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private backend!: Backend;
   private clock!: ColonyClock;
