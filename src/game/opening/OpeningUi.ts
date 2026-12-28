@@ -22,7 +22,8 @@ import { Button } from '../ui/Button';
 import { DPR, viewSize } from '../ui/display';
 import { HoloRect } from '../ui/holo';
 import { COLORS, FONT_DISPLAY, FONT_MONO, fontPx } from '../ui/theme';
-import { forHand, said, type Said } from './director';
+import { said, type Said } from './director';
+import { gesture, lastPointerTouch } from '../ui/pointer';
 
 export const OPENING_DONE_KEY = 'lastlight.opening.done';
 
@@ -436,7 +437,7 @@ export class OpeningUi {
       if (n >= 1) this.once('ladder', said('slip.ladder', 'rask'));
       if (n >= Math.ceil(max / 2) && n < max) this.once('ship', said('slip.wren_ship'));
       if (n === 0 && this.stepFor > 25_000) {
-        const touch = !this.scene.sys.game.device.os.desktop;
+        const touch = lastPointerTouch();
         this.once('idle', said(touch ? 'slip.idle' : 'slip.idle_mouse', 'wren'));
       }
     } else if (key === 'slip:2') {
@@ -471,7 +472,7 @@ export class OpeningUi {
     const s = this.host.state;
     const g = (goal: string, hint: string, progress = '', bridge = false) => ({
       goal: t(`ui.opening.${goal}`),
-      hint: t(forHand(`ui.opening.${hint}`, !this.scene.sys.game.device.os.desktop)),
+      hint: gesture(`ui.opening.${hint}`),
       progress,
       bridge,
     });
@@ -496,6 +497,7 @@ export class OpeningUi {
       this.host.sheetOpen(),
       this.host.cardOpen() || this.cardOpen,
       this.sure,
+      lastPointerTouch(), // the hint is worded for it
       g ? `${g.progress}|${g.bridge}` : '',
     ].join('|');
   }

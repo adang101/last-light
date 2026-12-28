@@ -1222,7 +1222,7 @@ export class ShipBattleScene extends Phaser.Scene {
     }
     if (this.session.paused && this.session.state.tick === 0) {
       const goal = ENEMIES[this.view.enemy.id].survive ? 'shipbattle.ui.prompt.start_escape' : 'shipbattle.ui.prompt.start'; // prettier-ignore
-      return { prompt: [t(goal), this.freeWords()].filter(Boolean).join(' '), actions: [] };
+      return { prompt: [gesture(goal), this.freeWords()].filter(Boolean).join(' '), actions: [] };
     }
     const idle = e.weapons.find((w) => w.powered && w.charge >= 1 && w.target === null && !w.held && w.ammo !== 0); // prettier-ignore
     if (idle && !this.session.auto)

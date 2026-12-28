@@ -16,6 +16,7 @@ import { edenBehind } from './edenBackdrop';
 import { harbour, paintHarbour } from './harbour';
 import { Director, escapeEnding, type Said } from './director';
 import { dropStaleBattle } from './record';
+import { lastPointerTouch } from '../ui/pointer';
 
 export interface FightResult {
   seed: number;
@@ -75,7 +76,10 @@ export function fightOpeningBattle(
         battle,
         {
           teach: scene.teach,
-          touch: !scene.sys.game.device.os.desktop,
+          // whatever pointer was used last: a tablet may call itself a desktop
+          get touch() {
+            return lastPointerTouch();
+          },
           auto: () => session.auto,
           roomName: (id) => {
             const r = setup.rooms.find((x) => x.id === id);
