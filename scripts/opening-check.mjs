@@ -158,9 +158,28 @@ async function open(browser, name, device, keys = false) {
   return { page, context, labels, check, shot, goto, tap, find, wait, colony, at, card, cardUp, resume, reload, drag, press, keys }; // prettier-ignore
 }
 
+/** Out to all of her with the Zoom button, then press the room: the view closes in on it. */
+async function closeInOn(p, type) {
+  const zoom = () => p.page.evaluate(() => window.__colony.scene.view.zoom);
+  const near = await zoom();
+  // from a view already far out the first press comes back in, and the second goes out
+  for (let i = 0; i < 2 && !((await zoom()) < near * 0.5); i++) {
+    await p.tap(/^Zoom/, 20_000);
+    await p.wait(900); // the flight there
+  }
+  const at = await p.page.evaluate((type) => {
+    const c = window.__colony;
+    return c.roomPoint(c.state.rooms.find((r) => r.type === type).id);
+  }, type);
+  await p.press(at.x, at.y);
+  await p.wait(900);
+}
+
 /** Drag idle people into a room until `done`. */
 async function crew(p, type, done) {
   for (let tries = 0; tries < 12 && !(await done()); tries++) {
+    // a miss pans the ship, perhaps away from everyone
+    if (tries > 0) await closeInOn(p, type);
     const pick = await p.page.evaluate((type) => {
       const c = window.__colony;
       const room = c.state.rooms.find((r) => r.type === type);
