@@ -120,6 +120,7 @@ const ELSEWHERE: Record<string, string> = {
     'one centred loading line; the words over the fight are laid out as shipbattle/overlay.ts',
   'shipbattle/emberView.ts':
     'room names and warnings on the pixel art, sized from their rooms (checked in the browser check)',
+  'shipbattle/sensorWindow.ts': 'one word in the corner of the window the enemy is seen in',
   'ui/Button.ts': 'the button itself: laid out in every sheet above',
   'ui/TapScroll.ts': 'one button, placed by the list it pages',
   'battle/HudButton.ts': 'the button itself: laid out in the battle HUD',
