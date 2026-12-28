@@ -601,7 +601,7 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       });
     case 'boarding_launched':
       return e.roomId === null
-        ? t('colony.event.boarding_stopped')
+        ? t(e.by === 'watch' ? 'colony.event.watch_stopped' : 'colony.event.boarding_stopped')
         : t('colony.event.boarding_launched', { room: room(e.roomId) });
     case 'boarders_advanced':
       return t('colony.event.boarders_advanced', {
@@ -646,8 +646,6 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return e.craft === 'kindling'
         ? t('colony.event.kindling_lost', { no: e.no! })
         : t('colony.event.escort_lost', { craft: craftName(e.no) });
-    case 'watch_stopped':
-      return t('colony.event.watch_stopped');
     case 'craft_done':
       if (isSmallCraft(e.item))
         return t('colony.event.craft_built', { item: t(`gear.${e.item}.name`) });

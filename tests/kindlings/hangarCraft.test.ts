@@ -163,6 +163,11 @@ describe('Kindling Refit and the repair', () => {
     expect(act(next, { type: 'assignPilot', colonistId: pilot(next, 0) }).error).toBe(
       'colony.error.pilot_taken',
     );
+    for (const a of [
+      { type: 'enlist', colonistId: pilot(next, 0), classId: 'rifleman' },
+      { type: 'assign', colonistId: pilot(next, 0), roomId: null },
+    ] as const)
+      expect(act(next, a).error, a.type).toBe('colony.error.pilot_taken');
   }, 60_000);
 
   it('refuses without research, a tier 2 Hangar, a pilot or a crew', () => {
@@ -205,7 +210,7 @@ describe('what a post is worth', () => {
       const x = structuredClone(s);
       const events: never[] = [];
       launchBoarding(x, `a${i}`, 2, x.minute, events);
-      if (events.some((e: { type: string }) => e.type === 'watch_stopped')) stopped++;
+      if (events.some((e: { by?: string }) => e.by === 'watch')) stopped++;
     }
     expect(stopped / 600).toBeGreaterThan(0.56); // 1 - 0.5 x 0.9^3 = 0.64
     expect(stopped / 600).toBeLessThan(0.71);

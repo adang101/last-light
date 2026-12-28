@@ -2,6 +2,7 @@
  * Soldier and mission actions (M3c). Like Eden's, they run inside colony `applyAction` (which simulates first,
  * validates on a copy and applies), so this file only validates and changes the state it is given.
  */
+import { fliesKindling } from '../hangar/rules';
 import { hasLeader, needsLeader, notReady, rosterCap, squadSlots } from '../soldiers/readiness';
 import { returnGear } from '../soldiers/gear';
 import { launchSite } from '../campaign/sites';
@@ -101,6 +102,7 @@ function enlist(
 ): MissionOutcomeResult {
   const c = s.colonists.find((x) => x.id === a.colonistId);
   if (!c) return fail('colony.error.unknown_colonist');
+  if (fliesKindling(s, c.id)) return fail('colony.error.pilot_taken');
   if (!CLASS_IDS.includes(a.classId)) return fail('colony.error.soldier_bad_class');
   if (c.settlementId !== null) return fail('colony.error.eden_away');
   if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');

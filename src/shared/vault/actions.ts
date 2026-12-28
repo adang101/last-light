@@ -2,6 +2,7 @@
  * Vault actions (M3e): send crew to an incident, repair a Wrecked room, overclock a room. Like Eden's and the
  * Aegis's they run inside colony `applyAction`, which simulates first, validates on a copy and applies.
  */
+import { fliesKindling } from '../hangar/rules';
 import { getRoomDef } from '../../data/colony/rooms';
 import {
   MAX_RESPONDERS,
@@ -112,6 +113,7 @@ export function canRepair(s: ColonyState, c: Colonist, now: number): boolean {
     !isInjured(c, now) &&
     !isStriking(c) &&
     s.eden.shuttle.pilot !== c.id && // the pilot at the stick repairs nothing (M4j)
+    !fliesKindling(s, c.id) &&
     !s.vault.responders.some((r) => r.id === c.id)
   );
 }

@@ -63,7 +63,6 @@ export function launchBoarding(
   const watch = new Rng(seedFromString(`${s.seed}:watch:${attackId}`));
   const caught = watchChances(s, now).filter((p) => watch.next() * 100 < p).length > 0;
   if (caught) {
-    events.push({ type: 'watch_stopped', minute: now, attackId });
     events.push({
       type: 'boarding_launched',
       minute: now,
@@ -71,6 +70,7 @@ export function launchBoarding(
       tier,
       roomId: null,
       stopped: true,
+      by: 'watch',
     });
     return null;
   }

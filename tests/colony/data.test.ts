@@ -239,7 +239,6 @@ const EVENT_TYPES: Record<ColonyEvent['type'], true> = {
   kindling_ready: true,
   escort_damaged: true,
   escort_lost: true,
-  watch_stopped: true,
   power_shortage: true,
   power_restored: true,
   hungry: true,

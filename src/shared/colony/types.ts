@@ -1371,8 +1371,6 @@ export type ColonyEvent =
   | { type: 'kindling_ready'; minute: number; no: number }
   | { type: 'escort_damaged'; minute: number; craft: 'flint' | 'kindling'; no?: number }
   | { type: 'escort_lost'; minute: number; craft: 'flint' | 'kindling'; no?: number }
-  /** The craft on watch stopped a Skiff before Point Defense rolled. */
-  | { type: 'watch_stopped'; minute: number; attackId: string }
   | { type: 'power_shortage'; minute: number; roomIds: string[] }
   | { type: 'power_restored'; minute: number }
   | { type: 'hungry'; minute: number }
@@ -1584,6 +1582,8 @@ export type ColonyEvent =
       /** The hull-ring room the craft clamped to; null when Point Defense destroyed it first. */
       roomId: string | null;
       stopped: boolean;
+      /** The craft on watch stopped it, before Point Defense rolled (K8). */
+      by?: 'watch';
     }
   /** Boarders cut through the bulkhead into the next room toward the Bridge. */
   | { type: 'boarders_advanced'; minute: number; fromRoomId: string; roomId: string }

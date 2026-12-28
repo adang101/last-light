@@ -4898,7 +4898,7 @@ function lanceHit(s, room2, now, events, source = "lance", damage = LANCE_DAMAGE
 function canRespond(s, id, now) {
   const c2 = s.colonists.find((x) => x.id === id);
   return c2 !== void 0 && isAboard(s, c2) && !c2.building && !isInjured(c2, now) && !isStriking(c2) && s.eden.shuttle.pilot !== id && // the pilot at the stick answers nothing (M4j)
-  !s.vault.responders.some((r) => r.id === id);
+  !fliesKindling(s, id) && !s.vault.responders.some((r) => r.id === id);
 }
 
 // src/shared/vault/crew.ts
@@ -5321,14 +5321,14 @@ function launchBoarding(s, attackId, tier, now, events) {
   const watch = new Rng(seedFromString(`${s.seed}:watch:${attackId}`));
   const caught = watchChances(s, now).filter((p) => watch.next() * 100 < p).length > 0;
   if (caught) {
-    events.push({ type: "watch_stopped", minute: now, attackId });
     events.push({
       type: "boarding_launched",
       minute: now,
       attackId,
       tier,
       roomId: null,
-      stopped: true
+      stopped: true,
+      by: "watch"
     });
     return null;
   }
@@ -5473,7 +5473,7 @@ var repairCost = (room2, s) => {
 var repairMinutes = (s) => Math.ceil(REPAIR_MINUTES * repairFactor(s));
 function canRepair(s, c2, now) {
   return isAboard(s, c2) && !c2.soldier?.active && !c2.building && !isInjured(c2, now) && !isStriking(c2) && s.eden.shuttle.pilot !== c2.id && // the pilot at the stick repairs nothing (M4j)
-  !s.vault.responders.some((r) => r.id === c2.id);
+  !fliesKindling(s, c2.id) && !s.vault.responders.some((r) => r.id === c2.id);
 }
 function repairRoom(s, a2, now) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
@@ -7687,6 +7687,7 @@ function sendDown(s, a2) {
     if (c2.building) return fail2("colony.error.builder_busy");
     if (shuttle.down.includes(c2.id)) return fail2("colony.error.eden_queued");
     if (shuttle.pilot === c2.id) return fail2("colony.error.kindling_at_stick");
+    if (fliesKindling(s, c2.id)) return fail2("colony.error.pilot_taken");
   }
   for (const c2 of named) {
     c2.roomId = null;
@@ -12578,6 +12579,7 @@ var isInt = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= 
 function enlist(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
   if (!c2) return fail6("colony.error.unknown_colonist");
+  if (fliesKindling(s, c2.id)) return fail6("colony.error.pilot_taken");
   if (!CLASS_IDS.includes(a2.classId)) return fail6("colony.error.soldier_bad_class");
   if (c2.settlementId !== null) return fail6("colony.error.eden_away");
   if (s.eden.shuttle.down.includes(c2.id)) return fail6("colony.error.eden_queued");
@@ -25163,9 +25165,6 @@ function buildColonyReport(before, after, events) {
           no: e2.no ?? null
         });
         break;
-      case "watch_stopped":
-        entries.push({ kind: "watch_stopped", minute: e2.minute });
-        break;
       case "power_shortage":
         if (shortage) {
           for (const id of e2.roomIds) if (!shortage.roomIds.includes(id)) shortage.roomIds.push(id);
@@ -25447,6 +25446,7 @@ function buildColonyReport(before, after, events) {
           kind: "boarding",
           minute: e2.minute,
           stopped: e2.stopped,
+          ...e2.by ? { by: e2.by } : {},
           roomType: e2.roomId === null ? null : typeOf(e2.roomId) ?? null
         });
         break;

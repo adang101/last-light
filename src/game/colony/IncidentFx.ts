@@ -679,7 +679,8 @@ export class IncidentFx {
   onEvents(events: readonly ColonyEvent[], state: ColonyState, time: number): void {
     for (const e of events) {
       if (e.type === 'lance_hit') this.playLance(state, e.roomId, e.blocked, time);
-      else if (e.type === 'boarding_launched') this.playFlak(state, time, e.stopped);
+      // the craft on watch are not Point Defense: no flak climbs for theirs
+      else if (e.type === 'boarding_launched' && !e.by) this.playFlak(state, time, e.stopped);
       else if (e.type === 'covering_fire') this.playFlak(state, time, false);
     }
   }

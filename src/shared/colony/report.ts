@@ -42,7 +42,7 @@ export type ReportEntry =
   | { kind: 'kindling_ready'; minute: number; no: number }
   /** A run's escort was hit (K8). */
   | { kind: 'escort_hit'; minute: number; lost: boolean; no: number | null }
-  | { kind: 'watch_stopped'; minute: number }
+
   /** A power shortage, with the minute it ended (null: still short at the end of the report). */
   | { kind: 'power_shortage'; minute: number; until: number | null; roomIds: string[] }
   /** Out of rations, with the minute the colony was fed again (null: still hungry). */
@@ -151,7 +151,13 @@ export type ReportEntry =
   | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
   | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId }
   /** A Skiff boarding craft came (M4c): `roomType` is the room it clamped to, null when Point Defense stopped it. */
-  | { kind: 'boarding'; minute: number; stopped: boolean; roomType: RoomTypeId | null }
+  | {
+      kind: 'boarding';
+      minute: number;
+      stopped: boolean;
+      by?: 'watch';
+      roomType: RoomTypeId | null;
+    }
   /** A crew member was killed by boarders and is on the Memorial Wall (M4c). */
   | {
       kind: 'fallen';
@@ -343,9 +349,6 @@ export function buildColonyReport(
           lost: e.type === 'escort_lost',
           no: e.no ?? null,
         });
-        break;
-      case 'watch_stopped':
-        entries.push({ kind: 'watch_stopped', minute: e.minute });
         break;
       case 'power_shortage':
         if (shortage) {
@@ -629,6 +632,7 @@ export function buildColonyReport(
           kind: 'boarding',
           minute: e.minute,
           stopped: e.stopped,
+          ...(e.by ? { by: e.by } : {}),
           roomType: e.roomId === null ? null : (typeOf(e.roomId) ?? null),
         });
         break;

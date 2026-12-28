@@ -3,6 +3,7 @@
  * what the Build menu offers. Every answer comes from the shared rules (`canPerform`); nothing here changes
  * a rule.
  */
+import { fliesKindling } from '../../shared/hangar/rules';
 import { DIG_COST_PER_LAYER, DIG_MINUTES_PER_LAYER, MAX_LAYERS } from '../../data/colony/balance';
 import {
   FORWARD_SECTIONS,
@@ -43,6 +44,7 @@ export function pickBuilder(state: ColonyState): string | null {
       !isStriking(c) &&
       (c.injuredUntil ?? 0) <= state.minute &&
       state.eden.shuttle.pilot !== c.id &&
+      !fliesKindling(state, c.id) &&
       !state.vault.responders.some((r) => r.id === c.id),
   );
   if (free.length === 0) return null;

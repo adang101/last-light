@@ -171,8 +171,6 @@ export function entryText(
       const vars = { craft: craftName(e.no), no: e.no ?? 0 };
       return { text: t(`colony.event.${what}`, vars), warn: true };
     }
-    case 'watch_stopped':
-      return { text: t('colony.event.watch_stopped'), warn: false };
     case 'dig_done':
       return { text: t('colony.report.dig_done', { layer: e.layer }), warn: false };
     case 'cryo_gift':
@@ -316,7 +314,7 @@ export function entryText(
       return {
         text:
           e.roomType === null
-            ? t('colony.report.boarding_stopped')
+            ? t(e.by === 'watch' ? 'colony.event.watch_stopped' : 'colony.report.boarding_stopped')
             : t('colony.report.boarding', { room: t(`room.${e.roomType}.name`) }),
         warn: !e.stopped,
       };
