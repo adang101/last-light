@@ -51,6 +51,8 @@ export interface HudBar {
   value: string;
   share: number;
   note: string;
+  /** What the note says where the whole of it would run into the next column. */
+  brief?: string | undefined;
   /** It has just got better or worse. */
   trend?: 'faster' | 'slower' | null;
 }
@@ -439,7 +441,11 @@ export class Hud {
       note.setVisible(
         !!bar && !tight && kind !== 'landscape' && !(kind === 'portrait' && this.lay.top.h === 128),
       );
+      note.setScale(1);
+      if (bar?.brief && note.width > w) note.setText(bar.brief);
       fitText(note, w);
+      // a column is narrow: a little smaller before it runs into its neighbour
+      if (note.width * note.scaleX > w) note.setScale(Math.max(0.85, w / note.width));
       const trend =
         bar?.trend === 'faster' ? '#9ff0b0' : bar?.trend === 'slower' ? '#ff9a8a' : null;
       note.setColor(trend ?? '#93a0aa');

@@ -1163,6 +1163,8 @@ export class ShipBattleScene extends Phaser.Scene {
             : t('shipbattle.ui.drive_value', { percent, left }),
       share: jump.progress,
       note: this.lay.kind === 'portrait' && cause ? cause : note,
+      // the cure says what is wrong by itself
+      brief: e.breakingOff === null ? (help ?? cause ?? undefined) : undefined,
       trend: this.trendFor > 0 ? this.trend : null,
     };
   }
