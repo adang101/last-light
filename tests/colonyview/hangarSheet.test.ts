@@ -103,4 +103,27 @@ describe('a Hangar sheet', () => {
     expect(h.state.hangar.kindlings[0]!.status).toBe('repair');
     expect(craftActions(as(h), arm, 'r90').map((a) => a.id)).toEqual(['post:c-j1']);
   });
+
+  it('lists the whole price before the button is pressed, and marks what is short', () => {
+    const s = colony();
+    Object.assign(s.resources, { alloys: 200, salvage: 150, data: 300, cryo: 10 });
+    const rows = roomSheetRows(s, 'r90', 0)!;
+    expect(rows).toContainEqual({
+      kind: 'warn',
+      text: 'Alloys: 1500 needed, short (you have 200)',
+    });
+    expect(rows).toContainEqual({ kind: 'kv', text: 'Precursor salvage', value: '150' });
+    expect(rows).toContainEqual({ kind: 'kv', text: 'Data', value: '300' });
+    expect(rows).toContainEqual({ kind: 'kv', text: 'Time', value: '3 days' });
+    expect(rows).toContainEqual({
+      kind: 'warn',
+      text: 'Her crew: 50 Cryo-stock or 6 banked wakes, short (you have 10 and 0)',
+    });
+  });
+
+  it('does not call an unpowered Hangar ready for a repair', () => {
+    const s = colony();
+    s.rooms.find((r) => r.id === 'r90')!.powered = false;
+    expect(repairNeeds(s, 1)).toContain('a working tier 2 Hangar');
+  });
 });

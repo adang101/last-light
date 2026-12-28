@@ -7,7 +7,7 @@ import { KINDLING_REPAIR } from '../../data/hangar/balance';
 import { applyAction } from '../../shared/colony';
 import type { ColonyState, CraftPost } from '../../shared/colony';
 import type { Colonist, HangarKindling } from '../../shared/colony/types';
-import { kindlingPilotError, repairError } from '../../shared/hangar/actions';
+import { kindlingPilotError, repairError, repairHangar } from '../../shared/hangar/actions';
 import {
   berthsTotal,
   berthsUsed,
@@ -71,20 +71,50 @@ export function pilotFor(s: ColonyState): Colonist | null {
   return can[0] ?? null;
 }
 
+/** The repair's whole price, each line marked when the ship is short of it. */
+export function costRows(s: ColonyState): Row[] {
+  const r = KINDLING_REPAIR;
+  const rows: Row[] = [{ kind: 'sub', text: t('ui.hangar.cost.head') }];
+  const line = (key: 'alloys' | 'salvage' | 'data', need: number): void => {
+    const have = Math.floor(s.resources[key]);
+    const name = t(`ui.hangar.cost.${key}`);
+    rows.push(
+      have >= need
+        ? { kind: 'kv', text: name, value: String(need) }
+        : { kind: 'warn', text: t('ui.hangar.cost.short', { name, amount: need, have }) },
+    );
+  };
+  line('alloys', r.alloys);
+  line('salvage', r.salvage);
+  line('data', r.data);
+  const vars = {
+    cryo: r.cryo,
+    wakes: r.wakes,
+    have: Math.floor(s.resources.cryo),
+    banked: bankedWakes(s.kindlings),
+  };
+  const crew = s.resources.cryo >= r.cryo || bankedWakes(s.kindlings) >= r.wakes;
+  rows.push({
+    kind: crew ? 'dim' : 'warn',
+    text: t(crew ? 'ui.hangar.cost.crew' : 'ui.hangar.cost.crew_short', vars),
+  });
+  rows.push({ kind: 'kv', text: t('ui.hangar.cost.time'), value: t('ui.hangar.cost.days', { days: r.minutes / (24 * 60) }) }); // prettier-ignore
+  return rows;
+}
+
 /** What K-`no`'s repair still needs, one plain line each; empty when it can start. */
-export function repairNeeds(s: ColonyState, no: number): string[] {
+export function repairNeeds(s: ColonyState, no: number, materials = true): string[] {
   const out: string[] = [];
   const need = (key: string, vars?: Record<string, number>): void =>
     void out.push(t(`ui.hangar.need.${key}`, vars));
   const r = KINDLING_REPAIR;
   if (!hasNode(s, 'kindling_refit')) need('research');
-  const big = s.rooms.some((x) => x.type === 'hangar' && x.tier >= r.hangarTier && !x.construction);
-  if (!big) need('hangar');
+  if (!repairHangar(s)) need('hangar');
   if (berthsTotal(s) - berthsUsed(s) < 4) need('berths');
-  if (s.resources.alloys < r.alloys) need('alloys', { amount: r.alloys });
-  if (s.resources.salvage < r.salvage) need('salvage', { amount: r.salvage });
-  if (s.resources.data < r.data) need('data', { amount: r.data });
-  if (s.resources.cryo < r.cryo && bankedWakes(s.kindlings) < r.wakes) need('crew');
+  if (materials && s.resources.alloys < r.alloys) need('alloys', { amount: r.alloys });
+  if (materials && s.resources.salvage < r.salvage) need('salvage', { amount: r.salvage });
+  if (materials && s.resources.data < r.data) need('data', { amount: r.data });
+  if (materials && s.resources.cryo < r.cryo && bankedWakes(s.kindlings) < r.wakes) need('crew');
   if (!pilotFor(s)) need('pilot');
   if (s.hangar.kindlings.some((k) => k.status === 'repair' && k.no !== no)) need('wait');
   return out;
@@ -106,15 +136,18 @@ export function craftRows(s: ColonyState): Row[] {
           : t(`ui.hangar.${c.status}`);
     rows.push({ kind: c.status === 'lost' ? 'warn' : 'kv', text: c.name, value } as Row);
   }
+  if (s.hangar.kindlings.some((k) => k.status === 'wreck')) rows.push(...costRows(s));
   for (const k of s.hangar.kindlings) {
     if (k.status !== 'wreck') continue;
-    const needs = repairNeeds(s, k.no);
+    const needs = repairNeeds(s, k.no, false);
     const name = kindlingName(k);
     rows.push({
       kind: 'dim',
       text: needs.length
         ? t('ui.hangar.needs', { name, list: needs.join(', ') })
-        : t('ui.hangar.can_repair', { name, days: KINDLING_REPAIR.minutes / (24 * 60) }),
+        : repairNeeds(s, k.no).length
+          ? t('ui.hangar.needs_cost', { name })
+          : t('ui.hangar.can_repair', { name, days: KINDLING_REPAIR.minutes / (24 * 60) }),
     });
   }
   rows.push({ kind: 'dim', text: t('ui.hangar.note') });
@@ -159,6 +192,13 @@ export function craftActions(host: ColonyUiHost, arm: ConfirmArm, roomId: string
           name: kindlingName(k),
           pilot: fullName(pilot),
           amount: wakes ? KINDLING_REPAIR.wakes : KINDLING_REPAIR.cryo,
+          alloys: KINDLING_REPAIR.alloys,
+          salvage: KINDLING_REPAIR.salvage,
+          data: KINDLING_REPAIR.data,
+          days: KINDLING_REPAIR.minutes / (24 * 60),
+          crew: t(`ui.hangar.action.crew_${wakes ? 'wakes' : 'cryo'}`, {
+            amount: wakes ? KINDLING_REPAIR.wakes : KINDLING_REPAIR.cryo,
+          }),
         },
         enabled: true,
         onClick: () => {

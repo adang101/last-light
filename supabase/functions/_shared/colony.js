@@ -12426,16 +12426,16 @@ function kindlingPilotError(s, c2) {
   if (s.vault.responders.some((r) => r.id === c2.id)) return "colony.error.responding";
   return null;
 }
+var repairHangar = (s) => s.rooms.some(
+  (r) => r.type === "hangar" && r.tier >= KINDLING_REPAIR.hangarTier && r.construction?.kind !== "build" && !r.down && r.powered && !isWrecked(r)
+);
 function repairError(s, no, wakes) {
   const k = s.hangar.kindlings.find((x) => x.no === no);
   if (!k) return "colony.error.unknown_craft";
   if (k.status === "lost") return "colony.error.kindling_lost";
   if (k.status !== "wreck") return "colony.error.kindling_not_wreck";
   if (!hasNode(s, "kindling_refit")) return "colony.error.kindling_needs_refit";
-  const big = s.rooms.some(
-    (r) => r.type === "hangar" && r.tier >= KINDLING_REPAIR.hangarTier && r.construction?.kind !== "build" && !r.down && r.powered && !isWrecked(r)
-  );
-  if (!big) return "colony.error.kindling_needs_hangar";
+  if (!repairHangar(s)) return "colony.error.kindling_needs_hangar";
   if (s.hangar.kindlings.some((x) => x.status === "repair"))
     return "colony.error.kindling_one_at_a_time";
   if (berthsUsed(s) + BERTHS.kindling > berthsTotal(s)) return "colony.error.hangar_full";

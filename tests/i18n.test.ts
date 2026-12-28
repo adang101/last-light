@@ -312,6 +312,9 @@ describe('i18n', () => {
       load: 'Spares',
       no: 1,
       post: 'Escort',
+      banked: 0,
+      wakes: 6,
+      cryo: 50,
       pilot: 'Vale',
       // the Signal (M4d)
       added: 2,

@@ -41,6 +41,18 @@ export function kindlingPilotError(s: ColonyState, c: Colonist | undefined): Col
   return null;
 }
 
+/** Is there a working Hangar big enough to repair a Kindling in. */
+export const repairHangar = (s: Pick<ColonyState, 'rooms'>): boolean =>
+  s.rooms.some(
+    (r) =>
+      r.type === 'hangar' &&
+      r.tier >= KINDLING_REPAIR.hangarTier &&
+      r.construction?.kind !== 'build' &&
+      !r.down &&
+      r.powered &&
+      !isWrecked(r),
+  );
+
 /**
  * What keeps the repair of K-`no` from starting, pilot aside: the research, a tier 2 Hangar, four free berths, no
  * other repair under way, the materials and a crew (Cryo-stock or banked wakes, as `wakes` says).
@@ -51,16 +63,7 @@ export function repairError(s: ColonyState, no: number, wakes: boolean): ColonyE
   if (k.status === 'lost') return 'colony.error.kindling_lost';
   if (k.status !== 'wreck') return 'colony.error.kindling_not_wreck';
   if (!hasNode(s, 'kindling_refit')) return 'colony.error.kindling_needs_refit';
-  const big = s.rooms.some(
-    (r) =>
-      r.type === 'hangar' &&
-      r.tier >= KINDLING_REPAIR.hangarTier &&
-      r.construction?.kind !== 'build' &&
-      !r.down &&
-      r.powered &&
-      !isWrecked(r),
-  );
-  if (!big) return 'colony.error.kindling_needs_hangar';
+  if (!repairHangar(s)) return 'colony.error.kindling_needs_hangar';
   if (s.hangar.kindlings.some((x) => x.status === 'repair'))
     return 'colony.error.kindling_one_at_a_time';
   if (berthsUsed(s) + BERTHS.kindling > berthsTotal(s)) return 'colony.error.hangar_full';
