@@ -311,6 +311,8 @@ describe('i18n', () => {
       rating: 1,
       load: 'Spares',
       no: 1,
+      post: 'Escort',
+      pilot: 'Vale',
       // the Signal (M4d)
       added: 2,
       signature: 18,
