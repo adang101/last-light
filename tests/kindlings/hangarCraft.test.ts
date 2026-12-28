@@ -27,7 +27,7 @@ const hangar = (n: number, tier: 1 | 2 | 3 = 2): Room => ({
   type: 'hangar',
   layer: 0,
   x: 10 + 2 * n,
-  cells: 2,
+  cells: 4,
   tier,
   tray: 0,
   powered: true,

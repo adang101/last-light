@@ -304,7 +304,15 @@ describe('the Ember in a battle', () => {
   const parts = (...sheets: SheetId[]): HullPart[] =>
     [...paintJob({ sheets, near, wounds: [] })].filter((p) => p !== null);
   const yard = parts('hull.half', 'scars.half', 'hangars', 'gun.new');
-  const after = parts('hull.whole', 'scars.whole', 'wreck.upper_mid', 'wreck.lower_mid', 'gun.0');
+  const after = parts(
+    'hull.whole',
+    'scars.whole',
+    'wreck.upper_mid',
+    'wreck.lower_mid',
+    'wreck.upper_bow',
+    'wreck.lower_bow',
+    'gun.0',
+  );
 
   it('is drawn in pieces none too big for a phone, 25 MB of them at most, in every state', () => {
     for (const list of [yard, after]) {
@@ -322,7 +330,7 @@ describe('the Ember in a battle', () => {
         if (!isShipCell(deck, x)) continue;
         const [cx, cy] = [colX(x) + 88, deckTop(deck) + 68];
         const inHangar = WING_HANGARS.some(
-          (q) => cx > q.x && cx < q.x + 352 && cy > q.y && cy < q.y + 496,
+          (q) => cx > q.x && cx < q.x + 704 && cy > q.y && cy < q.y + 316,
         );
         expect(b.get(L.inner.x + cx, L.inner.y + cy) !== 0, `${deck}.${x}`).toBe(inHangar);
       }
@@ -366,12 +374,12 @@ describe('the Ember in a battle', () => {
   it('has every boat of the wing in one of four hangars, a picture each, and nothing twice in memory', () => {
     const boats = yard.filter((p) => p.kind === 'boat');
     expect(boats.map((p) => p.i)).toEqual(Array.from({ length: WING }, (_, i) => i + 1));
-    expect(yard.filter((p) => p.same !== undefined)).toHaveLength(3);
+    expect(yard.filter((p) => p.same !== undefined)).toHaveLength(6); // two halves, thrice
     expect(L.berths).toHaveLength(WING);
     L.berths.forEach((d, i) => {
       const h = WING_HANGARS[i >> 2]!;
       const [x, y] = [d.x - L.inner.x - h.x, d.y - L.inner.y - h.y];
-      expect(x > 0 && x < 352 && y > 0 && y < 496, `K-${i + 1}`).toBe(true);
+      expect(x > 0 && x < 704 && y > 0 && y < 316, `K-${i + 1}`).toBe(true);
       // and its picture stands where it flies from
       const p = boats[i]!;
       const [bx, by] = [d.x - L.inner.x, d.y - L.inner.y];

@@ -1,5 +1,5 @@
 /**
- * The Hangar as the 24 by 7 ship has it (bible: "The rooms follow the ship: 24 by 7 round the gun"): two cells wide, three
+ * The Hangar as the 24 by 7 ship has it (bible: "The rooms follow the ship: 24 by 7 round the gun"): four cells long, two
  * decks tall, one open space. A great door in the back wall with the hangar's number over it, a crane under the roof,
  * galleries and ladders on both sides at the deck lines. What it holds stands on berths, two to a level, from the
  * floor up: a level more with each tier (`berthsAt`, `stow`); the craft are pictures of their own (./hangarCraft.ts),
@@ -27,11 +27,11 @@ export const TALL_HANGAR = {
   h: H,
   /** The floor a crew's feet and a craft's legs rest on. */
   floor: H - 9,
-  /** The galleries' floors, at the deck lines, and how far they reach in from each side. */
-  galleries: [CELL_H + 14, CELL_H * 2 + SLAB_H + 14],
+  /** The gallery's floor, at the deck line, and how far it reaches in from each side. */
+  galleries: [CELL_H + 14],
   reach: 46,
-  /** The levels craft stand on, the floor first. */
-  levels: [H - 14, 330, 186],
+  /** The levels craft stand on: the floor, and the gantry over it. */
+  levels: [H - 14, 150],
 } as const;
 
 /** What may stand in a Hangar, and the berths it takes (bible: "Two Kindlings, never sixteen"). */
@@ -59,22 +59,35 @@ export interface Stowed<T extends Load = Load> {
   y: number;
 }
 /**
- * Where each thing stands: the largest first, from the floor up. A Kindling takes the two lowest levels to herself, a
- * Lantern a level, the rest half of one. What does not fit is left out.
+ * Where each thing stands: the largest first, two berths at a time: aft on the floor, forward on the floor, then the
+ * gantry. A Kindling takes the floor's middle for her whole length, and what else there is room for stands at its ends.
+ * What does not fit is left out.
  */
 export function stow<T extends Load>(tier: number, loads: readonly T[]): Stowed<T>[] {
   const out: Stowed<T>[] = [];
   const free = berthsAt(tier);
+  const [floor, gantry] = TALL_HANGAR.levels;
+  const quarter = W >> 2;
+  const pairs = [
+    [quarter, floor],
+    [W - quarter, floor],
+    [quarter, gantry],
+  ] as const;
   let at = 0;
+  let long = false;
   for (const load of [...loads].sort((a, b) => LOAD_BERTHS[b.kind] - LOAD_BERTHS[a.kind])) {
     const n = LOAD_BERTHS[load.kind];
     if (at + n > free) continue;
-    const level = TALL_HANGAR.levels[at >> 1]!;
-    out.push({
-      load,
-      x: n > 1 ? W >> 1 : at % 2 ? W - 98 : 98,
-      y: level - (n === 4 ? CRADLE : 0),
-    });
+    if (n === 4) {
+      long = true;
+      out.push({ load, x: W >> 1, y: floor - CRADLE });
+    } else if (long) {
+      const end = n > 1 ? [110] : [66, W - 66];
+      out.push({ load, x: end[at % 2 === 0 || n > 1 ? 0 : 1]!, y: floor });
+    } else {
+      const [x, y] = pairs[at >> 1]!;
+      out.push({ load, x: n > 1 ? x : x + (at % 2 ? 66 : -66), y });
+    }
     at += n;
   }
   return out;
@@ -144,7 +157,7 @@ function shell(no: string, dark: boolean): PixelBuffer {
   for (const x of [dx - 8, dx + dw + 3]) stripes(x, dy, 5, dh, tn(HAZARD, 1));
   // the lamps under the roof and what they light
   if (!dark)
-    for (const x of [44, 132, 220, 308]) {
+    for (let x = 44; x < W; x += 88) {
       for (let j = 0; j < 90; j++)
         for (let i = -6 - (j >> 2); i <= 6 + (j >> 2); i++) {
           const t = HULL.indexOf(b.get(x + i, 14 + j));
@@ -179,10 +192,7 @@ function shell(no: string, dark: boolean): PixelBuffer {
   // galleries and ladders
   const { galleries, reach } = TALL_HANGAR;
   for (const x of [10, W - 24])
-    for (const [y0, y1] of [
-      [galleries[0], galleries[1]],
-      [galleries[1], H - 16],
-    ] as const) {
+    for (const [y0, y1] of [[galleries[0], H - 16]] as const) {
       r(x, y0, 2, y1 - y0, tn(HULL, 5));
       r(x + 12, y0, 2, y1 - y0, tn(HULL, 4));
       for (let y = y0 + 14; y < y1; y += 8) r(x, y, 14, 2, tn(HULL, 5));
@@ -248,7 +258,7 @@ function cradle(b: PixelBuffer, x: number, floor: number, half: number): void {
 /** A Hangar the player has built, by its number and tier, without what holds its craft (`hangarFitting`) but for the top rack. */
 export function tallHangar(no: string, tier: number): PixelBuffer {
   const b = shell(no, false);
-  if (tier >= 3) rack(b, TALL_HANGAR.levels[2]);
+  if (tier >= 3) rack(b, TALL_HANGAR.levels[1]);
   workshop(b, tier);
   // carts and bottles along the wall
   const x0 = (W >> 1) - 20;
@@ -333,18 +343,11 @@ export function fullHangar(no: string, tier: number, loads: readonly Load[]): Pi
   return b;
 }
 
-/** Where the wing's Kindlings stand in one of its hangars: two on the rack, two on the floor. */
-export const WING_BERTHS = [
-  [98, 306],
-  [W - 98, 306],
-  [98, H - 14],
-  [W - 98, H - 14],
-] as const;
+/** Where the wing's Kindlings stand in one of its hangars: side by side along the floor. */
+export const WING_BERTHS = [0, 1, 2, 3].map((i) => [88 + i * CELL_W, H - 14] as const);
 /** One of the wing's four hangars as the yard fitted them, its boats out. */
 export function emptyWingHangar(no: string): PixelBuffer {
-  const b = shell(no, false);
-  rack(b, 304);
-  return b;
+  return shell(no, false);
 }
 /** The four that stand in it, nose out, `first` the lowest number, each with its corner in the hangar. */
 export const wingBoats = (first: number): { n: number; b: PixelBuffer; x: number; y: number }[] =>
@@ -391,18 +394,23 @@ function cutCradle(b: PixelBuffer, x: number, floor: number): void {
 }
 
 /**
- * What the fight over Eden left of one of them; `lost` is the Kindling whose hangar it was, burnt on its deck, or `taken` out
- * of it for good.
+ * What the fight over Eden left of one of them. `berths` are the Kindlings whose hangar it was, K-01 aft and K-02
+ * forward; those in `here` lie burnt on its deck, the others have been `taken` out of it for good.
  */
-export function wreckedHangar(no: string, lost?: 1 | 2, taken = false): PixelBuffer {
+export function wreckedHangar(
+  no: string,
+  berths: readonly (1 | 2)[] = [],
+  here: readonly (1 | 2)[] = berths,
+): PixelBuffer {
   const b = shell(no, true);
+  const lost = berths.length > 0;
   const seed = no.charCodeAt(0);
   b.px.forEach((c, i) => {
     if (c) b.px[i] = DIM[c]!;
   });
   const r = (x: number, y: number, w: number, h: number, c: number): void => b.rect(x, y, w, h, c);
   // the door blown in, space through it
-  const [hx, hy] = [seed % 2 ? 214 : 138, lost ? 214 : 262];
+  const [hx, hy] = [seed % 2 ? W - 214 : 214, lost ? 150 : 170];
   for (let j = -60; j <= 60; j++)
     for (let i = -72; i <= 72; i++) {
       const d = Math.hypot(i * 0.85, j) + 16 * hash(Math.round(Math.atan2(j, i) * 5), seed, 4);
@@ -420,20 +428,23 @@ export function wreckedHangar(no: string, lost?: 1 | 2, taken = false): PixelBuf
     }
   };
   if (lost) {
-    if (taken) cutCradle(b, 160, H - 16);
-    else {
-      // she lies on her belly, off her trestles
-      const c = parkedKindling(lost, 'burnt');
-      b.blit(c.buf, 176 - c.ax, H - 10 - c.ay);
+    for (const k of berths) {
+      const x = k === 1 ? W >> 2 : W - (W >> 2);
+      if (!here.includes(k)) cutCradle(b, x - 16, H - 16);
+      else {
+        // she lies on her belly, off her trestles
+        const c = parkedKindling(k, 'burnt');
+        b.blit(c.buf, x - c.ax, H - 10 - c.ay);
+      }
     }
-    beam(258, 180, 312, H - 16, 12);
+    beam(330, 120, 374, H - 16, 12);
   } else {
-    beam(seed % 4 ? 250 : 96, 170, seed % 4 ? 150 : 210, H - 16, 13);
-    beam(60, 330, 96, H - 14, 9);
+    beam(seed % 4 ? 250 : 96, 100, seed % 4 ? 150 : 210, H - 16, 13);
+    beam(560, H - 90, 596, H - 14, 9);
   }
   // rubble along the floor
-  for (let i = 0; i < 34; i++) {
-    const x = 14 + Math.round(hash(i, seed, 5) * 300);
+  for (let i = 0; i < 68; i++) {
+    const x = 14 + Math.round(hash(i, seed, 5) * (W - 52));
     const w = 8 + Math.round(hash(i, seed, 7) * 26);
     const y = H - 17 - (i % 3) * 6 + (lost ? 6 : 0);
     r(x, y, w, 7, OUTLINE);

@@ -43,7 +43,7 @@ function walk(from: { px: number; py: number }, to: { px: number; py: number }):
 const places: RoomState[] = [];
 for (let layer = 0; layer < SHIP_DECKS; layer++)
   for (let x = 0; x < SHIP_COLUMNS; x++) if (isShipCell(layer, x)) places.push(room(layer, x));
-places.push(room(0, 13, 'hangar', 2), room(4, 13, 'hangar', 2), room(2, 4, 'hangar', 2));
+places.push(room(0, 13, 'hangar', 4), room(4, 13, 'hangar', 4), room(2, 4, 'hangar', 4));
 
 describe('walking in a battle', () => {
   it('gets between any two rooms without crossing the gun, in the time the order says', () => {
@@ -59,7 +59,7 @@ describe('walking in a battle', () => {
   }, 60_000);
 
   it('stands people in the middle of a room, the lift bulkhead counted', () => {
-    expect(roomSpot(room(0, 13, 'hangar', 2))).toEqual({ px: columnPx(13) + 100, py: 100 });
+    expect(roomSpot(room(0, 13, 'hangar', 4))).toEqual({ px: columnPx(13) + 200, py: 100 });
     expect(roomSpot(room(3, 9))).toEqual({ px: 950, py: 300 });
     expect(roomSpot(room(1, 10))).toEqual({ px: 1150, py: 100 });
     expect(LIFT_X).toBe(1050);
@@ -81,9 +81,9 @@ describe('the rooms of a battle', () => {
     for (let x = 0; x < 10; x++)
       for (let layer = 2; layer < 7; layer++)
         s.rooms.push({ id: `r${100 + s.rooms.length}`, type: 'quarters', layer, x, cells: 1, tier: 1, tray: 0, powered: true }); // prettier-ignore
-    s.rooms.push({ id: 'r999', type: 'hangar', layer: 0, x: 13, cells: 2, tier: 1, tray: 0, powered: true }); // prettier-ignore
+    s.rooms.push({ id: 'r999', type: 'hangar', layer: 0, x: 13, cells: 4, tier: 1, tray: 0, powered: true }); // prettier-ignore
     const setup = shipBattleSetup(s, 'aegis_harrier');
     expect(setup.rooms).toHaveLength(s.rooms.length);
-    expect(setup.rooms.find((r) => r.id === 'r999')).toMatchObject({ layer: 0, x: 13, cells: 2 });
+    expect(setup.rooms.find((r) => r.id === 'r999')).toMatchObject({ layer: 0, x: 13, cells: 4 });
   });
 });

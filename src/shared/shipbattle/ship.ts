@@ -51,12 +51,12 @@ export const roomById = (s: ShipBattleState, id: string): RoomState | undefined 
 export const columnPx = (x: number): number =>
   x * 100 + (x >= LIFT_BEFORE_COLUMN ? BULKHEAD_PX : 0);
 
-/** Where a person stands when they are in a room: the middle of its cells. */
+/** Where a person stands when they are in a room: the middle of its columns, on its lowest deck's floor. */
 export const roomSpot = (
   r: Pick<RoomState, 'type' | 'x' | 'cells' | 'layer'>,
 ): { px: number; py: number } => ({
   px: columnPx(r.x) + r.cells * 50,
-  py: (r.layer + (decksOf(r.type) - 1) / 2) * 100,
+  py: (r.layer + decksOf(r.type) - 1) * 100,
 });
 
 export const LADDER_PX = columnPx(GUN_BARREL.x) + LADDER_IN_PX;

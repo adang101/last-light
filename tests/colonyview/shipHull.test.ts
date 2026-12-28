@@ -102,16 +102,18 @@ describe('her looks, from the save alone', () => {
     expect(hullLook(s).half).toBe(false);
   });
 
-  it('has the wing in four hangars of six cells each, in the middle sections', () => {
+  it('has the wing in four hangars of eight cells each, two above the gun and two below', () => {
     const found = new Map<number, number>();
     for (let deck = 0; deck < SHIP_DECKS; deck++)
       for (let x = 0; x < SHIP_COLUMNS; x++) {
         const n = wingHangarAt(deck, x);
         if (n === null) continue;
-        expect(forwardSectionOf(deck, x)).toBe(n < 3 ? 'upper_mid' : 'lower_mid');
+        expect(forwardSectionOf(deck, x)).toBe(
+          ['upper_mid', 'upper_bow', 'lower_mid', 'lower_bow'][n - 1],
+        );
         found.set(n, (found.get(n) ?? 0) + 1);
       }
-    expect([...found].sort()).toEqual([1, 2, 3, 4].map((n) => [n, 6]));
+    expect([...found].sort()).toEqual([1, 2, 3, 4].map((n) => [n, 8]));
   });
 
   it('closes her wounds as decks are restored and rooms repaired', () => {
@@ -149,7 +151,7 @@ describe('her looks, from the save alone', () => {
   it('mends the gun a step with every section, and clears its wrecks and closes its wounds', () => {
     const looks = [0, 1, 2, 3, 4].map((n) => hullLook({ ...home(), sectionsOpen: n }));
     expect(looks.map((l) => l.gun)).toEqual([0, 1, 2, 3, 4]);
-    expect(looks.map((l) => l.covers.length)).toEqual([2, 1, 0, 0, 0]);
+    expect(looks.map((l) => l.covers.length)).toEqual([4, 3, 2, 1, 0]);
     looks.slice(1).forEach((l, i) => expect(l.open.length).toBeLessThan(looks[i]!.open.length));
     for (const l of looks) expect(hullSheets(l)[0]).toBe('hull.whole');
   });

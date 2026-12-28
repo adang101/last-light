@@ -101,6 +101,8 @@ export interface Placed {
  * A picture cut up for the screen's memory: inside `near` it is kept as it is painted; what lies beyond is never seen close
  * to and is kept at half the size. Empty tiles are left out, the rest cut to what is painted.
  */
+/** The widest piece of a picture, in its own px (even, so that a half-size piece meets the next). */
+const PIECE = 640;
 export function* cutUp({ b, x, y }: Placed, near: Rect): Generator<Piece, void> {
   const clamp = (v: number, hi: number): number => Math.max(0, Math.min(hi, v));
   const n0 = clamp(near.x - x, b.w);
@@ -114,7 +116,14 @@ export function* cutUp({ b, x, y }: Placed, near: Rect): Generator<Piece, void> 
     [n0, 0, n1, m0, 2],
     [n0, m1, n1, b.h, 2],
   ];
-  for (const [x0, y0, x1, y1, step] of strips) {
+  // no piece wider than a phone takes: the Hangar's pictures are four cells long
+  const narrow = strips.flatMap(([x0, y0, x1, y1, step]) =>
+    Array.from({ length: Math.max(1, Math.ceil((x1 - x0) / PIECE)) }, (_, i) => {
+      const from = x0 + i * PIECE;
+      return [from, y0, Math.min(x1, from + PIECE), y1, step] as const;
+    }),
+  );
+  for (const [x0, y0, x1, y1, step] of narrow) {
     if (x1 <= x0 || y1 <= y0) continue;
     const most = TILE * step;
     const nx = Math.ceil((x1 - x0) / most);
@@ -287,15 +296,22 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
       for (const p of cutUp(pic, o.near)) yield { sheet, kind: 'piece', i: i++, ...p };
     };
     if (sheet === 'hangars') {
-      let kept = 0;
+      const kept: number[] = [];
       for (const c of wingHangars()) {
         if (c.boat)
           for (const p of cutUp(c, o.near)) yield { sheet, kind: 'boat', i: c.boat, ...p }; // prettier-ignore
-        else if (c.again === 'first') {
-          kept = i;
-          yield { sheet, kind: 'piece', i: i++, x: c.x, y: c.y, ...develop(c.b, { x: 0, y: 0, w: c.b.w, h: c.b.h }, 1) }; // prettier-ignore
-        } else if (c.again) {
-          yield { sheet, kind: 'piece', i: i++, same: kept, x: c.x, y: c.y, step: 1, w: c.b.w, h: c.b.h, px: new Uint8ClampedArray(0) }; // prettier-ignore
+        else if (c.again) {
+          // the empty hangar is kept once, in halves no wider than a piece may be, and shown four times
+          for (const side of [0, 1]) {
+            const half = c.b.w / 2;
+            const x = c.x + side * half;
+            if (c.again === 'first') {
+              kept[side] = i;
+              yield { sheet, kind: 'piece', i: i++, x, y: c.y, ...develop(c.b, { x: side * half, y: 0, w: half, h: c.b.h }, 1) }; // prettier-ignore
+            } else {
+              yield { sheet, kind: 'piece', i: i++, same: kept[side]!, x, y: c.y, step: 1, w: half, h: c.b.h, px: new Uint8ClampedArray(0) }; // prettier-ignore
+            }
+          }
         } else yield* cut(c);
       }
     } else if (sheet.startsWith('wreck.')) {

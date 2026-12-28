@@ -9,6 +9,7 @@
  * the title (~120 to 300 px), the cards (~60 to 210) and a 24 px model all come from it. Gunmetal plate, oxide primer,
  * hazard orange on the hangars, white stencils. Light from the upper left, a 1 px outline, no gradients. DOM-free and deterministic.
  */
+import { HANGAR_COLUMNS, HANGAR_DECKS } from '../../../data/colony/shipGrid';
 import { PixelBuffer, outline } from '../buffer';
 import {
   ACCENT,
@@ -331,7 +332,7 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
   // --- the wing's four hangars, open -----------------------------------------------------------------------------------------------
   const docked = o.docked ?? 0;
   for (const q of WING_HANGARS) {
-    const r = blockRect({ x: 0, deck: 0, cols: 2, decks: 3 });
+    const r = blockRect({ x: 0, deck: 0, cols: HANGAR_COLUMNS, decks: HANGAR_DECKS });
     const [x0, x1] = [X(q.x + 14), X(q.x + r.w - 14)];
     const [y0, y1] = [Y(q.y + 6), Y(q.y + r.h - 6)];
     const [w, h] = [Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
@@ -342,14 +343,13 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
     if (small) continue;
     if (mid) rect(x0, y0 + 1, w, 1, tn(HULL, 3), Z_RECESS);
     rect(x0, y1 - 1, w, 1, tn(HULL, 4), Z_RECESS);
-    rect(x0, y0 + Math.round(h * 0.52), w, 1, tn(HULL, 3), Z_RECESS);
-    // the boats, two over two, tail-on: a blunt grey wedge, twin engines
+    // the boats, side by side, tail-on: a blunt grey wedge, twin engines
     for (let i = 0; i < 4; i++) {
       if ((q.no - 1) * 4 + i >= docked) continue;
-      const bw = Math.max(2, Math.round(w * 0.34));
-      const bh = Math.max(2, Math.round(h * 0.26));
-      const bx = x0 + Math.round(w * (i % 2 ? 0.58 : 0.08));
-      const by = y0 + Math.round(h * (i < 2 ? 0.52 : 1)) - bh - (i < 2 ? 0 : 1);
+      const bw = Math.max(2, Math.round(w * 0.18));
+      const bh = Math.max(2, Math.round(h * 0.4));
+      const bx = x0 + Math.round(w * (0.04 + i * 0.245));
+      const by = y0 + h - bh - 1;
       rect(bx, by, bw, bh, G(3), Z_RECESS);
       rect(bx, by, bw, 1, G(4), Z_RECESS);
       if (mid) for (const e of [bx, bx + bw - 1]) put(e, by + bh - 2, tn(ORANGE, 3), Z_RECESS);

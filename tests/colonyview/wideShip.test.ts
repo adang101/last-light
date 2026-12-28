@@ -119,7 +119,7 @@ const hangar = (layer: number, x: number): Room => ({
   type: 'hangar',
   layer,
   x,
-  cells: 2,
+  cells: 4,
   tier: 1,
   tray: 0,
   powered: true,
@@ -128,34 +128,34 @@ const hangar = (layer: number, x: number): Room => ({
 describe('a tall room under the finger', () => {
   const room = hangar(0, 13);
 
-  it('covers three decks and the floors between them', () => {
+  it('covers two decks and the floor between them', () => {
     const r = roomRect(room);
     expect(r).toEqual({
       x: columnX(13),
       y: cellRect(0, 13).y,
-      w: 2 * CELL_W,
-      h: 2 * LAYER_PITCH + 136,
+      w: 4 * CELL_W,
+      h: LAYER_PITCH + 136,
     });
-    expect(inRoom(room, r.x + 5, cellRect(2, 13).y + 5)).toBe(true);
+    expect(inRoom(room, r.x + 5, cellRect(1, 13).y + 5)).toBe(true);
     expect(inRoom(room, r.x + 5, cellRect(0, 13).y + 150)).toBe(true); // the deck floor inside it
     expect(cellAt(r.x + 5, cellRect(0, 13).y + 150)).toBeNull();
-    expect(inRoom(room, r.x + 5, cellRect(3, 13).y + 5)).toBe(false);
-    expect(floorDeck(room)).toBe(2);
+    expect(inRoom(room, r.x + 5, cellRect(2, 13).y + 5)).toBe(false);
+    expect(floorDeck(room)).toBe(1);
   });
 
-  it('is offered only where all six cells are free, above and below the barrel', () => {
+  it('is offered only where all eight cells are free, above and below the barrel', () => {
     const s = ship();
-    const spots = validBuildSpots(s, 'hangar', 2);
+    const spots = validBuildSpots(s, 'hangar', 4);
     const has = (layer: number, x: number) => spots.some((p) => p.layer === layer && p.x === x);
     expect(has(0, 13)).toBe(true);
     expect(has(4, 13)).toBe(true);
-    expect(has(1, 13)).toBe(false); // the barrel
+    expect(has(2, 13)).toBe(false); // the barrel
     expect(has(0, 9)).toBe(false); // the bulkhead
     expect(has(0, 21)).toBe(false); // the cut corner
     expect(has(1, 22)).toBe(false); // deck 4 is the barrel
-    expect(has(5, 2)).toBe(false); // off the bottom
+    expect(has(6, 2)).toBe(false); // off the bottom
     s.rooms.push(hangar(0, 13));
-    expect(validBuildSpots(s, 'quarters', 1).some((p) => p.layer === 2 && p.x === 14)).toBe(false);
+    expect(validBuildSpots(s, 'quarters', 1).some((p) => p.layer === 1 && p.x === 16)).toBe(false);
     expect(validMoveSpots(s, 'h1').some((p) => p.layer === 4 && p.x === 13)).toBe(true);
     expect(buildMenuItems(s).find((i) => i.type === 'hangar')!.enabled).toBe(true);
   }, 60_000);
@@ -172,7 +172,7 @@ describe('a tall room under the finger', () => {
     s.rooms.push(hangar(0, 13));
     const who = s.colonists[0]!;
     who.roomId = 'h1';
-    expect(planActors(s).get(who.id)!.layer).toBe(2);
+    expect(planActors(s).get(who.id)!.layer).toBe(1);
   });
 });
 

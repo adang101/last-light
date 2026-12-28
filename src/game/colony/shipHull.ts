@@ -146,12 +146,11 @@ export function lookAfter(
   return {
     half: false,
     gun: Math.min(4, cleared.length) as GunState,
-    covers: (['upper_mid', 'lower_mid'] as const)
+    covers: WING_HANGARS.map((h) => h.section)
       .filter((id) => !cleared.includes(id))
       .map((id) => `wreck.${id}` as const),
-    wrecks: WING_HANGARS.flatMap((h) =>
-      wrecks.includes(h.no) && !cleared.includes(h.section) ? [h.no] : [],
-    ),
+    // K-01 and K-02 lie together in Hangar 1: they go from sight with its section
+    wrecks: cleared.includes(WING_HANGARS[0]!.section) ? [] : [...wrecks],
     open: WOUNDS.flatMap((w, i) => (isOpen(w) ? [i] : [])),
   };
 }

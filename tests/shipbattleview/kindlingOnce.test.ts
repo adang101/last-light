@@ -4,6 +4,7 @@ import { hullLook } from '../../src/game/colony/shipHull';
 import { bayFx, groundRoomFx, type BayFx, type GroundRoomFx } from '../../src/game/ground/roomFx';
 import { PixelBuffer } from '../../src/game/pixel/buffer';
 import { hangarAfter, wrecks } from '../../src/game/pixel/ember/forward';
+import { FORWARD_SECTIONS } from '../../src/data/colony/shipGrid';
 import { WING_HANGARS } from '../../src/game/pixel/ember/shipPlan';
 import { aboardOf, flyers, isOut } from '../../src/game/shipbattle/bays';
 import { devColony } from '../../src/game/shipbattle/devShips';
@@ -76,19 +77,19 @@ describe('a Kindling is never drawn twice', () => {
   });
 
   it('since the wrecks are apart from their hangars in her pictures', () => {
-    const covers = [...wrecks('upper_mid'), ...wrecks('lower_mid')];
+    const covers = FORWARD_SECTIONS.flatMap((f) => [...wrecks(f.id)]);
     expect(covers.flatMap((c) => (c.boat ? [c.boat] : []))).toEqual([1, 2]);
-    for (const no of [1, 2]) {
-      const at = WING_HANGARS.find((h) => h.no === no)!;
-      const under = covers.find((c) => !c.boat && c.x === at.x && c.y === at.y)!;
-      const boat = covers.find((c) => c.boat === no)!;
-      // the hangar alone is the emptied one, and with her over it exactly the one the arrival found
-      expect(under.b.px).toEqual(hangarAfter(no, true).px);
-      const both = new PixelBuffer(under.b.w, under.b.h);
-      both.blit(under.b, 0, 0);
+    // both lie in Hangar 1
+    const at = WING_HANGARS[0]!;
+    const under = covers.find((c) => !c.boat && c.x === at.x && c.y === at.y)!;
+    // the hangar alone is the emptied one, and with them over it exactly the one the arrival found
+    expect(under.b.px).toEqual(hangarAfter(1, []).px);
+    const both = new PixelBuffer(under.b.w, under.b.h);
+    both.blit(under.b, 0, 0);
+    for (const boat of covers.filter((c) => c.boat)) {
       both.blit(boat.b, boat.x - at.x, boat.y - at.y);
-      expect(both.px).toEqual(hangarAfter(no).px);
-      expect(under.b.px).not.toEqual(both.px);
     }
+    expect(both.px).toEqual(hangarAfter(1).px);
+    expect(under.b.px).not.toEqual(both.px);
   });
 });

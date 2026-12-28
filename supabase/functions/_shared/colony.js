@@ -14698,7 +14698,7 @@ var roomById = (s, id) => s.rooms.find((r) => r.id === id);
 var columnPx = (x) => x * 100 + (x >= LIFT_BEFORE_COLUMN ? BULKHEAD_PX : 0);
 var roomSpot = (r) => ({
   px: columnPx(r.x) + r.cells * 50,
-  py: (r.layer + (decksOf(r.type) - 1) / 2) * 100
+  py: (r.layer + decksOf(r.type) - 1) * 100
 });
 var LADDER_PX = columnPx(GUN_BARREL.x) + LADDER_IN_PX;
 var behindBreech = (px, py) => px >= LADDER_PX && py > (GUN_BREECH.deck - 1) * 100 && py < (GUN_BREECH.deck + GUN_BREECH.decks) * 100;
