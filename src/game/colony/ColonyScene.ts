@@ -1105,9 +1105,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (!room) return;
         const r = roomRect(room);
         let cx = r.x + r.w / 2;
-        // the crew to drag in stand next door: centre between the room and its busiest neighbour on the deck
+        // the crew to drag in stand next door or a deck away: centre between the room and its busiest neighbour
         const next = scene.state.rooms
-          .filter((o) => o.id !== id && o.layer === room.layer)
+          .filter((o) => o.id !== id && Math.abs(o.layer - room.layer) <= 1)
           .map((o) => ({
             rect: roomRect(o),
             crew: scene.state.colonists.filter((c) => c.roomId === o.id).length,
