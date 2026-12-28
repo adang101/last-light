@@ -27,8 +27,6 @@ import {
 } from '../palette';
 import { colonistFrame, colonistLook } from '../ship/colonist';
 import { hash } from '../tiles';
-import { wholeEmber } from '../ember/whole';
-import { emberBattleLayout } from './emberHull';
 import { slipLamp, slipTower, slipTruss, TRUSS, yardHand } from './slip';
 import { tn, vnoise } from './sculpt';
 import { kindlingSprite } from './wing';
@@ -86,9 +84,9 @@ function lastBurn(): PixelBuffer {
   const b = steadfastBelow({ w, h, stations: 14 });
   const tower = slipTower();
   b.blit(tower, 214, -28);
-  // the bow, close: her prow half plated, stepping down to the Dawnbreaker's housing, and a man at work on it
-  const { bow } = emberBattleLayout();
-  b.blit(wholeEmber(true), 312 - bow.x, 146 - bow.y);
+  // the bow, close: half plated, the hangars dark, the Dawnbreaker run out between her jaws
+  const e = emberSide(640, { charge: 0, plume: false, half: true });
+  b.blit(e.buf, 308 - e.bow.x, 88 - e.bow.y);
   b.blit(yardHand(2), 196, 22);
   b.blit(yardHand(0), 100, 36);
   const t = slipTruss();

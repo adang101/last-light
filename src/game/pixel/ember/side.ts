@@ -1,14 +1,13 @@
 /**
  * P7: the UTSC Ember in the Dark, side-on (bow to the right), as pixel art at any length (bible: "The Ember (redesign, M4j)";
- * the owner's choice of shape, C). The same ship as `cutaway.ts` builds round the colony's rooms, with her plating closed:
- * one long body of even depth in three armour belts with dark trenches between them, two engine blocks behind one cowl
- * hardly taller than it, a low citadel of three steps over her after half, eight Kindling doors in the middle belt, a
- * prow that comes down in steps to the Dawnbreaker's own housing, the cryo keel slung under her.
+ * the owner's choice of shape, C, round the great gun). The same ship as the colony's rooms and the battles show, by the same
+ * plan (./shipPlan.ts), with her plating closed: two engine blocks behind one cowl, one long body in armour belts with
+ * dark trenches between them, a low citadel of three steps, and the Dawnbreaker lying open in her from its breech amidships
+ * to its muzzle far out between the two jaws of her prow, the wing's four hangars over and under it.
  *
- * Everything is said in shares: `f` along her (0 the stern face, 1 the muzzle's housing) and `v` down her side (0 her back, 1
- * the foot of the lowest belt), painted straight at the asked size with detail that steps down as she gets smaller:
- * the title (~120 to 300 px), the cards (~60 to 210) and a 24 px model all come from it. Gunmetal plate, oxide primer, hazard
- * orange on the doors, white stencils. Light from the upper left, a 1 px outline, no gradients. DOM-free and deterministic.
+ * Every place is in the plan's own art px and brought to the asked size, with detail that steps down as she gets smaller:
+ * the title (~120 to 300 px), the cards (~60 to 210) and a 24 px model all come from it. Gunmetal plate, oxide primer,
+ * hazard orange on the hangars, white stencils. Light from the upper left, a 1 px outline, no gradients. DOM-free and deterministic.
  */
 import { PixelBuffer, outline } from '../buffer';
 import {
@@ -29,58 +28,90 @@ import {
   WARM,
   type Ramp,
 } from '../palette';
+import type { Pt } from '../shipbattle/sculpt';
 import { hash } from '../tiles';
-import { BELT, CITADEL, KEEL } from './cutawayShape';
 import { undyingFlame, stencil, stencilWidth, tn } from './marks';
+import {
+  BACK,
+  BELLS,
+  BELLY,
+  CITADEL,
+  FOOT,
+  GUN,
+  JAWS,
+  KEEL,
+  MASTS,
+  MOUNTS,
+  MUZZLE,
+  PROW,
+  STERN,
+  TOP,
+  TURRET,
+  TURRETS,
+  WING_HANGARS,
+  blockRect,
+} from './shipPlan';
 
 /** Gunmetal plate: the cool neutral grey ramp, darkest first. */
 export const PLATE: Ramp = ROCK;
 
-/** How many times her depth goes into her length. */
-const LEAN = 5.2;
-/** What is drawn round her, in shares: the plume and the bells aft, the masts over her, the keel under her. */
-const F0 = -0.17;
-const F1 = 1.02;
-const V0 = -0.36;
-const V1 = 1.24;
+/** Her length, stern face to muzzle, in the plan's px. */
+const LONG = MUZZLE - STERN;
+/** How far the plume reaches behind her stern face, a share of her length. */
+const PLUME = 0.155;
 
 export interface EmberSideOpt {
   /** The Dawnbreaker's charge, 0 (dark) to 1 (glowing). Default 0.6. */
   charge?: number;
-  /** Doors with a Kindling still behind them (seen tail-on), counted from the bow. Default 0 (the wing is gone). */
+  /** How many of the sixteen Kindlings stand in the hangars, seen from behind. Default 0 (the wing is gone). */
   docked?: number;
   /** The drive plume (default true). */
   plume?: boolean;
   /** Plume length factor (default 1). */
   burn?: number;
+  /** As she lay in the slip: plate still to come, her frames open. */
+  half?: boolean;
   /** A warm planet-lit rim along the undersides (the title's dusk). */
   underlight?: boolean;
 }
 
 export interface EmberSide {
   buf: PixelBuffer;
-  /** The end of her prow, and the middle of her stern face. */
+  /** The Dawnbreaker's muzzle, and the middle of her stern face. */
   bow: { x: number; y: number };
   stern: { x: number; y: number };
 }
-
-type Pt = readonly [number, number];
 
 /** Zones of the painted ship, for the finishing passes. */
 const Z_PLATE = 1;
 const Z_RECESS = 2;
 const Z_GLOW = 3;
 
-/** The Ember side-on, `len` px from the stern face to the end of the prow (24 to ~480); the buffer has room for all of her. */
+/** Her flank's three belts, and the trenches of pipework between them. */
+const BELTS = { a1: 262, b0: 330, b1: 886, c0: 954 } as const;
+/** Where she has no plate yet in the slip: x and y from, to. */
+const UNPLATED = [
+  [3480, -150, 3960, 240],
+  [4600, 90, 5060, 400],
+  [3300, 980, 3860, 1290],
+  [4330, 800, 4700, 1060],
+  [620, -150, 1080, 240],
+] as const;
+/** Where the engines' cowls end and the belts begin. */
+const AFT = STERN + 392;
+const { breech: BREECH, barrel: BARREL, bay: BAY, breechBay: ROUND } = GUN;
+
+/** The Ember side-on, `len` px from the stern face to the muzzle (24 to ~480); the buffer has room for all of her. */
 export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
-  const deep = len / LEAN;
+  const s = len / LONG;
   const PAD = 2;
-  const W = Math.ceil((F1 - F0) * len) + PAD * 2;
-  const H = Math.ceil((V1 - V0) * deep) + PAD * 2;
+  const aft = Math.ceil(PLUME * len);
+  const X = (x: number): number => Math.round((x - STERN) * s) + aft + PAD;
+  const Y = (y: number): number => Math.round((y - TOP) * s) + PAD;
+  const W = X(MUZZLE) + PAD + 2;
+  const H = Y(FOOT) + PAD + 2;
   const b = new PixelBuffer(W, H);
   const zone = new Uint8Array(W * H);
-  const X = (f: number): number => Math.round((f - F0) * len) + PAD;
-  const Y = (v: number): number => Math.round((v - V0) * deep) + PAD;
   const big = len >= 280;
   const mid = len >= 150;
   const small = len < 100;
@@ -96,12 +127,12 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
     for (let j = y; j < y + Math.max(1, h); j++)
       for (let i = x; i < x + Math.max(1, w); i++) put(i, j, c, z);
   };
-  /**
-   * An armour plate: one tone, its upper edge in the light, its after edge a tone up, its lower edge and the line under
-   * it dark.
-   */
-  const slab = (pts: readonly Pt[], t: number, drop = mid, ramp: Ramp = PLATE): void => {
-    const q = pts.map(([f, v]) => [X(f), Y(v)] as Pt);
+  /** A rectangle of the plan. */
+  const span = (x0: number, y0: number, x1: number, y1: number, c: number, z = Z_RECESS): void =>
+    rect(X(x0), Y(y0), X(x1) - X(x0), Y(y1) - Y(y0), c, z);
+  /** An armour plate: one tone, its upper edge in the light, its after edge a tone up, its lower edge and what is under it dark. */
+  const slab = (pts: readonly Pt[], t: number, ramp: Ramp = PLATE): void => {
+    const q = pts.map(([x, y]) => [X(x), Y(y)] as const);
     const y0 = Math.min(...q.map((p) => p[1]));
     const y1 = Math.max(...q.map((p) => p[1]));
     const on = new Set<number>();
@@ -114,186 +145,147 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
         if (ay <= yc !== by <= yc) xs.push(ax + ((yc - ay) / (by - ay)) * (bx - ax));
       }
       xs.sort((m, n) => m - n);
-      for (let k = 0; k + 1 < xs.length; k += 2)
-        for (
-          let x = Math.round(xs[k]!);
-          x < Math.max(Math.round(xs[k + 1]!), Math.round(xs[k]!) + 1);
-          x++
-        )
-          // prettier-ignore
-          on.add(y * W + x);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const [x0, x1] = [Math.round(xs[k]!), Math.round(xs[k + 1]!)];
+        for (let x = x0; x < Math.max(x1, x0 + 1); x++) on.add(y * W + x);
+      }
     }
-    const thick = big ? 2 : 1;
     for (const at of on) {
-      const x = at % W;
-      const y = (at / W) | 0;
-      const over = !on.has(at - W) || (thick > 1 && !on.has(at - 2 * W));
+      const over = !on.has(at - W) || (big && !on.has(at - 2 * W));
       const under = !on.has(at + W);
       const tone = over ? t + 2 : under ? t - 1 : !on.has(at - 1) ? t + 1 : !on.has(at + 1) ? t - 1 : t; // prettier-ignore
-      put(x, y, tn(ramp, Math.max(0, Math.min(5, tone))));
-      if (drop && under && zone[at + W] === Z_PLATE) put(x, y + 1, G(1));
+      put(at % W, (at / W) | 0, tn(ramp, Math.max(0, Math.min(5, tone))));
+      if (mid && under && zone[at + W] === Z_PLATE) put(at % W, ((at / W) | 0) + 1, G(1));
     }
   };
-  const box = (
-    f0: number,
-    v0: number,
-    f1: number,
-    v1: number,
-    t: number,
-    ramp: Ramp = PLATE,
-    cut = 0,
-  ): void =>
-    // prettier-ignore
-    slab(
-      cut
-        ? [[f0, v0], [f1 - cut, v0], [f1, v0 + cut * LEAN], [f1, v1], [f0 + cut, v1], [f0, v1 - cut * LEAN]] // prettier-ignore
-        : [[f0, v0], [f1, v0], [f1, v1], [f0, v1]], // prettier-ignore
-      t,
-      mid,
-      ramp,
-    );
+  const box = (x0: number, y0: number, x1: number, y1: number, t: number, ramp: Ramp = PLATE, cut = 0): void => // prettier-ignore
+    slab([[x0, y0], [x1 - cut, y0], [x1, y0 + cut], [x1, y1], [x0 + cut, y1], [x0, y1 - cut]], t, ramp); // prettier-ignore
   const onPlate = (x: number, y: number, c: number): void => {
     if (x >= 0 && y >= 0 && x < W && y < H && zone[y * W + x] === Z_PLATE) b.px[y * W + x] = c;
   };
-
-  // --- aft and under: the bells, the cryo keel, the keel's armour --------------------------------------------------------
-  const BELLS = [0.25, 0.75] as const;
-  const mouth = 0.19;
-  for (const v of BELLS)
-    for (let x = X(-0.042); x <= X(0.01); x++) {
-      const k = (x - X(-0.042)) / Math.max(1, X(0.01) - X(-0.042));
-      const h = mouth * deep * (1 - 0.42 * k ** 0.8);
-      const hoop = big && (x - X(-0.042)) % 6 === 0;
-      for (let y = Math.round(Y(v) - h); y <= Math.round(Y(v) + h); y++) {
-        const q = (y - Y(v) + h) / (2 * h || 1);
-        put(x, y, G((q < 0.2 ? 4 : q < 0.5 ? 3 : q < 0.8 ? 2 : 1) + (hoop ? 1 : 0) - (k < 0.1 ? 1 : 0))); // prettier-ignore
-      }
-    }
-  slab([[0.288, 1.04], [0.664, 1.04], [0.645, KEEL.foot], [0.3, KEEL.foot]], 2); // prettier-ignore
-  if (mid) for (let i = 1; i < 8; i++) rect(X(0.288 + (0.376 * i) / 8), Y(KEEL.armour), 1, Y(KEEL.foot) - Y(KEEL.armour), G(1)); // prettier-ignore
-  const lamps = Math.max(1, Math.floor((Y(KEEL.foot) - Y(KEEL.armour)) / (big ? 3 : 4)));
-  if (len >= 40)
-    for (let r = 0; r < lamps; r++)
-      for (let x = X(0.31); x < X(0.64); x += big ? 3 : 2) {
-        const h = hash(x, r, 17);
-        if (h > 0.36) onPlate(x, Y(KEEL.armour) + 2 + r * 3, tn(AMBER, h > 0.9 ? 2 : 1));
-      }
-  slab([[0.175, 0.94], [0.76, 0.94], [0.735, KEEL.armour], [0.2, KEEL.armour]], 2); // prettier-ignore
-
-  // --- the body: the dark first, then the belts ----------------------------------------------------------------------------
-  rect(X(0.12), Y(0.1), X(0.82) - X(0.12), Y(0.98) - Y(0.1), tn(HULL, 0), Z_RECESS);
-  for (const [v0, v1] of [
-    [BELT.a1, BELT.b0],
-    [BELT.b1, BELT.c0],
-  ] as const) {
-    const [y0, y1] = [Y(v0), Y(v1)];
-    rect(X(0.13), y0, X(0.8) - X(0.13), y1 - y0, tn(HULL, 0), Z_RECESS);
-    // the pipes in it, and what holds them
-    if (small) continue;
-    for (let y = y0 + 1, i = 0; y < y1; y += 2, i++)
-      rect(X(0.13), y, X(0.8) - X(0.13), 1, i % 3 === 1 ? tn(RUST, 2) : tn(HULL, 3), Z_RECESS);
-    for (let x = X(0.14), i = 0; x < X(0.8); i++) {
-      rect(x, y0, mid ? 2 : 1, y1 - y0, tn(HULL, hash(i, 3, 5) < 0.3 ? 4 : 1), Z_RECESS);
-      x += Math.round(len * (0.012 + 0.03 * hash(i, 7, 5)));
-    }
-  }
-  slab([[0.13, BELT.c0], [0.9, BELT.c0], [0.93, 0.8], [0.93, 0.93], [0.9, 1], [0.16, 1], [0.13, 0.95]], 2); // prettier-ignore
-  // the prow: the gun's housing, the cheek under it
-  slab([[0.76, 0.33], [0.965, 0.33], [1, 0.41], [1, 0.72], [0.975, 0.79], [0.8, 0.79], [0.76, 0.72]], 3); // prettier-ignore
-  slab(
-    [
-      [0.13, BELT.b0],
-      [0.79, BELT.b0],
-      [0.79, BELT.b1],
-      [0.13, BELT.b1],
-    ],
-    2,
-  );
-  slab(
-    [
-      [0.7, 0.1],
-      [0.87, 0.1],
-      [0.905, 0.19],
-      [0.905, 0.4],
-      [0.72, 0.4],
-    ],
-    3,
-  );
-  slab(
-    [
-      [0.13, -0.02],
-      [0.74, -0.02],
-      [0.785, 0.08],
-      [0.785, 0.34],
-      [0.13, 0.34],
-    ],
-    3,
-  );
-
-  // --- the engines: one cowl, two blocks ---------------------------------------------------------------------------------------
-  slab([[0, 0.06], [0.014, -0.05], [0.1, -0.05], [0.135, 0.02], [0.17, 0.05], [0.17, 0.95], [0.135, 0.98], [0.1, 1.05], [0.014, 1.05], [0, 0.94]], 3); // prettier-ignore
-  if (!tiny)
-    for (const [v0, v1, i] of [
-      [0.02, 0.43, 0],
-      [0.57, 0.98, 1],
-    ] as const) {
-      if (mid) box(0.02, v0, 0.107, v1, 3, PLATE, 0.006);
-      const [x0, x1] = [X(0.032), X(0.094)];
-      const [y0, y1] = [Y(v0 + 0.06), Y(v1 - 0.06)];
-      rect(x0, y0, x1 - x0, y1 - y0, tn(HULL, 0), Z_RECESS);
-      for (let x = x0 + 1; x < x1 - 1; x += big ? 3 : 2) rect(x, y0 + 1, 1, y1 - y0 - 2, G(x % 4 ? 3 : 4), Z_RECESS); // prettier-ignore
-      if (mid) for (const q of [0.34, 0.68]) rect(x0, y0 + Math.round((y1 - y0) * q), x1 - x0, 1, G(4), Z_RECESS); // prettier-ignore
-      box(0.114, i ? 0.65 : 0.12, 0.154, i ? 0.86 : 0.36, i ? 2 : 3, RUST, mid ? 0.006 : 0);
-    }
-  if (!small) box(0, 0.455, 0.17, 0.545, 3);
-
-  // --- the citadel: three low steps and her masts ----------------------------------------------------------------------------
-  const wide = CITADEL.x1 - CITADEL.x0;
-  const high = 0.17;
-  for (let i = 0; i < 3; i++) {
-    const a = CITADEL.x0 + wide * 0.06 * i;
-    const z = CITADEL.x1 - wide * 0.17 * i;
-    const v = -0.02 - (high * i) / 3;
-    slab([[a, v + 0.01], [a, v - high / 3], [z - 0.013, v - high / 3], [z, v + 0.01]], 3); // prettier-ignore
-  }
-  const roof = -0.02 - high;
-  const m0 = CITADEL.x0 + wide * 0.12;
-  if (len >= 40)
-    for (const [k, h] of [
-      [0.08, 0.1],
-      [0.2, 0.06],
-      [0.36, 0.08],
-    ] as const)
-      if (!small || k < 0.1) rect(X(m0 + wide * 0.54 * k), Y(roof - h), 1, Y(roof) - Y(roof - h), G(4)); // prettier-ignore
-  // the bridge's band of windows, and her people's under it
-  const wy = Y(roof) + (big ? 3 : 1);
-  for (let x = X(m0) + 2; x < X(CITADEL.x1 - wide * 0.34) - (tiny ? 2 : 5); x++)
-    if (!mid || (x - X(m0)) % (big ? 4 : 3)) rect(x, wy, 1, big ? 2 : 1, tn(LAMP, 2), Z_GLOW);
-  const ports = (f0: number, f1: number, y: number, step: number, seed: number): void => {
-    for (let x = X(f0); x < X(f1); x += step) {
+  /** A row of lit ports, `step` px apart. */
+  const ports = (x0: number, x1: number, y: number, step: number, seed: number): void => {
+    for (let x = X(x0); x < X(x1); x += step) {
       const h = hash(x, seed, 13);
       if (h > 0.4) onPlate(x, y, tn(LAMP, h > 0.88 ? 2 : 1));
     }
   };
-  if (!small) {
-    ports(CITADEL.x0 + 0.02, CITADEL.x1 - 0.045, Y(-0.02 - high / 3) - (mid ? 3 : 1), 3, 1);
-    ports(CITADEL.x0 + 0.01, CITADEL.x1 - 0.025, Y(-0.02) - (mid ? 3 : 1), 3, 2);
+
+  // --- aft and under: the bells, the cryo keel, the keel's armour --------------------------------------------------------
+  for (const q of BELLS) {
+    const [x0, x1] = [X(q.x), X(STERN + 60)];
+    for (let x = x0; x <= x1; x++) {
+      const k = (x - x0) / Math.max(1, x1 - x0);
+      const h = q.r * s * (1 - 0.42 * k ** 0.8);
+      const hoop = big && (x - x0) % 5 === 2;
+      for (let y = Math.round(Y(q.y) - h); y <= Math.round(Y(q.y) + h); y++) {
+        const v = (y - Y(q.y) + h) / (2 * h || 1);
+        put(x, y, G((v < 0.2 ? 4 : v < 0.5 ? 3 : v < 0.8 ? 2 : 1) + (hoop ? 1 : 0) - (k < 0.1 ? 1 : 0))); // prettier-ignore
+      }
+    }
   }
+  slab([[420, KEEL - 60], [2380, KEEL - 60], [2290, FOOT], [480, FOOT]], 2); // prettier-ignore
+  if (len >= 40)
+    for (let x = X(520); x < X(2260); x += big ? 3 : 2) {
+      const h = hash(x, 0, 17);
+      if (h > 0.36) onPlate(x, Y((KEEL + FOOT) / 2), tn(AMBER, h > 0.9 ? 2 : 1));
+    }
+  slab([[-60, BELLY - 60], [3600, BELLY - 60], [3440, KEEL], [220, KEEL]], 2); // prettier-ignore
+
+  // --- the body: the dark of the trenches, then the belts ---------------------------------------------------------------------
+  span(AFT, BACK + 40, 4160, BELLY - 40, tn(HULL, 0));
+  if (!small)
+    for (const [t0, t1] of [
+      [BELTS.a1, BELTS.b0],
+      [BELTS.b1, BELTS.c0],
+    ] as const) {
+      const [y0, y1] = [Y(t0), Y(t1)];
+      for (let y = y0 + 1, i = 0; y < y1; y += 2, i++)
+        rect(X(AFT), y, X(4120) - X(AFT), 1, i % 3 === 1 ? tn(RUST, 2) : tn(HULL, 3), Z_RECESS);
+      for (let x = X(AFT), i = 0; x < X(4120); i++) {
+        rect(x, y0, mid ? 2 : 1, y1 - y0, tn(HULL, hash(i, 3, 5) < 0.3 ? 4 : 1), Z_RECESS);
+        x += Math.round(len * (0.012 + 0.03 * hash(i, 7, 5)));
+      }
+    }
+  slab([[AFT, BELTS.c0], [4196, BELTS.c0], [4196, 1214], [4060, BELLY], [AFT, BELLY]], 2); // prettier-ignore
+  slab([[AFT, BELTS.b0], [BREECH.x - 40, BELTS.b0], [BREECH.x - 40, BELTS.b1], [AFT, BELTS.b1]], 2); // prettier-ignore
+  slab([[AFT, BACK], [4060, BACK], [4196, -34], [4196, BELTS.a1], [AFT, BELTS.a1]], 3); // prettier-ignore
+  // what lies between the belts and the gun forward of the breech
+  slab(
+    [
+      [BARREL.x, BELTS.b0],
+      [4196, BELTS.b0],
+      [4196, BAY.y0],
+      [BARREL.x, BAY.y0],
+    ],
+    3,
+  );
+  slab(
+    [
+      [BARREL.x, BAY.y1],
+      [4196, BAY.y1],
+      [4196, BELTS.b1],
+      [BARREL.x, BELTS.b1],
+    ],
+    2,
+  );
+  // the prow: two jaws, the upper longer
+  slab(JAWS.lower, 2);
+  slab(JAWS.upper, 3);
+  if (!small) {
+    box(4240, 790, 4960, 960, 2, PLATE, 30);
+    box(4300, 20, 4560, 130, 3, PLATE, 24);
+  }
+
+  // --- the engines: one cowl, two blocks ---------------------------------------------------------------------------------------
+  slab([[STERN, -90], [STERN + 40, -232], [STERN + 300, -232], [AFT, BACK - 8], [AFT, BELLY + 8], [STERN + 300, BELLY + 56], [STERN + 40, BELLY + 56], [STERN, 1246]], 3); // prettier-ignore
+  if (!tiny)
+    for (const [y0, y1, i] of [
+      [-120, 500, 0],
+      [656, 1276, 1],
+    ] as const) {
+      if (mid) box(STERN + 56, y0, STERN + 288, y1, 3, PLATE, 24);
+      const [x0, x1] = [X(STERN + 92), X(STERN + 252)];
+      const [a, z] = [Y(y0 + 90), Y(y1 - 90)];
+      rect(x0, a, x1 - x0, z - a, tn(HULL, 0), Z_RECESS);
+      for (let x = x0 + 1; x < x1 - 1; x += big ? 3 : 2) rect(x, a + 1, 1, z - a - 2, G(x % 4 ? 3 : 4), Z_RECESS); // prettier-ignore
+      if (mid) for (const q of [0.34, 0.68]) rect(x0, a + Math.round((z - a) * q), x1 - x0, 1, G(4), Z_RECESS); // prettier-ignore
+      box(STERN + 306, i ? 850 : 10, STERN + 380, i ? 1190 : 350, i ? 2 : 3, RUST, mid ? 20 : 0);
+    }
+  if (!small) box(STERN, 520, AFT + 40, 636, 3);
+
+  // --- the citadel: three low steps and her masts ----------------------------------------------------------------------------
+  for (const q of CITADEL)
+    slab([[q.a, q.y0 + 12], [q.a, q.y1], [q.b - 43, q.y1], [q.b, q.y0 + 12]], 3); // prettier-ignore
+  const [, , roof] = CITADEL as readonly [unknown, unknown, (typeof CITADEL)[number]];
+  if (len >= 40)
+    for (const m of small ? MASTS.slice(0, 1) : MASTS)
+      rect(X(m.x), Y(roof.y1 - m.h), 1, Y(roof.y1) - Y(roof.y1 - m.h), G(4));
+  // the bridge's band of windows, and her people's under it
+  const wy = Y(roof.y1) + (big ? 2 : 1);
+  for (let x = X(roof.a) + 2; x < X(roof.b) - (tiny ? 1 : 4); x++)
+    if (!mid || (x - X(roof.a)) % (big ? 4 : 3)) rect(x, wy, 1, 1, tn(LAMP, 2), Z_GLOW);
+  if (mid)
+    for (const [i, q] of CITADEL.slice(0, 2).entries()) ports(q.a + 60, q.b - 80, Y(q.y0) - 1, 3, i + 1); // prettier-ignore
 
   // --- plates bolted on: what breaks the long belts ------------------------------------------------------------------------------
   if (mid) {
-    for (const [f0, v0, f1, v1, t, seed] of [
-      [0.17, -0.02, 0.74, 0.33, 3, 3],
-      [0.17, BELT.b0, 0.54, BELT.b1, 2, 4],
-      [0.2, BELT.c0, 0.88, 1, 2, 5],
-      [0.21, 1, 0.7, KEEL.armour, 2, 6],
+    for (const [x0, y0, x1, y1, t, seed] of [
+      [AFT + 60, BACK, 4060, BELTS.a1, 3, 3],
+      [AFT + 60, BELTS.b0, BREECH.x - 60, BELTS.b1, 2, 4],
+      [AFT + 60, BELTS.c0, 4000, BELLY, 2, 5],
+      [300, BELLY, 3400, KEEL, 2, 6],
+      [BARREL.x + 720, BELTS.b0, 4160, BAY.y0, 3, 8],
+      [BARREL.x + 720, BAY.y1, 4160, BELTS.b1, 2, 9],
     ] as const)
-      for (let x = X(f0), i = 0; x < X(f1); i++) {
+      for (let x = X(x0), i = 0; x < X(x1); i++) {
         const w = Math.round(len * (0.018 + 0.05 * hash(i, seed, 41)));
-        for (let y = Y(v0) + 2; y < Y(v1) - 1; y++) onPlate(x, y, G(t - 1));
+        const [top, foot] = [Y(y0), Y(y1)];
+        for (let y = top + 2; y < foot - 1; y++) onPlate(x, y, G(t - 1));
         const h = hash(i, seed, 43);
-        const [a, z] = [Y(v0 + (v1 - v0) * (h < 0.5 ? 0.18 : 0.55)), Y(v0 + (v1 - v0) * (h < 0.5 ? 0.45 : 0.85))]; // prettier-ignore
-        const e = Math.min(x + w, X(f1)) - 1;
+        const a = top + Math.round((foot - top) * (h < 0.5 ? 0.2 : 0.55));
+        const z = top + Math.round((foot - top) * (h < 0.5 ? 0.45 : 0.85));
+        const e = Math.min(x + w, X(x1)) - 1;
         if (h < 0.24)
           for (let y = a; y < z; y++) for (let q = x + 1; q < e; q++) onPlate(q, y, G(t - 1)); // prettier-ignore
         else if (h > 0.76) {
@@ -301,7 +293,7 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
           for (let y = a; y < z; y++) for (let q = x + 2; q < e - 1; q++) onPlate(q, y, G(y === a ? t + 1 : y === z - 1 ? t - 1 : t)); // prettier-ignore
         } else if (h > 0.62)
           for (let q = x + 2; q < e; q += 2) onPlate(q, a, G(1)); // a vent
-        else if (h > 0.5 && e - x > 5) {
+        else if (h > 0.5 && e - x > 5 && foot - top > 6) {
           // a cluster of boxes
           rect(x + 2, z - 3, Math.min(6, e - x - 3), 3, G(1), Z_RECESS);
           rect(x + 3, z - 2, 2, 1, G(5), Z_RECESS);
@@ -309,122 +301,160 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
         }
         x += w;
       }
-    box(0.19, 0.04, 0.34, 0.26, 3, PLATE, 0.012);
-    box(0.24, 0.77, 0.4, 0.93, 3, PLATE, 0.012);
-    box(0.565, 0.77, 0.7, 0.91, 3, PLATE, 0.012);
-    box(0.36, 0.45, 0.5, 0.62, 3, PLATE, 0.01);
-    box(0.785, 0.815, 0.895, 0.955, 3, PLATE, 0.01);
-    box(0.45, 0.05, 0.482, 0.26, 3, RUST);
-    box(0.46, 0.78, 0.49, 0.91, 2, RUST);
+    // the rooms behind her plate, deck by deck: seven rows of lit ports
+    for (let d = 0; d < 7; d++) ports(40, BREECH.x - 80, Y(d * 180 + 70), 3, 20 + d);
+    box(120, 380, 760, 560, 3, PLATE, 40);
+    box(980, 640, 1640, 850, 3, PLATE, 40);
+    box(60, 1010, 900, 1250, 3, PLATE, 40);
+    box(3330, 1010, 3980, 1200, 3, PLATE, 40);
+    box(200, -140, 560, 200, 3, PLATE, 40);
   }
-  if (!tiny) box(0.725, 0.09, 0.756, 0.27, 3, RUST);
-  if (!small) {
-    box(0.715, 0.77, 0.745, 0.91, 2, RUST);
-    box(0.918, 0.36, 0.955, 0.42, 3, RUST);
+  if (!tiny) {
+    box(1180, -120, 1560, 60, 3, RUST, 20);
+    box(3400, 1000, 3660, 1160, 2, RUST, 20);
   }
+  if (!small) box(1140, 1020, 1330, 1250, 2, RUST);
 
-  // --- the eight doors in the middle belt ------------------------------------------------------------------------------------------
+  // plate still to come: the dark in her, her frames and a deck across it
+  if (o.half)
+    for (const [x0, y0, x1, y1] of UNPLATED) {
+      span(x0, y0, x1, y1, tn(HULL, 0));
+      const step = Math.max(3, Math.round(64 * s));
+      for (let y = Y(y0 + 90); y < Y(y1) - 1; y += Math.max(3, Math.round(120 * s)))
+        rect(X(x0), y, X(x1) - X(x0), 1, tn(HULL, 3), Z_RECESS);
+      for (let x = X(x0) + 1; x < X(x1); x += step) {
+        rect(x, Y(y0), big ? 2 : 1, Y(y1) - Y(y0), G(2), Z_RECESS);
+        rect(x, Y(y0), 1, Y(y1) - Y(y0), G(4), Z_RECESS);
+      }
+    }
+
+  // --- the wing's four hangars, open -----------------------------------------------------------------------------------------------
   const docked = o.docked ?? 0;
-  if (!tiny)
-    for (let i = 0; i < 8; i++) {
-      const f = 0.55 + (0.202 * i) / 8;
-      const [x0, x1] = [X(f), X(f + (0.202 / 8) * 0.78)];
-      const [y0, y1] = [Y(0.455), Y(0.63)];
-      const w = Math.max(1, x1 - x0);
-      rect(x0, y0, w, y1 - y0, tn(HULL, 0), Z_RECESS);
-      const lintel = big ? 3 : mid ? 2 : 1;
-      for (let y = y0; y < y0 + lintel; y++)
-        for (let x = x0; x < x0 + w; x++)
-          put(x, y, mid && ((x + y) >> 1) % 2 ? tn(HULL, 0) : tn(ORANGE, 3), Z_RECESS);
-      if (mid) {
-        rect(x0 - 1, y0, 1, y1 - y0, G(4));
-        rect(x0, y1, w, 1, G(4));
-        rect(x0 + 1, y1 - 2, w - 2, 1, tn(HULL, 3), Z_RECESS);
-      }
-      // a Kindling tail-on: a blunt grey wedge, twin engine glows
-      if (docked > 7 - i) {
-        rect(x0 + (mid ? 1 : 0), y0 + lintel + 1, w - (mid ? 2 : 0), y1 - y0 - lintel - 2, G(3), Z_RECESS); // prettier-ignore
-        put(x0 + 1, y1 - 2, tn(ACCENT, 4), Z_GLOW);
-        if (w > 3) put(x0 + w - 2, y1 - 2, tn(ACCENT, 4), Z_GLOW);
-      }
+  for (const q of WING_HANGARS) {
+    const r = blockRect({ x: 0, deck: 0, cols: 2, decks: 3 });
+    const [x0, x1] = [X(q.x + 14), X(q.x + r.w - 14)];
+    const [y0, y1] = [Y(q.y + 6), Y(q.y + r.h - 6)];
+    const [w, h] = [Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+    if (mid) rect(x0 - 1, y0 - 1, w + 2, h + 2, G(4));
+    rect(x0, y0, w, h, tn(HULL, 0), Z_RECESS);
+    if (tiny) continue;
+    for (let x = x0; x < x0 + w; x++) put(x, y0, mid && ((x + y0) >> 1) % 2 ? tn(HULL, 0) : tn(ORANGE, 3), Z_RECESS); // prettier-ignore
+    if (small) continue;
+    if (mid) rect(x0, y0 + 1, w, 1, tn(HULL, 3), Z_RECESS);
+    rect(x0, y1 - 1, w, 1, tn(HULL, 4), Z_RECESS);
+    rect(x0, y0 + Math.round(h * 0.52), w, 1, tn(HULL, 3), Z_RECESS);
+    // the boats, two over two, tail-on: a blunt grey wedge, twin engines
+    for (let i = 0; i < 4; i++) {
+      if ((q.no - 1) * 4 + i >= docked) continue;
+      const bw = Math.max(2, Math.round(w * 0.34));
+      const bh = Math.max(2, Math.round(h * 0.26));
+      const bx = x0 + Math.round(w * (i % 2 ? 0.58 : 0.08));
+      const by = y0 + Math.round(h * (i < 2 ? 0.52 : 1)) - bh - (i < 2 ? 0 : 1);
+      rect(bx, by, bw, bh, G(3), Z_RECESS);
+      rect(bx, by, bw, 1, G(4), Z_RECESS);
+      if (mid) for (const e of [bx, bx + bw - 1]) put(e, by + bh - 2, tn(ORANGE, 3), Z_RECESS);
+      if (bw > 3) put(bx + (bw >> 1), by + bh - 2, tn(ACCENT, 4), Z_GLOW);
     }
-  if (mid) ports(0.545, 0.775, Y(0.425) + 1, 3, 7);
-
-  // --- the Dawnbreaker in its housing ------------------------------------------------------------------------------------------
-  const charge = Math.max(0, Math.min(1, o.charge ?? 0.6));
-  const [sx, sy0, sy1] = [X(0.915), Y(0.47), Y(0.65)];
-  rect(sx, sy0, X(1) - sx + 1, sy1 - sy0, tn(HULL, 0), Z_RECESS);
-  const r = Math.max(tiny ? 0 : 1, Math.round(deep * 0.056));
-  const cy = Y(0.56);
-  const end = X(0.99);
-  for (let x = sx - 1; x <= end; x++)
-    for (let d = -r; d <= r; d++) {
-      const hoop = mid && (end - x) % (big ? 6 : 4) === 0;
-      put(x, cy + d, G((d < -r * 0.3 ? 4 : d <= r * 0.4 ? 3 : 2) + (hoop ? 1 : 0)), Z_RECESS);
-    }
-  if (mid) {
-    slab([[0.865, 0.43], [0.905, 0.46], [0.925, 0.5], [0.925, 0.62], [0.905, 0.66], [0.865, 0.69]], 2); // prettier-ignore
-    rect(X(0.97), Y(0.41), X(0.999) - X(0.97), Math.max(1, sy0 - Y(0.41)), G(4));
-    rect(X(0.97), sy1, X(0.999) - X(0.97), Math.max(1, Y(0.71) - sy1), G(4));
-    ports(0.81, 0.9, Y(0.36), 3, 8);
   }
+
+  // --- the Dawnbreaker: its bay, its breech, its coils, and out between the jaws -------------------------------------------
+  const charge = Math.max(0, Math.min(1, o.charge ?? 0.6));
   const glow = charge > 0.66 ? 4 : charge > 0.33 ? 3 : charge > 0 ? 2 : 0;
+  const cy = Y(GUN.y);
+  span(BREECH.x - 20, ROUND.y0, BARREL.x, ROUND.y1, tn(HULL, 0));
+  span(BARREL.x, BAY.y0, 4196, BAY.y1, tn(HULL, 0));
+  /** Round steel from x to x, `r` of the plan's px thick each way, its light on top. */
+  const steel = (x0: number, x1: number, r: number, ramp: Ramp = PLATE, lift = 0): void => {
+    const n = Math.max(tiny ? 0 : 1, Math.round(r * s));
+    for (let x = X(x0); x < Math.max(X(x1), X(x0) + 1); x++)
+      for (let d = -n; d <= n; d++) {
+        const v = (d + n) / (2 * n || 1);
+        const t = n === 0 ? 4 : v < 0.12 ? 3 : v < 0.36 ? 5 : v < 0.6 ? 4 : v < 0.85 ? 3 : 2;
+        put(x, cy + d, tn(ramp, Math.max(0, Math.min(5, t + lift - (ramp === PLATE ? 0 : 1)))), Z_RECESS); // prettier-ignore
+      }
+  };
+  steel(BARREL.x - 60, MUZZLE - 60, 62, PLATE, -1);
+  // the breech, in a collar at either end
+  steel(BREECH.x + 40, BARREL.x - 90, 205);
+  if (!small) {
+    steel(BREECH.x + 40, BREECH.x + 110, 236);
+    steel(BARREL.x - 170, BARREL.x - 90, 236);
+    if (!glow) span(BREECH.x + 190, GUN.y - 70, BREECH.x + 350, GUN.y + 70, tn(HULL, 1));
+    else for (const q of [0, 1, 2]) span(BREECH.x + 190, GUN.y - 70 + q * 52, BREECH.x + 350, GUN.y - 40 + q * 52, tn(EMBER, glow), Z_GLOW); // prettier-ignore
+  }
+  // the coils, copper between steel
+  const step = mid ? Math.max(4, Math.round(118 * s)) : 3;
+  for (let x = X(BARREL.x), i = 0; x < X(4180); x += step, i++) {
+    const lit = glow > 0 && x < X(BARREL.x) + (X(4180) - X(BARREL.x)) * charge;
+    const n = Math.max(1, Math.round(98 * s));
+    const w = mid ? step >> 1 : 1;
+    for (let d = -n; d <= n; d++) {
+      const v = (d + n) / (2 * n);
+      for (let k = 0; k < w; k++) put(x + k, cy + d, tn(RUST, v < 0.15 ? 2 : v < 0.45 ? 4 : v < 0.75 ? 3 : 2), Z_RECESS); // prettier-ignore
+    }
+    if (lit && mid) rect(x + w, cy - 1, 1, 3, tn(EMBER, glow), Z_GLOW);
+  }
+  // steel again where it goes through the prow, a step thinner in front of it, and the brake round its mouth
+  steel(4170, PROW - 20, 88);
+  if (!small) {
+    steel(4170, 4230, 108);
+    steel(PROW - 90, PROW - 20, 108);
+    if (mid) for (let x = 4290; x < PROW - 130; x += 130) span(x, GUN.y - 34, x + 80, GUN.y - 14, tn(HULL, 0)); // prettier-ignore
+  }
+  const brake = MUZZLE - 290;
+  steel(brake, MUZZLE, tiny ? 60 : 128);
+  if (!small) {
+    steel(brake - 60, brake, 96);
+    for (const x of [brake + 60, brake + 140]) for (const d of [-1, 1]) span(x, GUN.y + (d < 0 ? -96 : 34), x + 44, GUN.y + (d < 0 ? -34 : 96), tn(HULL, 0)); // prettier-ignore
+  }
+  if (!tiny) steel(MUZZLE - 70, MUZZLE - 24, 128, ORANGE);
   if (glow) {
-    rect(end - (mid ? 2 : 0), cy - r, mid ? 3 : 1, r * 2 + 1, tn(EMBER, glow), Z_GLOW);
-    rect(end, cy - Math.max(0, r - 1), 1, Math.max(1, r * 2 - 1), tn(EMBER, Math.min(4, glow + 1)), Z_GLOW); // prettier-ignore
-    // the coils light one after another toward the mouth
-    if (mid)
-      for (let i = 0; i < Math.round(charge * 4); i++)
-        rect(end - (big ? 10 : 7) * (i + 1), cy, big ? 4 : 2, 1, tn(EMBER, 3), Z_GLOW);
+    const n = Math.max(0, Math.round(100 * s) - 1);
+    rect(X(MUZZLE) - 1, cy - n, 1, n * 2 + 1, tn(EMBER, glow), Z_GLOW);
+    rect(X(MUZZLE), cy - Math.max(0, n - 1), 1, Math.max(1, n * 2 - 1), tn(EMBER, Math.min(4, glow + 1)), Z_GLOW); // prettier-ignore
   }
 
   // --- what stands on her -----------------------------------------------------------------------------------------------------------
-  const gun = (f: number, v: number): void => {
-    const [x, y] = [X(f), Y(v)];
-    const h = Math.max(2, Math.round(deep * 0.07));
-    const w = Math.max(3, Math.round(len * 0.022));
-    const turn = Math.max(2, Math.round(w * 0.9));
-    rect(x - w, y - 1, w + 1, 1, G(2));
-    rect(x - w, y - h, turn, h - 1, G(3));
-    rect(x - w, y - h, turn - 1, 1, G(5));
-    rect(x - w + turn, y - h + 1, w, 1, G(4));
-    if (big) rect(x - w + turn, y - h + 3, w, 1, G(4));
-  };
-  if (!tiny) {
-    for (const f of mid ? [0.51, 0.605, 0.7] : [0.53, 0.66]) gun(f, -0.02);
-    if (mid) gun(0.82, 0.1);
-    if (big) {
-      for (const f of [0.17, 0.205, 0.46, 0.56, 0.65]) {
-        rect(X(f) - 2, Y(-0.02) - 2, 5, 2, G(3));
-        rect(X(f) + 1, Y(-0.02) - 3, 4, 1, G(4));
-      }
-      for (const f of [0.24, 0.71]) rect(X(f) - 3, Y(KEEL.armour), 7, 2, G(2));
+  if (!tiny)
+    for (const q of mid ? TURRETS.filter((t) => !t.down) : TURRETS.slice(0, 3)) {
+      const [x, y] = [X(q.x), Y(q.y)];
+      const h = Math.max(2, Math.round(TURRET.h * q.k * s * 1.5));
+      const w = Math.max(4, Math.round(TURRET.len * q.k * s * 1.2));
+      const turn = Math.max(2, w >> 1);
+      rect(x - w, y - h, turn, h, G(3));
+      rect(x - w, y - h, turn - 1, 1, G(5));
+      rect(x - w + turn, y - h + (h > 2 ? 1 : 0), w - turn, 1, G(4));
     }
-  }
-  if (big) {
+  if (big)
+    for (const [x, y] of MOUNTS) {
+      rect(X(x) - 1, Y(y) - 1, 3, 1, G(3));
+      rect(X(x) + 1, Y(y) - 2, 3, 1, G(4));
+    }
+  if (big)
     // the keel's bays
     for (let i = 0; i < 5; i++) {
-      const x = X(0.5 + 0.0264 * i);
-      rect(x, Y(1.01), Math.round(len * 0.02), Y(1.055) - Y(1.01) + 1, tn(HULL, 0), Z_RECESS);
-      put(x + 1, Y(1.01), tn(LAMP, 1), Z_GLOW);
+      const x = X(2560 + 150 * i);
+      rect(x, Y(BELLY + 26), Math.round(len * 0.016), Math.max(2, Y(KEEL - 24) - Y(BELLY + 26)), tn(HULL, 0), Z_RECESS); // prettier-ignore
+      put(x + 1, Y(BELLY + 26), tn(LAMP, 1), Z_GLOW);
     }
-  }
 
   // --- badge, name, number --------------------------------------------------------------------------------------------------------------
   if (mid) {
-    const n = Math.max(1, Math.floor(((X(0.895) - X(0.79)) * 0.95) / stencilWidth('CV-77')));
-    const w = stencilWidth('CV-77', n);
-    stencil(b, 'CV-77', X(0.838) - (w >> 1), Y(0.225) - Math.floor(n * 2.5), tn(IVORY, 5), n);
-    const fl = big ? 15 : 9;
-    undyingFlame(b, X(0.527), Y(0.15) - (fl >> 1), fl, { backing: G(1) });
+    const n = Math.max(1, Math.floor(((X(5200) - X(4240)) * 0.95) / stencilWidth('CV-77')));
+    stencil(b, 'CV-77', X(4715) - (stencilWidth('CV-77', n) >> 1), Y(258) - Math.floor(n * 2.5), tn(IVORY, 5), n); // prettier-ignore
+    const fl = big ? 11 : 7;
+    const [fx, fy] = [X(2250), Y((BACK - 20) / 2)];
     const name = 'EMBER IN THE DARK';
-    if (X(0.73) - X(0.527) - fl - 3 >= stencilWidth(name)) stencil(b, name, X(0.527) + fl + 3, Y(0.15) - 3, tn(IVORY, 4)); // prettier-ignore
-  } else if (!small) undyingFlame(b, X(0.6), Y(0.02), 7);
+    if (X(4060) - fx - fl - 3 >= stencilWidth(name)) {
+      undyingFlame(b, fx, fy - (fl >> 1), fl, { backing: G(1) });
+      stencil(b, name, fx + fl + 3, fy - 2, tn(IVORY, 4));
+    } else undyingFlame(b, X(3560), Y(120) - (fl >> 1), fl);
+  }
 
   // navigation lights: green on the prow, red on the mast, amber at the stern
-  put(X(0.96), Y(0.33), tn(GREEN, 4), Z_GLOW);
-  if (!tiny) put(X(m0 + wide * 0.54 * 0.08), Y(roof - 0.1), tn(ALERT, 2), Z_GLOW);
-  put(X(0.02), Y(-0.05), tn(AMBER, 2), Z_GLOW);
+  put(X(PROW - 30), Y(250), tn(GREEN, 4), Z_GLOW);
+  if (!tiny) put(X(MASTS[0]!.x), Y(roof.y1 - MASTS[0]!.h), tn(ALERT, 2), Z_GLOW);
+  put(X(STERN + 60), Y(-232), tn(AMBER, 2), Z_GLOW);
 
   // worn edges: chips in the lit rims
   if (big)
@@ -441,15 +471,15 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
   outline(b, OUTLINE);
 
   // --- the drive plume: short and blue-white, drawn over the outline (it is light) -------------------------------
-  if (o.plume ?? true) {
-    const L = Math.max(2, 0.085 * len * (o.burn ?? 1));
-    const x0 = X(-0.042) - 1;
-    for (const v of BELLS) {
+  if (o.plume ?? true)
+    for (const q of BELLS) {
+      const L = Math.max(2, 0.085 * len * (o.burn ?? 1) * (q.r > 200 ? 1 : 0.6));
+      const x0 = X(q.x) - 1;
       for (let i = 0; i <= L; i++) {
         const k = i / L;
-        const half = mouth * 0.86 * deep * (1 - k * 0.8);
-        for (let y = Math.round(Y(v) - half); y <= Math.round(Y(v) + half); y++) {
-          const d = Math.abs(y - Y(v)) / Math.max(0.5, half);
+        const half = q.r * 0.86 * s * (1 - k * 0.8);
+        for (let y = Math.round(Y(q.y) - half); y <= Math.round(Y(q.y) + half); y++) {
+          const d = Math.abs(y - Y(q.y)) / Math.max(0.5, half);
           const c =
             k < 0.35 && d < 0.45
               ? tn(IVORY, 5)
@@ -462,11 +492,10 @@ export function emberSide(len: number, o: EmberSideOpt = {}): EmberSide {
         }
       }
     }
-  }
 
   return {
     buf: b,
-    bow: { x: X(1), y: Y(0.56) },
-    stern: { x: X(0), y: Y(0.5) },
+    bow: { x: X(MUZZLE), y: cy },
+    stern: { x: X(STERN), y: cy },
   };
 }

@@ -3,38 +3,23 @@
  * by whatever paints her large (hull.ts, forward.ts). DOM-free and deterministic.
  */
 import { PixelBuffer } from '../buffer';
-import { AMBER, HULL, IVORY, LAMP, ORANGE, OUTLINE, RUST, TRANSPARENT, type Ramp } from '../palette'; // prettier-ignore
+import { AMBER, HULL, LAMP, ORANGE, RUST, TRANSPARENT, type Ramp } from '../palette'; // prettier-ignore
 import type { Pt } from '../shipbattle/sculpt';
 import { hash } from '../tiles';
-import { GUN, type Bell, type HullShape } from './cutawayShape';
 import { cluster } from './fittings';
 import { stencil, stencilWidth, undyingFlame } from './marks';
-import { BLOCK } from './shipPlan';
+import { BLOCK, TURRET, type Bell } from './shipPlan';
 import { G, Plater, tone, Z } from './plater';
 
 const R = Math.round;
-/** The 24 by 7 ship: how large her parts are drawn, and where her rooms end (./shipPlan.ts). */
-const SHIP = { k: 2.55, iw: BLOCK.w } as HullShape;
+/** How large her parts are drawn. */
+const K = 2.55;
 
-/** The painter's hands: everything in here is said in shares of her length and depth. */
+/** The painter's hands. */
 export class Yard {
-  readonly u: (v: number) => number;
-  constructor(
-    readonly p: Plater,
-    readonly s: HullShape = SHIP,
-    readonly far = true,
-  ) {
-    this.u = (v) => Math.max(1, R(v * s.k));
-  }
-  X = (f: number): number => this.s.X(f);
-  Y = (f: number): number => this.s.Y(f);
+  constructor(readonly p: Plater) {}
+  readonly u = (v: number): number => Math.max(1, R(v * K));
 
-  slab(pts: readonly Pt[], t = 3, c = 4, drop = 3, ramp?: Ramp): void {
-    this.p.slab(
-      pts.map(([a, b]) => [this.X(a), this.Y(b)] as Pt),
-      { tone: t, c: Math.max(2, this.u(c)), drop: this.u(drop), ramp },
-    );
-  }
   /** A plate with its corners cut: nw, ne, se, sw. */
   box(
     x0: number,
@@ -102,7 +87,7 @@ export class Yard {
     }
     // bolts along the upper edge
     const from = x0 + (d > 0 ? r : 0) + this.u(9);
-    const dot = this.far ? 3 : 2;
+    const dot = 3;
     for (let x = from; x < x1 - (d > 0 ? 0 : r) - this.u(8); x += this.u(19))
       this.p.rect(x, y0 + this.u(6), dot, dot, G(1), Z.recess);
   }
@@ -352,39 +337,6 @@ export class Yard {
     }
   }
 
-  door(i: number, half: boolean): void {
-    const { p, u } = this;
-    const { x, y, w, h } = this.s.doors[i]!;
-    // a frame standing proud of the belt
-    this.box(x - u(4), y - u(5), x + w + u(4), y + h + u(4), 3, [2, 2, 2, 2], 2);
-    p.rect(x - 1, y - 1, w + 2, h + 2, G(0), Z.recess);
-    p.rect(x, y, w, h, tone(HULL, 1), Z.recess);
-    const band = Math.max(4, R(h * 0.13));
-    const st = this.far ? 3 : 2;
-    for (let j = 0; j < band; j++)
-      for (let q = 0; q < w; q++)
-        p.put(x + q, y + j, ((q + j) >> st) % 2 ? tone(ORANGE, 3) : OUTLINE, Z.recess);
-    const e = Math.max(1, u(0.8));
-    p.rect(x, y + band, e, h - band, tone(ORANGE, 2), Z.recess);
-    p.rect(x + w - e, y + band, e, h - band, tone(ORANGE, 1), Z.recess);
-    p.rect(x + e, y + band, w - e * 2, u(4), tone(HULL, 0), Z.recess);
-    // the shutter's folds, the cradle, a work lamp
-    for (let q = y + band + u(9); q < y + h * 0.62; q += u(6)) p.rect(x + u(4), q, w - u(8), 1, tone(HULL, 2), Z.recess); // prettier-ignore
-    p.rect(x + u(3), y + h - u(5), w - u(6), Math.max(1, u(1)), tone(HULL, 5), Z.recess);
-    p.rect(x + u(3), y + h - u(4), w - u(6), u(2), tone(HULL, 3), Z.recess);
-    for (const f of [0.3, 0.66]) p.rect(x + R(w * f), y + h - R(h * 0.3), u(1.6), R(h * 0.3) - u(5), tone(HULL, 4), Z.recess); // prettier-ignore
-    if (!half || i % 3 !== 1) p.rect(x + u(3), y + band + u(5), u(2), u(2), tone(AMBER, 2), Z.recess); // prettier-ignore
-    const label = String(i * 2 + 1).padStart(2, '0');
-    const m = Math.max(1, Math.min(4, Math.floor((w * 0.5) / stencilWidth(label))));
-    this.stencil(
-      label,
-      x + ((w - stencilWidth(label, m)) >> 1),
-      y + band + u(6),
-      tone(IVORY, 4),
-      m,
-    );
-  }
-
   stencil(t: string, x: number, y: number, c: number, k: number): void {
     stencil(this.p.b, t, R(x) + this.p.ox, R(y) + this.p.oy, c, k);
     // letters are no plate: nothing is bolted over them
@@ -443,14 +395,14 @@ export class Yard {
     }
   }
   /** Far from the rooms a deep ship is never seen close to: her fittings are drawn larger there. */
-  big = (x: number): boolean => this.far && (x > this.s.iw + 170 || x < -170);
+  big = (x: number): boolean => x > BLOCK.w + 170 || x < -170;
 
   /** A deck gun: a low armoured turret with two barrels, its muzzle at x, standing on her back. */
   gun(x: number, y: number, k: number, down = false): void {
     const { p } = this;
     const v = (q: number): number => Math.max(1, R(q * k));
     const m = down ? -1 : 1;
-    const c = x - v(GUN.len - 24);
+    const c = x - v(TURRET.len - 24);
     const at = (a: number, b: number): Pt => [c + R(a * k), y - m * R(b * k)];
     for (const b of [11.5, 6.5]) {
       const Y = y - m * R(b * k);

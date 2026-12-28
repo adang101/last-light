@@ -54,7 +54,7 @@ export function cradleFar(lit: boolean): PixelBuffer {
 /** Ships of the line, bow to the right, lamps lit: 0 a cruiser of the Ember's own yard, 1 a frigate, 2 a picket. */
 export const FLEET_LOOKS = 3;
 export function warship(look: number): PixelBuffer {
-  if (look === 0) return emberSide(64, { charge: 0, docked: 8 }).buf;
+  if (look === 0) return emberSide(64, { charge: 0, docked: 16 }).buf;
   const n = look === 1 ? 34 : 20;
   const b = new PixelBuffer(n + 10, look === 1 ? 15 : 10);
   const mid = look === 1 ? 9 : 6;

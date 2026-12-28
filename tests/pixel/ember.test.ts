@@ -33,6 +33,9 @@ describe('P7 the Ember and the Kindlings', () => {
       expect(e.bow.x - e.stern.x).toBeGreaterThan(len * 0.95);
       expect(pixelHash(emberSide(len).buf)).toBe(pixelHash(e.buf));
     }
+    // the wing in its hangars and the plate still to come in the slip can be seen
+    for (const o of [{ docked: 16 }, { half: true }])
+      expect(pixelHash(emberSide(200, o).buf)).not.toBe(pixelHash(emberSide(200).buf));
     // the Dawnbreaker's charge changes the bow
     expect(pixelHash(emberSide(200, { charge: 0 }).buf)).not.toBe(
       pixelHash(emberSide(200, { charge: 1 }).buf),
