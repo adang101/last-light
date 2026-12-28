@@ -317,6 +317,56 @@ describe('what stands in each Hangar', () => {
   });
 });
 
+describe('the support units in the Hangar pictures', () => {
+  const kinds = (s: ColonyState) => hangarBays(s).map((b) => b.craft.map((c) => c.kind));
+  const SIZE: Record<string, number> = { kindling: 4, lantern: 2 };
+  const drawn = (bay: { craft: { kind: string }[] }): number =>
+    bay.craft.reduce((n, c) => n + (SIZE[c.kind] ?? 1), 0);
+
+  it('come after the craft: the armory stock and those in repair, not those out or in the queue', () => {
+    const s = flying(fleet(), 1);
+    s.military.armory['mule@1'] = 1;
+    s.military.armory['recon_drone@1'] = 2;
+    s.ground.repair.push({ item: 'bulldog', readyAt: 90 });
+    s.missions.push({ supportId: 'turret_kit' } as never);
+    s.military.queue.push({ id: 'j9', item: 'mule' } as never);
+    expect(kinds(s)).toEqual([['kindling'], ['drone', 'drone', 'mule', 'bulldog']]);
+    expect(hangarBays(s)[1]!.craft.map((c) => c.state)).toEqual(['ready', 'ready', 'ready', 'repair']); // prettier-ignore
+  });
+
+  it('never draws more in a bay than its tier has, while everything held fits', () => {
+    const rng = new Rng(7);
+    for (let round = 0; round < 400; round++) {
+      const s = fleet();
+      s.rooms = s.rooms.filter((r) => r.type !== 'hangar');
+      const tiers = Array.from({ length: rng.int(1, 4) }, () => rng.int(1, 3) as 1 | 2 | 3);
+      tiers.forEach((tier, i) => s.rooms.push(hangar(i + 1, tier)));
+      const cap = tiers.map((t) => [2, 4, 6][t - 1]!);
+      // one Kindling at most where only one Hangar could stand her: a second is the split case below
+      if (cap.some((c) => c >= 4) && rng.chance(0.5)) flying(s, 1);
+      for (let tries = 0; tries < 30; tries++) {
+        const was = structuredClone(s);
+        const what = rng.int(0, 3);
+        if (what === 0) s.hangar.craft.push(flint(`f${tries}`));
+        else if (what === 1)
+          s.hangar.craft.push({ id: `l${tries}`, kind: 'lantern', post: 'cargo', until: 0 }); // prettier-ignore
+        else if (what === 2) s.military.armory['mule@1'] = (s.military.armory['mule@1'] ?? 0) + 1;
+        else s.ground.repair.push({ item: 'recon_drone', readyAt: 90 });
+        if (berthsUsed(s) > berthsTotal(s)) Object.assign(s, was);
+      }
+      hangarBays(s).forEach((bay, i) => expect(drawn(bay), `round ${round}`).toBeLessThanOrEqual(cap[i]!)); // prettier-ignore
+    }
+  }, 60_000);
+
+  it('stands the overflow in the last Hangar: a Hangar lost, or the berths split', () => {
+    const s = flying(flying(fleet(), 1), 2);
+    s.rooms = s.rooms.filter((r) => r.type !== 'hangar');
+    s.rooms.push(hangar(1, 3), hangar(2, 1));
+    expect(kinds(s)).toEqual([['kindling'], ['kindling']]);
+    expect(drawn(hangarBays(s)[1]!)).toBe(4); // a 2-berth Hangar: the documented case
+  });
+});
+
 describe('v16', () => {
   it('gives an older save no small craft and two wrecks', () => {
     const now = createColony(3, 10);

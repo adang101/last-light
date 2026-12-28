@@ -105,11 +105,15 @@ export const kindlingSignature = (s: Fleet, now: number): number =>
 export const fliesKindling = (s: Fleet, colonistId: string): boolean =>
   s.hangar.kindlings.some((k) => k.pilot === colonistId);
 
+/** A support unit by the name a mission calls it (`SUPPORT_GEAR`). */
+export type HangarUnitKind = 'drone' | 'turret_kit' | 'mule' | 'bulldog';
+
 export interface HangarBayCraft {
-  kind: CraftKind;
-  /** The craft's id, or `k1` / `k2`. */
+  /** What to draw: a craft, or a support unit. */
+  kind: CraftKind | HangarUnitKind;
+  /** The craft's id, `k1` / `k2`, or the unit's kind and a count (`mule-1`). */
   id: string;
-  /** K-01 or K-02; null for the small craft. */
+  /** K-01 or K-02; null for everything else. */
   no: number | null;
   state: 'ready' | 'repair';
 }
@@ -121,11 +125,16 @@ export interface HangarBay {
 }
 
 /**
- * What stands in each Hangar, for the pictures. Hangars in build order; the Kindlings are placed first, then the
- * Lanterns, then the Flints, each in the first Hangar with berths left. What no Hangar has room for (a Hangar was lost)
- * stands in the last.
+ * Everything that stands aboard in each Hangar, for the pictures: Hangars in build order, and each thing in the first
+ * with berths left for it. The Kindlings are placed first, then the Lanterns, then the Flints, then the support units
+ * (those in the armory, and those in repair). Units out with a squad and jobs still in the queue are not aboard.
+ *
+ * The overflow case: what no single Hangar has room for stands in the last. That happens when a Hangar is lost or
+ * demolished, or when the free berths are split (a second Kindling over Hangars of 6 and 2).
  */
-export function hangarBays(s: Pick<ColonyState, 'rooms' | 'hangar' | 'minute'>): HangarBay[] {
+export function hangarBays(
+  s: Pick<ColonyState, 'rooms' | 'hangar' | 'minute' | 'military' | 'ground'>,
+): HangarBay[] {
   const rooms = s.rooms
     .filter((r) => r.type === 'hangar' && r.construction?.kind !== 'build')
     .sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
@@ -137,9 +146,10 @@ export function hangarBays(s: Pick<ColonyState, 'rooms' | 'hangar' | 'minute'>):
   if (bays.length === 0) return bays;
   const free = rooms.map((r) => HANGAR_CAPACITY[r.tier - 1] as number);
   const place = (c: HangarBayCraft): void => {
-    let at = free.findIndex((f) => f >= BERTHS[c.kind]);
+    const size = isCraft(c.kind) ? BERTHS[c.kind] : 1;
+    let at = free.findIndex((f) => f >= size);
     if (at < 0) at = bays.length - 1;
-    free[at]! -= BERTHS[c.kind];
+    free[at]! -= size;
     bays[at]!.craft.push(c);
   };
   for (const k of s.hangar.kindlings.filter(takesBerths)) {
@@ -151,5 +161,14 @@ export function hangarBays(s: Pick<ColonyState, 'rooms' | 'hangar' | 'minute'>):
       place({ kind, id: c.id, no: null, state: craftReady(c, s.minute) ? 'ready' : 'repair' });
     }
   }
+  for (const [kind, gear] of Object.entries(SUPPORT_GEAR) as [HangarUnitKind, string][]) {
+    let n = 0;
+    const unit = (state: 'ready' | 'repair'): void =>
+      place({ kind, id: `${kind}-${++n}`, no: null, state });
+    for (let i = 0; i < (s.military.armory[gearKey(gear, 1)] ?? 0); i++) unit('ready');
+    for (const r of s.ground.repair) if (r.item === gear) unit('repair');
+  }
   return bays;
 }
+
+const isCraft = (kind: CraftKind | HangarUnitKind): kind is CraftKind => kind in BERTHS;
