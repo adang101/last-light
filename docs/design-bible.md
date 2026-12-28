@@ -24,13 +24,13 @@ Every acre you claim makes you a little louder, and something out in the dark is
 
 **The story in one paragraph.** Humanity is losing a war of survival against **the Pale**. They are a silent, hyper-advanced alien empire that harvests a world's bioavailability, its capacity to support life, and leaves only ash and dust behind. You are the newly named commander of the **UTSC *Ember in the Dark***, the last heavy flagship of the United Terra Space Corps, fitting out at **Steadfast**, humanity's last bastion world, for a covert colonization mission far beyond the frontier. The *Ember* already carries 40,000 people in cold sleep. On the day your trials end, the Pale come to Steadfast. Every other ship stays to fight; the *Ember* is ordered to run.
 
-The target world, which the crew name **Eden**, is alive, and it is guarded. **The Aegis**, the automated defense network of an extinct precursor civilization, still holds its surface and its sky. Its patrols meet the *Ember* on arrival, and the **Kindlings**, the flagship's swarm of small numbered gunships, are launched to cover it and shot down across the planet. Its vaults hold the weapons and energy technology humanity needs to survive. You must bring the Kindlings' crews home, salvage that technology and grow a foothold on Eden without making enough noise to draw the Pale's deep-space scans.
+The target world, which the crew name **Eden**, is alive, and it is guarded. **The Aegis**, the automated defense network of an extinct precursor civilization, still holds its surface and its sky. Its patrols meet the *Ember* on arrival, and the **Kindlings**, the flagship's swarm of small numbered frigates, are launched to cover it and shot down across the planet. Its vaults hold the weapons and energy technology humanity needs to survive. You must bring the Kindlings' crews home, salvage that technology and grow a foothold on Eden without making enough noise to draw the Pale's deep-space scans.
 
 **The fire motif.** Humanity is the last fire in a dark, harvested galaxy, and the names follow from that:
 
 - The bastion world where the fire was kept is **Steadfast**.
 - The ship is the ***Ember***, and its spinal gun is the **Dawnbreaker**.
-- Its swarm of small gunships, carried to start a fire somewhere new, are the **Kindlings**.
+- Its swarm of small frigates, carried to start a fire somewhere new, are the **Kindlings**.
 - The orbital assault troopers who fall burning through the atmosphere are the **Cinders**.
 - The precursor-augmented super-soldiers are the **Sparks**.
 - The enemy is the **Pale**: cold, colourless, and leaving ash.
@@ -115,7 +115,7 @@ Both scars are ten thousand years old, and the campaign reveals what made them.
 | 4 | Castellans | Command nodes that coordinate the network and call reinforcements | Marksmen, hacking, Sabotage missions |
 | Structures | Foundries, pylons, Vigils | Build units, project control, guard orbit and lance the *Ember* | Sabotage missions, orbital strikes, Uplink captures |
 
-**The United Terra Space Corps (UTSC).** Humanity's unified military and the *Ember*'s chain of command. The crew wear UTSC rank; the soldiers are UTSC Marines. The *Ember*'s swarm wing are the Kindlings, sixteen small gunships known only by their numbers, K-01 to K-16 (see The Kindlings: the lost wing). The orbital assault arm are the Cinders, and the augmented few are the Sparks.
+**The United Terra Space Corps (UTSC).** Humanity's unified military and the *Ember*'s chain of command. The crew wear UTSC rank; the soldiers are UTSC Marines. The *Ember*'s swarm wing are the Kindlings, sixteen small frigates known only by their numbers, K-01 to K-16 (see The Kindlings: the lost wing). The orbital assault arm are the Cinders, and the augmented few are the Sparks.
 
 **The crew of the *Ember*.** There are no political factions aboard. The voices of the story are the ship's officers, who each lead a department (and a research tree) and argue for their view at every big choice. Their trust in the commander rises and falls with those choices. It decides who stays at their post, who speaks up, and who is still alive at the end.
 
@@ -123,7 +123,7 @@ Both scars are ten thousand years old, and the campaign reveals what made them.
 - **Commander Adaeze Okafor-Reyes**, executive officer: a hard realist who carries UTSC High Command's sealed orders. Leads Tactical (Doctrine).
 - **Dr. Imani Takeda**, chief of life sciences: Eden's fiercest defender, who wants to live on the planet, not just take from it. Leads Life Sciences.
 - **Dax Moreau**, chief engineer: a scavenger at heart who wants to take the Aegis apart and see how it ticks. Leads Precursor Engineering.
-- **Sgt. Kestrel Hale**, the first Cinder: the Anvil's range sergeant in the prologue, then the door gunner of Kindling K-03, and the first crew brought home from Eden. The player's first veteran, whose fate varies with your choices.
+- **Sgt. Kestrel Hale**, the first Cinder: the Anvil's range sergeant in the prologue, then a turret gunner in the Kindling K-03, and the first crew brought home from Eden. The player's first veteran, whose fate varies with your choices.
 
 ## Systems at a glance
 
@@ -350,7 +350,7 @@ Costs are in Alloys (A) and Precursor salvage (S); effects show tier 1 / 2 / 3.
 | Barracks | Military | 2 | Start | 150 A | Roster cap +8 / 16 / 24; fatigue recovery +25 / 50 / 100% |
 | Armory | Military | 2 | Act I | 200 A | Attachment slots 1 / 2 / 3; Mk II and Mk III crafting; arms 4 / 8 / 12 crew, who fight boarders at 1.5 times their Combat |
 | Training Range | Military | 2 | Act I | 200 A | 10 / 20 / 30 XP per hour to assigned soldiers, up to Sergeant |
-| Hangar | Military | 2 by 3 decks | Act II | 350 A | Holds 2 / 4 / 6 vehicles and drones; repairs them |
+| Hangar | Military | 4 long, 2 decks | Act II | 350 A | Holds 2 / 4 / 6 vehicles and drones; repairs them |
 | Spark Forge | Military | 3 | Act III | 600 A + 100 S | Augments 1 / 2 / 3 Sparks at a time |
 | Shuttle Bay | Hull ring | 2 | Start, fixed | None | Carries 300 / 800 / 2,000 of each surface resource per 3-hour run; Signature +1 per run; repairs and upgrades the shuttle |
 | Drop Bay | Hull ring | 2 | Act II | 400 A | Cinder drops: 1 / 2 / 3 a day |
@@ -531,9 +531,9 @@ The chance never goes below 2% or above 60%. The roll is seeded from the campaig
 
 ## The Kindlings: the lost wing
 
-The **Kindlings** are the *Ember*'s swarm craft: sixteen small gunships, each fully crewed and able to fight alone, built to screen the flagship in numbers. In the prologue they are launched against the Aegis patrols waiting over Eden, and most are shot down and scattered across the planet. Finding them and bringing their crews home is one of the game's spines: a reason to scout into the fog from the first hour, a stream of named people, salvage and Data, and a promise kept one number at a time. The fallen Kindlings are never flown again: after the ambush they exist only as crash sites and the people, records and cargo inside them, and no wreck is recovered as a craft. The wing is not rebuilt either: only K-01 and K-02, which made it back to the hangar, can be made to fly again (see Two Kindlings, never sixteen).
+The **Kindlings** are the *Ember*'s swarm craft: sixteen small frigates, each fully crewed and able to fight alone, built to screen the flagship in numbers. In the prologue they are launched against the Aegis patrols waiting over Eden, and most are shot down and scattered across the planet. Finding them and bringing their crews home is one of the game's spines: a reason to scout into the fog from the first hour, a stream of named people, salvage and Data, and a promise kept one number at a time. The fallen Kindlings are never flown again: after the ambush they exist only as crash sites and the people, records and cargo inside them, and no wreck is recovered as a craft. The wing is not rebuilt either: only K-01 and K-02, which made it back to the hangar, can be made to fly again (see Two Kindlings, never sixteen).
 
-**The wing.** Sixteen Kindlings, numbered **K-01 to K-16**, ride in the *Ember*'s two flank hangar galleries, eight a side (odd numbers to port, even to starboard). Each is a small warship, not a fighter: a hull of about 300 crew (flight deck, gunnery, engineering, a Marine section and a medical bay), able to fight alone. The number is stencilled large on its nose and tail, and each also carries a name in the UTSC's old tradition of naming ships for a vow or a memory:
+**The wing.** Sixteen Kindlings, numbered **K-01 to K-16**, stand in the *Ember*'s four forward hangars, four in each. Each is a small warship, not a fighter: a hull of about 300 crew (flight deck, gunnery, engineering, a Marine section and a medical bay), able to fight alone. The number is stencilled large on its nose and tail, and each also carries a name in the UTSC's old tradition of naming ships for a vow or a memory:
 
 | No. | Name | No. | Name |
 | --- | --- | --- | --- |
@@ -637,6 +637,14 @@ The losses are heavy. The Kindlings went down under fire, and many crews died be
 - **Point Defense spotter.** One pilot posted in Point Defense raises its block chance by **5 points**: they know how the swarm flies.
 - **Kindlings.** A repaired Kindling needs a pilot to fly (see below).
 - Pilots can still staff any room like any colonist; these posts are where only they add something.
+
+**Why she carried them (owner, 28 December).** The Kindlings are **frigates**. The *Ember* was built as a flagship with her own deployable fleet, the only escort she has, so that an ambush could not finish her. Nobody then knew that the Aegis existed or how strong it was, and that is why most of the wing was lost over Eden.
+
+**What the craft look like (owner, 28 December).** Our own designs, in the manner of the ships the owner named; no outline, marking or name of theirs.
+
+- **Kindling:** shape B of the two drawn, "side by side": a deep engine block with a stepped bridge, a narrower waist, and a bow split into two long prongs, near and far, with the long gun slung beneath.
+- **Flint:** a sleek two-seat space fighter, long-nosed, with swept wings and twin engine booms, able to fly in air.
+- **Lantern:** a stout troop and cargo lifter with a rear ramp, a high tail and swivelling engine pods. She is clearly smaller than a Kindling.
 
 **Two Kindlings, never sixteen (owner, 26 December).** "The hangars the player may build may house a total of 2 kindlings for the whole Ember flagship's capacity, smaller fighter and carrier type crafts can also be housed in the extra hangars." The reason in the world: the *Ember* has neither the resources nor the facilities to rebuild her wing. Kindlings were built in Steadfast's yards; aboard there is a hangar floor, a crane and what the crew can take from wrecks. So the two that came home, **K-01 and K-02**, can be made to fly again, and no others. The fourteen on Eden give their people, their black boxes and their parts. This replaces the older plan to rebuild the whole wing.
 
@@ -1341,8 +1349,8 @@ The Pale still never land before Act V, and no longer "never fire on the *Ember*
 - **24 columns** (0 aft, 23 forward) by **7 decks**. Columns 0 to 9 are the old grid, unchanged, so saved rooms stay where they are. The ship's one lift stands in an armored bulkhead between columns 9 and 10.
 - **The Dawnbreaker** is the ship's backbone forward. Breech: columns 10 to 12, decks 3 to 5. Barrel: deck 4, columns 13 to 23, and on out past the prow. No room can stand there.
 - **The bow narrows:** no cells on decks 1 and 7 in columns 22 and 23. That leaves 144 cells: 70 aft, 74 forward.
-- **Hangars** are 2 columns by 3 decks, one tall space. They fit above and below the barrel, or anywhere with three free decks. What a Hangar holds stands in it: a Kindling in a cradle over the two lower levels, her number on her side, a Lantern on a level of its own, everything else two to a level on the floor and the racks. One in repair has plates off, a work stand with a lamp and a torch at it. A ship battle shows the same, less the Kindlings that have been launched. An empty Hangar shows its bench, drums and painted berths.
-- **Opening her.** The aft decks open as before, at the same prices and in the same order. The forward half opens from Act II in four sections, in order: upper middle (18 cells), lower middle (18), upper bow (19), lower bow (19), for 1,000 / 1,500 / 2,000 / 2,500 Alloys and 4 / 6 / 8 / 10 hours, one job at a time with the aft decks. Until then they are sealed; the upper middle shows wrecked hangars with K-01 and K-02 lying in them. From the day a Kindling's repair begins her wreck is gone from there, cleared or not, and an empty cradle with cut lashings stands in its place: she is never seen in two places.
+- **Hangars** are 4 columns long by 2 decks tall, one space (owner, 28 December: "Adjust hangars to be 2x4 rooms"; they were 2 by 3 for two days). Four decks tall would not fit above or below the gun, and a frigate is long, not tall. A Kindling lies along the floor for the Hangar's whole length; a gantry above her carries the Lanterns and the smaller craft. One in repair has plates off, a work stand with a lamp and a torch at it. A ship battle shows the same, less the Kindlings that have been launched. An empty Hangar shows its bench, drums and painted berths.
+- **Opening her.** The aft decks open as before, at the same prices and in the same order. The forward half opens from Act II in four sections, in order: upper middle (18 cells), lower middle (18), upper bow (19), lower bow (19), for 1,000 / 1,500 / 2,000 / 2,500 Alloys and 4 / 6 / 8 / 10 hours, one job at a time with the aft decks. Until then they are sealed; the upper middle shows Hangar 1 wrecked, with K-01 and K-02 lying in it. From the day a Kindling's repair begins her wreck is gone from there, cleared or not, and an empty cradle with cut lashings stands in its place: she is never seen in two places.
 - **Before the Fall** (the opening) the forward sections are whole and closed, with four hangars holding the sixteen Kindlings, four in each. They are scenery then, and the wing launches from them.
 - **Old saves.** Rooms stay. A Hangar already built moves to the upper middle section at its new size, and that section is opened with it, free.
 - The rooms and lift take 75% of the hull's length, engine bells to prow; the muzzle stands out beyond that. The gun is about 61% of her whole length.

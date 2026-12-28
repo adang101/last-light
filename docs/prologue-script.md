@@ -310,9 +310,9 @@ _Okafor-Reyes is not surprised. Takeda sees only that she was quick. Leave it at
 
 _The hangar galleries, both flanks. Sixteen small ships in their cradles, numbers painted large on the nose._
 
-**CAPTION 1:** The _Ember_ carried sixteen small gunships to fight around her, called Kindlings and known by their numbers. Their crews, three hundred to a ship, were some of the forty thousand. They had slept at their stations and been woken when the Pale were sighted.
+**CAPTION 1:** The _Ember_ had been built as a flagship, and she carried her own escort so that nobody could catch her alone. It was sixteen small frigates, called Kindlings and known by their numbers. Their crews, three hundred to a ship, were some of the forty thousand. They had slept at their stations and been woken when the Pale were sighted.
 
-**CAPTION 2:** K-03 was short of a door gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and climbed in.
+**CAPTION 2:** K-03 was short of a turret gunner. Hale had come down to the hangar to post her Marines, and when she heard that she handed her clipboard to a corporal and went aboard.
 
 **CAPTION 3:** “You're infantry,” Moreau said from the deck. “Then I'll sit still and shoot,” said Hale. He told her there was a bottle in it if she brought the ship back in one piece.
 

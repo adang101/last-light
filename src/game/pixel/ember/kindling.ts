@@ -1,5 +1,5 @@
 /**
- * P7: the Kindlings, the Ember's sixteen numbered gunships (K-01 to K-16), and what is left of them on Eden
+ * P7: the Kindlings, the Ember's sixteen numbered frigates (K-01 to K-16), and what is left of them on Eden
  * (bible: Pixel art direction, The Ember; The Kindlings: the lost wing).
  *   in flight   a blunt arrowhead with stub wings and down-turned tips, a glazed cockpit band, a chin gun, one swept
  *               tail fin carrying the Undying Flame, twin engine glows, the number stencilled on the nose and the fin;

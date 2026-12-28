@@ -55,7 +55,7 @@ The **Cradle** is a ring of docks in low orbit. The **clamps** are worked by han
 | | |
 | --- | --- |
 | Aboard at Steadfast, asleep | 40,000 |
-| Of those, the Kindlings' crews | 16 × 300 = **4,800**, asleep at their stations in the gunships **(assumed)** and woken at 1341. Two hours is enough (`THAW_MINUTES` 60) |
+| Of those, the Kindlings' crews | 16 × 300 = **4,800**, asleep at their stations in the frigates **(assumed)** and woken at 1341. Two hours is enough (`THAW_MINUTES` 60) |
 | Colonists left in the holds | **35,200**: “thirty-five thousand” |
 | Awake when the clock starts | 20 (`START_COLONISTS`), and the officers |
 | Kindlings lost | 14, with 4,200 people. Five in Ashfall, eight beyond the rim, one (K-16) silent |
@@ -63,7 +63,7 @@ The **Cradle** is a ring of docks in low orbit. The **clamps** are worked by han
 
 K-01 and K-02 reached the hangar; their survivors went back into cold sleep except the few who are among the twenty. A muster, a supper or a night watch is therefore a matter of **ten or twenty people**, not hundreds. The _Ember_ is worked by Wren and by machines.
 
-**Living through a crash.** The Kindlings came down under what power they had left, about an hour after the fight, and the hulls broke at the ends. **Living afterwards.** A gunship carries a month's stores for 300, which is three months' for a hundred. Nobody in a wreck starves while the player looks for it. They have not had a hot meal, because the galley is gone.
+**Living through a crash.** The Kindlings came down under what power they had left, about an hour after the fight, and the hulls broke at the ends. **Living afterwards.** A frigate carries a month's stores for 300, which is three months' for a hundred. Nobody in a wreck starves while the player looks for it. They have not had a hot meal, because the galley is gone.
 
 **Food and air.** The first stores are 300 Rations for twenty people at one an hour: fifteen hours, unless Hydroponics works. Bad air comes sooner. The text says which is shorter and gives no figure.
 
@@ -105,7 +105,7 @@ K-01 and K-02 reached the hangar; their survivors went back into cold sleep exce
 | Number | Where | Reason |
 | --- | --- | --- |
 | Nineteen of forty pumps | First log | Two decks burnt, the rest never commissioned |
-| Nine hundred drones | The wing breaks | Three swarms of 300, one for each lance of the Vigil **(assumed)**. Sixteen gunships cannot stop them |
+| Nine hundred drones | The wing breaks | Three swarms of 300, one for each lance of the Vigil **(assumed)**. Sixteen frigates cannot stop them |
 | Nine seconds | Kel-Vas's alarm | One word would take less than one, so there is more in it. Moreau is right to ask |
 | Four minutes of air | The drill | A lance's hole is small; a room does not empty at once |
 | Twelve hours for the Skiff | Chapter 6 | It gathers drones from each garrison on its way |
