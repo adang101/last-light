@@ -1389,6 +1389,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       sky: this.space,
       behind: this.layerBg,
       hull: this.hull.layer,
+      cells: () => this.syncCellArt(),
     });
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
       this.cellImages.push([]);
@@ -1555,7 +1556,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
 
   /** Cell texture: the surface strip, an open (excavated) cell, or one of the rock variants (sealed). */
   private cellKey(layer: number, x: number): string {
-    if (!cellOpen(this.state, layer, x)) return colonyKeys.rock(rockVariant(layer, x));
+    // in the slip her closed decks are only unfinished; they burn when she is hit
+    if (!cellOpen(this.state, layer, x))
+      return this.sky?.deck(layer, x, cellRect(layer, x).x) ?? colonyKeys.rock(rockVariant(layer, x)); // prettier-ignore
     return layer === 0 ? colonyKeys.surface : colonyKeys.empty;
   }
 
@@ -1567,7 +1570,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     return reach;
   }
 
-  private syncCells(): void {
+  private syncCellArt(): void {
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {
       for (let x = 0; x < SHIP_COLUMNS; x++) {
         const img = this.cellImages[layer]![x];
@@ -1577,7 +1580,17 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         this.cellKeys[layer]![x] = key;
         img.setTexture(key).setDisplaySize(CELL_W, CELL_H);
       }
+      const shaft = this.liftRock[layer];
+      const yard = this.sky?.shaft(LIFT_X);
+      const key = yard ?? colonyKeys.rock(rockVariant(layer, -1));
+      if (!shaft || shaft.texture.key === key) continue;
+      shaft.setTexture(key).setDisplaySize(yard ? LIFT_W : CELL_W, CELL_H);
+      this.cropTile(shaft, LIFT_W, CELL_H, yard ? LIFT_W : CELL_W);
     }
+  }
+
+  private syncCells(): void {
+    this.syncCellArt();
     // the lift shaft reaches the deepest open deck; its pit sits under that deck
     const reach = this.liftReach();
     for (let layer = 0; layer <= MAX_LAYERS; layer++) {

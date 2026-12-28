@@ -65,6 +65,7 @@ export function fightOpeningBattle(
     saveKey,
     named,
     half: true,
+    unhurt: battle === 'escape',
     ...(battle === 'escape'
       ? { backdrop: (scene, back) => (tick = harbour(scene, back, painted!)) }
       : battle === 'eden'

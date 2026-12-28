@@ -31,6 +31,7 @@ export function openShipBattle(game: Phaser.Game, search: string): boolean {
     saveKey,
     // both came before the Fall: her forward half closed, the wing aboard
     half: enemy === 'pale_cutter' || enemy === 'aegis_vigil',
+    unhurt: enemy === 'pale_cutter',
     onDone: (handover) => {
       // the dev link has no caller: what would be handed over is left where a check can read it
       (window as unknown as { __handover?: unknown }).__handover = handover;

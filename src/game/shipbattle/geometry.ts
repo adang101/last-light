@@ -3,6 +3,8 @@
  * 24 by 7 cells in it. The rules' positions (hundredths of a cell and of a deck) map onto it.
  */
 import { DECK, emberBattleLayout, type EmberBattleLayout } from '../pixel/shipbattle/emberHull';
+import { hullStage } from '../pixel/shipbattle';
+import { hash } from '../pixel/tiles';
 import type { Rect } from '../colony/layout';
 import { YARD_LOOK, lookAfter, type HullLook } from '../colony/shipHull';
 import { KINDLING_NUMBERS } from '../../data/hangar/balance';
@@ -75,6 +77,11 @@ export interface EmberState {
   layersOpen: number;
   sectionsOpen: number;
   look: HullLook;
+  /**
+   * Set where nothing has hit her yet: the hull she starts with. What is missing of her then was never fitted, so only what
+   * she loses from there on is seen as damage, and her closed decks are unfinished, not burned.
+   */
+  unhurt?: number;
 }
 /**
  * What is open of her, read off the rooms she fights with: a deck or a section that holds one is, and every one before it.
@@ -92,4 +99,14 @@ export function emberState(
   const sectionsOpen = holds.lastIndexOf(true) + 1;
   const look = before ? YARD_LOOK : lookAfter({ layersOpen, sectionsOpen }, 0, wrecks);
   return { layersOpen, sectionsOpen, look: { ...look, scars: true } };
+}
+
+/** How badly holed her hull is drawn, 0 to 3. */
+export const holed = (her: EmberState, hull: number, hullMax: number): number =>
+  hullStage(hull / (her.unhurt ?? hullMax));
+
+/** Is a closed deck burned out here (col -1: the lift's shaft)? In the way out of the slip the fire takes them hit by hit. */
+export function burned(her: EmberState, hull: number, layer: number, col: number): boolean {
+  if (her.unhurt === undefined) return true;
+  return hash(layer, col, 77) < (1 - hull / her.unhurt) * 1.6;
 }

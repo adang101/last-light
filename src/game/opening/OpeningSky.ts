@@ -39,6 +39,7 @@ import {
   steadfastBand,
   steadfastCap,
 } from '../pixel/shipbattle/slipSky';
+import { YARD_CELLS, yardCell, yardShaft, yardVariant } from '../pixel/shipbattle/yardDecks';
 import { lampsLeft, type SkyState } from './skyState';
 
 /** Phaser.Textures.FilterMode.NEAREST. */
@@ -95,6 +96,10 @@ const SLIP: readonly (readonly [string, () => PixelBuffer])[] = [
     [1, 0].map((k) => [`prop.${p.id}.${k}`, () => p.paint(k === 1)] as const),
   ),
   ['arm', dockArm],
+  ...[1, 0].flatMap((k) => [
+    ...Array.from({ length: YARD_CELLS }, (_, v) => [`cell.${v}.${k}`, () => yardCell(v, k === 1)] as const), // prettier-ignore
+    [`shaft.${k}`, () => yardShaft(k === 1)] as const,
+  ]),
   ...ARMS.map((_, i) => [`clamp.${i}`, () => slipClamp(0, i + 1)] as const),
   ...[0, 1, 2, 3, 4].map((f) => [`yard.${f}`, () => yardHand(f)] as const),
 ];
@@ -110,6 +115,8 @@ export interface SkyPlace {
   /** The world's lowest layer, and the hull in it. */
   behind: Phaser.GameObjects.Container;
   hull: Phaser.GameObjects.Container;
+  /** Ask `deck` and `shaft` again: what her closed decks look like has changed. */
+  cells: () => void;
 }
 
 export class OpeningSky {
@@ -134,11 +141,16 @@ export class OpeningSky {
   private fellFor = -1;
   private cut = Infinity;
   private left = false;
+  /** She is in the slip: her closed decks are only unfinished. */
+  private building = false;
 
   private constructor(
     private readonly scene: Phaser.Scene,
     private readonly was: SkyState,
-  ) {}
+  ) {
+    this.building = was.place === 'slip';
+    if (!was.lamps) this.cut = -Infinity;
+  }
 
   /** Paint what this state and those after it need, a slice at a time (the colony is still loading). */
   static async open(scene: Phaser.Scene, was: SkyState): Promise<OpeningSky> {
@@ -261,6 +273,15 @@ export class OpeningSky {
     return [...this.arms, ...this.yard];
   }
 
+  /** The picture of a closed cell whose left edge is at `x` in the world, or null where it is the colony's own. */
+  deck(layer: number, col: number, x: number): string | null {
+    return this.building ? K(`cell.${yardVariant(layer, col)}.${x < this.cut ? 1 : 0}`) : null;
+  }
+  /** The lift's shaft past the last deck it serves. */
+  shaft(x: number): string | null {
+    return this.building ? K(`shaft.${x < this.cut ? 1 : 0}`) : null;
+  }
+
   /** Is this still the opening's sky (false once the colony has its own again)? */
   get up(): boolean {
     return !this.left;
@@ -271,6 +292,10 @@ export class OpeningSky {
     if (!state) return this.leave();
     this.time += dt;
     const slip = state.place === 'slip' && this.slip.length > 0;
+    if (slip !== this.building) {
+      this.building = slip;
+      this.at.cells();
+    }
     for (const o of this.slip) if (o.visible !== slip) o.setVisible(slip);
     for (const o of this.glow) if (o.visible === slip) o.setVisible(!slip);
     if (!slip) {
@@ -312,6 +337,7 @@ export class OpeningSky {
         o.setVisible(w > 0);
         if (w > 0) o.setSize(w, o.height);
       }
+      this.at.cells();
     }
     for (const o of this.lit) if (to <= o.x) o.setVisible(false);
     for (const o of this.props) o.setVisible(o.x + o.displayWidth / 2 < to);
@@ -372,6 +398,8 @@ export class OpeningSky {
   /** Give the colony its own sky. */
   private leave(): void {
     this.left = true;
+    this.building = false;
+    this.at.cells();
     this.setPanes(() => SPACE_KEY);
     this.at.ring.setTexture(RING_KEY);
     this.at.sky.show(null);

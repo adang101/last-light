@@ -8,6 +8,7 @@ import type { PixelBuffer } from '../pixel/buffer';
 import { emptyCell, liftShaft, rockCell, slab } from '../pixel/ship/cells';
 import { breach, fire, wrecked } from '../pixel/ship/overlays';
 import { boarders } from '../pixel/ship/defense';
+import { YARD_CELLS, yardCell, yardShaft } from '../pixel/shipbattle/yardDecks';
 import { ROCK_VARIANTS } from '../colony/art';
 
 /** Phaser.Textures.FilterMode.NEAREST. */
@@ -19,6 +20,9 @@ export const KEY = {
   slab: 'battle.slab',
   /** Hull not yet opened. */
   sealed: (v: number) => `battle.sealed.${v}`,
+  /** The same before she has ever been hit: unfinished, the yard's lamps gone. */
+  yard: (v: number) => `battle.yard.${v}`,
+  yardShaft: 'battle.yard.shaft',
   fire: (f: number) => `battle.fire.${f}`,
   breach: (f: number) => `battle.breach.${f}`,
   boarders: (f: number) => `battle.boarders.${f}`,
@@ -44,6 +48,12 @@ export function prepareCutaway(scene: Phaser.Scene, widths: readonly number[]): 
   for (let f = 0; f < BREACH_FRAMES; f++) prepareKey(scene, KEY.breach(f), () => breach(f));
   for (let f = 0; f < BOARDER_FRAMES; f++) prepareKey(scene, KEY.boarders(f), () => boarders(f));
   for (const n of widths) prepareKey(scene, KEY.wrecked(n), () => wrecked(n));
+}
+
+/** Her closed decks as the slip left them. */
+export function prepareYard(scene: Phaser.Scene): void {
+  for (let v = 0; v < YARD_CELLS; v++) prepareKey(scene, KEY.yard(v), () => yardCell(v, false));
+  prepareKey(scene, KEY.yardShaft, () => yardShaft(false));
 }
 
 /** A field of stars `w` x `h`, the same every time. */
