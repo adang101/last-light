@@ -726,6 +726,9 @@ export class TopBar {
       this.signalHit?.setVisible(true);
       this.signalGlyph?.setVisible(this.scene.textures.exists(this.signalGlyph.texture.key));
     }
+    const alert = this.chip('alert').shown;
+    this.alertHit?.setVisible(alert);
+    if (!alert) this.alertGlyph?.setVisible(false);
     this.drawSignalBar();
     if (!this.chip('salvage').shown) this.salvageIcon?.setVisible(false);
     this.height = y + rowH + PAD;

@@ -116,8 +116,8 @@ export interface TopBarModel {
   colonists: number;
   beds: number;
   hungry: boolean;
-  /** The Aegis Alert chip (M3d). */
-  alert: AlertChipModel;
+  /** The Aegis Alert chip (M3d). Null until the opening is in orbit: at Steadfast nobody has heard of the Aegis. */
+  alert: AlertChipModel | null;
   /** Precursor salvage (M4a): its chip shows once research is open or any is aboard. */
   salvage: SalvageChipModel;
   /** The Signal's meter (M4d): Signature with Detection under it. Null in Act I, where nothing of it shows. */
@@ -146,6 +146,9 @@ export function salvageChip(state: ColonyState): SalvageChipModel {
   };
 }
 
+const heardOfTheAegis = ({ campaign }: ColonyState): boolean =>
+  !campaign.opening || campaign.opening.step === 'orbit';
+
 export function topBarModel(state: ColonyState): TopBarModel {
   const power = powerStatus(state);
   // the slip before the dock's power drops: the ship has no reactor, and draws from the yard
@@ -166,7 +169,7 @@ export function topBarModel(state: ColonyState): TopBarModel {
     colonists: state.colonists.filter((c) => c.settlementId === null).length, // those aboard
     beds: bedCount(state.rooms),
     hungry: state.hungry,
-    alert: alertChipModel(state),
+    alert: heardOfTheAegis(state) ? alertChipModel(state) : null,
     salvage: salvageChip(state),
     signal: signalChipModel(state),
     signalCompact: signalChipModel(state, true),

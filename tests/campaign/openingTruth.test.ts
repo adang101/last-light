@@ -1,5 +1,6 @@
 /** The opening says what is so: the hull over Eden, the room that was saved, the Marines who were hurt. */
 import { describe, expect, it } from 'vitest';
+import { topBarModel } from '../../src/game/colony/colonyText';
 import { hangarEnd } from '../../src/game/battle/hangarBattle';
 import { openingBattleSetup, openingSeed } from '../../src/shared/campaign';
 import { createColony } from '../../src/shared/colony/state';
@@ -52,5 +53,22 @@ describe("the hangar's last word", () => {
   it('speaks of wounded only when somebody went down', () => {
     expect(hangarEnd(fight('active', 2))).toBe('won');
     expect(hangarEnd(fight('downed', 0))).toBe('wounded');
+  });
+});
+
+describe('the Aegis chip', () => {
+  it('is not on the bar until the opening reaches orbit', () => {
+    let seen = 0;
+    playPrologue(createColony(7, 0), 0, {
+      until: (s) => {
+        const op = s.campaign.opening;
+        if (op && op.step !== 'orbit') {
+          expect(topBarModel(s).alert, op.step).toBeNull();
+          seen++;
+        } else if (op) expect(topBarModel(s).alert).not.toBeNull();
+        return false;
+      },
+    });
+    expect(seen).toBeGreaterThan(4);
   });
 });
