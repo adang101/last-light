@@ -191,7 +191,9 @@ export class AfterActionPanel {
     }
     this.next = i < blocks.length ? i : null;
     y += used + 6;
-    this.button.setLabel(this.next === null ? 'battle.after.return' : 'ui.access.more_words');
+    this.button.setLabel(
+      this.next === null ? (m.buttonKey ?? 'battle.after.return') : 'ui.access.more_words',
+    );
     this.button.resize(Math.min(260, inner), 52);
     this.button.setPosition(pw / 2 - this.button.width / 2, y);
     y += 52 + pad;

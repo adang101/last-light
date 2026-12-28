@@ -7798,6 +7798,10 @@ function performEden(s, a2) {
 
 // src/shared/missions/squad.ts
 var isWounded = (r, minute) => r.woundedUntil > minute;
+function fighting(c2) {
+  const r = c2.soldier;
+  return (c2.injuredUntil ?? 0) > r.woundedUntil ? { ...r, woundedUntil: c2.injuredUntil } : r;
+}
 function soldierStrength(r, minute) {
   const full = CLASS_BASE[r.classId] + STRENGTH_PER_RANK_LEVEL * RANK_LEVEL[r.rank] + STRENGTH_PER_WEAPON_MARK * r.weaponMark + STRENGTH_PER_ARMOR_MARK * r.armorMark;
   return isWounded(r, minute) ? full * WOUNDED_STRENGTH_FACTOR : full;
@@ -7823,7 +7827,7 @@ function stationedAt(s, settlementId) {
 }
 var hasArrived = (c2, minute) => minute >= (c2.soldier?.arrivesAt ?? 0);
 function defendersAt(s, settlementId, minute, taken = /* @__PURE__ */ new Set()) {
-  const rec = (c2) => c2.soldier;
+  const rec = (c2) => fighting(c2);
   return stationedAt(s, settlementId).filter((c2) => hasArrived(c2, minute) && !taken.has(c2.id)).sort(
     (a2, b) => Number(isWounded(rec(a2), minute)) - Number(isWounded(rec(b), minute)) || soldierStrength(rec(b), minute) - soldierStrength(rec(a2), minute) || a2.id.length - b.id.length || (a2.id < b.id ? -1 : a2.id > b.id ? 1 : 0)
   ).slice(0, MAX_SQUAD);
@@ -7851,7 +7855,7 @@ function hexGarrison(s, key5, minute = s.minute, crewed, defenders) {
   const share = stationShare(owner, key5);
   let soldiers = 0;
   for (const c2 of defenders ?? defendersAt(s, owner.id, minute)) {
-    soldiers += soldierStrength(c2.soldier, minute) * share;
+    soldiers += soldierStrength(fighting(c2), minute) * share;
   }
   let wall = 0;
   let turret = 0;
@@ -7933,8 +7937,8 @@ function stepCinderCourses(s, now, events) {
   }
 }
 var teamStrength = (s, ids, now) => ids.reduce((n, id) => {
-  const rec = s.colonists.find((c2) => c2.id === id)?.soldier;
-  return rec ? n + soldierStrength(rec, now) : n;
+  const c2 = s.colonists.find((x) => x.id === id);
+  return c2?.soldier ? n + soldierStrength(fighting(c2), now) : n;
 }, 0);
 function dropToDefend(s, a2) {
   const atk = s.aegis.attacks.find((x) => x.id === a2.attackId);
@@ -9963,8 +9967,8 @@ function battlePods(s, m, share = 1) {
 var forwardRecon = (r) => hasAbility(r, "forward_recon");
 function oddsFor(s, m, intel, minute, reveal2 = false) {
   const records = m.soldierIds.flatMap((id) => {
-    const r = s.colonists.find((c2) => c2.id === id)?.soldier;
-    return r ? [r] : [];
+    const c2 = s.colonists.find((x) => x.id === id);
+    return c2?.soldier ? [fighting(c2)] : [];
   });
   const strength = squadStrength(records, m.supportId, minute);
   const f = factorsOf(m);
@@ -10096,7 +10100,8 @@ function battleBonuses(s, soldierIds) {
 // src/shared/missions/battle.ts
 function battleSquad(state, ids) {
   return ids.flatMap((id) => {
-    const rec = state.colonists.find((c2) => c2.id === id)?.soldier;
+    const c2 = state.colonists.find((x) => x.id === id);
+    const rec = c2?.soldier && fighting(c2);
     return rec ? [
       {
         id,
@@ -13213,6 +13218,7 @@ var HANGAR_CLASSES = ["rifleman", "rifleman", "heavy"];
 var ROSTER_CLASSES = ["rifleman", "marksman", "heavy"];
 var OPENING_LANCE_ID = 12;
 var OPENING_LANCE_MINUTE = 17;
+var EDEN_START_HULL = 24;
 var ESCAPE_CATCH_HULL = 2;
 var OPENING_ROOM_FLOOR = 70;
 var OPENING_MAX_INJURED = 3;
@@ -17641,7 +17647,7 @@ var ENEMY = { escape: "pale_cutter", eden: "aegis_vigil" };
 var openingSeed = (s, battle) => seedFromString(`${s.seed}:opening:${battle}`);
 function openingBattleSetup(s, battle) {
   const setup = shipBattleSetup(s, ENEMY[battle]);
-  return battle === "eden" ? { ...setup, collapse: EDEN_COLLAPSE } : { ...setup, catchAtHull: ESCAPE_CATCH_HULL };
+  return battle === "eden" ? { ...setup, hull: EDEN_START_HULL, collapse: EDEN_COLLAPSE } : { ...setup, catchAtHull: ESCAPE_CATCH_HULL };
 }
 function shipAftermath(s, state) {
   const out = shipBattleOutcome(state);
@@ -26060,6 +26066,7 @@ export {
   farmsFirst,
   fatigueMinutes,
   fieldOdds,
+  fighting,
   finishedTier2,
   fireHands,
   fixedUpgrade,

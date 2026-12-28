@@ -253,6 +253,8 @@ _The jump: a hard white line, then nothing, with no sound at all for two seconds
 >
 > “Nothing has followed us,” Wren said when the last was in.
 >
+> The crew spent the rest of the jump patching what they could reach.
+>
 > \---
 >
 > “I kept the channel to Slip Control open as long as I could, Commander. She was still talking when we jumped. She wanted to know whether we had got clear.”
@@ -266,6 +268,8 @@ _Button: **Carry on**_
 ---
 
 ## Step 3. Over Eden (ship battle two)
+
+_The Ember opens this fight at 24 of 34 hull: what the crew could not patch in the jump._
 
 **PAGES. Harrow.** _Kicker: Harrow IV, high approach. Picture: Eden, blue and green and enormous, with a gray scar down one side. Eyes: Takeda._
 
@@ -394,7 +398,7 @@ _Back in the cutaway. Through the hull breach on the top deck you can see the Vi
 >
 > \---
 >
-> “It is aiming at Hydroponics, the Reactor and Quarters, all three together,” she said. That was the ship's food, her power, and the only place where people could sleep. “We have about a minute. The damage parties can seal one of those rooms before it fires. They can't reach two.”
+> “It is on Hydroponics, the Reactor and Quarters, all three together,” she said. That was the ship's food, her power, and the only place where people could sleep. “It is only finding the range. It will be at full power in about a minute. The damage parties can seal one of those rooms before then. They can't reach two.”
 >
 > Nobody on the Bridge spoke. Okafor-Reyes had her hand on the intercom, and she was looking at you.
 

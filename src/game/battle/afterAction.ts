@@ -27,6 +27,8 @@ export interface AfterActionModel {
   /** Whether the report is filed, when it applies, or that the battle ran too long to apply. */
   note: string;
   button: string;
+  /** The button's string where it is not the battle's usual way back. */
+  buttonKey?: string;
 }
 
 /** `waitMinutes`: how long until the colony applies the result (the floor after the opening), 0 when it already can. */
@@ -125,5 +127,6 @@ export function hangarAfterModel(r: HangarReport): AfterActionModel {
     ],
     note: '',
     button: t('ui.opening.ui.back'),
+    buttonKey: 'ui.opening.ui.back',
   };
 }

@@ -137,5 +137,6 @@ export function hangarBark(events: readonly BattleEvent[], after: BattleState): 
 export function hangarEnd(state: BattleState): 'won' | 'wounded' | 'down' {
   const mine = state.units.filter((u) => u.team === 'player');
   if (state.outcome !== 'victory') return 'down';
-  return mine.some((u) => u.status !== 'active' || u.hp < u.maxHp) ? 'wounded' : 'won';
+  // hurt is what the colony counts as hurt: whoever went down (the debrief's rows say the same)
+  return mine.some((u) => u.status !== 'active') ? 'wounded' : 'won';
 }

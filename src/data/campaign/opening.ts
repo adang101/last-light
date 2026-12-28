@@ -17,6 +17,12 @@ export const OPENING_LANCE_ID = 12;
 /** ... and the minute of the opening's sub-clock they strike at. */
 export const OPENING_LANCE_MINUTE = 17;
 
+/**
+ * The hull the Ember brings over Eden. The escape leaves about 12 of 34 and a jump lasts an hour and a half
+ * (docs/story-facts.md): the crew patch what they can reach, and no more.
+ */
+export const EDEN_START_HULL = 24;
+
 /** At Steadfast, with the hull this low the drive catches early (the cutter's own floor). */
 export const ESCAPE_CATCH_HULL = 2;
 

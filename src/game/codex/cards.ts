@@ -64,7 +64,7 @@ export function seenCards(state: ColonyState): CardModel[] {
     const saved = c.choices.saved;
     const outro =
       n === 1
-        ? t('campaign.prologue.done', { room: saved === undefined ? '' : t(`room.${saved}.name`) })
+        ? t('campaign.prologue.done', { room: saved ?? '' })
         : t(`campaign.chapter.${n - 1}.outro`);
     out.push(
       card(

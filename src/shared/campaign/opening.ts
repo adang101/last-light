@@ -7,6 +7,7 @@
  */
 import {
   EDEN_COLLAPSE,
+  EDEN_START_HULL,
   ESCAPE_CATCH_HULL,
   ROSTER_CLASSES,
   OPENING_LANCE_ID,
@@ -129,7 +130,7 @@ export const openingSeed = (s: Pick<ColonyState, 'seed'>, battle: ShipStep): num
 export function openingBattleSetup(s: ColonyState, battle: ShipStep): ShipBattleSetup {
   const setup = shipBattleSetup(s, ENEMY[battle]);
   return battle === 'eden'
-    ? { ...setup, collapse: EDEN_COLLAPSE }
+    ? { ...setup, hull: EDEN_START_HULL, collapse: EDEN_COLLAPSE }
     : { ...setup, catchAtHull: ESCAPE_CATCH_HULL };
 }
 

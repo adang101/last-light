@@ -395,7 +395,7 @@ function outroOf(n: number, state: ColonyState): string | null {
   if (n === 0) {
     const saved = state.campaign.choices.saved;
     return t('campaign.prologue.done', {
-      room: saved === undefined ? '' : t(`room.${saved}.name`),
+      room: saved ?? '',
     });
   }
   return n >= 1 && n <= 4 ? t(`campaign.chapter.${n}.outro`) : null;
