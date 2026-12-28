@@ -5,6 +5,12 @@
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { mute } from '../access/model';
+import { bayFx } from '../ground/roomFx';
+import { UNLIT } from '../ground/GroundRoomFx';
+import { hangarPicture, hangarPictureKey } from '../ground/hangarPictures';
+import { NUMBER, hangarNumber } from '../pixel/ship/tallHangar';
+import type { HangarBay } from '../../shared/hangar/rules';
+import { isOut } from './bays';
 import { roomName } from '../colony/colonyText';
 import { getRoomDef } from '../../data/colony/rooms';
 import { colonyKeys, rockVariant, roomArtTiers, ROOM_PAD_TOP } from '../colony/art';
@@ -48,7 +54,7 @@ import {
   type EmberState,
 } from './geometry';
 import { BEAT_MS, HURRY_MS, bearing } from './underFire';
-import { BOARDER_FRAMES, BREACH_FRAMES, FIRE_FRAMES, KEY } from './art';
+import { BOARDER_FRAMES, BREACH_FRAMES, FIRE_FRAMES, KEY, prepareKey } from './art';
 import { ensureBattleTexture } from './battleArt';
 
 export type EmberRoomView = ShipBattleView['ember']['rooms'][number];
@@ -60,6 +66,8 @@ interface RoomSprites {
   img: Phaser.GameObjects.Image;
   key: string;
   offKey: string;
+  /** What stands in a Hangar, and what holds it; `craft` is its id. */
+  stands: { img: Phaser.GameObjects.Image; craft?: string }[];
   wrecks: Phaser.GameObjects.Image[];
   fires: Phaser.GameObjects.Image[];
   breach: Phaser.GameObjects.Image;
@@ -119,6 +127,8 @@ const DEPTH = {
   hull: 0,
   cell: 1,
   room: 2,
+  /** In a Hangar, behind the gun and the people. */
+  stands: 2.2,
   /** The gun, and what covers her forward half. */
   front: 2.5,
   fire: 2.6,
@@ -163,6 +173,9 @@ export class EmberView {
     private readonly party: ReadonlySet<string>,
     /** What of her is open, and how she looks. */
     private readonly her: EmberState,
+    /** What her Hangars hold, and the Kindlings that fly when the wing is launched. */
+    private readonly bays: readonly HangarBay[] = [],
+    private readonly flying: readonly number[] = [],
   ) {
     this.layer = scene.add.container(0, 0);
     const fixed = (key: string, x: number, y: number, depth: number) =>
@@ -290,6 +303,26 @@ export class EmberView {
     );
   }
 
+  /** What stands in a Hangar, as the colony draws it (../ground/GroundRoomFx.ts); nothing for any other room. */
+  private stands(r: EmberRoomView, x: number, y: number): RoomSprites['stands'] {
+    const { scene } = this;
+    const bay = this.bays.find((b) => b.roomId === r.id);
+    if (!bay) return [];
+    // the later over the earlier: they share a depth, and the sort keeps their order
+    return bayFx(bay, r.tier).map((fx) => {
+      if (fx.kind === 'number') {
+        const key = colonyKeys.hangarNo(fx.n);
+        prepareKey(scene, key, () => hangarNumber(String(fx.n)));
+        return { img: this.add(scene.add.image(x + NUMBER.x, y + NUMBER.y, key).setOrigin(0, 0), DEPTH.stands) }; // prettier-ignore
+      }
+      const pic = hangarPicture(fx);
+      pic.register(scene);
+      const [dx, dy] = fx.kind === 'craft' ? [fx.x - pic.ax, fx.y - pic.ay] : [0, 0];
+      const img = scene.add.image(x + dx, y + dy, hangarPictureKey(fx)).setOrigin(0, 0);
+      return { img: this.add(img, DEPTH.stands), ...(fx.kind === 'craft' ? { craft: fx.id } : {}) };
+    });
+  }
+
   private addRoom(r: EmberRoomView): void {
     const scene = this.scene;
     const type = r.type as RoomTypeId;
@@ -314,6 +347,7 @@ export class EmberView {
       img,
       key,
       offKey: scene.textures.exists(roomOffKey(key)) ? roomOffKey(key) : key,
+      stands: this.stands(r, rect.x, rect.y),
       wrecks: Array.from({ length: decks }, (_, d) =>
         image(KEY.wrecked(r.cells), rect.x, top + d * DECK.pitch, DEPTH.over),
       ),
@@ -513,6 +547,13 @@ export class EmberView {
       const key = dead ? v.offKey : v.key;
       if (v.img.texture.key !== key) v.img.setTexture(key);
       for (const w of v.wrecks) w.setVisible(room.wrecked);
+      for (const { img, craft } of v.stands) {
+        // as the colony has it: a wrecked Hangar shows nothing standing, a dark one shows it dark
+        const out = craft !== undefined && e.wing.launched && isOut(craft, this.flying);
+        img.setVisible(!room.wrecked && !out);
+        if (dead) img.setTint(UNLIT);
+        else img.clearTint();
+      }
       const frame = loopFrame(s.time, 120, FIRE_FRAMES);
       v.fires.forEach((f, i) => {
         f.setVisible(room.fire > 0);

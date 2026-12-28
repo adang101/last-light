@@ -25,8 +25,8 @@ import { loopFrame } from '../motion';
 
 const LAUNCH_MS = 120;
 const FIRE_MS = 100;
-/** What an unpowered room's art is dimmed by. */
-const UNLIT = 0x5c626b;
+/** What the things in a Hangar without Power are dimmed by. */
+export const UNLIT = 0x5c626b;
 
 interface Entry {
   img: Phaser.GameObjects.Image;

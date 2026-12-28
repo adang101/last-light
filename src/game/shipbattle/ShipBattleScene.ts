@@ -88,6 +88,8 @@ import { battleLayout, type BattleLayout } from './layout';
 import { clock, driveAdvice, powerTakers } from './advice';
 import { BattleSession, type BattleHandover } from './session';
 import { Teach } from './teach';
+import { flyers } from './bays';
+import type { HangarBay } from '../../shared/hangar/rules';
 
 export interface ShipBattleData {
   setup: ShipBattleSetup;
@@ -100,6 +102,11 @@ export interface ShipBattleData {
   half?: boolean;
   /** How she stands, when the caller knows better than her rooms tell. */
   her?: EmberState;
+  /**
+   * What stands in her Hangars (`hangarBays` of the colony that fights). Absent: before the Fall there are none, and nothing
+   * is drawn in one. The Kindlings that fly are those ready here, as many as the setup's `wing`.
+   */
+  bays?: readonly HangarBay[];
   onDone(handover: BattleHandover): void;
   /**
    * Called once the screen stands, for a story to teach over it: `scene.teach` holds hints, lines, barks and cards, and
@@ -217,6 +224,10 @@ export class ShipBattleScene extends Phaser.Scene {
     this.glide = this.back = null;
   }
 
+  /** The Kindlings (1 or 2) out of her Hangars that fly. */
+  private get flying(): number[] {
+    return flyers(this.opts.bays ?? [], this.session.setup.wing);
+  }
   private get half(): boolean {
     return this.opts.half ?? false;
   }
@@ -335,6 +346,8 @@ export class ShipBattleScene extends Phaser.Scene {
       this.faces(),
       this.party,
       this.her,
+      this.opts.bays,
+      this.flying,
     );
     this.carry = new CarryView(this, this.ember.layer);
     this.carried = this.add.image(0, 0, '__DEFAULT').setVisible(false);
@@ -863,10 +876,17 @@ export class ShipBattleScene extends Phaser.Scene {
     // sixteen before the Fall; of all the Kindlings two came through it
     const craft = Math.min(wing.craft, this.half ? WING : 2);
     const out = wing.launched ? craft : 0;
+    const who = this.flying;
     const size = this.lay.kind === 'desktop' ? 0.75 : 0.4;
-    this.fx.wing(out, since, field, size);
+    this.fx.wing(out, since, field, size, who);
     // the run goes under their rooms, not over them
-    this.far.runs(out, since, { left: e.x, x: this.enemy.centre().x, y: e.y + e.h - 16 }, size);
+    this.far.runs(
+      out,
+      since,
+      { left: e.x, x: this.enemy.centre().x, y: e.y + e.h - 16 },
+      size,
+      who,
+    );
     if (!this.half) return;
     const flown = (i: number): boolean =>
       wing.launched ? reducedMotion() || since >= launchDelay(i) : this.session.setup.wing > 0 && i >= wing.aboard; // prettier-ignore

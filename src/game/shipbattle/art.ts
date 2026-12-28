@@ -25,7 +25,8 @@ export const KEY = {
   wrecked: (cells: number) => `battle.wrecked.${cells}`,
 } as const;
 
-function add(scene: Phaser.Scene, key: string, make: () => PixelBuffer): void {
+/** A picture under its key, painted unless it is there already. */
+export function prepareKey(scene: Phaser.Scene, key: string, make: () => PixelBuffer): void {
   if (scene.textures.exists(key)) return;
   scene.textures.addCanvas(key, toCanvas(make(), 1))?.setFilter(NEAREST);
 }
@@ -35,14 +36,14 @@ export const BREACH_FRAMES = 3;
 export const BOARDER_FRAMES = 4;
 
 export function prepareCutaway(scene: Phaser.Scene, widths: readonly number[]): void {
-  add(scene, KEY.cell, emptyCell);
-  add(scene, KEY.lift, liftShaft);
-  add(scene, KEY.slab, slab);
-  for (let v = 0; v < ROCK_VARIANTS; v++) add(scene, KEY.sealed(v), () => rockCell(v));
-  for (let f = 0; f < FIRE_FRAMES; f++) add(scene, KEY.fire(f), () => fire(f));
-  for (let f = 0; f < BREACH_FRAMES; f++) add(scene, KEY.breach(f), () => breach(f));
-  for (let f = 0; f < BOARDER_FRAMES; f++) add(scene, KEY.boarders(f), () => boarders(f));
-  for (const n of widths) add(scene, KEY.wrecked(n), () => wrecked(n));
+  prepareKey(scene, KEY.cell, emptyCell);
+  prepareKey(scene, KEY.lift, liftShaft);
+  prepareKey(scene, KEY.slab, slab);
+  for (let v = 0; v < ROCK_VARIANTS; v++) prepareKey(scene, KEY.sealed(v), () => rockCell(v));
+  for (let f = 0; f < FIRE_FRAMES; f++) prepareKey(scene, KEY.fire(f), () => fire(f));
+  for (let f = 0; f < BREACH_FRAMES; f++) prepareKey(scene, KEY.breach(f), () => breach(f));
+  for (let f = 0; f < BOARDER_FRAMES; f++) prepareKey(scene, KEY.boarders(f), () => boarders(f));
+  for (const n of widths) prepareKey(scene, KEY.wrecked(n), () => wrecked(n));
 }
 
 /** A field of stars `w` x `h`, the same every time. */

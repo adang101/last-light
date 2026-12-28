@@ -329,12 +329,24 @@ export class Effects {
   }
 
   /** The Kindlings: out of her doors, on station, and on a run at the enemy now and then. */
-  wing(craft: number, sinceLaunch: number, field: WingField, scale: number): void {
-    this.fly(craft, sinceLaunch, scale, field);
+  wing(
+    craft: number,
+    sinceLaunch: number,
+    field: WingField,
+    scale: number,
+    who: readonly number[] = [],
+  ): void {
+    this.fly(craft, sinceLaunch, scale, field, undefined, who);
   }
   /** The same craft while they are in the enemy's window. */
-  runs(craft: number, sinceLaunch: number, run: WingRun, scale: number): void {
-    this.fly(reducedMotion() ? 0 : craft, sinceLaunch, scale, null, run);
+  runs(
+    craft: number,
+    sinceLaunch: number,
+    run: WingRun,
+    scale: number,
+    who: readonly number[] = [],
+  ): void {
+    this.fly(reducedMotion() ? 0 : craft, sinceLaunch, scale, null, run, who);
   }
   private fly(
     craft: number,
@@ -342,6 +354,8 @@ export class Effects {
     scale: number,
     field: WingField | null,
     run?: WingRun,
+    /** The numbers on them, when it is not the whole wing from K-01 up. */
+    who: readonly number[] = [],
   ): void {
     const still = reducedMotion();
     for (let i = 0; i < WING; i++) {
@@ -363,7 +377,7 @@ export class Effects {
         img.setVisible(false);
         continue;
       }
-      const key = shipbattleKeys.kindling(i, at.pose, at.facing);
+      const key = shipbattleKeys.kindling((who[i] ?? i + 1) - 1, at.pose, at.facing);
       if (img.texture.key !== key && ensureBattleTexture(this.scene, key)) img.setTexture(key);
       img
         .setOrigin(32 / 58, 0.5)

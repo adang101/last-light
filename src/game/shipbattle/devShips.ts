@@ -1,4 +1,4 @@
-/** The three ships a development link can fight with (the ideas of tests/shipbattle/ships.ts). */
+/** The ships a development link can fight with (three are the ideas of tests/shipbattle/ships.ts). */
 import { createColony } from '../../shared/colony/state';
 import { autoAssignColonists } from '../../shared/colony/autoassign';
 import { generateColonists } from '../../shared/colony/colonists';
@@ -7,7 +7,7 @@ import type { ColonyState, RoomTypeId, Tier } from '../../shared/colony/types';
 
 type Plan = readonly [RoomTypeId, layer: number, x: number, cells: number, tier: Tier];
 
-const PLANS: Readonly<Record<'weak' | 'normal' | 'strong', readonly Plan[]>> = {
+const PLANS: Readonly<Record<'weak' | 'normal' | 'strong' | 'hangar', readonly Plan[]>> = {
   weak: [],
   normal: [
     ['barracks', 1, 4, 2, 1],
@@ -25,6 +25,15 @@ const PLANS: Readonly<Record<'weak' | 'normal' | 'strong', readonly Plan[]>> = {
     ['mess_hall', 2, 0, 2, 1],
     ['quarters', 2, 2, 2, 2],
   ],
+  // the normal ship once K-01 flies again: she stands in a Hangar of her own with a Lantern over her
+  hangar: [
+    ['barracks', 1, 4, 2, 1],
+    ['mine_shaft', 1, 6, 1, 1],
+    ['lab', 0, 3, 1, 1],
+    ['medbay', 0, 4, 1, 1],
+    ['mess_hall', 0, 5, 2, 1],
+    ['hangar', 0, 8, 2, 3],
+  ],
 };
 
 export type DevShipId = keyof typeof PLANS;
@@ -41,6 +50,11 @@ export function devColony(id: DevShipId, seed = 1): ColonyState {
     s.layersOpen = 3;
     s.colonists.push(...generateColonists(new Rng(seed + 1), 10, s.nextId));
     s.nextId += 10;
+  }
+  if (id === 'hangar') {
+    s.layersOpen = 3;
+    s.hangar.craft.push({ id: 'c1', kind: 'lantern', post: 'cargo', until: 0 });
+    for (const k of s.hangar.kindlings) if (k.no === 1) k.status = 'ready';
   }
   for (const c of s.colonists) c.roomId = null;
   autoAssignColonists(s);

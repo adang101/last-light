@@ -1,10 +1,12 @@
 /**
- * Opening the battle screen: the dev link (`?backend=local&shipBattle=<enemy>[&ship=weak|normal|strong][&seed=n]`).
+ * Opening the battle screen: the dev link (`?backend=local&shipBattle=<enemy>[&ship=weak|normal|strong|hangar][&seed=n]`).
  * This module is only reached by a dynamic import, so the first download does not grow.
  */
 import type Phaser from 'phaser';
 import { ENEMIES } from '../../data/shipbattle/enemies';
 import { shipBattleSetup, type EnemyId } from '../../shared/shipbattle';
+import { hangarBays } from '../../shared/hangar/rules';
+import { flyers } from './bays';
 import { devColony, isDevShip } from './devShips';
 import { ShipBattleScene, type ShipBattleData } from './ShipBattleScene';
 
@@ -17,8 +19,14 @@ export function openShipBattle(game: Phaser.Game, search: string): boolean {
   const colony = devColony(shipId);
   const seed = Number(q.get('seed')) || 7;
   const saveKey = `lastlight.shipbattle.${enemy}.${shipId}.${seed}`;
+  const bays = hangarBays(colony);
   const data: ShipBattleData = {
-    setup: shipBattleSetup(colony, enemy as EnemyId),
+    setup: shipBattleSetup(
+      colony,
+      enemy as EnemyId,
+      bays.length ? { wing: flyers(bays, 2).length } : {},
+    ),
+    bays,
     seed,
     saveKey,
     // both came before the Fall: her forward half closed, the wing aboard
