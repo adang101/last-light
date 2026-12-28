@@ -22,6 +22,7 @@ const openingHost = (state: unknown) => ({
   roomRect: () => null,
   buildRect: () => null,
   focusRoom: nothing,
+  showRooms: nothing,
   card: () => false,
   cardOpen: () => false,
   startHangar: nothing,

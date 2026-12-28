@@ -241,6 +241,8 @@ export class ActionCluster {
 export class ModeBanner {
   readonly objects: Phaser.GameObjects.GameObject[] = [];
   private readonly box: HoloRect;
+  /** The ship shows through the holo box: the words need something solid behind them. */
+  private readonly back: Phaser.GameObjects.Rectangle;
   private readonly label: Phaser.GameObjects.Text;
   private readonly cancel: Button;
   private shown = false;
@@ -248,6 +250,7 @@ export class ModeBanner {
   rect: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
   constructor(scene: Phaser.Scene, onCancel: () => void) {
+    this.back = scene.add.rectangle(0, 0, 1, 1, 0x0d1426, 0.94).setOrigin(0, 0).setDepth(HUD_DEPTH + 5.9); // prettier-ignore
     this.box = new HoloRect(scene, 'alert', true).setDepth(HUD_DEPTH + 6);
     this.label = scene.add
       .text(0, 0, '', { fontFamily: FONT_MONO, fontSize: fontPx(13), color: COLORS.text })
@@ -259,7 +262,7 @@ export class ModeBanner {
       minWidth: 80,
       onClick: onCancel,
     }).setDepth(HUD_DEPTH + 8);
-    this.objects.push(this.box, this.label, this.cancel);
+    this.objects.push(this.back, this.box, this.label, this.cancel);
     this.hide();
   }
 
@@ -283,6 +286,7 @@ export class ModeBanner {
     const h = Math.max(this.cancel.height + 12, this.label.height + 20);
     const x = vp.x + EDGE;
     const y = vp.y + EDGE;
+    this.back.setSize(w, h).setPosition(x, y);
     this.box.setSize(w, h).setPosition(x, y);
     this.label.setPosition(x + 14, y + (h - this.label.height) / 2);
     this.cancel.setPosition(x + w - cw / 2 - 8, y + h / 2);

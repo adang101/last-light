@@ -249,6 +249,7 @@ import {
   cellRect,
   colonistBounds,
   centerOn,
+  clampView,
   floorY,
   layerTop,
   liftStopY,
@@ -269,6 +270,7 @@ import {
   goTo as camGoTo,
   newCamera,
   zoomToShow,
+  spotView,
   openingZoom,
   rectShows,
   stepCamera,
@@ -4910,6 +4912,29 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.drawFx();
       this.layoutBars();
     }
+    if (mode.kind === 'place' || mode.kind === 'move') this.showASpot();
+  }
+
+  /**
+   * A phone's screen may show only the top edge of where a tall room can go: bring one whole spot into the clear,
+   * under the prompt.
+   */
+  private showASpot(): void {
+    const { spots, width, decks } = this.modeSpots();
+    // a one-deck room's spots are all over the decks already in view
+    if (decks <= 1 || spots.length === 0) return;
+    const boxes = spots.map((s) => {
+      const a = cellRect(s.layer, s.x);
+      const b = cellRect(s.layer + decks - 1, s.x + width - 1);
+      return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y };
+    });
+    const vp = this.clearRect();
+    const banner = this.banner.rect;
+    const top = Math.max(vp.y, banner.y + banner.h);
+    const free = { x: vp.x, y: top, w: vp.w, h: vp.y + vp.h - top };
+    // `this.viewport` is what the camera's numbers are measured from
+    const to = spotView(boxes, this.view, this.viewport, free, zoomLevels());
+    if (to) flyTo(this.cam, clampView(to, this.viewport), this.viewport, reducedMotion());
   }
 
   /** Leave place, move or assign mode (Cancel, Esc, or a tap on nothing); move and assign reselect their subject. */

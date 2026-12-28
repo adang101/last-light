@@ -451,3 +451,41 @@ export function zoomToShow(
   const step = [...steps].reverse().find((z) => z < now && shows(z));
   return step ?? Math.min(screen.w / box.w, screen.h / box.h);
 }
+
+/** Kept clear round a spot that is brought into view. */
+const SPOT_EDGE = 6;
+
+/**
+ * Where to look so that somebody can press one of these boxes of the world: null when one already stands whole inside
+ * `free` (screen px), else the view that puts the one nearest to the middle there, further out if it has to be.
+ */
+export function spotView(
+  boxes: readonly { x: number; y: number; w: number; h: number }[],
+  view: View,
+  vp: { x: number; y: number; w: number; h: number },
+  free: { x: number; y: number; w: number; h: number },
+  steps: readonly number[],
+): View | null {
+  const z = view.zoom;
+  const clear = boxes.some((b) => {
+    const x = vp.x + (b.x - view.scrollX) * z;
+    const y = vp.y + (b.y - view.scrollY) * z;
+    return (
+      x >= free.x && y >= free.y && x + b.w * z <= free.x + free.w && y + b.h * z <= free.y + free.h
+    );
+  });
+  if (clear) return null;
+  const mx = view.scrollX + (free.x + free.w / 2 - vp.x) / z;
+  const my = view.scrollY + (free.y + free.h / 2 - vp.y) / z;
+  const far = (b: { x: number; y: number; w: number; h: number }) =>
+    Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
+  const near = [...boxes].sort((a, b) => far(a) - far(b))[0];
+  if (!near) return null;
+  const room = { w: free.w - 2 * SPOT_EDGE, h: free.h - 2 * SPOT_EDGE };
+  const zoom = zoomToShow(near, room, z, steps);
+  return {
+    zoom,
+    scrollX: near.x + near.w / 2 - (free.x + free.w / 2 - vp.x) / zoom,
+    scrollY: near.y + near.h / 2 - (free.y + free.h / 2 - vp.y) / zoom,
+  };
+}
