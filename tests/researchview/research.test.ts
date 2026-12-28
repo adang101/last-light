@@ -123,9 +123,9 @@ describe('the node sheet', () => {
       id: 'queue',
       enabled: false,
       reasonKey: 'research.lock.act',
-      reasonVars: { n: 2 },
+      reasonVars: { n: 'II' },
     });
-    expect(t('research.lock.act', { n: 2 })).toContain('Act 2');
+    expect(t('research.lock.act', sheet.actions[0]!.reasonVars)).toContain('Act II');
     // the Precursor Vault gate names what is missing
     const vault = nodeSheet(researchColony(2), 'beam_lance', false)!;
     expect(vault.actions[0]!.reasonKey).toBe('research.lock.unlock.precursor_vault');

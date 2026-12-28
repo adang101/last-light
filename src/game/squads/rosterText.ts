@@ -70,7 +70,7 @@ export function rowText(row: SoldierRow): RowText {
       status = t('ui.squads.status_training');
     }
   }
-  if (row.picks > 0) status += ` ${t('ui.squads.status_pick')}`;
+  if (row.picks > 0) status += `${status.endsWith('.') ? '' : '.'} ${t('ui.squads.status_pick')}`;
   const tag = t('ui.squads.class_rank', {
     class: t(`class.${row.classId}.name`),
     rank: t(`rank.${row.rank}.name`),

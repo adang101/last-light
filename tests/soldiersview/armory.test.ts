@@ -252,7 +252,7 @@ describe('roster rows say tired, resting and training', () => {
       t('ui.squads.status_resting', { time: '2 h' }),
     );
     expect(rowText(rowOf(s, ids[2]!)).status).toBe(t('ui.squads.status_training'));
-    expect(rowText(rowOf(s, ids[3]!)).status).toContain(t('ui.squads.status_pick'));
+    expect(rowText(rowOf(s, ids[3]!)).status).toBe('Ready. New ability to pick.');
     expect(rowOf(s, ids[3]!).picks).toBeGreaterThan(0);
   });
 });

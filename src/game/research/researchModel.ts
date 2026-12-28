@@ -121,7 +121,7 @@ export function lockText(node: Pick<NodeView, 'lock'>): string {
   const lock = node.lock;
   if (!lock) return '';
   return t(lock.key, {
-    n: lock.n ?? 0,
+    n: lockNumber(lock),
     other: lock.other ? t(lock.other) : '',
   });
 }
@@ -250,11 +250,18 @@ export function nodeSheet(state: ColonyState, id: string, armed: boolean): NodeS
   return { rows, actions, command };
 }
 
+const ACTS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
+/** An act as the story numbers it: "Act II". */
+export const actNumeral = (act: number): string => ACTS[act] ?? String(act);
+/** The number in a lock's words: an act's is a numeral. */
+const lockNumber = (lock: { key: string; n?: number }): string | number =>
+  lock.key === 'research.lock.act' ? actNumeral(lock.n ?? 0) : (lock.n ?? 0);
+
 function lockReason(node: NodeView): Pick<NodeSheetAction, 'reasonKey' | 'reasonVars'> {
   if (node.lock) {
     return {
       reasonKey: node.lock.key,
-      reasonVars: { n: node.lock.n ?? 0, other: node.lock.other ? t(node.lock.other) : '' },
+      reasonVars: { n: lockNumber(node.lock), other: node.lock.other ? t(node.lock.other) : '' },
     };
   }
   return node.refusal ? { reasonKey: node.refusal } : {};

@@ -2568,7 +2568,7 @@
   "ui.squads.status_resting": "Resting after respec ({time})",
   "ui.squads.status_tired": "Tired ({time})",
   "ui.squads.status_training": "Training at the Range",
-  "ui.squads.status_pick": "New ability to pick!",
+  "ui.squads.status_pick": "New ability to pick.",
   "ui.squads.slots": "Squads in the field {out}/{max} (Bridge tier {tier})",
   "ui.squads.slots_captain": "Squads in the field {out}/{max} (Bridge tier {tier}, Captain +1)",
   "ui.squads.preset": "Squad {n}: {ready}/{total} ready",

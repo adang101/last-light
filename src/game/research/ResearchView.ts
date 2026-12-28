@@ -48,6 +48,7 @@ import {
   researchKeys,
 } from './art';
 import {
+  actNumeral,
   briefingCards,
   columnWidth,
   needsConfirm,
@@ -874,7 +875,7 @@ export class ResearchView {
       this.text(
         need === null
           ? t('ui.research.tier_head', { tier: th.tier })
-          : t('ui.research.tier_head_act', { tier: th.tier, n: need }),
+          : t('ui.research.tier_head_act', { tier: th.tier, n: actNumeral(need) }),
         b.x,
         b.y + 3,
         { font: FONT_DISPLAY, size: 16, bold: true, color: COLORS.textDim },
