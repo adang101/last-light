@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gesture, lastPointerTouch } from '../ui/pointer';
 import { t } from '../../i18n';
 import type { Backend } from '../../services/backend';
 import {
@@ -1217,7 +1218,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.busy || this.state.phase !== 'player') return;
     const sel = this.selected();
     if (!sel) {
-      this.hud.toast(t('battle.hint.select'));
+      this.hud.toast(gesture('battle.hint.select'));
       return;
     }
     const slot = abilityBarModel(this.state, sel.id, this.activeAbility)[i];
@@ -1250,7 +1251,7 @@ export class BattleScene extends Phaser.Scene {
     const opts = this.selectedOptions();
     const opt = opts?.find((o) => o.type === type);
     if (!opts || !opt) {
-      this.hud.toast(t('battle.hint.select'));
+      this.hud.toast(gesture('battle.hint.select'));
       return;
     }
     // Pressing the hotkey of the pending action again confirms it.
@@ -1838,20 +1839,20 @@ export class BattleScene extends Phaser.Scene {
 
   private hint(): string | null {
     if (this.busy || this.state.phase !== 'player') return null;
-    if (!this.selected()) return t('battle.hint.select');
+    if (!this.selected()) return gesture('battle.hint.select');
     switch (this.mode) {
       case 'move':
       case 'dash':
-        return t('battle.hint.move');
+        return gesture('battle.hint.move');
       case 'shoot':
-        return t('battle.hint.shoot');
+        return gesture('battle.hint.shoot');
       case 'useItem':
-        return t('battle.hint.heal');
+        return gesture('battle.hint.heal');
       case 'revive':
-        return t('battle.hint.revive');
+        return gesture('battle.hint.revive');
       case 'ability': {
         const aim = this.activeAbility ? aimOf(getAbility(this.activeAbility) ?? {}) : 'none';
-        return t(aim === 'tile' ? 'battle.hint.ability_tile' : 'battle.hint.ability_unit');
+        return gesture(aim === 'tile' ? 'battle.hint.ability_tile' : 'battle.hint.ability_unit');
       }
       default:
         return null;
@@ -2058,7 +2059,7 @@ export class BattleScene extends Phaser.Scene {
       }
       // the Marine's words stand where the hint does, for as long as they take to read
       if (this.said) return this.said;
-      const touch = !this.sys.game.device.os.desktop;
+      const touch = lastPointerTouch();
       return t(forHand(`ui.opening.hangar.hint.${lesson}`, touch));
     }
     const short = viewSize(this).w < 600;
