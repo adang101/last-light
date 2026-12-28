@@ -3018,10 +3018,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     let bw = w - 16;
     const shown = true;
     const narrow = this.panelMode() === 'sheet';
-    // a prompt to place, move or send somebody, on a phone: it shares the top of the screen with the warnings
-    const prompting = narrow && this.tab === 'colony' && this.mode.kind !== 'browse';
-    // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button. So do they while a
-    // prompt is up, to leave the ship in reach under it.
+    // a prompt to place, move or send somebody shares the top of the screen with the warnings
+    const prompting = this.tab === 'colony' && this.mode.kind !== 'browse';
+    // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button. On a phone so do
+    // they while a prompt is up, to leave the ship in reach under it.
     const chip = narrow && (this.anySheetOpen() || this.shortTab() || prompting);
     if (this.tab === 'map') {
       const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w };
@@ -3035,7 +3035,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // on a wide screen an open side sheet takes the right edge: the banners stop short of it
     const side = narrow ? null : this.sheetSpace().sheet;
     if (side && side.x > x) bw = Math.min(bw, side.x - x - 8);
-    const h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
+    let h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
+    // on a wide screen the cards stay whole over a prompt, unless the two would take half the view
+    if (prompting && !chip && h + this.banner.rect.h > this.viewport.h / 2)
+      h = this.strikeUi.place(x, y, bw, shown, { narrow, chip: true });
     this.missionUi.extraTop = h > 0 ? h + 6 : 0;
     this.missionUi.place(
       x,

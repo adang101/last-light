@@ -32,10 +32,18 @@ const still = {
 };
 
 /** The scene's own placing of what stands at the top, over just what it reads. */
-function place(w: number, h: number, sheetWide: boolean, mode: 'browse' | 'place' | 'move') {
+function place(
+  w: number,
+  h: number,
+  sheetWide: boolean,
+  mode: 'browse' | 'place' | 'move',
+  warnings = 1,
+) {
   const scene = fakeScene(w, h);
   const strikeUi = new StrikeUi(scene as unknown as Phaser.Scene, {} as never);
-  strikeUi.setLines([line] as never);
+  strikeUi.setLines(
+    Array.from({ length: warnings }, (_, i) => ({ ...line, attackId: `a${i}` })) as never,
+  );
   const banner = new ModeBanner(scene as unknown as Phaser.Scene, () => {});
   const viewport = { x: 0, y: 190, w, h: h - 250 };
   if (mode !== 'browse') banner.show('ui.colony.mode.place', { room: 'Hangar' }, viewport);
@@ -88,9 +96,27 @@ describe('a strike warning while a room is being placed or moved', () => {
     writeSetting('textSize', 1);
   });
 
-  it('leaves the desktop as it was', () => {
-    const placing = place(1280, 800, true, 'place');
-    expect(placing.strike.h).toBe(place(1280, 800, true, 'browse').strike.h);
-    expect(placing.prompt.y).toBeLessThan(placing.strike.y + placing.strike.h);
+  it('stands over the prompt on a desktop too, whole where there is room', () => {
+    for (const size of [1, 1.5] as const) {
+      writeSetting('textSize', size);
+      for (const [w, h] of [
+        [1024, 768],
+        [1280, 800],
+        [1440, 900],
+      ] as const)
+        for (const warnings of [1, 2]) {
+          const { strike, prompt, viewport } = place(w, h, true, 'place', warnings);
+          const where = `${w} ${size} ${warnings}`;
+          expect(strike.h, where).toBeGreaterThan(0);
+          expect(prompt.y, where).toBeGreaterThanOrEqual(strike.y + strike.h);
+          // the ship keeps the lower half of the view
+          expect(prompt.y + prompt.h, where).toBeLessThan(viewport.y + viewport.h * 0.6);
+        }
+    }
+    writeSetting('textSize', 1);
+    // one card at normal size is kept with its answers
+    expect(place(1440, 900, true, 'place').strike.h).toBe(
+      place(1440, 900, true, 'browse').strike.h,
+    );
   });
 });
