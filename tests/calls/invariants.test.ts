@@ -148,7 +148,7 @@ describe('calls nobody saw, and calls nobody could take', () => {
 
 describe('old saves (version 13)', () => {
   it('a story colony of any chapter or act starts with no calls, and draws them from then on', () => {
-    expect(COLONY_VERSION).toBe(16);
+    expect(COLONY_VERSION).toBe(17);
     for (const stage of ['act1', 'act2', 'done'] as const) {
       const raw = JSON.parse(rawFixture(stage)) as ColonyState;
       expect(raw.version).toBe(12);

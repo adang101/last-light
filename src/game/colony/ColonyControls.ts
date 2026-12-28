@@ -276,6 +276,14 @@ export class ModeBanner {
     return this.shown;
   }
 
+  /** Stand the banner with its top at `y` (under whatever warnings are up). */
+  moveTo(y: number): void {
+    if (!this.shown) return;
+    const by = y - this.rect.y;
+    for (const o of this.objects) (o as unknown as { y: number }).y += by;
+    this.rect = { ...this.rect, y };
+  }
+
   /** Show the banner with a message key (and its variables) placed at the top of the viewport. */
   show(key: string, vars: Record<string, string | number> | undefined, vp: Rect): void {
     this.shown = true;

@@ -2654,6 +2654,8 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       dropDefend: (id) => this.openDropDefense(id),
       expand: () => {
         this.closeOtherSheets();
+        // the answers need the room the prompt is using
+        if (this.mode.kind !== 'browse') this.setMode({ kind: 'browse' });
         // large text keeps only the chip over these two tabs: the card and its answers are on the Colony tab
         if (this.shortTab()) this.setTab('colony');
       },
@@ -3016,8 +3018,11 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     let bw = w - 16;
     const shown = true;
     const narrow = this.panelMode() === 'sheet';
-    // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button.
-    const chip = narrow && (this.anySheetOpen() || this.shortTab());
+    // a prompt to place, move or send somebody shares the top of the screen with the warnings
+    const prompting = this.tab === 'colony' && this.mode.kind !== 'browse';
+    // While a sheet is open the cards shrink to a chip, so the sheet never covers a live button. On a phone so do
+    // they while a prompt is up, to leave the ship in reach under it.
+    const chip = narrow && (this.anySheetOpen() || this.shortTab() || prompting);
     if (this.tab === 'map') {
       const vp = this.eden?.viewport ?? { x: 0, y: this.topBar.height, w };
       x = vp.x + 8;
@@ -3030,7 +3035,10 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     // on a wide screen an open side sheet takes the right edge: the banners stop short of it
     const side = narrow ? null : this.sheetSpace().sheet;
     if (side && side.x > x) bw = Math.min(bw, side.x - x - 8);
-    const h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
+    let h = this.strikeUi.place(x, y, bw, shown, { narrow, chip });
+    // on a wide screen the cards stay whole over a prompt, unless the two would take half the view
+    if (prompting && !chip && h + this.banner.rect.h > this.viewport.h / 2)
+      h = this.strikeUi.place(x, y, bw, shown, { narrow, chip: true });
     this.missionUi.extraTop = h > 0 ? h + 6 : 0;
     this.missionUi.place(
       x,
@@ -3040,7 +3048,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
     );
     // the convoy's strip goes under the banners; it gives way to any open sheet
     const banner = this.missionUi.bannerRect.h;
-    const under = y + this.missionUi.extraTop + (banner > 0 ? banner + 6 : 0);
+    let under = y + this.missionUi.extraTop + (banner > 0 ? banner + 6 : 0);
+    // the prompt stacks under the warnings, and the rest under the prompt
+    if (prompting && this.banner.visible) {
+      this.banner.moveTo(under);
+      under += this.banner.rect.h + 6;
+    }
     const quiet =
       (this.tab === 'colony' || this.tab === 'map') &&
       !(narrow && this.anySheetOpen()) &&
