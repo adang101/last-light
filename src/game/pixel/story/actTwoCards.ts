@@ -61,6 +61,7 @@ import {
 import { facingOf, ploughFacing } from '../plough';
 import { makeCam, renderPrims, type Prim } from '../rig';
 import { SKIFF_ANCHOR, skiff } from '../ship/defense';
+import { country } from '../ship/sky';
 
 export const CARD_PX = { w: 180, h: 240 } as const;
 export const ENDING_PX = { w: 195, h: 422 } as const;
@@ -503,12 +504,14 @@ function opening(): PixelBuffer {
 }
 const FABRIC_NIGHT: Ramp = [tn(ACCENT, 0)];
 
+/** Their heads are under the near settlement's foot and their boots clear of the water: both read at any size. */
 function chapter5(): PixelBuffer {
   const b = card();
-  sky(b, DUSK, DUSK_STOPS, 74);
-  stars(b, 40, 34, 4);
+  const hz = 62;
+  sky(b, DUSK, DUSK_STOPS, hz - 2);
+  stars(b, 40, 28, 4);
   ridge(b, {
-    y: 76,
+    y: hz,
     amp: 24,
     cell: 40,
     s: 12,
@@ -517,7 +520,7 @@ function chapter5(): PixelBuffer {
     fleck: tn(ROCK, 2),
   });
   ridge(b, {
-    y: 80,
+    y: hz + 4,
     amp: 7,
     cell: 18,
     s: 14,
@@ -525,20 +528,20 @@ function chapter5(): PixelBuffer {
     body: tn(GRASS, 1),
     fleck: tn(GRASS, 2),
   });
-  ground(b, 80, GRASS, 2, 15);
+  ground(b, hz + 4, GRASS, 2, 15);
   // tilled strips on both banks
-  for (let y = 88; y < 168; y++)
+  for (let y = hz + 10; y < 168; y++)
     for (let x = 0; x < b.w; x++) {
-      const z = (y - 78) / 90;
-      const u = (x - 90) / (0.35 + z) + 400;
+      const z = (y - hz) / 106;
+      const u = (x - 96) / (0.35 + z) + 400;
       if (Math.abs(u - 400) > 62 && Math.floor(u / 34) % 2 && Math.floor(u) % 5 < 2)
         b.set(x, y, tn(SOIL, 2));
     }
   // the Silverrun, winding down from the hills and widening toward the viewer
-  for (let y = 80; y < 170; y++) {
-    const z = (y - 80) / 88;
-    const cx = 92 + Math.sin(z * 5.2 + 0.4) * (8 + 26 * z);
-    const w = 2 + z * z * 34 + z * 6;
+  for (let y = hz + 4; y < 170; y++) {
+    const z = (y - hz - 4) / 104;
+    const cx = 100 + Math.sin(z * 5.4 + 3.1) * (6 + 20 * z);
+    const w = 2 + z * z * 20 + z * 7;
     for (let x = Math.round(cx - w - 2); x <= cx + w + 2; x++) {
       const d = Math.abs(x - cx) / w;
       if (d > 1) b.set(x, y, tn(SOIL, 4));
@@ -558,33 +561,34 @@ function chapter5(): PixelBuffer {
       }
     }
   }
-  base(b, 38, 100, 0.8, 7);
-  base(b, 150, 92, 0.6, 11);
+  base(b, 39, 95, 1, 7);
+  base(b, 146, 84, 0.8, 11);
   // the dampener: a pearl stave with quiet rings
+  const [dx, dy] = [153, 137];
   for (let i = 0; i < 3; i++)
     for (let a = 0; a < 90; a++) {
       const t = (a / 90) * Math.PI * 2;
       if (a % (3 + i))
         b.set(
-          146 + Math.cos(t) * (12 + i * 7),
-          126 + Math.sin(t) * (4 + i * 2.4),
+          dx + Math.cos(t) * (10 + i * 6),
+          dy + Math.sin(t) * (3.6 + i * 2.2),
           tn(TEAL, 2 - i * 0.6),
         );
     }
   const st = new Sheet(b.w, b.h);
-  for (let y = 88; y < 127; y++) {
-    const w = 1.4 + (y - 88) * 0.09;
-    for (let x = -w; x <= w; x++) st.set(146 + x, y, tn(PEARL, x < 0 ? 5 : x < w * 0.5 ? 4 : 2));
+  for (let y = dy - 38; y <= dy; y++) {
+    const w = 1.4 + (y - dy + 38) * 0.09;
+    for (let x = -w; x <= w; x++) st.set(dx + x, y, tn(PEARL, x < 0 ? 5 : x < w * 0.5 ? 4 : 2));
   }
-  st.rect(141, 98, 11, 2, tn(VIOLET, 3));
-  st.rect(142, 106, 9, 2, tn(VIOLET, 2));
+  st.rect(dx - 5, dy - 28, 11, 2, tn(VIOLET, 3));
+  st.rect(dx - 4, dy - 20, 9, 2, tn(VIOLET, 2));
   outline(st, OUTLINE);
-  st.rect(145, 90, 3, 4, tn(TEAL, 4));
+  st.rect(dx - 1, dy - 36, 3, 4, tn(TEAL, 4));
   b.blit(st, 0, 0);
   // the squad on the near bank
-  unit(b, 'scout', 26, 150, { facing: 5 });
-  unit(b, 'rifleman', 48, 158, { facing: 4 });
-  unit(b, 'heavy', 14, 164, { facing: 4 });
+  unit(b, 'heavy', 20, 160, { facing: 4 });
+  unit(b, 'scout', 43, 157, { facing: 5 });
+  unit(b, 'rifleman', 64, 161, { facing: 4 });
   return foot(b);
 }
 
@@ -1033,14 +1037,14 @@ function boarding(): PixelBuffer {
   const b = card();
   sky(b, [...NIGHT.slice(0, 2)], [0, 0.6], 168);
   stars(b, 150, 110, 131);
-  // Harrow far below, off the shoulder
-  disc(b, 22, 40, 46, 46, (x, y, k) => {
-    const dark = Math.hypot(x - 2, y - 20) > 44;
-    if (k > 0.94) return dark ? tn(SCREEN, 1) : tn(VISOR, 3);
-    const n =
-      noise(x + noise(y, 9, 137) * 26, 13, 133) * 0.6 +
-      noise(y + noise(x, 7, 139) * 9, 6, 141) * 0.4;
-    return dark ? tn(PLANET, 0) : tn(PLANET, n < 0.45 ? 1 : n < 0.66 ? 2 : 3);
+  // Eden off the shoulder, as she looks from the ship everywhere else: the day on her upper left, the night under it
+  const [ex, ey, er, far] = [18, 26, 70, 2.3];
+  disc(b, ex, ey, er, er, (x, y, k) => {
+    const e = (1 - k) * er;
+    const u = (x - ex + y - ey) / er;
+    if (e < 1.4) return tn(SCREEN, u > 0.95 ? 1 : u > 0.5 ? 2 : 3);
+    if (e < 2.6 && u < 0.95) return tn(PLANET, 4);
+    return country(x * far + 1500, y * far + 60, e * far, 0.72 - u * 0.5, x, y);
   });
   // the hull's top, plate by plate, running away to the right
   const top = (x: number): number => 116 + Math.round((90 - x) * 0.06);
@@ -1086,8 +1090,7 @@ function boarding(): PixelBuffer {
   gun.line(150, 104, 153, 95, tn(GUN, 3));
   outline(gun, OUTLINE);
   b.blit(gun, 0, 0);
-  const far = kindlingFlight(7, 'side');
-  b.blit(far, 20, 82);
+  b.blit(kindlingFlight(1, 'side'), 20, 82);
   return foot(b);
 }
 

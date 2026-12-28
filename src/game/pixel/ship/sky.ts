@@ -31,9 +31,10 @@ const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n 
 
 /**
  * Eden `e` px under its limb: the same seas, country and cloud as in the windows (./space.ts `edenPixel`), but looked down
- * on, so everything is larger, and pressed flat only near the limb. The night takes the clouds too.
+ * on, so everything is larger, and pressed flat only near the limb. The night takes the clouds too. A picture that shows her
+ * smaller asks for places further apart than its px (`px`, `py`: the px itself, for the grain).
  */
-function country(x: number, y: number, e: number, light: number): number {
+export function country(x: number, y: number, e: number, light: number, px = x, py = y): number {
   const v = e < 36 ? 12 * Math.sqrt(e) : 36 + e;
   const bend = vnoise(x, v, 120, 71) * 60;
   const land =
@@ -44,7 +45,7 @@ function country(x: number, y: number, e: number, light: number): number {
     vnoise(x + v * 0.5, v * 2.1 + bend, 84, 75) * 0.6 +
     vnoise(x + v * 0.4, v * 2.4, 27, 76) * 0.28 +
     vnoise(x, v * 1.8, 8, 77) * 0.12;
-  const lv = light * 4 + (B4[(x & 3) + ((y & 3) << 2)] as number) * 0.6;
+  const lv = light * 4 + (B4[(px & 3) + ((py & 3) << 2)] as number) * 0.6;
   const t = Math.max(0, Math.min(3, Math.floor(lv)));
   if (cloud > 0.62) return tn(IVORY, t === 0 ? 0 : t + (cloud > 0.68 ? 2 : 1));
   if (land > 0.53) return tn(PLANET, t + (land > 0.6 || t === 0 ? 0 : 1));
