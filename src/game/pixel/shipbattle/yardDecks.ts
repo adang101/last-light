@@ -36,7 +36,7 @@ export const isBareDeck = (layer: number): boolean => layer >= SHIP_DECKS - 2;
 /** Which picture a sealed cell of hers has in the slip. */
 export function yardVariant(layer: number, col: number): number {
   // never the same load twice running, along a deck or down the ship
-  return ((col * 3 + layer * 2 + (col >> 2) + LOADS) % LOADS) + (isBareDeck(layer) ? LOADS : 0);
+  return ((col + layer * 2 + (col >> 2) + LOADS) % LOADS) + (isBareDeck(layer) ? LOADS : 0);
 }
 
 /** The room box's lines, in a cell. */

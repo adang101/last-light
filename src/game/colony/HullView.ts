@@ -1,7 +1,7 @@
 /**
  * The Ember's hull round the rooms (what she is: ./shipHull.ts, how she is painted: pixel/ember/everyday.ts). She is a few
- * pictures, each painted by itself and put up in pieces: the hull behind the rooms, and before them the gun and what covers
- * her forward half. Two workers paint, one the hull and one the rest, so the ship stays under the hand meanwhile. When
+ * pictures, each painted by itself and put up in pieces: the hull behind the rooms, and before them the gun and the
+ * wing's hangars. Two workers paint, one the hull and one the rest, so the ship stays under the hand meanwhile. When
  * something of her changes only that picture is painted again, and what was there stands until the new one is ready. The pieces
  * outlive the scene: coming back costs nothing.
  *
@@ -195,7 +195,7 @@ interface Side {
 export class HullView {
   /** In the world, under the rooms and under whatever stands on her. */
   readonly layer: Phaser.GameObjects.Container;
-  /** The gun and what covers her forward half: over the rooms and under the crew. */
+  /** The gun and the wing's hangars: over the rooms and under the crew. */
   readonly front: Phaser.GameObjects.Container;
   private readonly sides: readonly Side[];
   private readonly shown = new Map<SheetId, { img: Phaser.GameObjects.Image; at: Part }[]>();

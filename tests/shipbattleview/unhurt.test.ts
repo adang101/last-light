@@ -66,6 +66,14 @@ describe('her unfinished decks', () => {
   });
   it('have no plate at all on the two lowest, and use every picture', () => {
     expect([...Array(SHIP_DECKS).keys()].filter(isBareDeck)).toHaveLength(2);
+    // and never the same load twice side by side, or one over the other
+    for (const { layer, col } of cells)
+      for (const [l, c] of [
+        [layer, col + 1],
+        [layer + 1, col],
+      ] as const)
+        // prettier-ignore
+        expect(yardVariant(l, c) % 4).not.toBe(yardVariant(layer, col) % 4);
     const used = new Set(cells.filter((c) => c.col >= 0).map((c) => yardVariant(c.layer, c.col)));
     expect([...used].sort((a, b) => a - b)).toEqual([...Array(YARD_CELLS).keys()]);
   });

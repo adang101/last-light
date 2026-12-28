@@ -15,12 +15,19 @@ import {
   BLOCK,
   CITADEL,
   WING_HANGARS,
+  colX,
+  deckTop,
   WOUNDS,
   blockRect,
-  deckTop,
 } from '../../src/game/pixel/ember/shipPlan';
 import { chargeCoils } from '../../src/game/pixel/ember/dawnbreaker';
-import { FORWARD_SECTIONS } from '../../src/data/colony/shipGrid';
+import {
+  AFT_COLUMNS,
+  FORWARD_SECTIONS,
+  SHIP_COLUMNS,
+  SHIP_DECKS,
+  isShipCell,
+} from '../../src/data/colony/shipGrid';
 import { nearPart } from '../../src/game/colony/shipHull';
 import { PALETTE, ROCK, TRANSPARENT } from '../../src/game/pixel/palette';
 import {
@@ -296,7 +303,7 @@ describe('the Ember in a battle', () => {
   const near = nearPart(390 / 0.48);
   const parts = (...sheets: SheetId[]): HullPart[] =>
     [...paintJob({ sheets, near, wounds: [] })].filter((p) => p !== null);
-  const yard = parts('hull.half', 'scars.half', 'flank', 'gun.new');
+  const yard = parts('hull.half', 'scars.half', 'hangars', 'gun.new');
   const after = parts('hull.whole', 'scars.whole', 'wreck.upper_mid', 'wreck.lower_mid', 'gun.0');
 
   it('is drawn in pieces none too big for a phone, 25 MB of them at most, in every state', () => {
@@ -306,6 +313,19 @@ describe('the Ember in a battle', () => {
       // the two small pictures of the whole ship, made of these, take up to 1 MB more (a phone held sideways)
       expect(bytes / 1e6).toBeLessThanOrEqual(24);
     }
+  });
+
+  it('has nothing over the cells of her forward half before the Fall but the hangars and the gun', () => {
+    const b = wholeEmber(true);
+    for (let deck = 0; deck < SHIP_DECKS; deck++)
+      for (let x = AFT_COLUMNS; x < SHIP_COLUMNS; x++) {
+        if (!isShipCell(deck, x)) continue;
+        const [cx, cy] = [colX(x) + 88, deckTop(deck) + 68];
+        const inHangar = WING_HANGARS.some(
+          (q) => cx > q.x && cx < q.x + 352 && cy > q.y && cy < q.y + 496,
+        );
+        expect(b.get(L.inner.x + cx, L.inner.y + cy) !== 0, `${deck}.${x}`).toBe(inHangar);
+      }
   });
 
   it('leaves the rooms open however hurt, and is one long body that comes down to the gun', () => {

@@ -164,6 +164,7 @@ import {
   shipBox,
   shipShape,
   wholeView,
+  wingHangarAt,
 } from './shipHull';
 import { createColonyClock } from './clock';
 import type { ColonyClock } from './clock';
@@ -4854,7 +4855,12 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private saySealed(sx: number, sy: number): void {
     const cell = this.cellAtScreen(sx, sy);
     const id = cell ? forwardSectionOf(cell.layer, cell.x) : null;
-    if (!id || sectionOpen(this.state, id)) return;
+    if (!cell || !id || sectionOpen(this.state, id)) return;
+    if (hullLook(this.state).half) {
+      const n = wingHangarAt(cell.layer, cell.x);
+      const line = n ? t('ui.colony.section.yard_hangar', { n }) : t('ui.colony.section.yard');
+      return this.eventLine.show(line, this.time.now);
+    }
     const lock = sectionLock(this.state);
     const why =
       lock === 'section_needs_act_two'

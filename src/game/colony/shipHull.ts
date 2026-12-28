@@ -1,7 +1,7 @@
 /**
  * The Ember round the colony's rooms (bible: "The Ember (redesign, M4j)", "The rooms follow the ship: 24 by 7 round the
  * gun"): where her hull lies in the cutaway's world, what stands on it and where, how she is seen whole, which of her wounds
- * are still open, how far her gun is mended and what covers her forward half. Pure: shape from
+ * are still open, how far her gun is mended and what stands in her forward half. Pure: shape from
  * src/game/pixel/ember/shipPlan.ts, painted by src/game/pixel/ember/everyday.ts, shown by ./HullView.ts.
  *
  * All her decks lie inside her, open or sealed, so she never changes her outline: opening one clears wreckage out of rooms
@@ -13,6 +13,7 @@ import { forwardSectionsOpen } from '../../shared/colony/grid';
 import { wrecksLying } from '../../shared/hangar/rules';
 import { isWrecked } from '../../shared/vault/rooms';
 import type { GunState } from '../pixel/ember/dawnbreaker';
+import { TALL_HANGAR } from '../pixel/ship/tallHangar';
 import type { SheetId } from '../pixel/ember/everyday';
 import {
   BLOCK,
@@ -79,7 +80,7 @@ export interface HullLook {
   /** Half built, as the yard left her. */
   half: boolean;
   gun: GunState;
-  /** What stands before her forward half: her own plate, or the wrecked hangars of the sections still sealed. */
+  /** What stands among the cells of her forward half: the wing's hangars, or the wrecks of those in sections still sealed. */
   covers: readonly SheetId[];
   /** The Kindlings (1, 2) that lie burnt in those hangars; the others' cradles are empty. */
   wrecks: readonly number[];
@@ -92,10 +93,17 @@ export interface HullLook {
 export const YARD_LOOK: HullLook = {
   half: true,
   gun: 'new',
-  covers: ['flank'],
+  covers: ['hangars'],
   wrecks: [],
   open: [],
 };
+/** Which of the wing's hangars (1 to 4) a cell lies in, before the Fall. */
+export function wingHangarAt(deck: number, col: number): number | null {
+  const r = cellRect(deck, col);
+  const [x, y] = [r.x - HULL_X, r.y - HULL_Y];
+  const { w, h } = TALL_HANGAR;
+  return WING_HANGARS.find((q) => x >= q.x && x < q.x + w && y >= q.y && y < q.y + h)?.no ?? null;
+}
 /** The pictures a look is made of, the hull first. */
 export const hullSheets = (l: HullLook): SheetId[] => [
   l.half ? 'hull.half' : 'hull.whole',
@@ -106,8 +114,8 @@ export const hullSheets = (l: HullLook): SheetId[] => [
 
 /**
  * How she looks, from what the save already holds.
- * - In the slip and until the fight over Eden is done she is half built but closed: plate over her forward half, her
- *   hangars open in it, the gun new.
+ * - In the slip and until the fight over Eden is done she is half built: her forward decks unfinished, the wing's
+ *   hangars among them, the gun new.
  * - Then her forward sections lie open to space, with what is left of the hangars in them until each is cleared.
  * - K-01 and K-02 lie in two of them until their repair begins (`wrecksLying`): after that they are drawn where they are.
  * - Every section opened mends the gun a step.

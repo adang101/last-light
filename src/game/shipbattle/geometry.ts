@@ -85,7 +85,7 @@ export interface EmberState {
 }
 /**
  * What is open of her, read off the rooms she fights with: a deck or a section that holds one is, and every one before it.
- * `before` is before the Fall: her forward half closed, the wing in its hangars. After it, `wrecks` are the Kindlings that still
+ * `before` is before the Fall: her forward half unfinished, the wing in its hangars. After it, `wrecks` are the Kindlings that still
  * lie in theirs (`wrecksLying`).
  */
 export function emberState(

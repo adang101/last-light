@@ -132,7 +132,7 @@ const DEPTH = {
   room: 2,
   /** In a Hangar, behind the gun and the people. */
   stands: 2.2,
-  /** The gun, and what covers her forward half. */
+  /** The gun, and the wing's hangars. */
   front: 2.5,
   fire: 2.6,
   over: 3,
@@ -201,8 +201,6 @@ export class EmberView {
     for (const r of view.ember.rooms)
       for (let d = 0; d < decksOf(r.type as RoomTypeId); d++)
         for (let i = 0; i < r.cells; i++) taken.add(`${r.layer + d}.${r.x + i}`);
-    // while her own plate closes the forward half there is nothing to be seen behind it
-    const columns = her.look.covers.includes('flank') ? AFT_COLUMNS : SHIP_COLUMNS;
     const liftX = columnLeft(geo, AFT_COLUMNS) - DECK.bulkhead + DECK.well;
     const reach = Math.max(
       her.layersOpen,
@@ -216,7 +214,7 @@ export class EmberView {
       // it ends with the last deck it serves
       if (!open || layer === reach) shaft.setCrop(0, 0, DECK.lift, DECK.room);
       if (!open) fixed(KEY.slab, liftX, y - (DECK.pitch - DECK.room), DEPTH.cell).setCrop(0, 0, DECK.lift, DECK.pitch); // prettier-ignore
-      for (let x = 0; x < columns; x++) {
+      for (let x = 0; x < SHIP_COLUMNS; x++) {
         // the gun and the bow's cut corners are the hull's
         if (!isShipCell(layer, x) || taken.has(`${layer}.${x}`)) continue;
         const shut = !cellOpen(her, layer, x);
@@ -224,7 +222,7 @@ export class EmberView {
         if (shut && her.unhurt !== undefined) this.yard.push({ img, layer, x });
       }
       // the deck between two rows of rooms; the lift goes through it
-      for (let x = 0; x < columns; x++)
+      for (let x = 0; x < SHIP_COLUMNS; x++)
         if (hasSlab(layer, x)) fixed(KEY.slab, columnLeft(geo, x), y + DECK.room, DEPTH.cell);
     }
     this.add(this.ladders(), DEPTH.cell);
@@ -498,7 +496,7 @@ export class EmberView {
 
   /** A boat stands in her hangar until she is out of it. */
   boat(n: number, aboard: boolean): void {
-    this.hull.setPart('flank', 'boat', n, aboard);
+    this.hull.setPart('hangars', 'boat', n, aboard);
   }
 
   /** The ladders beside the breech's forward end, where the decks that lead round it are open. */

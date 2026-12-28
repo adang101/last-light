@@ -1114,6 +1114,8 @@
   "ui.colony.sync.need_connection": "Can't reach the server. Retrying...",
   "ui.colony.opening_section": "Opening the {section} section\n{percent}%",
   "ui.colony.action.section": "Open the {section} section\n{cells} cells · {amount} {resource} · {hours} h",
+  "ui.colony.section.yard": "The forward decks are not finished yet. Nothing can be built there.",
+  "ui.colony.section.yard_hangar": "Hangar {n}. Four of the wing's sixteen Kindlings stand here.",
   "ui.colony.section.sealed_act": "The {section} section is sealed. It opens from Act II.",
   "ui.colony.section.sealed_decks": "The {section} section is sealed. Restore every aft deck first.",
   "ui.colony.section.sealed_button": "The {section} section is sealed. Open it with the button below.",
