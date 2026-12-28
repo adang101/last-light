@@ -18,6 +18,8 @@ import {
   columnAt,
   columnX,
   floorDeck,
+  footCover,
+  layerTop,
   inRoom,
   roomRect,
 } from '../../src/game/colony/layout';
@@ -84,8 +86,9 @@ describe('walks', () => {
   it('reach the decks beside the breech from one deck further out, by the ladder', () => {
     const spot = (layer: number, x: number): Spot => ({ layer, x: columnX(x) + 60, room: null });
     expect(
-      planCommute(spot(2, 4), spot(2, 15))
-        .flatMap((s) => (s.kind === 'walk' ? [] : [[s.kind, s.from, s.to]])),
+      planCommute(spot(2, 4), spot(2, 15)).flatMap((s) =>
+        s.kind === 'walk' ? [] : [[s.kind, s.from, s.to]],
+      ),
     ).toEqual([
       ['ride', 2, 1],
       ['climb', 1, 2],
@@ -212,5 +215,29 @@ describe('the control that opens the forward half', () => {
     });
     s.sectionsOpen = 4;
     expect(sectionModel(s)).toBeNull();
+  });
+});
+
+describe('the foot of the ship', () => {
+  const vp = { x: 0, y: 50, w: 390, h: 700 };
+  const buttons = { x: 8, y: 550, w: 370, h: 192 };
+  const foot = layerTop(MAX_LAYERS) + 136;
+  /** Where the lowest deck's foot shows with the view pulled as far down as it goes. */
+  const at = (under: number, zoom: number): number => {
+    const bottom = foot + under;
+    const scroll = bottom - vp.h / zoom + footCover(vp, buttons, bottom, zoom) / zoom;
+    return vp.y + (foot - scroll) * zoom;
+  };
+
+  it('can be pulled clear of the buttons, whatever hull lies under it', () => {
+    for (const under of [0, 40, 120]) {
+      for (const zoom of [0.5, 1, 1.5]) expect(at(under, zoom)).toBeLessThanOrEqual(buttons.y);
+    }
+    expect(at(0, 1)).toBe(buttons.y - 8);
+  });
+
+  it('pulls no further where the hull already leaves the room, or with no buttons', () => {
+    expect(footCover(vp, buttons, foot + 500, 1)).toBe(0);
+    expect(footCover(vp, { ...buttons, h: 0 }, foot, 1)).toBe(0);
   });
 });
