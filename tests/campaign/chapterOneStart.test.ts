@@ -27,7 +27,8 @@ function comparable(s: ColonyState): unknown {
 
 /** The same, to the last digit of a room's integrity. */
 const same = (now: ColonyState, seed: string): void =>
-  expect(comparable(now)).toEqual(comparable(before[seed]!));
+  // the fixtures are older than the forward half (v15): no section of it is open at the start
+  expect(comparable(now)).toEqual(comparable({ ...before[seed]!, sectionsOpen: 0 }));
 
 describe('the start of chapter 1', () => {
   it('is what it was, for the scripted player', () => {

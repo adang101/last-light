@@ -241,6 +241,7 @@ import {
   LIFT_X,
   columnX,
   floorDeck,
+  footCover,
   hasSlab,
   inRoom,
   liftCarX,
@@ -2905,6 +2906,20 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       : { right: 0, bottom: Math.max(0, vp.y + vp.h - p.y) };
   }
 
+  /** How far the camera may pull past the ship's foot: what a panel covers, and what the buttons still need. */
+  private scrollCover(): Cover {
+    const c = this.cover();
+    if (this.tab !== 'colony' || this.whole) return c;
+    const under = this.worldAt(this.view.zoom);
+    const bottom = footCover(
+      this.viewport,
+      this.cluster.rect,
+      (under.y ?? 0) + under.h,
+      this.view.zoom,
+    );
+    return { right: c.right, bottom: Math.max(c.bottom, bottom) };
+  }
+
   /** The part of the view no panel lies over: where buttons stand and taps reach the ship. */
   private clearRect(): Viewport {
     const vp = this.viewport;
@@ -4218,7 +4233,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       camera: () => this.cam,
       world: () => this.worldAt(this.view.zoom),
       viewport: () => this.viewport,
-      cover: () => this.cover(),
+      cover: () => this.scrollCover(),
       steps: () => this.steps(),
       moved: () => this.applyView(),
       target: (x, y) => this.targetAt(x, y),
@@ -5182,7 +5197,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   private camSettled(): boolean {
     const c = this.cam;
     if (c.zoom || c.goal || c.vx || c.vy) return false;
-    const v = clampScroll(c.view, this.worldAt(c.view.zoom), this.viewport, this.cover());
+    const v = clampScroll(c.view, this.worldAt(c.view.zoom), this.viewport, this.scrollCover());
     return (
       Math.abs(v.scrollX - c.view.scrollX) < 0.01 && Math.abs(v.scrollY - c.view.scrollY) < 0.01
     );
@@ -5208,7 +5223,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       {
         still,
         held: this.shipInput?.holding ?? false,
-        cover: this.cover(),
+        cover: this.scrollCover(),
       },
     );
     if (changed) this.applyView();

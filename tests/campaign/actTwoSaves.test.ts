@@ -67,7 +67,8 @@ describe('version 11 saves', () => {
     for (const name of ['act1-mid', 'sandbox']) {
       const old = raw(name);
       const s = load(name);
-      expect(s).toEqual({ ...old, version: COLONY_VERSION });
+      // v15 adds only the count of forward sections open: none in these
+      expect(s).toEqual({ ...old, version: COLONY_VERSION, sectionsOpen: 0 });
       expect(applyAction(s, { type: 'beginActTwo' }, s.minute).error).toBe(
         'colony.error.story_act_two_not_ready',
       );

@@ -45,9 +45,14 @@ export class ActionCluster {
 
   constructor(scene: Phaser.Scene, handlers: ClusterHandlers) {
     const mk = (key: string, vars: MessageVars, onClick: () => void, primary = false): Button =>
-      new Button(scene, 0, 0, { labelKey: key, vars, fontSize: 15, onClick, primary }).setDepth(
-        HUD_DEPTH + 3,
-      );
+      new Button(scene, 0, 0, {
+        labelKey: key,
+        vars,
+        fontSize: 15,
+        onClick,
+        primary,
+        solid: true, // they stand over the ship's rooms
+      }).setDepth(HUD_DEPTH + 3);
     this.build = mk('ui.colony.build.button', {}, handlers.onBuild, true);
     this.collectAll = mk('ui.colony.action.collect_all', { count: 0 }, () =>
       handlers.onCollectAll(),
