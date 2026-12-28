@@ -4,6 +4,7 @@
  * the layout of the tab's content and the news line for research, salvage and trust events. `ResearchView` only draws
  * what these say. Words are string keys (or `t()` of them), never literals.
  */
+import { gestureKey } from '../ui/pointer';
 import { t } from '../../i18n';
 import { OFFICERS, OFFICER_TREE } from '../../data/campaign/trust';
 import type { Officer } from '../../data/campaign/trust';
@@ -238,7 +239,7 @@ export function nodeSheet(state: ColonyState, id: string, armed: boolean): NodeS
     command = node.refusal === null ? 'queue' : 'none';
     actions.push({
       id: confirm ? 'confirm' : 'queue',
-      labelKey: confirm ? 'ui.research.action.confirm' : 'ui.research.action.queue',
+      labelKey: confirm ? gestureKey('ui.research.action.confirm') : 'ui.research.action.queue',
       ...(confirm ? { vars: { other } } : {}),
       enabled: node.refusal === null,
       ...(node.refusal !== null ? lockReason(node) : {}),

@@ -3,6 +3,7 @@
  * Vigil's next pass window, the Pressure doors purchase and Covering fire's availability, as rows of words. The sheet
  * is built from tabs so the Kindling log (M4j) can add one.
  */
+import { notePointer } from '../../src/game/ui/pointer';
 import { describe, expect, it } from 'vitest';
 import { PASS_MINUTES, SHIP_UPGRADES } from '../../src/data/vault/balance';
 import { applyAction } from '../../src/shared/colony/actions';
@@ -125,6 +126,7 @@ describe('boardings, arming and the Pressure doors', () => {
   });
 
   it('offers the arming list once there is an Armory', () => {
+    notePointer('touch'); // the words for a finger
     const s = defended();
     expect(row(s, 'arm')!.action).toEqual({ kind: 'arm' });
     expect(row(s, 'arm')!.tag).toMatch(/armed/);
@@ -132,6 +134,7 @@ describe('boardings, arming and the Pressure doors', () => {
   });
 
   it('gates the Pressure doors on Damage Control and Alloys, then buys them', () => {
+    notePointer('touch'); // the words for a finger
     const s = defended();
     const locked = row(s, 'pressure_doors')!;
     expect(locked.detail).toBe(

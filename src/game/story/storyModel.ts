@@ -4,6 +4,7 @@
  * Hold the Landfall's night and its sacrifice chooser, and the Act I ending. Every number and flag is read from the
  * state through the campaign selectors; nothing here changes it. An existing colony (sandbox) has no story screens.
  */
+import { gesture } from '../ui/pointer';
 import { soldiersOutRows } from '../calls/model';
 import { HOLD_SACRIFICE_FROM_WAVE, REARGUARD_MINUTES } from '../../data/campaign/balance';
 import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
@@ -240,7 +241,7 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
           tone: g.done ? 'good' : 'mid',
         });
       }
-      if (!g.done) rows.push({ kind: 'dim', text: t(g.hintKey) });
+      if (!g.done) rows.push({ kind: 'dim', text: gesture(g.hintKey) });
     }
     const wake = wakeView(state);
     if (wake.available || wake.choice) {

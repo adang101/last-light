@@ -75,7 +75,7 @@ export function pilotFor(s: ColonyState): Colonist | null {
 export function costRows(s: ColonyState): Row[] {
   const r = KINDLING_REPAIR;
   const rows: Row[] = [{ kind: 'sub', text: t('ui.hangar.cost.head') }];
-  const line = (key: 'alloys' | 'salvage' | 'data', need: number): void => {
+  const line = (key: 'alloys' | 'data', need: number): void => {
     const have = Math.floor(s.resources[key]);
     const name = t(`ui.hangar.cost.${key}`);
     rows.push(
@@ -85,7 +85,6 @@ export function costRows(s: ColonyState): Row[] {
     );
   };
   line('alloys', r.alloys);
-  line('salvage', r.salvage);
   line('data', r.data);
   const vars = {
     cryo: r.cryo,
@@ -112,7 +111,6 @@ export function repairNeeds(s: ColonyState, no: number, materials = true): strin
   if (!repairHangar(s)) need('hangar');
   if (berthsTotal(s) - berthsUsed(s) < 4) need('berths');
   if (materials && s.resources.alloys < r.alloys) need('alloys', { amount: r.alloys });
-  if (materials && s.resources.salvage < r.salvage) need('salvage', { amount: r.salvage });
   if (materials && s.resources.data < r.data) need('data', { amount: r.data });
   if (materials && s.resources.cryo < r.cryo && bankedWakes(s.kindlings) < r.wakes) need('crew');
   if (!pilotFor(s)) need('pilot');
@@ -193,7 +191,6 @@ export function craftActions(host: ColonyUiHost, arm: ConfirmArm, roomId: string
           pilot: fullName(pilot),
           amount: wakes ? KINDLING_REPAIR.wakes : KINDLING_REPAIR.cryo,
           alloys: KINDLING_REPAIR.alloys,
-          salvage: KINDLING_REPAIR.salvage,
           data: KINDLING_REPAIR.data,
           days: KINDLING_REPAIR.minutes / (24 * 60),
           crew: t(`ui.hangar.action.crew_${wakes ? 'wakes' : 'cryo'}`, {

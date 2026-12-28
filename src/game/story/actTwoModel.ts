@@ -3,6 +3,7 @@
  * and why something is waiting), the probe wreck's choice and the Long Convoy's sheet and strip. Everything is read
  * from the state; nothing here changes it.
  */
+import { gesture } from '../ui/pointer';
 import { soldiersOutRows } from '../calls/model';
 import { ENDING_ACT_TWO_ID } from './storyMemory';
 import { getSite } from '../../data/campaign/chapters';
@@ -396,7 +397,7 @@ export function actTwoWren(
       });
       if (g.done) continue;
       const help = goalHelp(state, g.id, minute);
-      rows.push({ kind: 'dim', text: t(g.hintKey) });
+      rows.push({ kind: 'dim', text: gesture(g.hintKey) });
       for (const w of help.waiting) rows.push({ kind: 'warn', text: w });
       if (
         help.where &&

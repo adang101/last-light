@@ -3,6 +3,7 @@
  * elsewhere is what the player has read (the "New" marks, on the device). Only what has been met is listed: the rest
  * is a count, and counts never run past the act the story is in.
  */
+import { gesture } from '../ui/pointer';
 import { ACT_TWO_SITES } from '../../data/campaign/actTwo';
 import { SITES } from '../../data/campaign/chapters';
 import { BOSS_UNITS, ENEMIES, PLOUGH_UNITS } from '../../data/enemies';
@@ -210,7 +211,7 @@ function tutorials(state: ColonyState, ctx: CodexContext): CodexSection {
   const due = TIPS.filter((tip) => tip.id !== 'signal' || at.second);
   const tips = due
     .filter((tip) => met(tip.id))
-    .map((tip) => entry(`tip:${tip.id}`, t(`codex.tip.${tip.id}`), [t(tip.key)]));
+    .map((tip) => entry(`tip:${tip.id}`, t(`codex.tip.${tip.id}`), [gesture(tip.key)]));
   const cards = seenCards(state).map((card) =>
     entry(
       `card:${card.id}`,

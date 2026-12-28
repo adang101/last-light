@@ -29,6 +29,8 @@ export interface ResearchNodeDef {
   slice: NodeSlice;
   /** The room whose tier 3 this node opens (a room the tree does not name needs any two finished tier 2 nodes). */
   opensRoomTier3?: RoomTypeId;
+  /** The Precursor salvage it takes, where that is not its tier's. */
+  salvage?: number;
   /** The act the node opens in, where that is not its tier's. */
   opensAct?: number;
   /** The shuttle upgrade this node unlocks at the Shuttle Bay. */
@@ -45,7 +47,7 @@ const node = (
   more: Partial<
     Pick<
       ResearchNodeDef,
-      'excludes' | 'live' | 'opensRoomTier3' | 'unlocksUpgrade' | 'needs' | 'opensAct'
+      'excludes' | 'live' | 'opensRoomTier3' | 'unlocksUpgrade' | 'needs' | 'opensAct' | 'salvage'
     >
   > = {},
 ): ResearchNodeDef => ({
@@ -116,6 +118,8 @@ export const RESEARCH_NODES: readonly ResearchNodeDef[] = [
   node('kindling_refit', 'precursor', 3, 'M5', {
     live: true,
     opensAct: 2,
+    // the crew only study Precursor joints to mend a human hull
+    salvage: 50,
     needs: { unlock: 'precursor_vault' },
   }),
 

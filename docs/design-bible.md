@@ -642,7 +642,7 @@ The losses are heavy. The Kindlings went down under fire, and many crews died be
 
 - **Berths.** A Hangar has 2 / 4 / 6 berths by tier, and every working Hangar adds its own. A vehicle, drone or kit takes 1, a fighter 1, a carrier 2, a Kindling 4 (from the day its repair begins). However many Hangars there are, the ship never holds more than two Kindlings. A Hangar that is down or without Power takes nothing away: new craft wait until there is room again.
 - **Posts.** A craft stands on one post at a time and changes it in the Hangar's sheet: *Escort* (with the shuttle), *Watch* (over the *Ember*), *Cargo* (carriers only), *Squads* (carriers only) or *Stood down*.
-- **Kindling (K-01, K-02).** Repaired, not built: the research node **Kindling Refit** (it was Kindling Foundry; Precursor Engineering tier 3), a Hangar of tier 2, 1,500 Alloys, 150 Precursor salvage, 300 Data and 3 days each, one at a time, plus a recovered pilot and a crew of 300 woken from cold sleep (50 Cryo-stock, or 6 banked free wakes). One assigned to the shuttle's run lowers interception by a further 6 points; one on station over the *Ember* stops a Skiff half the time before Point Defense rolls. One lost in flight is lost for good: its crew comes home by pod, and nobody can build another.
+- **Kindling (K-01, K-02).** Repaired, not built: the research node **Kindling Refit** (it was Kindling Foundry; Precursor Engineering tier 3), a Hangar of tier 2, 1,500 Alloys, 300 Data and 3 days each (no Precursor salvage: a Kindling is a human machine), one at a time, plus a recovered pilot and a crew of 300 woken from cold sleep (50 Cryo-stock, or 6 banked free wakes). One assigned to the shuttle's run lowers interception by a further 6 points; one on station over the *Ember* stops a Skiff half the time before Point Defense rolls. One lost in flight is lost for good: its crew comes home by pod, and nobody can build another.
 - **Flints (fighters, working name).** Small two-seat craft the Fabricator builds once a Hangar stands: 300 Alloys, 10 Precursor salvage, 2 hours. They do a smaller share of the Kindlings' work. On Escort each takes 1 point off interception, three at most counted. On Watch each stops a Skiff one time in ten before Point Defense rolls, three at most counted. (They are not called Sparks: that is the augmented soldiers' name.)
 - **Lanterns (carriers, working name).** Unarmed lifters, built the same way: 500 Alloys, 20 Precursor salvage, 3 hours. On Cargo each lets a run carry 20% more of every resource, two at most counted. On Squads one shortens a squad's ground travel by 10%, on top of the Mule.
 - **What it costs to fly them.** When a run is damaged, one escort comes back damaged and is 90 minutes in repair. When a run is lost, one escort is lost with it, a Flint before a Kindling. A Kindling on Escort or Watch adds 2 Signature; the small craft add none.
@@ -1607,7 +1607,7 @@ Research costs Data and time. Precursor nodes need salvage from missions, and ea
 
 The four trees hold 52 nodes, counting both sides of each exclusive choice: 13 in Doctrine, 12 in Life Sciences, 14 in Precursor Engineering and 13 in Signals and Starcraft. Each tree has one exclusive choice at tier 2: picking one side locks out the other for that campaign.
 
-**Costs.** Tier 1: 50 Data and 30 minutes. Tier 2: 200 Data and 3 hours. Tier 3: 600 Data, 100 Precursor salvage and 10 hours. There is one research queue; a tier 3 Lab adds a second. Every Precursor Engineering node is a breakthrough: it adds 2 Detection at once.
+**Costs.** Tier 1: 50 Data and 30 minutes. Tier 2: 200 Data and 3 hours. Tier 3: 600 Data, 100 Precursor salvage and 10 hours. Kindling Refit is the exception and takes 50 salvage: the crew only study Precursor joints to mend a human hull. There is one research queue; a tier 3 Lab adds a second. Every Precursor Engineering node is a breakthrough: it adds 2 Detection at once.
 
 **Doctrine (Tactical)**
 
@@ -1658,7 +1658,7 @@ The four trees hold 52 nodes, counting both sides of each exclusive choice: 13 i
 | Shield Harness | 3 | A personal 3-point shield for every soldier |
 | Spark Program | 3 | Sparks and the Spark Forge (after chapter 11) |
 | Precursor Studies | 3 | Reveals the Vault; required for Act IV |
-| Kindling Refit | 3 | Repair K-01 and K-02. Costs as tier 3, but opens in Act II, with the Precursor Vault aboard |
+| Kindling Refit | 3 | Repair K-01 and K-02. 600 Data, 50 salvage and 10 hours; opens in Act II, with the Precursor Vault aboard |
 
 **Signals and Starcraft**
 

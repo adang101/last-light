@@ -81,7 +81,7 @@ describe('a Hangar sheet', () => {
     s.rooms.find((r) => r.id === 'r90')!.tier = 3; // 6 berths: a Kindling's 4 beside the Flint
     s.colonists[0]!.kindling = { role: 'pilot', rating: 2 } as never;
     s.colonists[0]!.roomId = null;
-    Object.assign(s.resources, { alloys: 1500, salvage: 150, data: 300, cryo: 50 });
+    Object.assign(s.resources, { alloys: 1500, salvage: 0, data: 300, cryo: 50 });
     s.rooms.push({
       id: 'r91',
       type: 'reactor',
@@ -106,13 +106,13 @@ describe('a Hangar sheet', () => {
 
   it('lists the whole price before the button is pressed, and marks what is short', () => {
     const s = colony();
-    Object.assign(s.resources, { alloys: 200, salvage: 150, data: 300, cryo: 10 });
+    Object.assign(s.resources, { alloys: 200, salvage: 0, data: 300, cryo: 10 });
     const rows = roomSheetRows(s, 'r90', 0)!;
     expect(rows).toContainEqual({
       kind: 'warn',
       text: 'Alloys: 1500 needed, short (you have 200)',
     });
-    expect(rows).toContainEqual({ kind: 'kv', text: 'Precursor salvage', value: '150' });
+    expect(rows.some((r) => /salvage/i.test(r.text))).toBe(false); // her repair takes none
     expect(rows).toContainEqual({ kind: 'kv', text: 'Data', value: '300' });
     expect(rows).toContainEqual({ kind: 'kv', text: 'Time', value: '3 days' });
     expect(rows).toContainEqual({

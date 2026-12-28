@@ -5,6 +5,7 @@
  * nothing here changes the state. The sheet is a list of tabs, so later slices (the Kindling log, M4j) add one to
  * `SHIP_TABS` and a case to `shipRows`.
  */
+import { gesture } from '../ui/pointer';
 import { getRoomDef } from '../../data/colony/rooms';
 import { ARMORY_ARMS, CHAPEL_MORALE, POINT_DEFENSE_STOP } from '../../data/vault/balance';
 import { regionName } from '../../data/eden/regions';
@@ -203,7 +204,7 @@ export function defenseRows(s: ColonyState): ShipRow[] {
       detail:
         st.armory.capacity === 0
           ? t('ui.ship.armed_nobody')
-          : t('ui.ship.armed_detail', { cap: st.armory.capacity }),
+          : gesture('ui.ship.armed_detail', { cap: st.armory.capacity }),
       tag: t('ui.ship.armed_tag', { n: st.armory.armed }),
       tagWarn: st.armory.capacity === 0,
       art: icon('armed'),
@@ -218,7 +219,7 @@ export function defenseRows(s: ColonyState): ShipRow[] {
       ? t('ui.ship.doors_owned')
       : !d.unlocked
         ? t('ui.ship.doors_locked', { node: t('research.node.damage_control.name') })
-        : t('ui.ship.doors_buy', { cost: d.cost }),
+        : gesture('ui.ship.doors_buy', { cost: d.cost }),
     tag: d.owned ? t('ui.ship.fitted') : t('ui.ship.cost_alloys', { cost: d.cost }),
     tagWarn: !d.owned && (!d.unlocked || s.resources.alloys < d.cost),
     art: icon('pressure_doors'),
@@ -352,7 +353,7 @@ export function kindlingRows(s: ColonyState): ShipRow[] {
     rows.push({
       id: 'kindling:pilot',
       label: t('ui.kindling.pilot_at', { name: fullName(at) }),
-      detail: t('ui.kindling.pilot_at_detail', { rating: flightRating(at) }),
+      detail: gesture('ui.kindling.pilot_at_detail', { rating: flightRating(at) }),
       tag: t('ui.kindling.pilot_tag'),
       action: { kind: 'dispatch', action: { type: 'assignPilot', colonistId: null } },
     });

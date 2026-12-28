@@ -52,7 +52,7 @@ function buildCraft(s: ColonyState): void {
   if (!has('precursor_vault') && has('hangar') && rich(800)) build(s, 'precursor_vault');
   // Only when it can start at once: a node that waits for its price holds up every node queued behind it.
   const idle = s.research.active.length === 0 && s.research.queue.length === 0;
-  if (idle && s.resources.data >= 600 && s.resources.salvage >= 100) {
+  if (idle && s.resources.data >= 600 && s.resources.salvage >= 50) {
     attempt(s, { type: 'queueResearch', nodeId: 'kindling_refit' });
   }
   const hangar = s.rooms.find((r) => r.type === 'hangar' && !r.construction);
@@ -116,8 +116,25 @@ export interface Milestones {
   k2?: number;
 }
 
-/** A player who wants a Kindling: everything it needs, in the order it needs it, and nothing else bought for craft. */
-function aim(s: ColonyState): void {
+/**
+ * A player who wants a Kindling: everything it needs, in the order it needs it, and nothing else bought for craft.
+ * Until Refit is under way they also set aside the salvage the Vault and Refit take, so that the story's own Mk II gear
+ * and Dampener Pylons do not spend it first (`purse` keeps it between calls).
+ */
+function aim(s: ColonyState, purse: { salvage: number }): void {
+  s.resources.salvage += purse.salvage;
+  purse.salvage = 0;
+  spendForKindling(s);
+  const started =
+    s.research.done.includes('kindling_refit') ||
+    [...s.research.active, ...s.research.queue].some((r) => r.id === 'kindling_refit');
+  if (s.campaign.act !== 2 || started) return;
+  const vault = s.rooms.some((r) => r.type === 'precursor_vault');
+  purse.salvage = Math.min(s.resources.salvage, vault ? 50 : 100);
+  s.resources.salvage -= purse.salvage;
+}
+
+function spendForKindling(s: ColonyState): void {
   if (s.campaign.act !== 2 || s.campaign.phase === 'complete') return;
   const has = (type: RoomTypeId) => s.rooms.some((r) => r.type === type);
   const rich = (n: number) => s.resources.alloys >= n + RESERVE;
@@ -132,7 +149,7 @@ function aim(s: ColonyState): void {
     !refit &&
     s.research.queue.length === 0 &&
     s.resources.data >= 600 &&
-    s.resources.salvage >= 100
+    s.resources.salvage >= 50
   )
     attempt(s, { type: 'queueResearch', nodeId: 'kindling_refit' });
   // salvage comes from a Dig Site on a ruin that is held
@@ -198,6 +215,7 @@ export function craftRun(seed: number, play: CraftPlay): CraftRun {
   let actTwo = 0;
   let mostSalvage = 0;
   const aims = play === 'aims' || play === 'aimsDig';
+  const purse = { salvage: 0 };
   let dug: number | null = null;
   const r = runActTwo(seed, {
     before: (s) => {
@@ -207,14 +225,14 @@ export function craftRun(seed: number, play: CraftPlay): CraftRun {
         dug += hours * 60;
       }
       if (aims) {
-        mostSalvage = Math.max(mostSalvage, s.resources.salvage);
-        aim(s);
+        mostSalvage = Math.max(mostSalvage, s.resources.salvage + purse.salvage);
+        aim(s, purse);
       }
       return false;
     },
     after: (s) => {
       if (s.campaign.act === 2) note(at, s, ++actTwo);
-      if (aims) aim(s);
+      if (aims) aim(s, purse);
       if (play === 'builds') buildCraft(s);
       if (play === 'given') give(s);
       if (s.campaign.act !== 2) return;

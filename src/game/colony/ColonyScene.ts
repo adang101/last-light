@@ -4971,7 +4971,7 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         !this.shipUi?.isOpen &&
         !sheetOpen,
     );
-    this.cluster.layout(vp, this.panelMode() === 'sheet');
+    this.cluster.layout(vp, this.panelMode() === 'sheet', vp.y + this.bannerOffset());
     // a sheet on a short screen can leave no room for the cluster: hide it rather than cover the top bar
     if (this.cluster.rect.y < vp.y + 4) this.cluster.setVisible(false);
   }

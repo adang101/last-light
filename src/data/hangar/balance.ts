@@ -7,10 +7,10 @@ export const BERTHS: Readonly<Record<CraftKind, number>> = { flint: 1, lantern: 
 /** The only Kindlings there can ever be: K-01 and K-02, the two that came home. */
 export const KINDLING_NUMBERS = [1, 2] as const;
 
+/** A Kindling is a human machine: her repair takes no Precursor salvage. */
 export const KINDLING_REPAIR = {
   hangarTier: 2,
   alloys: 1500,
-  salvage: 150,
   data: 300,
   minutes: 3 * 24 * 60,
   cryo: 50,

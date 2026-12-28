@@ -33,7 +33,7 @@ export function nodeCost(def: ResearchNodeDef): NodeCost {
   const t = TIER_COST[def.tier];
   return {
     data: t.data,
-    salvage: t.salvage + (def.tree === 'precursor' ? t.precursorSalvage : 0),
+    salvage: def.salvage ?? t.salvage + (def.tree === 'precursor' ? t.precursorSalvage : 0),
     minutes: t.minutes,
   };
 }

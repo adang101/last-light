@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { notePointer } from '../../src/game/ui/pointer';
 import { REBUILD_ALLOYS } from '../../src/data/eden/shuttle';
 import { aegisNews, topNews } from '../../src/game/aegis/aegisNews';
 import { edenKeys } from '../../src/game/eden/art';
@@ -22,6 +23,7 @@ const WIN: ColonyEvent = {
 
 describe('the Aegis news', () => {
   it('words a resolved strike with who was hurt, and a lost hex with the Contested countdown', () => {
+    notePointer('touch'); // the words for a finger
     const { s, ids, hex } = garrisoned();
     const held = aegisNews({ ...WIN, hex, injured: [ids[0]!] }, s, s)!;
     expect(held.tone).toBe('ok');

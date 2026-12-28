@@ -1,5 +1,7 @@
 /** The view of the 24 by 7 ship: walks round the gun, tall rooms under the finger, opening the forward half. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ActionCluster } from '../../src/game/colony/ColonyControls';
+import { fakeScene } from '../accessibility/fakePhaser';
 import { CELL_W } from '../../src/game/colony/art';
 import {
   buildMenuItems,
@@ -27,6 +29,8 @@ import { MAX_LAYERS } from '../../src/data/colony/balance';
 import { SHIP_COLUMNS, SHIP_DECKS, isShipCell } from '../../src/data/colony/shipGrid';
 import { createColony } from '../../src/shared/colony';
 import type { ColonyState, Room } from '../../src/shared/colony';
+
+vi.mock('phaser', () => import('../accessibility/fakePhaser'));
 
 /** Walk a plan and report every cell it goes through (the lift's bulkhead apart) as deck and column. */
 function cellsWalked(from: Spot, to: Spot): [number, number][] {
@@ -239,5 +243,35 @@ describe('the foot of the ship', () => {
   it('pulls no further where the hull already leaves the room, or with no buttons', () => {
     expect(footCover(vp, buttons, foot + 500, 1)).toBe(0);
     expect(footCover(vp, { ...buttons, h: 0 }, foot, 1)).toBe(0);
+  });
+});
+
+describe('the section button under the banners', () => {
+  it('waits while it would cover them, and comes back when they are gone', () => {
+    const s = ship();
+    s.layersOpen = 2;
+    s.sectionsOpen = 0;
+    s.campaign.mode = 'story';
+    s.campaign.act = 2;
+    const scene = fakeScene(360, 640);
+    const nothing = () => {};
+    const cluster = new ActionCluster(scene as unknown as Phaser.Scene, {
+      onBuild: nothing,
+      onCollectAll: nothing,
+      onDig: nothing,
+      onSection: nothing,
+    });
+    cluster.update(s);
+    const vp = { x: 0, y: 100, w: 360, h: 484 };
+    cluster.layout(vp, true);
+    expect(cluster.section.visible).toBe(true);
+    const whole = cluster.rect.h;
+    const banner = cluster.rect.y + 10;
+    cluster.layout(vp, true, banner);
+    expect(cluster.section.visible).toBe(false);
+    expect(cluster.rect.y).toBeGreaterThanOrEqual(banner);
+    expect(cluster.build.visible).toBe(true);
+    cluster.layout(vp, true);
+    expect([cluster.section.visible, cluster.rect.h]).toEqual([true, whole]);
   });
 });
