@@ -1,6 +1,7 @@
 /**
  * M4e: the ground war's rooms in the cutaway (bible: Rooms; the ground war), painted in the one perspective box like
- * every room (./box) and dressed here; ./rooms registers them in SHIP_ROOMS. All three are two cells wide.
+ * every room (./box) and dressed here; ./rooms registers them in SHIP_ROOMS. Both are two cells wide (the Hangar is
+ * three decks tall and has a file of its own: ./tallHangar).
  *
  *   Drop Bay (hull ring, no crew): three drop tubes in the back wall, one opened per tier (drops 1 / 2 / 3 a day), the
  *            others sealed behind hazard-striped plates; a launch hatch ring in the deck under each open tube, the
@@ -11,10 +12,6 @@
  *            the right bulkhead toward the prow, fed by heavy bus bars from the capacitor bank at the left: 3 / 4 / 5
  *            glass capacitor columns by tier (the Charge it holds), the gunner's console under the barrel. The charge
  *            overlay (./groundwar `weaponsCharge`) fills the columns level by level and arcs between them.
- *   Hangar (no crew): a deck of numbered parking bays (2 / 4 / 6 by tier, the units it holds) under a gantry crane,
- *            the tool wall and a tyre-and-parts rack at the left, the big hangar door at the right with its warning
- *            beacon, a repair cradle with a welding arm. The parked units are sprites drawn on `HANGAR.slots`
- *            (./groundwar `hangarUnit`).
  * Tier 3 is the Aegis-alloy refit, as everywhere: pearl trim and teal seams on the room's own machine.
  */
 import { PixelBuffer, outline } from '../buffer';
@@ -32,7 +29,6 @@ import {
   HAZARD,
   HULL,
   IVORY,
-  KHAKI,
   OLIVE,
   ORANGE,
   OUTLINE,
@@ -45,11 +41,10 @@ import {
   VISOR,
   type Ramp,
 } from '../palette';
-import { glowCone, plate, tn, windowHole, type Box, type BoxSpec } from './box';
+import { plate, tn, type Box, type BoxSpec } from './box';
 import {
   consoleDesk,
   crate,
-  crateOn,
   floorBlock,
   floorHazard,
   lights,
@@ -365,126 +360,4 @@ const weaponsDeck: GroundRoomStyle = {
   },
 };
 
-// --- the Hangar -----------------------------------------------------------------------------------------------------
-/**
- * The parking bays (texture px of the two-cell room): the ground point under each parked unit's centre (a unit sprite
- * is drawn with its feet there), in fill order; a tier holds 2 / 4 / 6. Back row first, so later slots draw in front.
- */
-export const HANGAR = {
-  slots: [
-    { x: 104, y: 122 },
-    { x: 172, y: 122 },
-    { x: 240, y: 122 },
-    { x: 88, y: 136 },
-    { x: 172, y: 136 },
-    { x: 256, y: 136 },
-  ],
-} as const;
-export const hangarCapacity = (tier: number): number => Math.max(2, Math.min(6, tier * 2));
-
-const hangar: GroundRoomStyle = {
-  spec: { light: 'cold', wall: HULL, wallTone: 3, floor: 'plate', bare: true },
-  dress: (box, tier) => {
-    const { b, bt, bb, bl, br } = box;
-    // the hangar door at the right: a tall shutter of horizontal slats, hazard-striped jambs, a beacon
-    const dx = br - 54;
-    b.rect(dx - 5, bt + 6, 58, bb - bt - 5, OUTLINE);
-    for (let y = bt + 7; y < bb; y++) {
-      const k = (y - bt - 7) % 7;
-      b.hline(dx, br - 2, y, k === 0 ? tn(HULL, 5) : k === 6 ? tn(HULL, 1) : tn(HULL, 3));
-    }
-    for (const jx of [dx - 4, br - 1]) {
-      for (let y = bt + 7; y < bb; y++)
-        b.rect(jx, y, 3, 1, ((y + jx) >> 2) % 2 ? tn(HAZARD, 1) : tn(SUIT, 1));
-    }
-    b.rect(dx + 20, bt + 1, 7, 5, OUTLINE);
-    b.rect(dx + 21, bt + 2, 5, 3, tn(AMBER, 1));
-    stencil(box, 'HGR', dx + 18, bb - 28, tn(HULL, 1));
-    if (tier >= 3) b.hline(dx, br - 2, bt + 20, tn(TEAL, 3));
-    // the gantry crane: a beam across the ceiling, the trolley, a hook block on its cable
-    b.rect(bl, bt + 3, dx - bl - 6, 6, OUTLINE);
-    b.rect(bl + 1, bt + 4, dx - bl - 8, 4, tn(HAZARD, 1));
-    for (let x = bl + 2; x < dx - 8; x += 8) b.line(x, bt + 7, x + 4, bt + 4, tn(HAZARD, 0));
-    const hx = bl + 120;
-    b.rect(hx - 6, bt + 8, 13, 6, OUTLINE);
-    b.rect(hx - 5, bt + 9, 11, 4, tn(GUN, 3));
-    b.vline(hx, bt + 14, bt + 40, tn(GUN, 2));
-    b.rect(hx - 3, bt + 40, 7, 6, OUTLINE);
-    b.rect(hx - 2, bt + 41, 5, 4, tn(HAZARD, 2));
-    b.line(hx, bt + 46, hx + 2, bt + 50, tn(GUN, 4));
-    // the tool wall at the left: a pegboard of tools and a wheel-and-parts rack under it
-    plate(box, bl + 4, bt + 18, 40, 34, OLIVE, 2);
-    for (const [ox, h, c] of [
-      [5, 16, tn(HULL, 4)],
-      [11, 12, tn(ORANGE, 3)],
-      [17, 18, tn(HULL, 3)],
-      [24, 10, tn(ALERT, 1)],
-      [31, 14, tn(HULL, 4)],
-    ] as const) {
-      b.rect(bl + 4 + ox, bt + 22, 2, h, c);
-      b.rect(bl + 3 + ox, bt + 22, 4, 2, c);
-    }
-    const rack = floorBlock(box, bl + 4, 40, 30, 0.0, 0.14, HULL, 1);
-    for (let k = 0; k < 3; k++) {
-      const wx = rack.x0 + 7 + k * 12;
-      const wy = rack.y0 + 12;
-      for (let j = -5; j <= 5; j++)
-        for (let i = -5; i <= 5; i++) {
-          const d = Math.hypot(i, j);
-          if (d <= 5.4)
-            b.set(wx + i, wy + j, d > 3.6 ? tn(SUIT, 1) : d > 1.8 ? tn(GUN, 3) : tn(GUN, 4));
-        }
-    }
-    // the repair cradle with its welding arm, by the door (lit at tier 2+)
-    const ax = dx - 14;
-    floorBlock(box, ax - 6, 14, 8, 0.0, 0.1, HULL, 2);
-    b.line(ax, bb - 14, ax + 10, bt + 48, tn(ORANGE, 2));
-    b.line(ax + 1, bb - 14, ax + 11, bt + 48, tn(ORANGE, 3));
-    b.line(ax + 10, bt + 48, ax + 2, bt + 66, tn(ORANGE, 2));
-    b.rect(ax, bt + 65, 4, 3, tn(GUN, 4));
-    if (tier >= 2) {
-      glowCone(box, ax + 2, bt + 68, bb - 4, 1, 4, tn(VISOR, 0));
-      b.set(ax + 2, bt + 68, tn(VISOR, 4));
-    }
-    // the parking bays: painted outlines on the deck, numbered, only the tier's bays marked
-    const cap = hangarCapacity(tier);
-    HANGAR.slots.forEach((s, i) => {
-      if (i >= cap) return;
-      const back = s.y < 130;
-      const hw = back ? 26 : 30;
-      const c = tn(HAZARD, back ? 0 : 1);
-      b.hline(s.x - hw, s.x - hw + 6, s.y + 2, c);
-      b.hline(s.x + hw - 6, s.x + hw, s.y + 2, c);
-      b.set(s.x - hw, s.y + 1, c);
-      b.set(s.x + hw, s.y + 1, c);
-      stencil(box, String(i + 1), s.x - 1, s.y - 1, tn(HULL, 4));
-    });
-    // a small window high on the back wall, a status board
-    windowHole(box, bl + 60, bt + 14, 30, 14, 4);
-    screen(box, bl + 150, bt + 18, 26, 14, 'text', SCREEN, 4);
-    lights(box, bl + 150, bt + 38, [tn(GREEN, 3), tn(GREEN, 3), tn(AMBER, 1)]);
-    if (tier >= 2) {
-      const c = crate(box, bl + 186, 18, 12, 0.02, 0.12, KHAKI);
-      crateOn(box, c, 2, 12, 7, OLIVE);
-    }
-    wallSign(box, 'HGR', bl + 100, bt + 14);
-  },
-  fore: (f, box) => {
-    // a tool cart in the left corner and a fuel drum
-    const B = box.B;
-    const x = box.L + 8;
-    f.rect(x, B - 14, 30, 8, tn(ALERT, 1));
-    f.hline(x, x + 29, B - 14, tn(ALERT, 2));
-    f.rect(x + 2, B - 6, 3, box.H - B + 6, tn(GUN, 2));
-    f.rect(x + 25, B - 6, 3, box.H - B + 6, tn(GUN, 2));
-    f.rect(x + 4, B - 18, 6, 4, tn(GUN, 4));
-    f.rect(x + 14, B - 17, 10, 3, tn(HULL, 4));
-    const dx = box.R - 24;
-    f.rect(dx, B - 12, 14, box.H - B + 12, tn(ORANGE, 1));
-    f.vline(dx + 2, B - 11, box.H - 1, tn(ORANGE, 3));
-    f.hline(dx, dx + 13, B - 6, tn(ORANGE, 0));
-    outline(f);
-  },
-};
-
-export const GROUND_ROOMS = { drop_bay: dropBay, weapons_deck: weaponsDeck, hangar } as const;
+export const GROUND_ROOMS = { drop_bay: dropBay, weapons_deck: weaponsDeck } as const;

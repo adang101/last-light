@@ -116,7 +116,6 @@ export type ShipRoomType =
   | 'comms_array'
   | 'drop_bay'
   | 'weapons_deck'
-  | 'hangar'
   | 'rec_deck'
   | 'precursor_vault';
 
@@ -2051,7 +2050,6 @@ const commsArray: RoomStyle = {
 /** M4e: the ground war's rooms (./groundRooms): the Drop Bay, the Weapons Deck and the Hangar. */
 const dropBay: RoomStyle = GROUND_ROOMS.drop_bay;
 const weaponsDeck: RoomStyle = GROUND_ROOMS.weapons_deck;
-const hangar: RoomStyle = GROUND_ROOMS.hangar;
 
 export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   command_bunker: bridge,
@@ -2076,7 +2074,6 @@ export const SHIP_ROOMS: Readonly<Record<ShipRoomType, RoomStyle>> = {
   comms_array: commsArray,
   drop_bay: dropBay,
   weapons_deck: weaponsDeck,
-  hangar,
   // M4f: Act II's civil rooms (./regionRooms)
   rec_deck: REGION_ROOMS.rec_deck,
   precursor_vault: REGION_ROOMS.precursor_vault,

@@ -37,14 +37,9 @@ import { pixelHash } from '../../src/game/pixel/icons/ink';
 import { GROUND_ICON_IDS, groundIcon } from '../../src/game/pixel/icons/groundIcons';
 import { PALETTE, TRANSPARENT } from '../../src/game/pixel/palette';
 import type { PixelBuffer } from '../../src/game/pixel/buffer';
+import { tallHangarRoom } from '../../src/game/pixel/ship/tallHangar';
 import { shipRoom } from '../../src/game/pixel/ship/rooms';
-import {
-  DROP_BAY,
-  HANGAR,
-  WEAPONS,
-  capsAtTier,
-  hangarCapacity,
-} from '../../src/game/pixel/ship/groundRooms';
+import { DROP_BAY, WEAPONS, capsAtTier } from '../../src/game/pixel/ship/groundRooms';
 import * as SG from '../../src/game/pixel/ship/groundwar';
 import { SOLDIER_CLASSES } from '../../src/game/pixel/soldier';
 import {
@@ -134,8 +129,8 @@ describe('M4e the ground war: board pieces', () => {
 });
 
 describe('M4e the ground war: the cutaway', () => {
-  it('paints the Drop Bay, Weapons Deck and Hangar at every tier, deterministic and distinct', () => {
-    for (const type of ['drop_bay', 'weapons_deck', 'hangar'] as const) {
+  it('paints the Drop Bay, the Weapons Deck and the three-deck Hangar at every tier, deterministic and distinct', () => {
+    for (const type of ['drop_bay', 'weapons_deck'] as const) {
       const hashes = new Set<number>();
       for (const tier of [1, 2, 3] as const) {
         const a = shipRoom(type, tier, 2);
@@ -147,11 +142,15 @@ describe('M4e the ground war: the cutaway', () => {
       }
       expect(hashes.size).toBe(3);
     }
+    const tall = [1, 2, 3].map((t) => tallHangarRoom(t).base);
+    for (const b of tall) {
+      expect(inPalette(b)).toBe(true);
+      expect(b.h).toBeGreaterThan(2 * ROOM_H);
+    }
+    expect(new Set(tall.map(hash)).size).toBe(3);
     expect(DROP_BAY.tubes).toHaveLength(3);
     expect(WEAPONS.caps.map((_, i) => i)).toHaveLength(5);
     expect([1, 2, 3].map(capsAtTier)).toEqual([3, 4, 5]);
-    expect([1, 2, 3].map(hangarCapacity)).toEqual([2, 4, 6]);
-    expect(HANGAR.slots).toHaveLength(6);
   }, 60_000);
 
   it('draws every overlay state and frame at its contract size', () => {

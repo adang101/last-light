@@ -380,7 +380,7 @@ export const CHARGE_FRAMES = 2;
 export const WEAPONS_FIRE_FRAMES = 3;
 /**
  * A support unit parked in the Hangar (HANGAR_UNIT_W x HANGAR_UNIT_H, its ground point at (W / 2, H - 2): draw it on
- * the pixel art's `HANGAR.slots`, filled in order, one per unit held).
+ * the pixel art's `berthAt`, filled in order, one per unit held).
  */
 export const HANGAR_UNIT_W = 80;
 export const HANGAR_UNIT_H = 52;
