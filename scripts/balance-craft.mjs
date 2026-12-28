@@ -85,9 +85,7 @@ for (const [play, title] of [
   ['aimsDig', 'The same, as if a Dig Site worked from the start of Act II'],
 ]) {
   const aimed = results[play];
-  console.log(
-    '\nThe player who aims for a Kindling, by seed (the Act II session each step was first done; - never):',
-  );
+  console.log(`\n${title}, by seed (the Act II session each step was first done; - never):`);
   console.table(
     aimed.map((r, i) => ({
       seed: i + 1,
