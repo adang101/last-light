@@ -217,6 +217,7 @@ import { armedIds, hasChapel } from '../../shared/vault';
 import { EdenView } from '../eden/EdenView';
 import type { EdenHost } from '../eden/EdenView';
 import { chooseEdenArt, loadEdenArt } from '../eden/artSource';
+import { pickPerson } from './feel/pick';
 import { TipCard } from './TipCard';
 import { applyFontChoice } from '../ui/fonts';
 import { TipEngine } from './tips';
@@ -248,6 +249,7 @@ import {
   cellRect,
   colonistBounds,
   centerOn,
+  clampView,
   floorY,
   layerTop,
   liftStopY,
@@ -267,6 +269,8 @@ import {
   flyTo,
   goTo as camGoTo,
   newCamera,
+  zoomToShow,
+  spotView,
   openingZoom,
   rectShows,
   stepCamera,
@@ -1101,9 +1105,9 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         if (!room) return;
         const r = roomRect(room);
         let cx = r.x + r.w / 2;
-        // the crew to drag in stand next door: centre between the room and its busiest neighbour on the deck
+        // the crew to drag in stand next door or a deck away: centre between the room and its busiest neighbour
         const next = scene.state.rooms
-          .filter((o) => o.id !== id && o.layer === room.layer)
+          .filter((o) => o.id !== id && Math.abs(o.layer - room.layer) <= 1)
           .map((o) => ({
             rect: roomRect(o),
             crew: scene.state.colonists.filter((c) => c.roomId === o.id).length,
@@ -1116,6 +1120,22 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
         camGoTo(
           scene.cam,
           centerOn(scene.view, scene.clearRect(), cx, r.y + r.h / 2),
+          reducedMotion(),
+        );
+      },
+      showRooms: (ids) => {
+        const boxes = scene.state.rooms.filter((o) => ids.includes(o.id)).map(roomRect);
+        if (boxes.length === 0) return;
+        const x = Math.min(...boxes.map((r) => r.x));
+        const y = Math.min(...boxes.map((r) => r.y));
+        const w = Math.max(...boxes.map((r) => r.x + r.w)) - x;
+        const h = Math.max(...boxes.map((r) => r.y + r.h)) - y;
+        const vp = scene.clearRect();
+        const zoom = zoomToShow({ w, h }, vp, scene.view.zoom, zoomLevels());
+        flyTo(
+          scene.cam,
+          centerOn({ ...scene.view, zoom }, vp, x + w / 2, y + h / 2),
+          scene.viewport,
           reducedMotion(),
         );
       },
@@ -4703,23 +4723,24 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   hitTest(sx: number, sy: number): Selection {
     if (!this.inViewport(sx, sy)) return null;
     const w = screenToWorld(this.view, this.viewport, sx, sy);
-    const z = this.view.zoom;
-    const hw = Math.max(COLONIST_W / 2, 22 / z);
-    const hh = Math.max(COLONIST_H, 44 / z);
-    let best: Actor | null = null;
-    let bestD = Infinity;
-    for (const a of this.actors.values()) {
-      if (!a.img.visible) continue;
-      const dx = Math.abs(w.x - a.x);
-      if (dx > hw || w.y > a.y + 6 / z || w.y < a.y - hh) continue;
-      if (dx < bestD) {
-        bestD = dx;
-        best = a;
-      }
-    }
-    if (best) return { kind: 'colonist', id: best.id };
+    const people = [...this.actors.values()]
+      .filter((a) => a.img.visible)
+      .map((a) => ({ id: a.id, x: a.x, y: a.y, vx: this.walkingAt(a) }));
+    const person = pickPerson(people, w.x, w.y, this.view.zoom);
+    if (person !== null) return { kind: 'colonist', id: person };
     const room = this.state.rooms.find((r) => inRoom(r, w.x, w.y));
     return room ? { kind: 'room', id: room.id } : null;
+  }
+
+  /** How fast somebody is going along the floor now, in world px/s (0: standing, climbing, riding or falling). */
+  private walkingAt(a: Actor): number {
+    if (a.fall || a.climb || this.carry?.id === a.id) return 0;
+    if (a.route) {
+      const step = a.route.stage === 'walk' ? a.route.steps[a.route.i] : undefined;
+      if (!step || step.kind === 'ride' || step.kind === 'climb') return 0;
+      return Math.sign(step.x - a.x) * RUN_SPEED;
+    }
+    return a.phase === 'walk' ? Math.sign(a.tx - a.x) * a.speed : 0;
   }
 
   private tap(sx: number, sy: number): void {
@@ -4891,6 +4912,29 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
       this.drawFx();
       this.layoutBars();
     }
+    if (mode.kind === 'place' || mode.kind === 'move') this.showASpot();
+  }
+
+  /**
+   * A phone's screen may show only the top edge of where a tall room can go: bring one whole spot into the clear,
+   * under the prompt.
+   */
+  private showASpot(): void {
+    const { spots, width, decks } = this.modeSpots();
+    // a one-deck room's spots are all over the decks already in view
+    if (decks <= 1 || spots.length === 0) return;
+    const boxes = spots.map((s) => {
+      const a = cellRect(s.layer, s.x);
+      const b = cellRect(s.layer + decks - 1, s.x + width - 1);
+      return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y };
+    });
+    const vp = this.clearRect();
+    const banner = this.banner.rect;
+    const top = Math.max(vp.y, banner.y + banner.h);
+    const free = { x: vp.x, y: top, w: vp.w, h: vp.y + vp.h - top };
+    // `this.viewport` is what the camera's numbers are measured from
+    const to = spotView(boxes, this.view, this.viewport, free, zoomLevels());
+    if (to) flyTo(this.cam, clampView(to, this.viewport), this.viewport, reducedMotion());
   }
 
   /** Leave place, move or assign mode (Cancel, Esc, or a tap on nothing); move and assign reselect their subject. */

@@ -36,6 +36,8 @@ export interface OpeningHost {
   roomRect(roomId: string): Rect | null;
   buildRect(): Rect | null;
   focusRoom(roomId: string): void;
+  /** Move and, where they do not fit, zoom out until all these rooms show. */
+  showRooms(roomIds: readonly string[]): void;
   /** Show story pages; `after` runs when the last is closed. False when another card is up. */
   card(card: CardModel, after: () => void): boolean;
   cardOpen(): boolean;
@@ -609,6 +611,13 @@ export class OpeningUi {
 
   private focus(): void {
     const s = this.host.state;
+    if (this.key === 'lances') {
+      // the hint names three rooms: a phone's screen holds two
+      if (this.focused === 'lances') return;
+      this.focused = 'lances';
+      this.host.showRooms(s.vault.prologue?.roomIds ?? []);
+      return;
+    }
     const type = this.key === 'slip:0' ? 'hydroponics' : this.key === 'slip:2' ? 'quarters' : '';
     const room = s.rooms.find((r) => r.type === type);
     const id = room?.id ?? '';

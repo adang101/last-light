@@ -69,7 +69,7 @@ import {
   type HangarBattleStart,
 } from './hangarBattle';
 import { forHand } from '../opening/director';
-import { HANGAR_DECK } from '../../data/maps/hangar_deck';
+import { HANGAR_DECK, HANGAR_SITES } from '../../data/maps/hangar_deck';
 import {
   battleResultFrom,
   buildMissionBattle,
@@ -542,12 +542,12 @@ export class BattleScene extends Phaser.Scene {
 
   /** A battle that has not begun yet, against a landmark: over to it and back, so the squad knows what is coming. */
   private startIntro(): void {
-    const mark = knownLandmarks(this.state)[0];
-    if (!mark || this.state.actionLog.length > 0 || this.iso.wholeBoard) return;
-    const at = this.iso.toWorld(mark.pos.x + 0.5, mark.pos.y + 0.5, 0);
+    if (this.state.actionLog.length > 0 || this.iso.wholeBoard) return;
+    const target = this.introTarget();
+    if (!target) return;
     this.intro = new LandmarkIntro({
       home: this.iso.getView(),
-      target: { x: at.x, y: at.y - HULL_BOX.bottom },
+      target,
       reduceMotion: reducedMotion(),
       panTo: (p) => {
         this.iso.panTo(p);
@@ -560,6 +560,22 @@ export class BattleScene extends Phaser.Scene {
       },
     });
     this.intro.start();
+  }
+
+  /**
+   * What the camera goes to look at before the first turn: a landmark, or in the opening the hole being cut in the
+   * hangar's door where the screen does not already show it.
+   */
+  private introTarget(): { x: number; y: number } | null {
+    if (this.hangar) {
+      const { x0, x1, y } = HANGAR_SITES.hole;
+      const door = this.iso.toWorld((x0 + x1 + 1) / 2, y + 0.5, 0);
+      return this.iso.isInView(door, 24) ? null : door;
+    }
+    const mark = knownLandmarks(this.state)[0];
+    if (!mark) return null;
+    const at = this.iso.toWorld(mark.pos.x + 0.5, mark.pos.y + 0.5, 0);
+    return { x: at.x, y: at.y - HULL_BOX.bottom };
   }
 
   /** The marker at the screen's edge while a landmark is out of view: which way, and how far. */
