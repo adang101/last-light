@@ -148,6 +148,15 @@ export interface BuildMenuItem {
 /** The buildable types (not the bunker) in catalog order. */
 export const BUILDABLE: readonly RoomDef[] = ROOMS.filter((r) => !r.fixed);
 
+/** Why the opening does not let this room be built now, though there is a spot for it. */
+function notYet(state: ColonyState, type: RoomTypeId): string | undefined {
+  const op = state.campaign.opening;
+  if (!op) return undefined;
+  if (op.step !== 'slip' || op.stage > 1) return 'ui.colony.build.after_opening';
+  if (type !== 'reactor') return 'ui.colony.build.after_reactor';
+  return op.stage === 0 ? 'ui.colony.build.after_crew' : undefined;
+}
+
 /** One card per buildable room type for the chosen widths (default: the type's narrowest). */
 export function buildMenuItems(
   state: ColonyState,
@@ -163,8 +172,10 @@ export function buildMenuItems(
       Math.max(def.minCells, cellsByType[def.id] ?? def.minCells),
     );
     const cost = buildCost(def, cells);
-    let reasonKey: ColonyErrorKey | string | undefined;
-    if (builder === null) reasonKey = 'ui.colony.build.no_builder';
+    let reasonKey: ColonyErrorKey | string | undefined = notYet(state, def.id);
+    if (reasonKey) {
+      // the opening's order comes first: there are open spots, and it is not their fault
+    } else if (builder === null) reasonKey = 'ui.colony.build.no_builder';
     else if (state.resources.alloys < cost) reasonKey = 'colony.error.cannot_afford';
     else if (validBuildSpots(state, def.id, cells, true).length === 0) {
       reasonKey = 'ui.colony.build.no_space';

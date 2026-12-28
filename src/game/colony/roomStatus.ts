@@ -2,6 +2,7 @@
  * What a room's sign plate and production bar show (pure, no Phaser): its number among rooms of its type,
  * one pip per workstation, a status light and how full the tray is.
  */
+import { isWrecked } from '../../shared/vault/rooms';
 import { slotsOf } from '../../data/colony/rooms';
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { buildRuntime, fullRatePerHour, trayResource } from '../../shared/colony/core';
@@ -15,7 +16,7 @@ export interface RoomStatus {
   number: number;
   /** Workstations of the room and how many are staffed. */
   pips: { total: number; staffed: number };
-  /** Green running, amber idle (nobody working) or tray full, red unpowered. */
+  /** Green running, amber idle (nobody working) or tray full, red unpowered, down or wrecked. */
   light: Light;
   /** The resource of the room's tray, if it has one. */
   resource: ResourceId | undefined;
@@ -53,7 +54,8 @@ export function statusOf(rt: RoomRt, number: number): RoomStatus {
   const hasTray = resource !== undefined;
   const trayFull = hasTray && cap > 0 && room.tray >= cap - 1e-6;
   let light: Light = 'green';
-  if (!room.powered) light = 'red';
+  // a room that is burned out, or has an incident in it, does nothing: never green, staffed or not
+  if (!room.powered || room.down || isWrecked(room)) light = 'red';
   else if (total > 0 && staffed === 0) light = 'amber';
   else if (trayFull) light = 'amber';
   let fill: number | null = null;

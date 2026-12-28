@@ -627,7 +627,9 @@ export class ResearchView {
     this.sub.setText(
       view.open
         ? `${t('ui.research.sub', { running: q.running, queued: q.queued, max: q.max })} · ${t('ui.research.queue.places', { n: q.slots })}`
-        : t('research.lock.closed'),
+        : this.page === 'trees'
+          ? '' // the page itself says it
+          : t('research.lock.closed'),
     );
     this.pageBtns.trees.setStyle({ primary: this.page === 'trees' });
     this.pageBtns.officers.setStyle({ primary: this.page === 'officers' });

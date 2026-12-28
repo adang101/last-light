@@ -5199,8 +5199,15 @@ export class ColonyScene extends Phaser.Scene implements ColonyUiHost {
   }
 
   // --- per-frame ---------------------------------------------------------------------------------------
+  /** The Ship sheet lies over the colony's tab: while it is up, Ship is the one marked. */
+  private markTab(): void {
+    const shown = this.shipUi?.onShip ? 'ship' : this.tab;
+    if (this.tabBar.current !== shown) this.tabBar.setActive(shown);
+  }
+
   override update(time: number, delta: number): void {
     if (!this.ready) return;
+    this.markTab();
     const dt = Math.min(delta, 100);
     this.missionUi.update(time);
     this.watchSheets();
