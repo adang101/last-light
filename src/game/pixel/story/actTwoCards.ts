@@ -10,7 +10,7 @@
  *   chapter8     Glass and Ash: Takeda's camp among the shards, and one patch of green
  *   chapter9     The Long Convoy: the crawlers crossing the basin at evening, watched from the ridge
  *   plough       The Plough arrives
- *   sweep        Wren hears it: the sweep passing Harrow's limb, seen by the stars it hides
+ *   sweep        Wren hears it: the sweep passing Eden's limb, seen by the stars it hides
  *   wreck        The probe's choice: the cutter's light on one side, the spade on the other
  *   drop         Hale's first drop: the pod open, the Cinders out
  *   boarding     The first boarding: a Skiff clamped to the Ember's hull
@@ -888,12 +888,12 @@ function sweep(): PixelBuffer {
   sky(b, [...NIGHT.slice(0, 2)], [0, 0.7], 168);
   const line = (x: number): number => 40 + x * 0.3;
   starSea(b, 168, 81, line);
-  // Harrow's night side along the foot, its limb lit
+  // Eden along the foot, the last of the day on her left and her night to the right
   disc(b, 96, 266, 170, 130, (x, y, k) => {
-    if (k > 0.985) return tn(VISOR, 3);
-    if (k > 0.965) return tn(SCREEN, 2);
-    const n = noise(x + y * 0.6, 14, 83) * 0.6 + noise(x - y, 6, 85) * 0.4;
-    return k > 0.9 ? tn(PLANET, n < 0.5 ? 1 : 2) : tn(PLANET, n < 0.62 ? 0 : 1);
+    const e = (1 - k) * 130;
+    if (e < 1.5) return tn(SCREEN, x > 150 ? 2 : 3);
+    if (e < 3 && x < 150) return tn(PLANET, 4);
+    return country(x * 2.3 + 1500, y * 2.3 + 60, e * 2.3, 0.78 - x / 250 - e / 130, x, y);
   });
   // it goes by beyond the limb, and does not turn
   sweepBand(b, line, 40, 87);
