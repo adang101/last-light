@@ -65,7 +65,6 @@ import {
   battleWorld,
   between,
   enemyArea,
-  hangarsView,
   roomsView,
   roomsZoom,
   shotView,
@@ -74,9 +73,11 @@ import {
 } from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
-import { dawnAt, legAt, legs, skyFoot, type Leg, type Side, type Sight } from './crossing';
+import { dawnAt, legAt, legs, type Leg, type Side, type Sight } from './crossing';
 import { cameraOf, sensorWindow } from './sensorWindow';
+import { FRIGATE } from '../pixel/ship/frigate';
 import { LAUNCH_MS, WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
+import { WingView } from './wingView';
 import { dropScars, prepareHull } from '../colony/HullView';
 import { EmberView } from './emberView';
 import { EnemyView } from './enemyView';
@@ -139,6 +140,8 @@ export class ShipBattleScene extends Phaser.Scene {
   private fx!: Effects;
   /** What is seen in the enemy's window. */
   private far!: Effects;
+  private wing!: WingView;
+  private farWing!: WingView;
   private farCam!: Phaser.Cameras.Scene2D.Camera;
   /** Where the enemy's window lies. */
   private ahead!: Rect;
@@ -354,9 +357,14 @@ export class ShipBattleScene extends Phaser.Scene {
     this.carry = new CarryView(this, this.ember.layer);
     this.carried = this.add.image(0, 0, '__DEFAULT').setVisible(false);
     this.ember.overlay(this.carried);
+    // over the ship, and under the window that shows the enemy
+    this.wing = new WingView(this);
+    this.ember.overlay(this.wing.layer);
     this.top = this.add.container(0, 0);
     this.fx = new Effects(this);
     this.far = new Effects(this);
+    this.farWing = new WingView(this);
+    this.far.layer.addAt(this.farWing.layer, 0);
     const ahead = [sky, this.enemy.layer, this.far.layer, frame];
     for (const o of ahead) this.children.bringToTop(o);
     this.aim = this.add.graphics();
@@ -591,13 +599,10 @@ export class ShipBattleScene extends Phaser.Scene {
     this.back = { view: this.cam.view, after: 0 };
     this.glide = { from: this.cam.view, to: shotView(this.geo.hull, this.lay), t: 0, wait: 0, ms: 420, stay: 1900 }; // prettier-ignore
   }
-  /** The wing flies: if its hangars are off the view, it goes to them until the last boat is out. */
+  /** The wing flies: all of her is seen until the last of it is out. */
   private watchWing(): void {
-    const { hull } = this.geo;
-    const vp = this.lay.view;
-    const last = hull.berths.reduce((a, b) => (b.x > a.x ? b : a));
-    if (this.project(last.x, last.y).x < vp.x + vp.w - 40) return;
-    this.watch(hangarsView(hull, this.lay), launchDelay(WING - 1) + LAUNCH_MS - 300);
+    const n = Math.max(1, Math.min(this.session.setup.wing, this.half ? WING : 2));
+    this.watch(wholeView(this.geo.hull, this.lay.view), launchDelay(n - 1) + LAUNCH_MS - 300);
   }
   /** The view goes to something for a while and comes back, unless a hand is on it. */
   private watch(to: View, after: number): void {
@@ -849,45 +854,60 @@ export class ShipBattleScene extends Phaser.Scene {
   private drawWing(): void {
     const { wing } = this.view.ember;
     const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
-    const berths = this.geo.hull.berths.map((d) => this.project(d.x, d.y));
-    const e = this.enemy.area;
-    // out of her hangars and over her back: nobody flies across the rooms. A phone at the rooms does not show the hangars,
-    // which lie ahead of them: there the wing comes into sight over the bow
-    const g = this.geo.hull.inner;
-    const right = this.lay.view.x + this.lay.view.w;
-    const floor = this.project(g.x, g.y).y - 14;
-    let field: WingField;
-    if (this.lay.kind === 'desktop') {
-      // beside the window, and in and out under it
-      const lane = Math.min(floor, skyFoot(this.sight) + 26);
-      field = { berths, right, floor, lane, cx: e.x - 215, cy: e.y + e.h * 0.5, rx: 180, ry: 54 };
-    } else {
-      // in the open space over the Ember, under their weapon boxes: no run crosses anything
-      const top = this.lay.ember.y;
-      const hull = this.project(0, this.geo.hull.inner.y - 46).y;
-      const cy = Math.max(top + 6, Math.min(hull - 14, top + 60));
-      const cx = this.lay.ember.x + this.lay.ember.w / 2;
-      const rx = Math.min(150, this.lay.ember.w * 0.36);
-      field = { berths, right, floor, cx, cy, rx, ry: 12 };
-    }
     // sixteen before the Fall; of all the Kindlings two came through it
     const craft = Math.min(wing.craft, this.half ? WING : 2);
     const out = wing.launched ? craft : 0;
+    const { hull } = this.geo;
+    const { zoom } = this.cam.view;
+    const v = this.lay.view;
+    const y = (at: number): number => this.project(0, at).y;
+    const long = FRIGATE.long * zoom;
+    const high = FRIGATE.high * zoom;
+    const desktop = this.lay.kind === 'desktop';
+    const over = desktop ? v : this.lay.ember;
+    const e = this.enemy.area;
+    // over her back, or before the plate over her rooms when there is no more sky than that: never across the rooms
+    const [y0, back, rooms] = [over.y + 10, y(hull.back) - 6, y(hull.inner.y) - 14];
+    const field: WingField = {
+      berths: this.doors().map((d) => ({ ...this.project(d.x, d.y), low: d.low })),
+      n: Math.max(1, Math.min(this.session.setup.wing, this.half ? WING : 2)),
+      long,
+      high,
+      x0: over.x + 14,
+      // the foremost may pass behind the enemy's window
+      x1: desktop ? e.x + long * 0.6 : over.x + over.w - 14,
+      y0,
+      y1: Math.min(rooms, Math.max(back, y0 + high * 5.4)),
+      left: v.x,
+      right: v.x + v.w,
+      foot: Math.min(y(hull.keel) + high * 0.6, v.y + v.h - high * 0.55),
+    };
     const who = this.flying;
-    const size = this.lay.kind === 'desktop' ? 0.75 : 0.4;
-    this.fx.wing(out, since, field, size, who);
-    // the run goes under their rooms, not over them
-    this.far.runs(
-      out,
-      since,
-      { left: e.x, x: this.enemy.centre().x, y: e.y + e.h - 16 },
-      size,
-      who,
-    );
+    // a phone at the rooms has no sky for ships as large as they are: they are seen when all of her is
+    const whole = wholeZoom(hull, v);
+    const clear = desktop ? 1 : Math.max(0, Math.min(1, 4 - (2 * zoom) / whole));
+    this.wing.layer.setAlpha(clear);
+    this.wing.draw({ craft: out, sinceLaunch: since, hidden: clear === 0, scale: zoom, who, field, into: (a, b) => this.toWorld(a, b), px: 1 / zoom }); // prettier-ignore
+    // far ahead, in the enemy's window: under her rooms, not over them
+    const small = Math.min(110, e.w * 0.24);
+    const run = { left: this.ahead.x, right: this.ahead.x + this.ahead.w, y: e.y + e.h - 18, long: small }; // prettier-ignore
+    this.farWing.draw({ craft: out, sinceLaunch: since, scale: small / FRIGATE.long, who, run });
     if (!this.half) return;
     const flown = (i: number): boolean =>
       wing.launched ? reducedMotion() || since >= launchDelay(i) : this.session.setup.wing > 0 && i >= wing.aboard; // prettier-ignore
     for (let i = 0; i < WING; i++) this.ember.boat(i + 1, !flown(i));
+  }
+  /** Where each of the wing stands before she flies, ship px: before the Fall in its four hangars, after it in the Hangars. */
+  private doors(): readonly { x: number; y: number; low: boolean }[] {
+    const { berths } = this.geo.hull;
+    if (this.half) return berths.map((d, i) => ({ ...d, low: i >= WING / 2 }));
+    return this.flying.flatMap((no) => {
+      const bay = this.opts.aboard?.bays.find((b) => b.craft.some((c) => c.no === no));
+      const r = bay && this.ember.roomRect(bay.roomId);
+      if (!r) return [];
+      const at = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+      return [{ ...at, low: at.y > this.geo.hull.centre.y }];
+    });
   }
 
   /** What hitting one of their rooms does, in a line. */
@@ -1772,7 +1792,7 @@ export class ShipBattleScene extends Phaser.Scene {
         );
       } else if (e.type === 'wing_launched') {
         cue('wing.launch');
-        if (this.half) this.watchWing();
+        this.watchWing();
       } else if (e.type === 'craft_lost') {
         cue('wing.lost');
         this.hud.toast(t('shipbattle.ui.craft_lost', { craft: e.craft }));

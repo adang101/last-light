@@ -5,6 +5,7 @@
  *   [&t=1200]           stand at that time (for contact sheets)
  * The labels are for us, not for players. Development only.
  */
+import { FRIGATE } from '../ship/frigate';
 import { hangarDeckSheet } from './deckSheet';
 import type { PixelBuffer } from '../buffer';
 import { toCanvas } from '../canvas';
@@ -35,6 +36,7 @@ import {
   FX_NAMES,
   JUMP_MS,
   KINDLING,
+  WING_NUMBER_AT,
   LAUNCH_MS,
   launchDelay,
   LIP,
@@ -300,38 +302,53 @@ const SECTIONS: Record<string, () => Mover[]> = {
       };
     }),
   wing: () => [
-    ...Array.from({ length: WING }, (_, i) =>
-      strip(
-        `K-${i + 1}`,
-        (f) => K.kindling(i, f ? 'level1' : 'level0', 1),
-        58,
-        30,
-        (ms, still) => (still ? 0 : Math.floor(ms / 120) % 2),
-      ),
+    strip(
+      'a Kindling under way',
+      (f) => K.kindling(f ? 'fly1' : 'fly0'),
+      KINDLING.w,
+      KINDLING.h,
+      (ms, still) => (still ? 0 : Math.floor(ms / 120) % 2),
+    ),
+    strip(
+      'and falling',
+      (f) => K.kindling(f ? 'fall1' : 'fall0'),
+      KINDLING.w,
+      KINDLING.h,
+      (ms, still) => (still ? 0 : Math.floor(ms / 110) % 2),
     ),
     ...(['launch', 'screen', 'attack', 'break', 'fall', 'home'] as WingPhase[]).map((phase) => ({
       name: `the wing: ${phase}`,
-      w: 700,
-      h: 300,
+      w: 1100,
+      h: 500,
       draw: (g: G, ms: number, still: boolean) => {
+        const k = 0.25;
         const f = {
-          berths: Array.from({ length: WING }, (_, d) => ({ x: 20 + (d >> 2) * 70, y: 40 })),
-          cx: 440,
-          cy: 190,
-          rx: 150,
-          ry: 70,
-          right: 700,
+          berths: Array.from({ length: WING }, (_, d) => ({
+            x: 420 + ((d >> 2) % 2) * 180,
+            y: 420,
+            low: d >= WING / 2,
+          })),
+          n: WING,
+          long: FRIGATE.long * k,
+          high: FRIGATE.high * k,
+          x0: 20,
+          x1: 1080,
+          y0: 20,
+          y1: 360,
+          left: 0,
+          right: 1100,
+          foot: 470,
         };
         const t = ms % (launchDelay(WING - 1) + LAUNCH_MS + 600);
         for (let i = 0; i < WING; i++) {
           const p = wingPlace(i, phase, t, f, 0, still);
-          if (p.shown)
-            at(
-              g,
-              K.kindling(i, p.pose, phase === 'fall' ? 1 : p.facing),
-              p.x - KINDLING.ax,
-              p.y - KINDLING.ay,
-            );
+          if (!p.shown) continue;
+          g.save();
+          g.translate(p.x, p.y);
+          g.scale(k, k);
+          at(g, K.kindling(p.pose), -KINDLING.ax, -KINDLING.ay);
+          at(g, K.kindlingNo(i), WING_NUMBER_AT.x - KINDLING.ax, WING_NUMBER_AT.y - KINDLING.ay);
+          g.restore();
         }
       },
     })),

@@ -7,7 +7,7 @@
 import { PixelBuffer } from '../buffer';
 import { G, Plater, tone, Z } from '../ember/plater';
 import { stencil, stencilWidth } from '../ember/marks';
-import { ACCENT, HULL, IVORY, LAMP, ORANGE, OUTLINE, ROCK, RUST, SCREEN, STAR, TRANSPARENT } from '../palette'; // prettier-ignore
+import { ACCENT, HULL, IVORY, LAMP, ORANGE, OUTLINE, ROCK, RUST, SCREEN, STAR, TRANSPARENT, rgba } from '../palette'; // prettier-ignore
 import type { Pt } from '../shipbattle/sculpt';
 import { hash } from '../tiles';
 
@@ -403,4 +403,45 @@ export function frigate(n: number, state: FrigateState): PixelBuffer {
   b.px.set(bare.px);
   b.blit(frigateNumber(n, state === 'burnt'), FRIGATE.no.x, FRIGATE.no.y);
   return b;
+}
+
+/**
+ * Her picture `w` px wide, for icons, cards and maps: each px takes that one of the colours under it which is nearest to
+ * their mean, so she keeps to the palette, and a dark line is put round her again.
+ */
+export function smallFrigate(w: number, state: FrigateState = 'whole', plume = false): PixelBuffer {
+  const from = kept.get(state) ?? bareFrigate(state);
+  kept.set(state, from);
+  // without her drives' light and the empty edges, but where that is wanted
+  const [x0, x1, y0, y1] = [plume ? 0 : OX - 18, OX + X(338) + 2, 8, FRIGATE.ay + 3];
+  const k = (x1 - x0) / w;
+  const h = Math.max(3, Math.round((y1 - y0) / k));
+  const b = new PixelBuffer(w + 2, h + 2);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const seen = new Map<number, number>();
+      let n = 0;
+      const mean = [0, 0, 0];
+      let all = 0;
+      for (let v = Math.floor(y0 + y * k); v < y0 + (y + 1) * k; v++)
+        for (let u = Math.floor(x0 + x * k); u < x0 + (x + 1) * k; u++) {
+          all++;
+          const c = from.get(u, v);
+          if (c === TRANSPARENT) continue;
+          n++;
+          const q = rgba(c);
+          for (let i = 0; i < 3; i++) mean[i]! += q[i]!;
+          seen.set(c, (seen.get(c) ?? 0) + 1);
+        }
+      if (n < all * 0.45) continue;
+      let best = 0;
+      let near = Infinity;
+      for (const c of seen.keys()) {
+        const q = rgba(c);
+        const d = Math.hypot(...mean.map((m, i) => m / n - q[i]!));
+        if (d < near) [best, near] = [c, d];
+      }
+      b.set(x + 1, y + 1, best);
+    }
+  return rimmed(b);
 }

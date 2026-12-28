@@ -1,21 +1,10 @@
 /**
- * What crosses between the ships and what bursts where it lands: shots, the Dawnbreaker's beam, hits, debris, the
- * Kindlings and the words that rise from a stopped shot. Screen px. Every sprite comes from a pool.
+ * What crosses between the ships and what bursts where it lands: shots, the Dawnbreaker's beam, hits, debris and the
+ * words that rise from a stopped shot. The Kindlings are ./wingView.ts. Screen px. Every sprite comes from a pool.
  */
 import Phaser from 'phaser';
 import { mute } from '../access/model';
 import { FX, SHOT_ART, shipbattleKeys, shotArt, type FxName } from '../pixel/shipbattle';
-import {
-  ATTACK_BEAT,
-  LAUNCH_MS,
-  WING,
-  launchDelay,
-  wingPlace,
-  wingRun,
-  type WingField,
-  type WingPlace,
-  type WingRun,
-} from '../pixel/shipbattle/wing';
 import { loopFrame, reducedMotion } from '../motion';
 import { DPR } from '../ui/display';
 import { FONT_DISPLAY, fontPx } from '../ui/theme';
@@ -73,7 +62,6 @@ export class Effects {
   readonly layer: Phaser.GameObjects.Container;
   private readonly shots: Phaser.GameObjects.Image[] = [];
   private readonly beams: Phaser.GameObjects.Image[] = [];
-  private readonly craft: Phaser.GameObjects.Image[] = [];
   private readonly bursts: Burst[] = [];
   private readonly chips: Chip[] = [];
   private readonly words: Word[] = [];
@@ -93,7 +81,6 @@ export class Effects {
     };
     this.wash = scene.add.rectangle(0, 0, 4, 4, 0xfff0d0, 0).setOrigin(0, 0);
     this.layer.add(this.wash);
-    for (let i = 0; i < WING; i++) this.craft.push(image());
     for (let i = 0; i < 6; i++) this.beams.push(image());
     for (let i = 0; i < SHOTS; i++) this.shots.push(image());
     for (let i = 0; i < BURSTS; i++)
@@ -326,65 +313,6 @@ export class Effects {
       .setSize(w, h)
       .setAlpha(this.washed * 0.4)
       .setVisible(this.washed > 0);
-  }
-
-  /** The Kindlings: out of her doors, on station, and on a run at the enemy now and then. */
-  wing(
-    craft: number,
-    sinceLaunch: number,
-    field: WingField,
-    scale: number,
-    who: readonly number[] = [],
-  ): void {
-    this.fly(craft, sinceLaunch, scale, field, undefined, who);
-  }
-  /** The same craft while they are in the enemy's window. */
-  runs(
-    craft: number,
-    sinceLaunch: number,
-    run: WingRun,
-    scale: number,
-    who: readonly number[] = [],
-  ): void {
-    this.fly(reducedMotion() ? 0 : craft, sinceLaunch, scale, null, run, who);
-  }
-  private fly(
-    craft: number,
-    sinceLaunch: number,
-    scale: number,
-    field: WingField | null,
-    run?: WingRun,
-    /** The numbers on them, when it is not the whole wing from K-01 up. */
-    who: readonly number[] = [],
-  ): void {
-    const still = reducedMotion();
-    for (let i = 0; i < WING; i++) {
-      const img = this.craft[i]!;
-      if (i >= craft || sinceLaunch < 0) {
-        img.setVisible(false);
-        continue;
-      }
-      // once all are out, four at a time take a run at her, one after another
-      const out = sinceLaunch - launchDelay(WING - 1) - LAUNCH_MS;
-      const launching = out < 0;
-      const beat = (out + (1 + (i % 4)) * ATTACK_BEAT) % (ATTACK_BEAT * 4);
-      const phase = launching ? 'launch' : beat < ATTACK_BEAT ? 'attack' : 'screen';
-      let at: WingPlace | null = null;
-      if (field)
-        at = wingPlace(i, phase, phase === 'attack' ? beat : sinceLaunch, field, sinceLaunch - (phase === 'attack' ? beat : 0), still); // prettier-ignore
-      else if (run && phase === 'attack') at = wingRun(i, beat, run);
-      if (!at?.shown) {
-        img.setVisible(false);
-        continue;
-      }
-      const key = shipbattleKeys.kindling((who[i] ?? i + 1) - 1, at.pose, at.facing);
-      if (img.texture.key !== key && ensureBattleTexture(this.scene, key)) img.setTexture(key);
-      img
-        .setOrigin(32 / 58, 0.5)
-        .setScale(scale)
-        .setPosition(at.x, at.y)
-        .setVisible(true);
-    }
   }
 
   /** What flies for a weapon, for the hit it makes. */

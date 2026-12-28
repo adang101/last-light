@@ -29,7 +29,7 @@ import { colonistFrame, colonistLook } from '../ship/colonist';
 import { hash } from '../tiles';
 import { slipLamp, slipTower, slipTruss, TRUSS, yardHand } from './slip';
 import { tn, vnoise } from './sculpt';
-import { kindlingSprite } from './wing';
+import { smallFrigate } from '../ship/frigate';
 import { AEGIS_VIGIL } from './vigil';
 import { PALE_CUTTER } from './paleCutter';
 import { enemyWhole } from './enemyState';
@@ -249,21 +249,14 @@ function hangar(): PixelBuffer {
         );
   }
   b.rect(tx - 2, ty - 2, 5, 5, tn(IVORY, 5));
-  // two boats that will not fly
-  for (const [i, x, y] of [
-    [0, 14, 106],
-    [1, 248, 112],
+  // two frigates that will not fly, further off, still smoking
+  for (const [i, w, x, y] of [
+    [0, 122, -14, 98],
+    [1, 122, 204, 104],
   ] as const) {
-    const k = kindlingSprite(i, i ? 'dive' : 'climb');
-    for (let v = 0; v < k.h; v++)
-      for (let u = 0; u < k.w; u++) {
-        const c = k.get(u, v);
-        if (!c || (u < 6 && v > 10 && v < 20)) continue;
-        const burnt = vnoise(u + i * 60, v, 7, 922) > 0.52;
-        const at2 = IVORY.indexOf(c);
-        b.set(x + u, y + v, burnt ? tn(HULL, 0) : at2 > 1 ? tn(IVORY, at2 - 2) : c);
-      }
-    for (let j = 0; j < 9; j++) b.set(x + 14 + j * 4, y + 3 - (j % 3), tn(EMBER, 2 + (j % 2)));
+    const k = smallFrigate(w, 'burnt');
+    b.blit(k, x, y, i === 1);
+    for (let j = 0; j < 9; j++) b.set(x + 30 + j * 6, y + 12 - (j % 3), tn(EMBER, 2 + (j % 2)));
   }
   // three Marines, who will need telling
   for (const [i, x, y] of [

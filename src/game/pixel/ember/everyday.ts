@@ -296,7 +296,8 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
         const was = c.like ? sent.get(c.like) : undefined;
         if (was)
           for (const p of was.parts)
-            yield { ...p, i: n, ...as, n: n++, same: p.n, x: p.x - was.at.x + c.x, y: p.y - was.at.y + c.y }; // prettier-ignore
+            // each its own empty buffer: the worker hands them over
+            yield { ...p, px: new Uint8ClampedArray(0), i: n, ...as, n: n++, same: p.n, x: p.x - was.at.x + c.x, y: p.y - was.at.y + c.y }; // prettier-ignore
         else {
           const parts: HullPart[] = [];
           for (const p of cut(c)) {

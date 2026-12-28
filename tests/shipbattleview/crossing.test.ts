@@ -100,18 +100,18 @@ describe('the window the enemy is seen in', () => {
 });
 
 describe('a run of the Kindlings', () => {
-  const f = { berths: [], right: 1440, lane: 260, cx: 560, cy: 160, rx: 180, ry: 70 };
-  const run = { left: 780, x: 1000, y: 220 };
+  const f = { berths: [], n: WING, long: 270, high: 57, x0: 14, x1: 760, y0: 70, y1: 260, left: 0, right: 1440, foot: 800 }; // prettier-ignore
+  const run = { left: 780, right: 1260, y: 220, long: 90 };
   it('is never in both pictures, and ends on the station it left', () => {
     for (let i = 0; i < WING; i++) {
       let there = 0;
       for (let ms = 0; ms <= ATTACK_BEAT; ms += 16) {
         const a = wingPlace(i, 'attack', ms, f);
         const b = wingRun(i, ms, run);
-        expect(a.shown && b.shown && a.x < f.right, `${i} at ${ms}`).toBe(false);
+        expect(a.shown && b.shown && a.x - f.long / 2 < f.right, `${i} at ${ms}`).toBe(false);
         if (b.shown) there += 16;
         // level across the frame
-        if (b.shown && b.x < run.left + 20) expect(Math.abs(b.y - run.y)).toBeLessThan(16);
+        if (b.shown) expect(Math.abs(b.y - run.y)).toBeLessThan(16);
       }
       expect(there).toBeGreaterThan(1000);
       expect(wingPlace(i, 'attack', ATTACK_BEAT, f)).toEqual(

@@ -1,3 +1,4 @@
+import { FRIGATE } from '../../src/game/pixel/ship/frigate';
 import { TALL_HANGAR } from '../../src/game/pixel/ship/tallHangar';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, takesCrew } from '../../src/data/colony/rooms';
@@ -74,7 +75,10 @@ import {
   iconKeys,
   jumpAt,
   jumpKeys,
-  kindlingSprite,
+  KINDLING,
+  KINDLING_POSES,
+  WING_NUMBER_AT,
+  type WingField,
   launchDelay,
   shipbattleArt,
   shipbattleKeys as K,
@@ -139,7 +143,8 @@ describe('K3 the ship battle art', () => {
       K.room('aegis_vigil', 5, 'whole'),
       K.fx('hit.shell', FX['hit.shell'].frames),
       'shipbattle.fx.toString:0',
-      K.kindling(WING, 'level0'),
+      K.kindlingNo(WING),
+      'shipbattle.kindling.level0',
       'shipbattle.enemy.moon.hull.0',
       'shipbattle.icon.room.core.20',
     ])
@@ -213,53 +218,99 @@ describe('K3 the ship battle art', () => {
     }
   });
 
-  it('paints sixteen numbers that differ, facing either way', () => {
-    for (const face of [1, -1] as const)
-      expect(
-        new Set(
-          Array.from({ length: WING }, (_, i) => pixelHash(kindlingSprite(i, 'level0', face))),
-        ).size,
-      ).toBe(WING);
-  });
-
-  it('flies the wing without a jump between its phases', () => {
-    // on the screen of a desktop, as the rooms are worked
-    const berths = emberBattleLayout().berths.map((p) => ({ x: p.x * 0.46, y: p.y * 0.46 }));
-    const f = { berths, cx: 1150, cy: 400, rx: 150, ry: 70, right: 1440, lane: 300 };
-    const launch = LAUNCH_MS + launchDelay(WING - 1);
-    const step = 16;
-    for (let i = 0; i < WING; i++) {
-      const last = wingPlace(i, 'launch', launch, f);
-      expect(last).toEqual(wingPlace(i, 'screen', launch, f));
-      expect(wingPlace(i, 'launch', 0, f).shown).toBe(false);
-      for (const phase of ['launch', 'screen', 'attack', 'break', 'home'] as WingPhase[]) {
-        let p = wingPlace(i, phase, 0, f);
-        for (let ms = step; ms < 5000; ms += step) {
-          const q = wingPlace(i, phase, ms, f);
-          if (p.shown && q.shown)
-            expect(Math.hypot(q.x - p.x, q.y - p.y), `${phase} ${i} ${ms}`).toBeLessThan(30);
-          expect(Number.isInteger(q.x) && Number.isInteger(q.y)).toBe(true);
-          p = q;
-        }
-      }
-      expect(wingPlace(i, 'fall', FALL_MS, f).shown).toBe(false);
-      // reduced motion: they hang still
-      expect(wingPlace(i, 'screen', 100, f, 0, true)).toEqual(
-        wingPlace(i, 'screen', 3100, f, 0, true),
-      );
+  it('paints one frigate for all of the wing, and sixteen numbers that differ', () => {
+    const poses = KINDLING_POSES.map((p) => drawn(K.kindling(p)));
+    for (const p of poses) expect([p.w, p.h]).toEqual([KINDLING.w, KINDLING.h]);
+    expect(new Set(poses.map((p) => pixelHash(p))).size).toBe(KINDLING_POSES.length);
+    const numbers = Array.from({ length: WING }, (_, i) => drawn(K.kindlingNo(i)));
+    expect(new Set(numbers.map((p) => pixelHash(p))).size).toBe(WING);
+    // and each lies on her plate
+    const at = WING_NUMBER_AT;
+    for (const p of numbers) {
+      expect(at.x + p.w).toBeLessThan(KINDLING.w);
+      expect(at.y + p.h).toBeLessThan(KINDLING.h);
     }
   });
 
-  it('brings the wing into sight over her bow when the hangars lie past the edge of a phone', () => {
-    const berths = Array.from({ length: WING }, (_, i) => ({ x: 520 + i * 15, y: 300 }));
-    const f = { berths, right: 390, floor: 210, cx: 195, cy: 170, rx: 140, ry: 12 }; // prettier-ignore
+  /** A screen, and she as large in it as `zoom` says. */
+  const field = (w: number, h: number, zoom: number): WingField => ({
+    berths: emberBattleLayout().berths.map((p, i) => ({ x: p.x * zoom, y: p.y * zoom, low: i > 7 })), // prettier-ignore
+    n: WING,
+    long: FRIGATE.long * zoom,
+    high: FRIGATE.high * zoom,
+    x0: 14,
+    x1: w * 0.6,
+    y0: 70,
+    y1: h * 0.5,
+    left: 0,
+    right: w,
+    foot: h - 40,
+  });
+
+  it('flies the wing without a jump between its phases', () => {
+    // on a desktop as the rooms are worked, on a large one, and on a phone that shows all of her
+    for (const f of [field(1440, 900, 0.46), field(1920, 1080, 0.52), field(390, 325, 0.058)]) {
+      const step = 16;
+      const launch = LAUNCH_MS + launchDelay(WING - 1);
+      for (let i = 0; i < WING; i++) {
+        const last = wingPlace(i, 'launch', launch, f);
+        expect(last).toEqual(wingPlace(i, 'screen', launch, f));
+        expect(wingPlace(i, 'launch', 0, f).shown).toBe(false);
+        for (const phase of [
+          'launch',
+          'screen',
+          'attack',
+          'break',
+          'home',
+          'fall',
+        ] as WingPhase[]) {
+          // prettier-ignore
+          let p = wingPlace(i, phase, 0, f);
+          for (let ms = step; ms < 7000; ms += step) {
+            const q = wingPlace(i, phase, ms, f);
+            if (p.shown && q.shown)
+              expect(Math.hypot(q.x - p.x, q.y - p.y), `${phase} ${i} ${ms}`).toBeLessThan(30);
+            // she comes and goes past the edges of the picture, or by her hangar's door
+            const gone = (x: number): boolean => x < f.left - f.long / 2 || x > f.right + f.long / 2; // prettier-ignore
+            if (phase === 'attack' && p.shown !== q.shown) expect(gone(p.shown ? p.x : q.x)).toBe(true); // prettier-ignore
+            expect(Number.isInteger(q.x) && Number.isInteger(q.y)).toBe(true);
+            p = q;
+          }
+        }
+        expect(wingPlace(i, 'fall', FALL_MS, f).shown).toBe(false);
+        // reduced motion: they hang still
+        expect(wingPlace(i, 'screen', 100, f, 0, true)).toEqual(
+          wingPlace(i, 'screen', 3100, f, 0, true),
+        );
+      }
+    }
+  });
+
+  it('keeps every ship of the wing apart from the next, and inside the space it is given', () => {
+    for (const n of [1, 2, WING])
+      for (const f of [field(1440, 900, 0.46), field(390, 325, 0.058)].map((q) => ({ ...q, n }))) {
+        const at = Array.from({ length: n }, (_, i) => wingPlace(i, 'screen', 0, f, 0, true));
+        for (const p of at) {
+          expect(p.x - f.long / 2).toBeGreaterThanOrEqual(f.x0 - 1);
+          expect(p.x + f.long / 2).toBeLessThanOrEqual(f.x1 + 1);
+          expect(p.y + f.high / 2).toBeLessThanOrEqual(f.y1 + 1);
+          expect(p.y - f.high / 2).toBeGreaterThanOrEqual(f.y0 - 1);
+        }
+        expect(new Set(at.map((p) => `${p.x},${p.y}`)).size).toBe(n);
+        // those further off are painted first
+        at.slice(4).forEach((p, i) => expect(p.y).toBeGreaterThan(at[i]!.y));
+      }
+  });
+
+  it('brings the wing up from astern when its hangars lie past the edge of the picture', () => {
+    const f = { ...field(1440, 900, 0.46), right: 700 };
     for (let i = 0; i < WING; i++) {
       let seen = 0;
       for (let ms = 0; ms < LAUNCH_MS + launchDelay(WING - 1); ms += 16) {
         const q = wingPlace(i, 'launch', ms, f);
-        if (q.shown && q.x < 390 && q.x > 0) seen += 16;
-        // over her back, never across the rooms
-        if (q.shown) expect(q.y).toBeLessThanOrEqual(f.floor);
+        if (q.shown && q.x > 0) seen += 16;
+        // never across the rooms, which lie under her station
+        if (q.shown) expect(q.y).toBeLessThanOrEqual(f.y1);
       }
       expect(seen, `craft ${i}`).toBeGreaterThan(700);
     }
@@ -377,6 +428,8 @@ describe('the Ember in a battle', () => {
         const was = yard.find((q) => q.sheet === p.sheet && q.n === p.same)!;
         expect([was.w, was.h, was.step, p.px.length]).toEqual([p.w, p.h, p.step, 0]);
       }
+    // the painter's worker hands every buffer over: no two parts may share one
+    expect(new Set(yard.map((p) => p.px.buffer)).size).toBe(yard.length);
     expect(L.berths).toHaveLength(WING);
     L.berths.forEach((d, i) => {
       const h = WING_HANGARS[i >> 2]!;

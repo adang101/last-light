@@ -53,7 +53,7 @@ import {
   yardHand,
 } from './slip';
 import { AEGIS_VIGIL } from './vigil';
-import { KINDLING_POSES, WING, kindlingSprite, type KindlingPose } from './wing';
+import { KINDLING_POSES, WING, kindlingFlying, wingNumber, type KindlingPose } from './wing';
 import { EDEN_STAGES, FALL_STAGES, OUTER_STATIONS, edenReveal, steadfastBelow } from './worlds';
 
 export * from './cards';
@@ -98,8 +98,9 @@ export const shipbattleKeys = {
     `shipbattle.screen.${kind}.${h}.${frame}.${layer}`,
   /** Where a layer is struck. */
   flare: (kind: ScreenKind, frame: number) => `shipbattle.flare.${kind}.${frame}`,
-  kindling: (i: number, pose: KindlingPose, facing: 1 | -1 = 1) =>
-    `shipbattle.kindling.${i}.${pose}.${side(facing)}`,
+  /** Any of the wing, and the number craft 0 to 15 carries over it. */
+  kindling: (pose: KindlingPose) => `shipbattle.kindling.${pose}`,
+  kindlingNo: (i: number) => `shipbattle.kindling.no.${i}`,
   jump: (frame: number) => `shipbattle.jump.${frame}`,
   truss: 'shipbattle.slip.truss',
   lamp: (look: number) => `shipbattle.slip.lamp.${look}`,
@@ -196,11 +197,10 @@ export function shipbattleArt(key: string): PixelBuffer | null {
       return (a === 'lattice' || a === 'skin') && f !== null ? screenFlare(a, f) : null;
     }
     case 'kindling': {
-      const i = whole(a, WING - 1);
-      return i !== null &&
-        (KINDLING_POSES as readonly string[]).includes(b ?? '') &&
-        (c === 'r' || c === 'l')
-        ? kindlingSprite(i, b as KindlingPose, c === 'r' ? 1 : -1)
+      const i = a === 'no' ? whole(b, WING - 1) : null;
+      if (i !== null) return wingNumber(i);
+      return b === undefined && (KINDLING_POSES as readonly string[]).includes(a ?? '')
+        ? kindlingFlying(a as KindlingPose)
         : null;
     }
     case 'jump': {
@@ -299,12 +299,8 @@ export function battleKeys(o: BattleArtNeed): string[] {
     ...range(o.screen).flatMap((l) =>
       range(SCREEN_FRAMES).map((f) => K.screen(enemyScreen(o.enemy), o.layerHeight, f, l)),
     ),
-    ...range(WING).flatMap((i) =>
-      KINDLING_POSES.flatMap((p) => [
-        K.kindling(i, p, 1),
-        ...(p.startsWith('fall') || p === 'hit' ? [] : [K.kindling(i, p, -1)]),
-      ]),
-    ),
+    ...KINDLING_POSES.map((p) => K.kindling(p)),
+    ...range(WING).map((i) => K.kindlingNo(i)),
   ];
 }
 export const jumpKeys = (): string[] => [

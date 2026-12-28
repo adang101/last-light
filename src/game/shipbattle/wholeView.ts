@@ -83,23 +83,6 @@ export function shotView(hull: EmberBattleLayout, lay: BattleLayout): View {
   return { zoom, scrollX: 0, scrollY };
 }
 
-/** The wing's four hangars, and her back over them, clear of the enemy. */
-export function hangarsView(hull: EmberBattleLayout, lay: BattleLayout): View {
-  const { view, ember, enemy } = lay;
-  const xs = hull.berths.map((b) => b.x);
-  const [a, b] = [Math.min(...xs) - 300, Math.max(...xs) + 300];
-  const top = lay.kind === 'desktop' ? enemy.y + enemy.h : ember.y;
-  const foot = hull.inner.y + hull.inner.h + 60;
-  const words = lay.kind === 'desktop' ? 0 : PROMPT;
-  const high = view.y + view.h - top - words;
-  const zoom = Math.min(0.6, view.w / (b - a), high / (foot - hull.back + 60));
-  return {
-    zoom,
-    scrollX: (a + b) / 2 - view.w / zoom / 2,
-    scrollY: foot + (words - view.h) / zoom,
-  };
-}
-
 /** Where the enemy is drawn: on a desktop over the Ember's bridge and deck guns, and never on them, as the rooms are seen. */
 export function enemyArea(hull: EmberBattleLayout, lay: BattleLayout, rooms: View): Rect {
   if (lay.kind !== 'desktop') return lay.enemy;
