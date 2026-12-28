@@ -16,7 +16,6 @@ var KINDLING_NUMBERS = [1, 2];
 var KINDLING_REPAIR = {
   hangarTier: 2,
   alloys: 1500,
-  salvage: 150,
   data: 300,
   minutes: 3 * 24 * 60,
   cryo: 50,
@@ -6995,6 +6994,8 @@ var RESEARCH_NODES = [
   node("kindling_refit", "precursor", 3, "M5", {
     live: true,
     opensAct: 2,
+    // the crew only study Precursor joints to mend a human hull
+    salvage: 50,
     needs: { unlock: "precursor_vault" }
   }),
   // Signals and Starcraft (Wren)
@@ -11166,7 +11167,7 @@ function nodeCost(def2) {
   const t = TIER_COST[def2.tier];
   return {
     data: t.data,
-    salvage: t.salvage + (def2.tree === "precursor" ? t.precursorSalvage : 0),
+    salvage: def2.salvage ?? t.salvage + (def2.tree === "precursor" ? t.precursorSalvage : 0),
     minutes: t.minutes
   };
 }
@@ -12445,7 +12446,7 @@ function repairError(s, no, wakes) {
   if (s.hangar.kindlings.some((x) => x.status === "repair"))
     return "colony.error.kindling_one_at_a_time";
   if (berthsUsed(s) + BERTHS.kindling > berthsTotal(s)) return "colony.error.hangar_full";
-  if (s.resources.alloys < KINDLING_REPAIR.alloys || s.resources.salvage < KINDLING_REPAIR.salvage || s.resources.data < KINDLING_REPAIR.data) {
+  if (s.resources.alloys < KINDLING_REPAIR.alloys || s.resources.data < KINDLING_REPAIR.data) {
     return "colony.error.cannot_afford";
   }
   if (wakes ? bankedWakes(s.kindlings) < KINDLING_REPAIR.wakes : s.resources.cryo < KINDLING_REPAIR.cryo) {
@@ -12461,7 +12462,6 @@ function repair(s, a2) {
   const pilot = kindlingPilotError(s, c2);
   if (pilot) return fail5(pilot);
   s.resources.alloys -= KINDLING_REPAIR.alloys;
-  s.resources.salvage -= KINDLING_REPAIR.salvage;
   s.resources.data -= KINDLING_REPAIR.data;
   if (wakes) s.kindlings.wakesUsed += KINDLING_REPAIR.wakes;
   else s.resources.cryo -= KINDLING_REPAIR.cryo;

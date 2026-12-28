@@ -67,11 +67,7 @@ export function repairError(s: ColonyState, no: number, wakes: boolean): ColonyE
   if (s.hangar.kindlings.some((x) => x.status === 'repair'))
     return 'colony.error.kindling_one_at_a_time';
   if (berthsUsed(s) + BERTHS.kindling > berthsTotal(s)) return 'colony.error.hangar_full';
-  if (
-    s.resources.alloys < KINDLING_REPAIR.alloys ||
-    s.resources.salvage < KINDLING_REPAIR.salvage ||
-    s.resources.data < KINDLING_REPAIR.data
-  ) {
+  if (s.resources.alloys < KINDLING_REPAIR.alloys || s.resources.data < KINDLING_REPAIR.data) {
     return 'colony.error.cannot_afford';
   }
   if (
@@ -95,7 +91,6 @@ function repair(
   const pilot = kindlingPilotError(s, c);
   if (pilot) return fail(pilot);
   s.resources.alloys -= KINDLING_REPAIR.alloys;
-  s.resources.salvage -= KINDLING_REPAIR.salvage;
   s.resources.data -= KINDLING_REPAIR.data;
   // The crew of 300 are a headcount like every Kindling's: they live aboard her, take no bed and draw no rations.
   if (wakes) s.kindlings.wakesUsed += KINDLING_REPAIR.wakes;

@@ -52,7 +52,7 @@ function buildCraft(s: ColonyState): void {
   if (!has('precursor_vault') && has('hangar') && rich(800)) build(s, 'precursor_vault');
   // Only when it can start at once: a node that waits for its price holds up every node queued behind it.
   const idle = s.research.active.length === 0 && s.research.queue.length === 0;
-  if (idle && s.resources.data >= 600 && s.resources.salvage >= 100) {
+  if (idle && s.resources.data >= 600 && s.resources.salvage >= 50) {
     attempt(s, { type: 'queueResearch', nodeId: 'kindling_refit' });
   }
   const hangar = s.rooms.find((r) => r.type === 'hangar' && !r.construction);
@@ -132,7 +132,7 @@ function aim(s: ColonyState): void {
     !refit &&
     s.research.queue.length === 0 &&
     s.resources.data >= 600 &&
-    s.resources.salvage >= 100
+    s.resources.salvage >= 50
   )
     attempt(s, { type: 'queueResearch', nodeId: 'kindling_refit' });
   // salvage comes from a Dig Site on a ruin that is held
