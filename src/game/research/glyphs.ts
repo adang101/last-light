@@ -1001,12 +1001,21 @@ const PRECURSOR: Record<string, Glyph> = {
       dot(g, x, y, 1.6, K.seam);
   },
   kindling_refit: (g, acc) => {
-    // A gunship on the crane: the hook over a long hull.
-    g.fillStyle = css(K.steel);
-    g.fillRect(22, 8, 4, 12);
-    g.fillRect(8, 24, 32, 10);
+    // A Kindling on her trestles under the crane, a plate of her side still off.
     g.fillStyle = css(acc);
-    g.fillRect(18, 34, 12, 4);
+    g.fillRect(6, 6, 36, 3);
+    g.fillRect(12, 36, 4, 6);
+    g.fillRect(31, 36, 4, 6);
+    g.fillStyle = css(K.steel);
+    g.fillRect(23, 9, 2, 10);
+    g.beginPath();
+    for (const [x, y] of [[6, 24], [9, 24], [7, 15], [12, 15], [17, 22], [32, 22], [42, 29], [40, 33], [9, 35], [6, 32]] as const) g.lineTo(x, y); // prettier-ignore
+    g.closePath();
+    g.fill();
+    g.clearRect(14, 26, 10, 5);
+    g.fillStyle = css(acc);
+    g.fillRect(17, 26, 1.5, 5);
+    g.fillRect(21, 26, 1.5, 5);
   },
   precursor_studies: (g, acc) => {
     // The Vault's door: nested arches round an eye.

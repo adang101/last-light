@@ -312,7 +312,24 @@ export const NODE_DRAW: Readonly<Record<string, Draw>> = {
     },
   ),
   precursor_studies: mid(P.arch!),
-  kindling_refit: all(at(P.ship!, 1, 1), at(SYM.plus!, 8, 9)),
+  // a Kindling under the crane, half her plates still off
+  kindling_refit: at(
+    [
+      'aaaaaaaaaaaaaa',
+      '......g.......',
+      '......g.......',
+      '.ss...a.......',
+      '.sss.sssccs...',
+      'gsssssssssssss',
+      'gsa.a.asssssss',
+      'gsaaaaasssssg.',
+      '.ssss.........',
+      '...a.....a....',
+      '..aaa...aaa...',
+    ],
+    1,
+    2,
+  ),
   // Signals and Starcraft
   emission_discipline: all(
     at(P.ship!, 1, 8),

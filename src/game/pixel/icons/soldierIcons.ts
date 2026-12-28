@@ -460,24 +460,27 @@ export const GEAR_DRAW: Readonly<Record<string, Draw>> = {
     '.siiiiiiiiiiis.',
     '..i.i.i.i.i.i..',
   ]),
-  // K8: a Flint's swept wings from above, a Lantern's two pods round its load.
+  // The Hangar's small craft from the side, as they stand there: a Flint with its two seats and swept wing, a Lantern
+  // with its lit hold between the engine pods.
   flint: mid([
-    'ii..........',
-    '.iiii.......',
-    '..ssssss....',
-    '..ssssssssgg',
-    '..ssssss....',
-    '.iiii.......',
-    'ii..........',
+    'ss............',
+    '.sss..........',
+    '..sss.cc.cc...',
+    'gssssssssssss.',
+    'gsssssssssssss',
+    '..aaaagggggg..',
+    '.aaa..........',
+    '....g.....g...',
   ]),
   lantern: mid([
-    'ssssssssss..',
-    'gggggggggg..',
-    '..iiiiii....',
-    '..iiiiiicc..',
-    '..iiiiii....',
-    'gggggggggg..',
-    'ssssssssss..',
+    'ss............',
+    'sss...........',
+    '.gggsssssgggs.',
+    '.gggsssssggccs',
+    'ssssmsmsmsssss',
+    'ssssmsmsmsssss',
+    's.sssssssssss.',
+    '...g......g...',
   ]),
   turret_kit: all(
     at(
@@ -526,6 +529,7 @@ export function gearSlot(kind: string): PixelBuffer {
     utility: GEAR_DRAW.ammo_pouch!,
     attachment: GEAR_DRAW.scope!,
     support: mid(SYM.drone!),
+    craft: GEAR_DRAW.flint!,
   };
   const sk = S();
   (fig[kind] ?? mid(SYM.star!))(sk);
