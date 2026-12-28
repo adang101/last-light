@@ -1,6 +1,9 @@
 /** The opening says what is so: the hull over Eden, the room that was saved, the Marines who were hurt. */
 import { describe, expect, it } from 'vitest';
 import { topBarModel } from '../../src/game/colony/colonyText';
+import { roomStatuses } from '../../src/game/colony/roomStatus';
+import { powerStatus } from '../../src/shared/colony/power';
+import { isWrecked } from '../../src/shared/vault/rooms';
 import { hangarEnd } from '../../src/game/battle/hangarBattle';
 import { openingBattleSetup, openingSeed } from '../../src/shared/campaign';
 import { createColony } from '../../src/shared/colony/state';
@@ -70,5 +73,20 @@ describe('the Aegis chip', () => {
       },
     });
     expect(seen).toBeGreaterThan(4);
+  });
+});
+
+describe('the lamps after the lances', () => {
+  it('are green on no room that is burned out or has no power', () => {
+    const s = playPrologue(createColony(7, 0), 0).state;
+    const lights = roomStatuses(s);
+    const shut = powerStatus(s).shutdown;
+    let burned = 0;
+    for (const r of s.rooms) {
+      if (!isWrecked(r) && !shut.includes(r.id)) continue;
+      burned++;
+      expect(lights.get(r.id)?.light, r.type).toBe('red');
+    }
+    expect(burned).toBeGreaterThanOrEqual(2);
   });
 });

@@ -2,6 +2,7 @@
  * What a room's sign plate and production bar show (pure, no Phaser): its number among rooms of its type,
  * one pip per workstation, a status light and how full the tray is.
  */
+import { powerOfRuntime } from '../../shared/colony/power';
 import { isWrecked } from '../../shared/vault/rooms';
 import { slotsOf } from '../../data/colony/rooms';
 import { TRAY_HOURS } from '../../data/colony/balance';
@@ -45,7 +46,7 @@ export function trayCap(rt: RoomRt): number {
   return fullRatePerHour(rt) * TRAY_HOURS;
 }
 
-export function statusOf(rt: RoomRt, number: number): RoomStatus {
+export function statusOf(rt: RoomRt, number: number, shut = false): RoomStatus {
   const { room, def } = rt;
   const total = slotsOf(def, room.cells);
   const staffed = Math.min(total, rt.workers.length);
@@ -55,7 +56,8 @@ export function statusOf(rt: RoomRt, number: number): RoomStatus {
   const trayFull = hasTray && cap > 0 && room.tray >= cap - 1e-6;
   let light: Light = 'green';
   // a room that is burned out, or has an incident in it, does nothing: never green, staffed or not
-  if (!room.powered || room.down || isWrecked(room)) light = 'red';
+  // `powered` is as of the last simulated step; `shut` is what the power there is now would turn off
+  if (!room.powered || shut || room.down || isWrecked(room)) light = 'red';
   else if (total > 0 && staffed === 0) light = 'amber';
   else if (trayFull) light = 'amber';
   let fill: number | null = null;
@@ -67,9 +69,11 @@ export function statusOf(rt: RoomRt, number: number): RoomStatus {
 export function roomStatuses(state: ColonyState): Map<string, RoomStatus> {
   const numbers = roomNumbers(state.rooms);
   const out = new Map<string, RoomStatus>();
-  for (const rt of buildRuntime(state)) {
+  const runtime = buildRuntime(state);
+  const shut = new Set(powerOfRuntime(runtime).shutdown);
+  for (const rt of runtime) {
     if (rt.room.construction) continue;
-    out.set(rt.room.id, statusOf(rt, numbers.get(rt.room.id) as number));
+    out.set(rt.room.id, statusOf(rt, numbers.get(rt.room.id) as number, shut.has(rt.room.id)));
   }
   return out;
 }
