@@ -9,7 +9,8 @@ import type { LoggedOrder } from '../../shared/shipbattle';
 import { iconKeys, battleKeys } from '../pixel/shipbattle';
 import { fullName, roomName } from '../colony/colonyText';
 import { prepareBattleArt } from '../shipbattle/battleArt';
-import { emberGeometry } from '../shipbattle/geometry';
+import { prepareHull } from '../colony/HullView';
+import { emberState } from '../shipbattle/geometry';
 import { BATTLE_EVENTS, ShipBattleScene, type ShipBattleData } from '../shipbattle/ShipBattleScene';
 import { edenBehind } from './edenBackdrop';
 import { harbour, paintHarbour } from './harbour';
@@ -24,15 +25,16 @@ export interface FightResult {
 
 /** Paint the battle's pictures ahead of time, a slice at a time, while the player is busy in the slip. */
 export async function warmBattleArt(scene: Phaser.Scene, s: ColonyState): Promise<void> {
-  const geo = emberGeometry(openingBattleSetup(s, 'escape').rooms);
+  const { look } = emberState(openingBattleSetup(s, 'escape').rooms, true);
+  let live = true;
+  scene.events.once('shutdown', () => (live = false));
   await prepareBattleArt(
     scene,
-    [
-      ...iconKeys(),
-      ...battleKeys({ enemy: 'pale_cutter', cells: geo.cells, layers: geo.layers, half: true, flak: 2, screen: 2, layerHeight: 200 }), // prettier-ignore
-    ],
-    { slice: 4, hull: { cells: geo.cells, layers: geo.layers, half: true } },
+    [...iconKeys(), ...battleKeys({ enemy: 'pale_cutter', flak: 2, screen: 2, layerHeight: 200 })],
+    { slice: 4 },
   );
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  await prepareHull(scene, look, frame, () => live);
 }
 
 export function fightOpeningBattle(

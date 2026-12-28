@@ -5,9 +5,10 @@
 import type Phaser from 'phaser';
 import { toCanvas } from '../pixel/canvas';
 import type { PixelBuffer } from '../pixel/buffer';
-import { emptyCell, liftShaft, slab } from '../pixel/ship/cells';
+import { emptyCell, liftShaft, rockCell, slab } from '../pixel/ship/cells';
 import { breach, fire, wrecked } from '../pixel/ship/overlays';
 import { boarders } from '../pixel/ship/defense';
+import { ROCK_VARIANTS } from '../colony/art';
 
 /** Phaser.Textures.FilterMode.NEAREST. */
 const NEAREST = 1;
@@ -16,6 +17,8 @@ export const KEY = {
   cell: 'battle.cell',
   lift: 'battle.lift',
   slab: 'battle.slab',
+  /** Hull not yet opened. */
+  sealed: (v: number) => `battle.sealed.${v}`,
   fire: (f: number) => `battle.fire.${f}`,
   breach: (f: number) => `battle.breach.${f}`,
   boarders: (f: number) => `battle.boarders.${f}`,
@@ -35,6 +38,7 @@ export function prepareCutaway(scene: Phaser.Scene, widths: readonly number[]): 
   add(scene, KEY.cell, emptyCell);
   add(scene, KEY.lift, liftShaft);
   add(scene, KEY.slab, slab);
+  for (let v = 0; v < ROCK_VARIANTS; v++) add(scene, KEY.sealed(v), () => rockCell(v));
   for (let f = 0; f < FIRE_FRAMES; f++) add(scene, KEY.fire(f), () => fire(f));
   for (let f = 0; f < BREACH_FRAMES; f++) add(scene, KEY.breach(f), () => breach(f));
   for (let f = 0; f < BOARDER_FRAMES; f++) add(scene, KEY.boarders(f), () => boarders(f));

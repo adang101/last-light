@@ -35,7 +35,6 @@ import { emberDawnbreaker, emberMuzzle } from './muzzles';
 import {
   battleKeys,
   enemyDeathKeys,
-  flakHeight,
   iconKeys,
   jumpAt,
   jumpKeys,
@@ -60,13 +59,22 @@ import { ENEMIES } from '../../data/shipbattle/enemies';
 import type { RoomTypeId } from '../../shared/colony/types';
 import { dropBattleArt, ensureBattleTexture, prepareBattleArt } from './battleArt';
 import { prepareCutaway, starField } from './art';
-import { battleWorld, between, enemyArea, roomsView, roomsZoom, wholeView } from './wholeView';
+import {
+  battleWorld,
+  between,
+  enemyArea,
+  roomsView,
+  roomsZoom,
+  wholeView,
+  wholeZoom,
+} from './wholeView';
 import { cue, type Cue } from './cues';
 import { Effects, type Point, type ShotDraw } from './effects';
-import type { WingField } from '../pixel/shipbattle/wing';
+import { WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
+import { dropScars, prepareHull } from '../colony/HullView';
 import { EmberView } from './emberView';
 import { EnemyView } from './enemyView';
-import { emberGeometry, spotX, type EmberGeometry } from './geometry';
+import { emberGeometry, emberState, spotX, type EmberGeometry, type EmberState } from './geometry';
 import { roomSpot } from '../../shared/shipbattle/ship';
 import { Hud, type HudButton, type HudModel } from './hud';
 import { Overlay, type Trouble } from './overlay';
@@ -82,8 +90,10 @@ export interface ShipBattleData {
   saveKey?: string;
   /** Cast faces by person id (the setup names no one). */
   named?: Readonly<Record<string, string>>;
-  /** The Ember is half built, as in the opening. */
+  /** Before the Fall: she is half built, her forward half closed, and the wing's sixteen stand in their four hangars. */
   half?: boolean;
+  /** How she stands, when the caller knows better than her rooms tell. */
+  her?: EmberState;
   onDone(handover: BattleHandover): void;
   /**
    * Called once the screen stands, for a story to teach over it: `scene.teach` holds hints, lines, barks and cards, and
@@ -198,6 +208,9 @@ export class ShipBattleScene extends Phaser.Scene {
   private get half(): boolean {
     return this.opts.half ?? false;
   }
+  private get her(): EmberState {
+    return this.opts.her ?? emberState(this.session.setup.rooms, this.half);
+  }
 
   create(): void {
     setupCamera(this);
@@ -249,21 +262,21 @@ export class ShipBattleScene extends Phaser.Scene {
     prepareCutaway(this, [...new Set(setup.rooms.map((r) => r.cells))]);
     let live = true;
     this.events.once('shutdown', () => (live = false));
-    const ok = await prepareBattleArt(
-      this,
-      [
-        ...iconKeys(),
-        ...battleKeys({ enemy, cells: this.geo.cells, layers: this.geo.layers, half: this.half, flak: 2, screen: screens, layerHeight: 200 }), // prettier-ignore
-        ...Array.from({ length: 2 }, (_, l) => [0, 1, 2, 3].map((f) => shipbattleKeys.screen('flak', flakHeight(this.geo), f, l))).flat(), // prettier-ignore
-      ],
-      {
-        slice: 24,
-        hull: { cells: this.geo.cells, layers: this.geo.layers, half: this.half },
-        onProgress: (done, of) =>
-          loading.setText(t('shipbattle.ui.loading', { percent: Math.round((done / of) * 100) })),
-      },
-    );
-    if (!ok) return false;
+    // her hull is painted by workers meanwhile (nothing, when the ship's own view has it already)
+    const breathe = () => new Promise((r) => setTimeout(r, 0));
+    const [hull, ok] = await Promise.all([
+      prepareHull(this, this.her.look, breathe, () => live),
+      prepareBattleArt(
+        this,
+        [...iconKeys(), ...battleKeys({ enemy, flak: 2, screen: screens, layerHeight: 200 })],
+        {
+          slice: 24,
+          onProgress: (done, of) =>
+            loading.setText(t('shipbattle.ui.loading', { percent: Math.round((done / of) * 100) })),
+        },
+      ),
+    ]);
+    if (!ok || !hull) return false;
     for (const p of setup.crew) {
       const room = setup.rooms.find((r) => r.id === p.roomId);
       const named = this.opts.named?.[p.id] ?? p.named;
@@ -306,7 +319,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.crewArt,
       this.faces(),
       this.party,
-      this.half,
+      this.her,
     );
     this.carry = new CarryView(this, this.ember.layer);
     this.carried = this.add.image(0, 0, '__DEFAULT').setVisible(false);
@@ -412,6 +425,7 @@ export class ShipBattleScene extends Phaser.Scene {
       this.shipInput.destroy();
       this.crewArt.destroy();
       dropBattleArt(this);
+      dropScars(this);
     });
     this.built = true;
     // the enemy's end is painted behind the fight, so that it does not stall when it comes
@@ -675,6 +689,8 @@ export class ShipBattleScene extends Phaser.Scene {
       time: this.anim,
       frac: this.session.paused ? 1 : this.session.frac,
       zoom,
+      whole: wholeZoom(this.geo.hull, this.lay.view),
+      seen: { x: this.cam.view.scrollX, y: this.cam.view.scrollY, w: this.lay.view.w / zoom, h: this.lay.view.h / zoom }, // prettier-ignore
       selectedPerson: this.selPerson,
       selectedRoom: this.selRoom,
       cursorRoom: this.cursorAt?.side === 'ember' ? this.cursorAt.id : null,
@@ -750,10 +766,10 @@ export class ShipBattleScene extends Phaser.Scene {
   private drawWing(): void {
     const { wing } = this.view.ember;
     const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
-    const doors = this.geo.hull.doors.map((d) => this.project(d.x, d.y));
+    const berths = this.geo.hull.berths.map((d) => this.project(d.x, d.y));
     const e = this.lay.enemy;
-    // out of her doors and over her back: nobody flies across the rooms. A phone at the rooms does not show the doors, which
-    // lie ahead of them: there the wing comes into sight over the bow
+    // out of her hangars and over her back: nobody flies across the rooms. A phone at the rooms does not show the hangars,
+    // which lie ahead of them: there the wing comes into sight over the bow
     const g = this.geo.hull.inner;
     const right = this.lay.view.x + this.lay.view.w;
     const floor = this.project(g.x, g.y).y - 14;
@@ -761,7 +777,7 @@ export class ShipBattleScene extends Phaser.Scene {
     if (this.lay.kind === 'desktop') {
       const c = this.enemy.centre();
       // the run goes under their rooms, not over them
-      field = { doors, right, floor, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
+      field = { berths, right, floor, cx: e.x - 10, cy: e.y + e.h * 0.6, rx: 190, ry: 70, enemy: { x: c.x, y: e.y + e.h - 14 } }; // prettier-ignore
     } else {
       // in the open space over the Ember, under their weapon boxes: no run crosses anything
       const top = this.lay.ember.y;
@@ -769,9 +785,15 @@ export class ShipBattleScene extends Phaser.Scene {
       const cy = Math.max(top + 16, Math.min(hull - 14, top + 60));
       const cx = this.lay.ember.x + this.lay.ember.w / 2;
       const rx = Math.min(150, this.lay.ember.w * 0.36);
-      field = { doors, right, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
+      field = { berths, right, floor, cx, cy, rx, ry: 12, enemy: { x: cx + rx * 1.1, y: cy } };
     }
-    this.fx.wing(wing.launched ? wing.craft : 0, since, field, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
+    // sixteen before the Fall; of all the Kindlings two came through it
+    const craft = Math.min(wing.craft, this.half ? WING : 2);
+    this.fx.wing(wing.launched ? craft : 0, since, field, this.lay.kind === 'desktop' ? 0.75 : 0.4); // prettier-ignore
+    if (!this.half) return;
+    const flown = (i: number): boolean =>
+      wing.launched ? reducedMotion() || since >= launchDelay(i) : this.session.setup.wing > 0 && i >= wing.aboard; // prettier-ignore
+    for (let i = 0; i < WING; i++) this.ember.boat(i + 1, !flown(i));
   }
 
   /** What hitting one of their rooms does, in a line. */

@@ -1,17 +1,19 @@
 /**
- * Where things stand in the Ember's picture, in its own art px (no Phaser): the hull of `emberBattleLayout` with the
- * colony's cutaway in its box. The rules' positions (hundredths of a cell and of a deck) map onto it.
+ * Where things stand in the Ember's picture, in its own art px (no Phaser): the whole ship of `emberBattleLayout` with her
+ * 24 by 7 cells in it. The rules' positions (hundredths of a cell and of a deck) map onto it.
  */
 import { DECK, emberBattleLayout, type EmberBattleLayout } from '../pixel/shipbattle/emberHull';
 import type { Rect } from '../colony/layout';
+import { YARD_LOOK, lookAfter, type HullLook } from '../colony/shipHull';
 import { BULKHEAD_PX } from '../../data/shipbattle/balance';
-import { AFT_COLUMNS } from '../../data/colony/shipGrid';
-import { decksOf } from '../../shared/colony/grid';
+import { AFT_COLUMNS, FORWARD_SECTIONS } from '../../data/colony/shipGrid';
+import { decksOf, rectsOverlap, roomRect } from '../../shared/colony/grid';
 import type { RoomTypeId } from '../../shared/colony/types';
 
 export const FLOOR = DECK.room - 8;
 
 export interface EmberGeometry {
+  /** The columns and decks she has rooms in, from the first: what the views are framed to. */
   cells: number;
   layers: number;
   hull: EmberBattleLayout;
@@ -20,7 +22,7 @@ export interface EmberGeometry {
   y0: number;
 }
 
-/** The battle shows every aft column and, past the lift, as far forward as she has rooms. */
+/** All of her is there; the views are framed to the aft columns and, past the lift, as far forward as she has rooms. */
 export function emberGeometry(
   rooms: readonly { x: number; cells: number; layer: number; type: RoomTypeId }[],
 ): EmberGeometry {
@@ -30,9 +32,9 @@ export function emberGeometry(
   return { cells, layers, hull, x0: hull.inner.x, y0: hull.inner.y };
 }
 
-/** A column's left edge: the lift stands between columns 9 and 10. */
+/** A column's left edge: the bulkhead with the lift in it stands between columns 9 and 10. */
 export const columnLeft = (g: EmberGeometry, x: number): number =>
-  g.x0 + x * DECK.cell + (x >= AFT_COLUMNS ? DECK.lift : 0);
+  g.x0 + x * DECK.cell + (x >= AFT_COLUMNS ? DECK.bulkhead : 0);
 
 export const cellBox = (
   g: EmberGeometry,
@@ -47,13 +49,13 @@ export const cellBox = (
   h: (decks - 1) * DECK.pitch + DECK.room,
 });
 
-/** A rules position along the deck; the bulkhead's stretch of it is drawn as wide as the lift. */
+/** A rules position along the deck; the bulkhead's stretch of it is drawn as wide as a cell. */
 export function spotX(g: EmberGeometry, px: number): number {
   const lift = AFT_COLUMNS * 100;
   if (px <= lift) return g.x0 + (px / 100) * DECK.cell;
   const at = g.x0 + AFT_COLUMNS * DECK.cell;
-  if (px <= lift + BULKHEAD_PX) return at + ((px - lift) / BULKHEAD_PX) * DECK.lift;
-  return at + DECK.lift + ((px - lift - BULKHEAD_PX) / 100) * DECK.cell;
+  if (px <= lift + BULKHEAD_PX) return at + ((px - lift) / BULKHEAD_PX) * DECK.bulkhead;
+  return at + DECK.bulkhead + ((px - lift - BULKHEAD_PX) / 100) * DECK.cell;
 }
 export const spotY = (g: EmberGeometry, py: number): number =>
   g.y0 + (py / 100) * DECK.pitch + FLOOR;
@@ -65,4 +67,26 @@ export function slotOffset(i: number, n: number, roomWidth: number): { dx: numbe
   // close ranks stand in two rows
   const dy = gap < 30 && i % 2 === 1 ? -14 : 0;
   return { dx: (i - (n - 1) / 2) * gap, dy };
+}
+
+/** How far she is opened, and how she looks. */
+export interface EmberState {
+  layersOpen: number;
+  sectionsOpen: number;
+  look: HullLook;
+}
+/**
+ * What is open of her, read off the rooms she fights with: a deck or a section that holds one is, and every one before it.
+ * `before` is before the Fall: her forward half closed, the wing in its hangars.
+ */
+export function emberState(
+  rooms: readonly { x: number; cells: number; layer: number; type: RoomTypeId }[],
+  before: boolean,
+): EmberState {
+  const aft = rooms.filter((r) => r.x < AFT_COLUMNS);
+  const layersOpen = Math.max(1, ...aft.map((r) => r.layer + decksOf(r.type) - 1));
+  const holds = FORWARD_SECTIONS.map((f) => rooms.some((r) => rectsOverlap(roomRect(r), f)));
+  const sectionsOpen = holds.lastIndexOf(true) + 1;
+  const look = before ? YARD_LOOK : lookAfter({ layersOpen, sectionsOpen }, 0);
+  return { layersOpen, sectionsOpen, look: { ...look, scars: true } };
 }

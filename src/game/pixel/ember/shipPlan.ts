@@ -274,3 +274,16 @@ export const WOUNDS: readonly HullWound[] = [
   wound(4760, 900, 62, 'lower_bow'),
   wound(4290, 1130, 44, 'lower_bow'),
 ];
+
+/** Where she opens in a battle, and the stage of it (1 to 3, src/game/pixel/shipbattle: `hullStage`): clear of the ones above. */
+export const BATTLE_WOUNDS: readonly (HullWound & { stage: number })[] = [
+  { ...wound(-210, 420, 40, null), stage: 1 },
+  { ...wound(2700, -116, 26, null), stage: 1 },
+  { ...wound(4830, 250, 44, null), stage: 1 },
+  { ...wound(1160, 1440, 32, null), stage: 2 },
+  { ...wound(4440, 950, 42, null), stage: 2 },
+  { ...wound(220, -120, 24, null), stage: 2 },
+  { ...wound(-300, -120, 42, null), stage: 3 },
+  { ...wound(2560, 1330, 28, null), stage: 3 },
+  { ...wound(4700, 380, 46, null), stage: 3 },
+];

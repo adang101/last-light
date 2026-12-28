@@ -21,8 +21,8 @@ const NEAREST = 1;
 const UPLOAD_MS = 5;
 
 interface Part {
-  kind: 'piece' | 'wound';
-  /** Which wound. */
+  kind: HullPart['kind'];
+  /** Which wound, or which of the wing's boats. */
   i: number;
   key: string;
   x: number;
@@ -43,8 +43,12 @@ const paintedIn = (textures: object): Painted => {
 /** Pieces no longer in use, to be dropped once nothing shows them. */
 const freed = new WeakMap<object, Part[]>();
 let run = 0;
+/** The latest painting asked for by the ship's own view and by a battle's: neither calls off the other's. */
+const latest = new Map<boolean, number>();
 
 const isHull = (id: SheetId): boolean => id.startsWith('hull.');
+/** What lies behind the rooms: the hull, and what a battle does to it. */
+const isBack = (id: SheetId): boolean => isHull(id) || id.startsWith('scars.');
 /** As much as the widest window on this screen shows of the world while the rooms are worked. */
 const screenWide = (): number =>
   Math.max(window.innerWidth, window.screen?.width ?? 0) / zoomLevels()[0]!;
@@ -123,18 +127,26 @@ export async function prepareHull(
   const sheets = lacking(now, look);
   if (!sheets.length) return true;
   const id = ++run;
+  const lane = !!look.scars;
+  latest.set(lane, id);
   const fresh: Painted = new Map(sheets.map((s) => [s, []]));
   let t0 = performance.now();
   const take = async (p: HullPart): Promise<boolean> => {
-    if (id !== run || !live()) return false;
+    if (id !== latest.get(lane) || !live()) return false;
+    const { step } = p;
+    const at = { kind: p.kind, i: p.i, x: p.x, y: p.y, w: p.w * step, h: p.h * step, step };
+    if (p.same !== undefined) {
+      const { key } = fresh.get(p.sheet)!.find((q) => q.kind === 'piece' && q.i === p.same)!;
+      fresh.get(p.sheet)?.push({ ...at, key });
+      return true;
+    }
     const k = `colony.hull.${id}.${p.sheet}.${p.kind}.${p.i}`;
     const c = document.createElement('canvas');
     c.width = p.w;
     c.height = p.h;
     c.getContext('2d')?.putImageData(new ImageData(p.px, p.w, p.h), 0, 0);
     textures.addCanvas(k, c)?.setFilter(p.step > 1 ? LINEAR : NEAREST);
-    const { step } = p;
-    fresh.get(p.sheet)?.push({ kind: p.kind, i: p.i, key: k, x: p.x, y: p.y, w: p.w * step, h: p.h * step, step }); // prettier-ignore
+    fresh.get(p.sheet)?.push({ ...at, key: k });
     if (performance.now() - t0 > UPLOAD_MS) {
       await breathe();
       t0 = performance.now();
@@ -143,9 +155,9 @@ export async function prepareHull(
   };
   const near = nearPart(screenWide());
   const wounds = WOUNDS.flatMap((w, i) => (look.open.includes(i) ? [{ ...w, i }] : []));
-  const jobs = [sheets.filter(isHull), sheets.filter((s) => !isHull(s))].filter((l) => l.length);
+  const jobs = [sheets.filter(isBack), sheets.filter((s) => !isBack(s))].filter((l) => l.length);
   const done = await Promise.all(jobs.map((l) => paint({ sheets: l, near, wounds }, take)));
-  if (!done.every(Boolean) || id !== run || !live()) {
+  if (!done.every(Boolean) || id !== latest.get(lane) || !live()) {
     for (const p of [...fresh.values()].flat()) if (textures.exists(p.key)) textures.remove(p.key);
     return false;
   }
@@ -156,6 +168,16 @@ export async function prepareHull(
   }
   freed.set(textures, old);
   return true;
+}
+
+/** Give back a battle's wounds once it is over; the hull stays, for the ship's own view. */
+export function dropScars(scene: Phaser.Scene): void {
+  const now = paintedIn(scene.textures);
+  for (const s of [...now.keys()]) {
+    if (!s.startsWith('scars.')) continue;
+    for (const p of now.get(s)!) if (scene.textures.exists(p.key)) scene.textures.remove(p.key);
+    now.delete(s);
+  }
 }
 
 const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(r));
@@ -184,6 +206,9 @@ export class HullView {
   private whole = 0;
   private dpr = 1;
   private live = true;
+  /** Pieces kept out of sight, by `sheet kind number`: a wound not taken yet, a boat that has flown. */
+  private readonly off = new Set<string>();
+  private readonly id = ++run;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -198,7 +223,11 @@ export class HullView {
     this.layer = this.sides[0]!.layer;
     this.front = this.sides[1]!.layer;
     this.look = look;
-    scene.events.once('shutdown', () => (this.live = false));
+    scene.events.once('shutdown', () => {
+      this.live = false;
+      for (const s of this.sides)
+        if (scene.textures.exists(this.farKey(s))) scene.textures.remove(this.farKey(s));
+    });
     this.sync(look);
   }
 
@@ -274,9 +303,10 @@ export class HullView {
     const want = hullSheets(this.look);
     for (const list of this.shown.values()) for (const { img } of list) img.destroy();
     this.shown.clear();
-    for (const s of [...now.keys()]) if (!want.includes(s)) this.drop(s);
+    // under a battle the ship's own view sleeps, and wakes to the pictures it had
+    if (!this.look.scars) for (const s of [...now.keys()]) if (!want.includes(s)) this.drop(s);
     for (const s of want) {
-      const { layer } = this.sides[isHull(s) ? 0 : 1]!;
+      const { layer } = this.sides[isBack(s) ? 0 : 1]!;
       const up = (now.get(s) ?? []).map((at) => {
         const img = scene.add
           .image(HULL_X + at.x, HULL_Y + at.y, at.key)
@@ -292,6 +322,17 @@ export class HullView {
     for (const side of this.sides) side.farSig = '';
     this.closeWounds();
     this.showFar();
+  }
+
+  private readonly farKey = (s: Side): string => `colony.hull.far.${this.id}.${s.name}`;
+  private isOff(s: SheetId, at: Part): boolean {
+    return this.off.size > 0 && this.off.has(`${s} ${at.kind} ${at.i}`);
+  }
+  /** Show a wound or a boat, or put it away. `setView` draws what has changed. */
+  setPart(s: SheetId, kind: 'wound' | 'boat', i: number, on: boolean): void {
+    const key = `${s} ${kind} ${i}`;
+    if (on) this.off.delete(key);
+    else this.off.add(key);
   }
 
   /** How she is looked at: from `whole` (the zoom that shows all of her) up, and what part of the world is in sight. */
@@ -311,22 +352,24 @@ export class HullView {
     }
     // a piece out of sight costs a change of texture all the same
     const { x, y, w, h } = this.seen;
-    for (const list of this.shown.values())
+    for (const [s, list] of this.shown)
       for (const { img, at } of list) {
         const [ax, ay] = [HULL_X + at.x, HULL_Y + at.y];
-        img.visible = !on && ax < x + w && ax + at.w > x && ay < y + h && ay + at.h > y;
+        img.visible =
+          !on && !this.isOff(s, at) && ax < x + w && ax + at.w > x && ay < y + h && ay + at.h > y;
       }
   }
 
   private paintFar(side: Side): void {
-    const sheets = [...this.shown].filter(([s]) => isHull(s) === (side.name === 'back'));
+    const sheets = [...this.shown].filter(([s]) => isBack(s) === (side.name === 'back'));
     if (!sheets.length) return;
     const [x0, y0] = [BOX.x - 50, BOX.y - 20];
     // whole device px for the picture, so that it is shown as it was scaled
     const w = Math.max(1, Math.round((BOX.w + 70) * this.whole * this.dpr));
     const k = w / (BOX.w + 70);
     const h = Math.max(1, Math.round((BOX.h + 40) * k));
-    const sig = `${sheets.map(([s, l]) => `${s}:${l.length}`).join()}|${w}`;
+    const off = [...this.off].filter((q) => sheets.some(([s]) => q.startsWith(`${s} `)));
+    const sig = `${sheets.map(([s, l]) => `${s}:${l.length}`).join()}|${off.join()}|${w}`;
     if (sig === side.farSig) return;
     side.farSig = sig;
     const { textures } = this.scene;
@@ -337,13 +380,14 @@ export class HullView {
     if (!g) return;
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    for (const [, list] of sheets)
+    for (const [s, list] of sheets)
       for (const { at: p } of list) {
+        if (this.isOff(s, p)) continue;
         const from = textures.get(p.key).getSourceImage() as HTMLCanvasElement;
         // a hair wider than it is, so that no seam opens between two pieces
         g.drawImage(from, (p.x - x0) * k, (p.y - y0) * k, p.w * k + 0.4, p.h * k + 0.4);
       }
-    const key = `colony.hull.far.${side.name}`;
+    const key = this.farKey(side);
     side.far.setTexture('__DEFAULT');
     if (textures.exists(key)) textures.remove(key);
     textures.addCanvas(key, c)?.setFilter(LINEAR);

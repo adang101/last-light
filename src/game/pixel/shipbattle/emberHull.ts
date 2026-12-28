@@ -1,29 +1,50 @@
 /**
- * K3: the Ember in a ship battle (bible: M4k parts 2 and 3; "The Ember, in section"): her hull (../ember/cutaway.ts) round
- * the player's own rooms, bow to the right, for any grid of `cells` by `layers`, and where on it everything a battle needs
- * stands. The rooms, the lift and the crew are the colony's. In the opening she is half built.
- *
- * She is too long for one picture on a phone, and most of its middle would be the hole the rooms stand in: a battle draws
- * her in `emberPieces`, round the hole, with her wounds as small pictures over them (`emberWounds`), so a hull that is hurt
- * costs no second hull. `emberBattleHull` is all of it in one, for cards and checks. DOM-free and deterministic.
+ * The Ember in a ship battle (bible: "The Ember in a ship battle"): where on her everything a battle needs stands, in the px
+ * of a picture that has all of her, bow to the right, and the few pictures only a battle has: her drives, and the
+ * Dawnbreaker's charge along its coils. Her hull, her gun and what covers her forward half are the everyday ship's
+ * (../ember/everyday.ts), painted and shown by the same code. DOM-free and deterministic.
  */
+import { SHIP_COLUMNS, SHIP_DECKS } from '../../../data/colony/shipGrid';
 import { PixelBuffer } from '../buffer';
-import { EMBER, FLASH, HULL, TRANSPARENT } from '../palette';
-import { PLATE } from '../ember/side';
-import { dawnMuzzle, hullSteps, pictureSize } from '../ember/cutaway';
-import { hullScale, hullShape, KEEL } from '../ember/cutawayShape';
+import { breechFire, coilLamp, mouthFire } from '../ember/dawnbreaker';
+import {
+  BACK,
+  BELLS,
+  BLOCK,
+  BOX,
+  BULKHEAD,
+  CITADEL,
+  FOOT,
+  GUN,
+  LIFT_WELL,
+  MOUNTS,
+  MUZZLE,
+  TURRET,
+  TURRETS,
+  WING_HANGARS,
+  colX,
+  deckTop,
+} from '../ember/shipPlan';
+import { ACCENT, IVORY, STAR, VISOR } from '../palette';
+import { WING_BERTHS } from '../ship/tallHangar';
+import { hash } from '../tiles';
 import { tn } from './sculpt';
-import { holes, type Wound } from './wounds';
 
-/** The colony cutaway's measures (src/game/colony/art.ts), repeated so this module stays free of the scene. */
-export const DECK = { lift: 112, cell: 176, room: 136, pitch: 180, padTop: 12 } as const;
+/** Her decks' measures, as ../ember/shipPlan.ts has them; `lift` is the shaft and `well` where in the bulkhead it begins. */
+export const DECK = {
+  lift: LIFT_WELL.w,
+  well: LIFT_WELL.x - BULKHEAD.x,
+  bulkhead: BULKHEAD.w,
+  cell: colX(1),
+  room: BLOCK.h - deckTop(SHIP_DECKS - 1),
+  pitch: deckTop(1),
+} as const;
 
+/** The part of her a battle is worked in, from the first column and the top deck. */
 export interface EmberGrid {
-  /** Columns the battle shows (the lift is always drawn left of them). */
   cells: number;
   layers: number;
 }
-
 export interface Spot {
   x: number;
   y: number;
@@ -36,210 +57,160 @@ export interface Box extends Spot {
 export interface EmberBattleLayout {
   w: number;
   h: number;
-  /** Where the cutaway's corner goes: the lift column's left edge, the top of the first deck's rooms. */
+  /** All her decks, gun and bulkhead with them. */
   inner: Box;
+  /** The part of them she has rooms in: what the views are framed to. */
+  work: Box;
   /** Muzzles, in the picture's px. */
   guns: readonly [Spot, Spot];
   missiles: Spot;
-  /** The Dawnbreaker's mouth, in its housing. */
+  /** The Dawnbreaker's mouth. */
   dawnbreaker: Spot;
-  /** The drive bells' mouths (the spool and the plume are drawn there), and half their width. */
+  /** The drive bells' mouths, and half their width. */
   bells: readonly (Spot & { r: number })[];
-  /** The doors a Kindling leaves by, on her flank ahead of the rooms. */
-  doors: readonly Spot[];
-  /** The middle of the ship, for the Flak's arcs. */
+  /** Where the wing's sixteen Kindlings stand, K-01 first, four to a hangar: each flies out from here. */
+  berths: readonly Spot[];
+  /** The middle of her decks, for the Flak's arcs. */
   centre: Spot;
-  /** The end of her prow. */
+  /** Her foremost point. */
   bow: Spot;
-  /** The aft end of the keel's armour, where a tug under her stern puts its nose. */
+  /** The after face of the keel's armour, where a tug under her stern puts its nose. */
   push: Spot;
-  /** The bridge's roof, under the masts: the highest of her that nothing may stand before. */
-  roof: number;
+  /** Her upper edge over the rooms, and the citadel's steps on it, each to where it ends forward. Nothing may stand before them. */
+  back: number;
+  steps: readonly { to: number; y: number }[];
   /** The deepest point of the keel. */
   keel: number;
 }
 
+/** Where the corner of her decks lies in the picture: room for the drives aft of her and a little over the masts. */
+const X0 = 150 - BOX.x;
+const Y0 = 16 - BOX.y;
+const at = (x: number, y: number): Spot => ({ x: X0 + x, y: Y0 + y });
+const muzzleOf = (i: number): Spot => {
+  const g = TURRETS[i]!;
+  return at(g.x, g.y - Math.round(TURRET.axis * g.k));
+};
+const HER: Omit<EmberBattleLayout, 'work'> = {
+  w: BOX.w + 150 + 36,
+  h: BOX.h + 32,
+  inner: { ...at(0, 0), w: BLOCK.w, h: BLOCK.h },
+  // one over her engines, one right ahead of the citadel's foot
+  guns: [muzzleOf(3), muzzleOf(0)],
+  missiles: at(MOUNTS[0]![0], BACK - 20),
+  dawnbreaker: at(MUZZLE, GUN.y),
+  bells: BELLS.map((b) => ({ ...at(b.x, b.y), r: b.r })),
+  berths: WING_HANGARS.flatMap((q) => WING_BERTHS.map(([x, y]) => at(q.x + x, q.y + y - 66))),
+  centre: at(BLOCK.w / 2, BLOCK.h / 2),
+  bow: at(MUZZLE, GUN.y),
+  push: at(120, 1392),
+  back: Y0 + BACK,
+  steps: CITADEL.map((q) => ({ to: X0 + q.b, y: Y0 + q.y1 })),
+  keel: Y0 + FOOT,
+};
+
 const known = new Map<string, EmberBattleLayout>();
-export function emberBattleLayout(g: EmberGrid): EmberBattleLayout {
+/** Where all of it lies, framed to the `cells` by `layers` she has rooms in (all of her decks when left out). */
+export function emberBattleLayout(
+  g: EmberGrid = { cells: SHIP_COLUMNS, layers: SHIP_DECKS },
+): EmberBattleLayout {
   const key = `${g.cells}.${g.layers}`;
   const had = known.get(key);
   if (had) return had;
-  const iw = DECK.lift + g.cells * DECK.cell;
-  const ih = (g.layers - 1) * DECK.pitch + DECK.room;
-  const s = hullShape(iw, ih);
-  const { w, h, x, y } = pictureSize(s);
-  const at = (px: number, py: number): Spot => ({ x: x + px, y: y + py });
-  const out: EmberBattleLayout = {
-    w,
-    h,
-    inner: { x, y, w: iw, h: ih },
-    guns: [at(s.guns[0]!.x, s.guns[0]!.y), at(s.guns[1]!.x, s.guns[1]!.y)],
-    missiles: at(s.hatches.x + (s.hatches.w >> 1), s.hatches.y),
-    dawnbreaker: at(dawnMuzzle(s), s.slot.y),
-    bells: s.bells.map((b) => ({ ...at(b.x, b.y), r: b.r })),
-    doors: s.doors.map((d) => at(d.x + (d.w >> 1), d.y + Math.round(d.h * 0.62))),
-    centre: at(iw >> 1, ih >> 1),
-    bow: at(s.tip, s.slot.y),
-    push: at(s.X(0.185), s.Y(1.03)),
-    roof: y + s.steps[2]!.y1,
-    keel: y + s.Y(KEEL.foot),
-  };
+  const work = { ...at(0, 0), w: colX(g.cells - 1) + DECK.cell, h: deckTop(g.layers - 1) + DECK.room }; // prettier-ignore
+  const out = { ...HER, work };
   known.set(key, out);
   return out;
 }
 
-export interface EmberHullOpt extends EmberGrid {
-  /** 0 fresh .. 3 coming apart. */
-  stage?: number;
-  /** Half built, as in the opening (default true). False: every plate on, the prow closed. */
-  half?: boolean;
-}
+/** How tall a layer of Flak is hung: over and under her at the root of the prow. */
+export const FLAK_HEIGHT = BLOCK.h + 260;
 
-/** The last hull painted, kept while its pieces are cut from it (one byte a px). */
-let last: { key: string; b: PixelBuffer } | null = null;
-const hullKey = (g: EmberGrid, half: boolean): string => `${g.cells}.${g.layers}.${half}`;
-/** Paint the hull the pieces are cut from in steps, for a loading screen: draw a frame between two. */
-export function* paintEmberHull(g: EmberGrid, half: boolean): Generator<void, void> {
-  const key = hullKey(g, half);
-  if (last?.key === key) return;
-  const { w: iw, h: ih } = emberBattleLayout(g).inner;
-  const { b } = yield* hullSteps({ iw, ih, half });
-  last = { key, b };
-}
-function fresh(g: EmberGrid, half: boolean): PixelBuffer {
-  if (last?.key !== hullKey(g, half)) for (const _ of paintEmberHull(g, half)) void _;
-  return (last as { b: PixelBuffer }).b;
-}
-/** Let the kept hull go: its pieces are textures now. */
-export const dropEmberHull = (): void => void (last = null);
-
-/** The hull, `emberBattleLayout(o)` large, the cutaway's own box left empty. */
-export function emberBattleHull(o: EmberHullOpt): PixelBuffer {
-  const half = o.half ?? true;
-  const from = fresh(o, half);
-  const b = new PixelBuffer(from.w, from.h);
-  b.px.set(from.px);
-  const stage = o.stage ?? 0;
-  emberWounds(o).forEach((w, i) => {
-    if (stage >= w.stage) b.blit(emberWound(o, half, i, stage) as PixelBuffer, w.x, w.y);
-  });
-  return b;
-}
-
-/** No texture is wider or higher than this: phones take 4096 and are happier well under it. */
-export const PIECE_MAX = 1536;
-/** The hull in rectangles round the cutaway's box, in the picture's px. */
-export function emberPieces(g: EmberGrid): Box[] {
-  const { w, h, inner } = emberBattleLayout(g);
-  const strips: Box[] = [
-    { x: 0, y: 0, w, h: inner.y },
-    { x: 0, y: inner.y, w: inner.x, h: inner.h },
-    { x: inner.x + inner.w, y: inner.y, w: w - inner.x - inner.w, h: inner.h },
-    { x: 0, y: inner.y + inner.h, w, h: h - inner.y - inner.h },
-  ];
-  return strips.flatMap((s) => {
-    const nx = Math.ceil(s.w / PIECE_MAX);
-    const ny = Math.ceil(s.h / PIECE_MAX);
-    const pw = Math.ceil(s.w / nx);
-    const ph = Math.ceil(s.h / ny);
-    return Array.from({ length: nx * ny }, (_, i) => {
-      const dx = (i % nx) * pw;
-      const dy = Math.floor(i / nx) * ph;
-      return {
-        x: s.x + dx,
-        y: s.y + dy,
-        w: Math.min(pw, s.w - dx),
-        h: Math.min(ph, s.h - dy),
-      };
-    });
-  });
-}
-function crop(from: PixelBuffer, r: Box): PixelBuffer {
-  const b = new PixelBuffer(r.w, r.h);
-  for (let y = 0; y < r.h; y++) {
-    const at = (r.y + y) * from.w + r.x;
-    b.px.set(from.px.subarray(at, at + r.w), y * r.w);
+// --- her drives -------------------------------------------------------------------------------------------------
+/** The burning drive and the drive winding up, painted for a bell this wide and shown at each bell's own size. */
+export const DRIVE_R = 131;
+export const PLUME = { w: 330, h: 220, ax: 326, ay: 110, frames: 3, ms: 70, still: 0 } as const;
+export function emberPlume(f: number): PixelBuffer {
+  const b = new PixelBuffer(PLUME.w, PLUME.h);
+  const L = [270, 316, 250][f] as number;
+  for (let x = 0; x < PLUME.ax; x++) {
+    const k = (PLUME.ax - 1 - x) / L;
+    if (k > 1) continue;
+    const half = 92 * (1 - k) ** 0.62 * (1 + 0.05 * Math.sin(k * 14 - f * 2));
+    // knots of pressure along the middle
+    const knot = 0.3 + 0.16 * Math.cos(k * 19 + f * 0.7);
+    for (let y = Math.ceil(-half); y <= half; y++) {
+      const a = Math.abs(y) / Math.max(1, half) + 0.1 * (hash((x + f * 13) >> 4, y >> 2, 71) - 0.5);
+      const c =
+        k < 0.72 && a < knot * (1.3 - k)
+          ? tn(IVORY, 5)
+          : k < 0.86 && a < 0.68
+            ? tn(STAR, 2)
+            : tn(ACCENT, k < 0.45 ? 4 : 3);
+      // its ragged end thins out
+      if (a > 0.86 && k > 0.35 && (x + y) % 2) continue;
+      b.set(x, PLUME.ay + y, c);
+    }
   }
   return b;
 }
-export function emberPiece(g: EmberGrid, half: boolean, i: number): PixelBuffer | null {
-  const r = emberPieces(g)[i];
-  return r ? crop(fresh(g, half), r) : null;
-}
-
-/** Where she opens as she is hurt, and from which stage on; the box is that of its picture. */
-export function emberWounds(g: EmberGrid): (Box & { stage: number; r: number })[] {
-  const L = emberBattleLayout(g);
-  const { x, y, w, h } = L.inner;
-  const k = hullScale(h);
-  const s = hullShape(w, h);
-  const spot = (px: number, py: number, r0: number, stage: number) => {
-    const r = Math.round(r0 * k);
-    const m = r * 3 + 12;
-    const x0 = Math.max(0, Math.round(px) - m);
-    const y0 = Math.max(0, Math.round(py) - m);
-    return { x: x0, y: y0, w: Math.min(L.w, Math.round(px) + m) - x0, h: Math.min(L.h, Math.round(py) + m) - y0, stage, r }; // prettier-ignore
-  };
-  const at = (fx: number, fy: number, r: number, stage: number) =>
-    spot(x + s.X(fx), y + s.Y(fy), r, stage);
-  // clear of the badge, the name and the number
-  return [
-    at(0.755, 0.18, 15, 1),
-    at(0.075, 0.25, 14, 1),
-    at(0.36, 0.05, 9, 1),
-    at(0.87, 0.52, 12, 2),
-    at(0.63, 0.86, 13, 2),
-    at(0.34, -0.09, 11, 2),
-    at(0.83, 0.88, 17, 3),
-    at(0.075, 0.74, 17, 3),
-    at(0.4, 1.05, 14, 3),
-  ];
-}
-/** One wound as it looks at a stage: only what it changes, or null before its time. */
-export function emberWound(
-  g: EmberGrid,
-  half: boolean,
-  i: number,
-  stage: number,
-): PixelBuffer | null {
-  const w = emberWounds(g)[i];
-  if (!w || stage < w.stage) return null;
-  const was = crop(fresh(g, half), w);
-  const now = new PixelBuffer(w.w, w.h);
-  now.px.set(was.px);
-  const at: Wound = [w.w >> 1, w.h >> 1, w.r, w.stage];
-  holes(now, [at], stage, { shell: PLATE, inside: HULL });
-  for (let j = 0; j < now.px.length; j++) if (now.px[j] === was.px[j]) now.px[j] = TRANSPARENT;
-  return now;
-}
-
-/** How tall a layer of Flak is hung: over and under the hull at the root of the bow. */
-export const flakHeight = (g: EmberGrid): number => emberBattleLayout(g).inner.h + 240;
-
-/** The Dawnbreaker's charge along the barrel, 0 (cold) .. 4 (ready), over `dawnbreaker`: its right middle is the muzzle. */
-export const DAWN_CHARGE_STEPS = 5;
-export const DAWN_CHARGE = { w: 128, h: 40 } as const;
-export function dawnCharge(step: number, frame = 0): PixelBuffer {
-  const { w, h } = DAWN_CHARGE;
-  const b = new PixelBuffer(w, h);
-  const cy = h >> 1;
-  // windows at the hull's barrel, breech first (the muzzle is at x = w - 4)
-  const at = [12, 38, 64, 90].map((dx) => w - 130 + dx);
-  for (let i = 0; i < 4; i++) {
-    if (step <= i) break;
-    const x0 = at[i] as number;
-    const ww = i === 3 ? 10 : 14;
-    const hot = step === 4;
-    b.rect(x0 + 1, cy - 2, ww - 2, 4, tn(EMBER, hot ? 4 : 3));
-    b.rect(x0 + 2, cy - 1, ww - 4, 2, tn(FLASH, hot ? 3 : 2));
-    if ((frame + i) % 2 === 0) b.hline(x0 + 1, x0 + ww - 2, cy - 4, tn(EMBER, 2));
-  }
-  if (step >= 3)
-    for (let y = -12; y <= 12; y++)
-      for (let x = 0; x < 9; x++) {
-        const d = Math.hypot(x * 1.8, y);
-        if (d < (step === 4 ? 9 + frame : 5))
-          b.set(w - 6 + x - 3, cy + y, d < 4 ? tn(FLASH, 3) : tn(EMBER, 3));
+/** The jump drive winding up in a bell: rings that close in on a light, more and quicker by stage, 1 to 4. */
+export const SPOOL = { w: 190, h: 300, ax: 120, ay: 150, frames: 4, still: 1 } as const;
+export const spoolMs = (stage: number): number => 130 - stage * 20;
+export function emberSpool(stage: number, f: number): PixelBuffer {
+  const b = new PixelBuffer(SPOOL.w, SPOOL.h);
+  for (let i = 0; i < stage; i++) {
+    const k = 1 - ((i / stage + f / SPOOL.frames / stage) % 1);
+    const [rx, ry] = [18 + 40 * k, 34 + 104 * k];
+    const c = k > 0.7 ? tn(ACCENT, 3) : k > 0.35 ? tn(ACCENT, 4) : tn(VISOR, 4);
+    for (let y = -ry; y <= ry; y++)
+      for (let x = -rx; x <= rx; x++) {
+        const d = Math.hypot(x / rx, y / ry);
+        if (d <= 1 && d > 1 - 5 / rx) b.set(Math.round(SPOOL.ax + x - (1 - k) * 26), Math.round(SPOOL.ay + y), c); // prettier-ignore
       }
+  }
+  const r = 14 + stage * 11 + (f % 2) * 4;
+  for (let y = -r * 1.6; y <= r * 1.6; y++)
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y / 1.6) / r + 0.2 * hash(Math.round(Math.atan2(y, x) * 3), stage * 4 + f, 7); // prettier-ignore
+      if (d < 1) b.set(Math.round(SPOOL.ax - 30 + x), Math.round(SPOOL.ay + y), d < 0.55 ? tn(IVORY, 5) : d < 0.8 ? tn(VISOR, 4) : tn(ACCENT, 4)); // prettier-ignore
+    }
   return b;
+}
+
+// --- by their keys -------------------------------------------------------------------------------------------------
+export const emberKeys = {
+  plume: (f: number) => `shipbattle.ember.plume.${f}`,
+  spool: (stage: number, f: number) => `shipbattle.ember.spool.${stage}.${f}`,
+  coil: (f: number) => `shipbattle.ember.coil.${f}`,
+  breech: (heat: number, f: number) => `shipbattle.ember.breech.${heat}.${f}`,
+  mouth: (heat: number, f: number) => `shipbattle.ember.mouth.${heat}.${f}`,
+} as const;
+const KINDS: Readonly<Record<string, { from: readonly number[]; to: readonly number[]; paint: (a: number, b: number) => PixelBuffer }>> = {
+  plume: { from: [0], to: [PLUME.frames - 1], paint: emberPlume },
+  spool: { from: [1, 0], to: [4, SPOOL.frames - 1], paint: emberSpool },
+  coil: { from: [0], to: [1], paint: coilLamp },
+  breech: { from: [1, 0], to: [3, 1], paint: breechFire },
+  mouth: { from: [1, 0], to: [2, 1], paint: mouthFire },
+}; // prettier-ignore
+/** The picture of one key, without its `shipbattle.ember.`; null for one there is not. */
+export function emberArt(rest: string): PixelBuffer | null {
+  const [kind = '', ...n] = rest.split('.');
+  const k = Object.hasOwn(KINDS, kind) ? KINDS[kind] : undefined;
+  const v = n.map(Number);
+  if (!k || v.length !== k.from.length) return null;
+  if (!v.every((x, i) => Number.isInteger(x) && x >= k.from[i]! && x <= k.to[i]!)) return null;
+  return k.paint(v[0]!, v[1] ?? 0);
+}
+/** Every key of hers a battle needs from the start; the spool is for its end. */
+export const emberBattleKeys = (): string[] =>
+  Object.keys(KINDS).flatMap((kind) => (kind === 'spool' ? [] : keysOf(kind)));
+export const emberSpoolKeys = (): string[] => keysOf('spool');
+function keysOf(kind: string): string[] {
+  const { from, to } = KINDS[kind]!;
+  let out = [`shipbattle.ember.${kind}`];
+  from.forEach((a, i) => {
+    out = out.flatMap((k) => Array.from({ length: to[i]! - a + 1 }, (_, q) => `${k}.${a + q}`));
+  });
+  return out;
 }

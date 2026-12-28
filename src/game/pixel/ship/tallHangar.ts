@@ -273,20 +273,29 @@ export function fullHangar(no: string, tier: number, loads: readonly Load[]): Pi
   return b;
 }
 
-/** One of the wing's four hangars as the yard fitted them: four Kindlings nose out, two to a rack, `first` the lowest number. */
-export function wingHangar(no: string, first: number): PixelBuffer {
+/** Where the wing's Kindlings stand in one of its hangars: two on the rack, two on the floor. */
+export const WING_BERTHS = [
+  [98, 306],
+  [W - 98, 306],
+  [98, H - 14],
+  [W - 98, H - 14],
+] as const;
+/** One of the wing's four hangars as the yard fitted them, its boats out. */
+export function emptyWingHangar(no: string): PixelBuffer {
   const b = shell(no, false);
-  const at = [
-    [98, 306],
-    [W - 98, 306],
-    [98, H - 14],
-    [W - 98, H - 14],
-  ] as const;
   rack(b, 304);
-  at.forEach(([x, y], i) => {
+  return b;
+}
+/** The four that stand in it, nose out, `first` the lowest number, each with its corner in the hangar. */
+export const wingBoats = (first: number): { n: number; b: PixelBuffer; x: number; y: number }[] =>
+  WING_BERTHS.map(([x, y], i) => {
     const c = rackedKindling(first + i);
-    b.blit(c.buf, x - c.ax, y - c.ay);
+    return { n: first + i, b: c.buf, x: x - c.ax, y: y - c.ay };
   });
+/** The hangar with all four in it. */
+export function wingHangar(no: string, first: number): PixelBuffer {
+  const b = emptyWingHangar(no);
+  for (const c of wingBoats(first)) b.blit(c.b, c.x, c.y);
   return b;
 }
 

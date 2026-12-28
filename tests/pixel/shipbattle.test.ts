@@ -8,7 +8,20 @@ import { hangarTheme } from '../../src/game/pixel/boardThemes';
 import { PixelBuffer } from '../../src/game/pixel/buffer';
 import { BATTLE_ICONS, battleIcon } from '../../src/game/pixel/icons/battleIcons';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
-import { hullShape } from '../../src/game/pixel/ember/cutawayShape';
+import { paintJob, type HullPart, type SheetId } from '../../src/game/pixel/ember/everyday';
+import { wholeEmber } from '../../src/game/pixel/ember/whole';
+import {
+  BATTLE_WOUNDS,
+  BLOCK,
+  CITADEL,
+  WING_HANGARS,
+  WOUNDS,
+  blockRect,
+  deckTop,
+} from '../../src/game/pixel/ember/shipPlan';
+import { chargeCoils } from '../../src/game/pixel/ember/dawnbreaker';
+import { FORWARD_SECTIONS } from '../../src/data/colony/shipGrid';
+import { nearPart } from '../../src/game/colony/shipHull';
 import { PALETTE, ROCK, TRANSPARENT } from '../../src/game/pixel/palette';
 import {
   COLONIST_H,
@@ -40,16 +53,13 @@ import {
   JUMP_MS,
   JUMP_STILL_MS,
   LAMP_STEP_MS,
-  LAUNCH_GAP_MS,
   LAUNCH_MS,
   ROOM_LOOKS,
   SCREEN_IDLE,
   SHOT_ART,
   WING,
   battleKeys,
-  emberBattleHull,
   emberBattleLayout,
-  emberPieces,
   enemyDeathKeys,
   enemyDesign,
   fxAt,
@@ -57,14 +67,13 @@ import {
   jumpAt,
   jumpKeys,
   kindlingSprite,
+  launchDelay,
   shipbattleArt,
-  shipbattleKeys,
   shipbattleKeys as K,
   slipKeys,
   slipLamps,
   wingPlace,
   type WingPhase,
-  PIECE_MAX,
 } from '../../src/game/pixel/shipbattle';
 import { bakeTileSet, setsForTheme } from '../../src/game/pixel/tileAtlas';
 import { parseMap, validateMap, type TileType } from '../../src/shared/battle';
@@ -76,7 +85,7 @@ const drawn = (key: string): PixelBuffer => {
   if (!b) throw new Error(`no art for ${key}`);
   return b;
 };
-const NEED = { cells: 4, layers: 2, half: true, flak: 3, screen: 2, layerHeight: 300 } as const;
+const NEED = { flak: 3, screen: 2, layerHeight: 300 } as const;
 
 describe('K3 the ship battle art', () => {
   it('paints every key of a battle with each enemy, in the palette and the same twice', () => {
@@ -195,9 +204,10 @@ describe('K3 the ship battle art', () => {
   });
 
   it('flies the wing without a jump between its phases', () => {
-    const L = emberBattleLayout({ cells: 4, layers: 2 });
-    const f = { doors: L.doors, cx: 1150, cy: 400, rx: 150, ry: 70, enemy: { x: 1300, y: 200 } };
-    const launch = LAUNCH_MS + WING * LAUNCH_GAP_MS;
+    // on the screen of a desktop, as the rooms are worked
+    const berths = emberBattleLayout().berths.map((p) => ({ x: p.x * 0.46, y: p.y * 0.46 }));
+    const f = { berths, cx: 1150, cy: 400, rx: 150, ry: 70, enemy: { x: 1300, y: 200 } };
+    const launch = LAUNCH_MS + launchDelay(WING - 1);
     const step = 16;
     for (let i = 0; i < WING; i++) {
       const last = wingPlace(i, 'launch', launch, f);
@@ -221,12 +231,12 @@ describe('K3 the ship battle art', () => {
     }
   });
 
-  it('brings the wing into sight over her bow when the doors lie past the edge of a phone', () => {
-    const doors = Array.from({ length: 8 }, (_, i) => ({ x: 520 + i * 30, y: 300 }));
-    const f = { doors, right: 390, floor: 210, cx: 195, cy: 170, rx: 140, ry: 12, enemy: { x: 350, y: 170 } }; // prettier-ignore
+  it('brings the wing into sight over her bow when the hangars lie past the edge of a phone', () => {
+    const berths = Array.from({ length: WING }, (_, i) => ({ x: 520 + i * 15, y: 300 }));
+    const f = { berths, right: 390, floor: 210, cx: 195, cy: 170, rx: 140, ry: 12, enemy: { x: 350, y: 170 } }; // prettier-ignore
     for (let i = 0; i < WING; i++) {
       let seen = 0;
-      for (let ms = 0; ms < LAUNCH_MS + WING * LAUNCH_GAP_MS; ms += 16) {
+      for (let ms = 0; ms < LAUNCH_MS + launchDelay(WING - 1); ms += 16) {
         const q = wingPlace(i, 'launch', ms, f);
         if (q.shown && q.x < 390 && q.x > 0) seen += 16;
         // over her back, never across the rooms
@@ -268,92 +278,94 @@ describe('K3 the ship battle art', () => {
     expect(was).toBe(n);
     expect(slipLamps(13, n, 0, true)).toBe(2);
   });
-
-  it('leaves the cutaway whole however hurt: the hull is open where the rooms are', () => {
-    for (const g of [
-      { cells: 4, layers: 2 },
-      { cells: 6, layers: 3 },
-    ]) {
-      const L = emberBattleLayout(g);
-      const b = drawn(K.ember(g, 3));
-      expect([b.w, b.h]).toEqual([L.w, L.h]);
-      let covered = 0;
-      for (let y = L.inner.y; y < L.inner.y + L.inner.h; y++)
-        for (let x = L.inner.x; x < L.inner.x + L.inner.w; x++)
-          if (b.get(x, y) !== TRANSPARENT) covered++;
-      expect(covered).toBe(0);
-    }
-    expect(SCREEN_IDLE).toBe(4);
-  });
 });
 
-describe('the Ember round her rooms', () => {
-  const g = { cells: 5, layers: 2 };
-  const L = emberBattleLayout(g);
+describe('the Ember in a battle', () => {
+  const L = emberBattleLayout();
+  const near = nearPart(390 / 0.48);
+  const parts = (...sheets: SheetId[]): HullPart[] =>
+    [...paintJob({ sheets, near, wounds: [] })].filter((p) => p !== null);
+  const yard = parts('hull.half', 'scars.half', 'flank', 'gun.new');
+  const after = parts('hull.whole', 'scars.whole', 'wreck.upper_mid', 'wreck.lower_mid', 'gun.0');
 
-  it('is drawn in pieces round the rooms, none too big for a phone, that make up the whole hull', () => {
-    const b = new PixelBuffer(L.w, L.h);
-    emberPieces(g).forEach((p, i) => {
-      expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(PIECE_MAX);
-      const piece = shipbattleArt(shipbattleKeys.piece(g, i, false));
-      expect([piece?.w, piece?.h]).toEqual([p.w, p.h]);
-      b.blit(piece as PixelBuffer, p.x, p.y);
-    });
-    expect(Buffer.from(b.px).equals(Buffer.from(emberBattleHull({ ...g, half: false }).px))).toBe(true); // prettier-ignore
+  it('is drawn in pieces none too big for a phone, 25 MB of them at most, in every state', () => {
+    for (const list of [yard, after]) {
+      for (const p of list) expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(640);
+      const bytes = list.reduce((n, p) => n + p.px.length, 0);
+      expect(bytes / 1e6).toBeLessThanOrEqual(25);
+    }
   });
 
-  it('is one long even body with a low citadel aft and a prow that comes down in steps to the gun', () => {
-    const b = emberBattleHull({ ...g, half: false });
-    const s = hullShape(L.inner.w, L.inner.h);
-    const span = (f: number): [number, number, number] => {
-      const x = L.inner.x + s.X(f);
-      const ys = Array.from({ length: L.h }, (_, y) => y).filter((y) => b.get(x, y) !== TRANSPARENT); // prettier-ignore
-      return [ys[0]! - L.inner.y, ys.at(-1)! - L.inner.y, ys.length];
+  it('leaves the rooms open however hurt, and is one long body that comes down to the gun', () => {
+    // as the arrival found her only the wrecked hangars and the gun stand among the cells
+    const b = wholeEmber(false);
+    expect([b.w, b.h]).toEqual([L.w, L.h]);
+    let covered = 0;
+    for (let y = 0; y < BLOCK.h; y++)
+      for (let x = 0; x < 10 * 176; x++) if (b.get(L.inner.x + x, L.inner.y + y)) covered++;
+    expect(covered).toBe(0);
+    const span = (x: number): [number, number] => {
+      const ys = Array.from({ length: L.h }, (_, y) => y).filter((y) => b.get(L.inner.x + x, y));
+      return [ys[0]! - L.inner.y, ys.at(-1)! - L.inner.y];
     };
-    const depth = (f: number): number => span(f)[1] - span(f)[0];
-    // the engines are hardly taller than the body
-    expect(depth(0.05) / s.depth).toBeLessThan(1.25);
-    // the citadel: over the after half of the rooms' run, and low
-    expect(span(0.33)[0]).toBeLessThan(s.Y(0) - 30);
-    expect(s.Y(0) - span(0.33)[0]).toBeLessThan(s.depth * 0.4);
-    // body, step, housing, lip
-    const tops = [0.68, 0.8, 0.93, 0.99].map((f) => span(f)[0]);
-    for (let i = 1; i < tops.length; i++) expect(tops[i]!).toBeGreaterThan(tops[i - 1]!);
-    expect(depth(0.985)).toBeLessThan(s.depth * 0.5);
+    // the citadel stands low, over the after half
+    const [lo] = span(1100);
+    expect(lo).toBeLessThanOrEqual(CITADEL[2]!.y1);
+    expect(-lo).toBeLessThan(BLOCK.h * 0.4);
+    // body, jaw in steps, gun
+    const depths = [3000, 4400, 5000, 5600].map((x) => span(x)[1] - span(x)[0]);
+    for (let i = 1; i < depths.length; i++) expect(depths[i]!).toBeLessThan(depths[i - 1]!);
+    expect(L.w / L.h).toBeGreaterThan(2.9);
   });
 
-  it('stays long and lean however many decks she has', () => {
-    for (const layers of [2, 3, 4, 5, 7]) {
-      const l = emberBattleLayout({ cells: 10, layers });
-      expect(l.w / l.h, `${layers} decks`).toBeGreaterThan(2.9);
+  it('opens where it can be seen: on her plate, off her own old wounds, off what covers the cells', () => {
+    for (const sheet of ['scars.half', 'scars.whole'] as const) {
+      const list = (sheet === 'scars.half' ? yard : after).filter((p) => p.sheet === sheet);
+      expect(list.map((p) => p.i)).toEqual(BATTLE_WOUNDS.map((_, i) => i));
+      for (const p of list) expect(p.px.some((v) => v > 0)).toBe(true);
+    }
+    expect(new Set(BATTLE_WOUNDS.map((w) => w.stage))).toEqual(new Set([1, 2, 3]));
+    for (const w of BATTLE_WOUNDS) {
+      expect(w.x < 0 || w.x > BLOCK.w || w.y < 0 || w.y > BLOCK.h).toBe(true);
+      for (const o of WOUNDS) expect(Math.hypot(w.x - o.x, w.y - o.y)).toBeGreaterThan(w.r + o.r);
     }
   });
 
-  it('never cuts the badge, the name or the number: they stand ahead of the rooms', () => {
-    for (const layers of [2, 3, 5, 7]) {
-      const s = hullShape(1872, (layers - 1) * 180 + 136);
-      expect(s.X(0.55)).toBeGreaterThan(s.iw + s.lip + 10);
-      expect(s.doors[0]!.x).toBeGreaterThan(s.iw + s.lip + 10);
-    }
+  it('has every boat of the wing in one of four hangars, a picture each, and nothing twice in memory', () => {
+    const boats = yard.filter((p) => p.kind === 'boat');
+    expect(boats.map((p) => p.i)).toEqual(Array.from({ length: WING }, (_, i) => i + 1));
+    expect(yard.filter((p) => p.same !== undefined)).toHaveLength(3);
+    expect(L.berths).toHaveLength(WING);
+    L.berths.forEach((d, i) => {
+      const h = WING_HANGARS[i >> 2]!;
+      const [x, y] = [d.x - L.inner.x - h.x, d.y - L.inner.y - h.y];
+      expect(x > 0 && x < 352 && y > 0 && y < 496, `K-${i + 1}`).toBe(true);
+      // and its picture stands where it flies from
+      const p = boats[i]!;
+      const [bx, by] = [d.x - L.inner.x, d.y - L.inner.y];
+      expect(bx > p.x && bx < p.x + p.w && by > p.y && by < p.y + p.h, `K-${i + 1}`).toBe(true);
+    });
+    expect(after.some((p) => p.kind === 'boat')).toBe(false);
   });
 
-  it('puts the muzzles on her back and the doors in her flank ahead of the rooms, for any ship', () => {
-    for (const size of [
-      { cells: 4, layers: 2 },
-      { cells: 10, layers: 5 },
-    ]) {
-      const l = emberBattleLayout(size);
-      for (const p of [...l.guns, l.missiles]) expect(p.y).toBeLessThan(l.inner.y);
-      expect(l.dawnbreaker.x).toBeGreaterThan(l.inner.x + l.inner.w);
-      expect(l.dawnbreaker.x).toBeLessThan(l.bow.x);
-      expect(l.doors).toHaveLength(8);
-      for (const d of l.doors) {
-        expect(d.x).toBeGreaterThan(l.inner.x + l.inner.w);
-        expect(d.y).toBeGreaterThan(l.inner.y);
-        expect(d.y).toBeLessThan(l.inner.y + l.inner.h);
-      }
-      for (const p of emberPieces(size)) expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(PIECE_MAX);
-    }
+  it('has her muzzles over the rooms and the Dawnbreaker in front of everything', () => {
+    for (const p of [...L.guns, L.missiles]) expect(p.y).toBeLessThan(L.inner.y);
+    expect(L.dawnbreaker.x).toBeGreaterThan(L.inner.x + L.inner.w);
+    expect(L.dawnbreaker.x).toBeLessThanOrEqual(L.bow.x);
+    expect(L.bow.x).toBeLessThan(L.w);
+    // a torn coil does not light until it is mended
+    expect(chargeCoils(0).length).toBeLessThan(chargeCoils(1).length);
+    expect(chargeCoils(2)).toEqual(chargeCoils('new'));
+    for (const c of chargeCoils('new')) expect(c.x).toBeLessThan(BLOCK.w + 60);
+  });
+
+  it('is framed to the rooms she has', () => {
+    const few = emberBattleLayout({ cells: 10, layers: 2 });
+    expect(few.work).toMatchObject({ x: L.inner.x, y: L.inner.y, w: 1760, h: deckTop(1) + 136 });
+    expect(few.inner).toEqual(L.inner);
+    expect(L.work).toEqual(L.inner);
+    expect(blockRect(FORWARD_SECTIONS[0]!).x).toBe(11 * 176);
+    expect(SCREEN_IDLE).toBe(4);
   });
 });
 

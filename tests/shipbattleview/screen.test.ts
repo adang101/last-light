@@ -89,8 +89,8 @@ describe('the Ember in battle', () => {
       expect(y).toBeLessThanOrEqual(box.y + box.h);
     }
     // the lift stands between columns 9 and 10
-    expect(spotX(g, LIFT_X)).toBe(columnLeft(g, AFT_COLUMNS) - 56);
-    expect(columnLeft(g, AFT_COLUMNS) - columnLeft(g, AFT_COLUMNS - 1)).toBe(176 + 112);
+    expect(spotX(g, LIFT_X)).toBe(columnLeft(g, AFT_COLUMNS) - 88);
+    expect(columnLeft(g, AFT_COLUMNS) - columnLeft(g, AFT_COLUMNS - 1)).toBe(176 + 176);
   });
 
   it('spreads a crowded room so that nobody stands on anybody', () => {
@@ -120,7 +120,7 @@ describe('the views of the Ember', () => {
         expect(zoom).toBeGreaterThanOrEqual(all.zoom - 1e-9);
         const v = roomsView(hull, lay, zoom, null);
         // the last deck stands over the foot of the view
-        const foot = (hull.inner.y + hull.inner.h - v.scrollY) * zoom;
+        const foot = (hull.work.y + hull.work.h - v.scrollY) * zoom;
         expect(foot).toBeLessThanOrEqual(lay.view.h - 19);
       }
   });
@@ -135,7 +135,10 @@ describe('the views of the Ember', () => {
         const e = enemyArea(hull, lay, v);
         expect(e.h).toBeGreaterThanOrEqual(176);
         for (const seen of [v, at(wholeView(hull, lay.view))]) {
-          const top = lay.view.y + (herTop(hull) - seen.scrollY) * seen.zoom;
+          const top =
+            lay.view.y +
+            (herTop(hull, seen.scrollX + (e.x - lay.view.x) / seen.zoom) - seen.scrollY) *
+              seen.zoom;
           expect(e.y + e.h, `${w}x${h}, ${g.cells} by ${g.layers}`).toBeLessThanOrEqual(top + 10);
         }
       }

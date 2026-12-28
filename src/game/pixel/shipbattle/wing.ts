@@ -164,9 +164,9 @@ export interface WingPlace {
   shown: boolean;
 }
 export interface WingField {
-  /** Her doors (`emberBattleLayout().doors`), ahead of the rooms. */
-  doors: readonly { x: number; y: number }[];
-  /** The right edge of what is seen: a phone at the rooms does not show the doors. */
+  /** Where each stands in her hangars (`emberBattleLayout().berths`), ahead of the bulkhead. */
+  berths: readonly { x: number; y: number }[];
+  /** The right edge of what is seen: a phone at the rooms does not show the hangars. */
   right?: number;
   /** The lowest a run at the enemy dips: the rooms begin under it. */
   floor?: number;
@@ -178,8 +178,9 @@ export interface WingField {
   /** Where the enemy is, for an attack run. */
   enemy: { x: number; y: number };
 }
-export const LAUNCH_GAP_MS = 160;
-export const LAUNCH_MS = 1400;
+export const LAUNCH_MS = 1550;
+/** The first of each hangar, one hangar after another, then the second of each. */
+export const launchDelay = (i: number): number => (i % 4) * 440 + (i >> 2) * 110;
 export const SCREEN_LOOP_MS = 5200;
 export const ATTACK_MS = 2600;
 export const FALL_MS = 1800;
@@ -250,19 +251,19 @@ export function wingPlace(
       shown: phase !== 'fall' && phase !== 'home',
       pose: phase === 'break' ? 'hit' : 'level0',
     };
-  const door = f.doors[i >> 1] ?? f.doors[0] ?? { x: f.cx, y: f.cy };
+  const door = f.berths[i] ?? f.berths[0] ?? { x: f.cx, y: f.cy };
   if (phase === 'screen') return post;
   if (phase === 'launch' || phase === 'home') {
-    // two by two out of each door, and away to the station; nobody crosses the rooms
-    const t = ms - (i % 2) * LAUNCH_GAP_MS * 4 - (i >> 1) * LAUNCH_GAP_MS;
+    // out of her hangars, up over her back and away to the station; nobody crosses the rooms
+    const t = ms - launchDelay(i);
     const k = phase === 'launch' ? t / LAUNCH_MS : 1 - t / LAUNCH_MS;
-    if (k <= 0) return { ...post, x: door.x, y: door.y, shown: false };
+    if (k <= 0) return { ...post, x: Math.round(door.x), y: Math.round(door.y), shown: false };
     if (k >= 1) return post;
     const out = phase === 'launch';
     const row = (i % 4) * 7;
     const over = Math.min(f.floor ?? Infinity, post.y + 16) - row;
-    // doors in sight: straight out of them, up her flank ahead of the rooms, and over her back to the station. Doors past the
-    // edge of the view: the craft come round into it over her back, one behind another, pass the whole of it and turn in
+    // hangars in sight: straight out of them, up her flank ahead of the rooms, and over her back to the station. Hangars past
+    // the edge of the view: the craft come round into it over her back, one behind another, pass the whole of it and turn in
     const seen = f.right === undefined || door.x < f.right;
     const way = seen
       ? [

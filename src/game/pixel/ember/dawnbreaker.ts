@@ -4,7 +4,8 @@
  * proud of the decks it runs between, its shadow on the rooms under it. `GunState` is how far it is mended after the
  * fight over Eden: cold and holed, then a step better with every forward section opened. DOM-free and deterministic.
  */
-import { AMBER, EMBER, HAZARD, HULL, IVORY, ORANGE, OUTLINE, ROCK, RUST, SCREEN, SHADOW, type Ramp } from '../palette'; // prettier-ignore
+import { AMBER, EMBER, FLASH, HAZARD, HULL, IVORY, ORANGE, OUTLINE, ROCK, RUST, SCREEN, SHADOW, type Ramp } from '../palette'; // prettier-ignore
+import { PixelBuffer } from '../buffer';
 import { DARKER } from '../remap';
 import type { Pt } from '../shipbattle/sculpt';
 import { hash } from '../tiles';
@@ -69,6 +70,18 @@ export function gunBay(p: Plater): void {
   ] as const)
     p.slab([[B1 - 12, y0], [B1 + 6, y0], [B1 + 6, y1], [B1 - 12, y1]], { tone: 3, c: 3 }); // prettier-ignore
 }
+
+const COIL_W = 66;
+/** Where its coils begin, breech first: three to a bay. */
+const COILS: readonly number[] = Array.from(
+  { length: Math.ceil((BLOCK.w - 100 - B1) / BAY) },
+  (_, k) => [0, 1, 2].map((i) => B1 + k * BAY + 54 + i * 88),
+)
+  .flat()
+  .filter((x) => x + 70 < NECK);
+/** Which of them the fight over Eden tore open, until they are mended. */
+const tornCoil = (state: GunState, n: number): boolean =>
+  state !== 'new' && ((n === 4 && state < 1) || ((n === 9 || n === 13) && state < 2));
 
 /** The gun's own parts, each laid over the one before. */
 class Smith {
@@ -171,21 +184,11 @@ class Smith {
       this.rect(B1 + 6, CY + j + w, NECK - B1, 2, tone(STEEL, 5));
     }
     // three coils to a bay
-    let n = 0;
-    for (let a = B1; a < BLOCK.w - 100; a += BAY)
-      for (let i = 0; i < 3; i++, n++) {
-        const x = a + 54 + i * 88;
-        if (x + 70 >= NECK) break;
-        const torn = (n === 4 && this.hurt(1)) || ((n === 9 || n === 13) && this.hurt(2));
-        this.coil(
-          x,
-          66,
-          106,
-          torn,
-          state === 4 || (state === 3 && n < 9) || (state === 2 && n < 3),
-        );
-        this.cast(x + 66, 14, 84);
-      }
+    COILS.forEach((x, n) => {
+      const lit = state === 4 || (state === 3 && n < 9) || (state === 2 && n < 3);
+      this.coil(x, COIL_W, 106, tornCoil(state, n), lit);
+      this.cast(x + COIL_W, 14, 84);
+    });
     // recoil gear: two rams from the breech forward
     for (const s of [-1, 1]) {
       const y = CY + s * 72;
@@ -440,4 +443,55 @@ export function* gunSteps(state: GunState): Generator<void, Plater> {
     if (src[i]) dst[i] = src[i] as number;
     else if (src[i - 1] || src[i + 1] || src[i - w] || src[i + w]) dst[i] = OUTLINE;
   return p;
+}
+
+// --- its charge, in a battle -----------------------------------------------------------------------------------
+/** The middles of the coils that can light, breech first. */
+export const chargeCoils = (state: GunState): { x: number; y: number }[] =>
+  COILS.flatMap((x, n) => (tornCoil(state, n) ? [] : [{ x: x + COIL_W / 2, y: CY }]));
+/** The window in the breech, its fire's picture laid on its corner. */
+export const BREECH_WINDOW = { x: B0 + 148, y: CY - 74, w: 150, h: 148 } as const;
+/** A coil's lamp alight, its middle the picture's; `f` 0 or 1. */
+export function coilLamp(f: number): PixelBuffer {
+  const b = new PixelBuffer(26, 52);
+  const e = (t: number): number => tone(EMBER, t);
+  // what it throws on the shoe round it
+  for (let y = 0; y < 52; y++)
+    for (let x = 0; x < 26; x++)
+      if ((x + y) % 2 === f && Math.hypot((x - 12.5) * 1.7, (y - 25.5) * 0.9) < 21) b.set(x, y, e(1)); // prettier-ignore
+  b.rect(8, 11, 10, 30, e(2));
+  b.rect(10, 14, 6, 24, e(3));
+  b.rect(11, 17 + f, 4, 18, FLASH[3] as number);
+  return b;
+}
+/** The fire behind the breech's slats, 1 (a glow) to 3 (white); clear where a slat lies. */
+export function breechFire(heat: number, f: number): PixelBuffer {
+  const { w, h } = BREECH_WINDOW;
+  const b = new PixelBuffer(w, h);
+  for (let y = 3; y < h - 3; y++) {
+    // the bar across the slats
+    if (Math.abs(y - 74) < 8) continue;
+    for (let x = 3; x < w - 3; x++) {
+      if (x % 21 < 8) continue;
+      const d = Math.abs(y - 74) / 74 + 0.2 * hash((x + f * 7) >> 3, (y + f * 11) >> 3, 5);
+      const t = heat + 1.6 - d * 3;
+      b.set(x, y, t > 3 ? (FLASH[3] as number) : tone(EMBER, Math.max(0, Math.min(3, Math.floor(t))))); // prettier-ignore
+    }
+  }
+  return b;
+}
+/** The light in the muzzle, its middle at the picture's left third; `heat` 1 or 2. */
+export function mouthFire(heat: number, f: number): PixelBuffer {
+  const b = new PixelBuffer(120, 240);
+  for (let y = 0; y < 240; y++)
+    for (let x = 0; x < 120; x++) {
+      const [dx, dy] = [(x - 24) * (x < 24 ? 3 : 1.35), y - 120];
+      const d = Math.hypot(dx, dy) + 14 * hash(R(Math.atan2(dy, dx) * 4), f, 3);
+      const r = heat > 1 ? 108 : 74;
+      if (d > r) continue;
+      const q = d / r;
+      if (q > 0.72 && (x + y) % 2) continue;
+      b.set(x, y, q < 0.34 ? (FLASH[3] as number) : tone(EMBER, q < 0.55 ? 3 : q < 0.8 ? 2 : 1));
+    }
+  return b;
 }

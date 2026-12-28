@@ -16,7 +16,7 @@ export interface JumpMoment {
   phase: 'spool' | 'draw' | 'go' | 'flash' | 'ring' | 'done';
   /** 0..1 inside the phase. */
   k: number;
-  /** Stage of `spool.N` in the bells, 0 none. */
+  /** Stage of the spool in her bells (`emberSpool`), 0 none. */
   spool: 0 | 1 | 2 | 3 | 4;
   /** Which `jumpFrame` stands at the bow, or null. */
   rift: number | null;

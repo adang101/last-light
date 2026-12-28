@@ -11,7 +11,7 @@ import type { ForwardSectionId } from '../../../data/colony/shipGrid';
 import { GUN_BOX, gunSteps, type GunState } from './dawnbreaker';
 import { flankSteps, wrecks } from './forward';
 import { hullSteps, type HullPicture } from './hull';
-import type { HullWound, Rect } from './shipPlan';
+import { BATTLE_WOUNDS, type HullWound, type Rect } from './shipPlan';
 import { PLATE } from './side';
 import { hash } from '../tiles';
 
@@ -260,7 +260,7 @@ export function hullWound(pic: HullPicture, w: HullWound, near?: Rect): Piece {
  * One picture of her, by its name: the hull as the yard left it or whole; the gun, so far mended; her plate over the forward
  * half before the Fall; the wrecked hangars of a section.
  */
-export type SheetId = 'hull.half' | 'hull.whole' | `gun.${GunState}` | 'flank' | `wreck.${ForwardSectionId}`; // prettier-ignore
+export type SheetId = 'hull.half' | 'hull.whole' | 'scars.half' | 'scars.whole' | `gun.${GunState}` | 'flank' | `wreck.${ForwardSectionId}`; // prettier-ignore
 export interface HullJob {
   sheets: readonly SheetId[];
   /** What is seen close to, round the rooms' corner. */
@@ -268,12 +268,20 @@ export interface HullJob {
   /** The wounds to paint with the whole hull, each under its number. */
   wounds: readonly (HullWound & { i: number })[];
 }
-/** What comes back: a piece of a sheet, or the picture of one wound. */
-export type HullPart = { sheet: SheetId; kind: 'piece' | 'wound'; i: number } & Piece;
+/** What comes back: a piece of a sheet, the picture of one wound, or one of the wing's boats (1 to 16). */
+export type HullPart = {
+  sheet: SheetId;
+  kind: 'piece' | 'wound' | 'boat';
+  i: number;
+  /** The picture is that of the sheet's piece with this number, which came before it; there are no px here. */
+  same?: number;
+} & Piece;
 
 const NOWHERE: Rect = { x: -1e6, y: -1e6, w: 1, h: 1 };
 /** All of it in steps: a part now and then, null between. */
 export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
+  // her wounds of a battle are cut from the hull they lie on: painted once when both are wanted
+  let hull = null as { half: boolean; pic: HullPicture } | null;
   for (const sheet of o.sheets) {
     let i = 0;
     const cut = function* (pic: Placed): Generator<HullPart, void> {
@@ -282,11 +290,19 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
     if (sheet === 'flank') {
       // her plate over the forward half is up for one chapter only: half its size will do, but not for the hangars in it
       let first = true;
+      let kept = 0;
       for (const c of flankSteps()) {
         if (!c) yield null;
         else if (first) {
           first = false;
           for (const p of cutUp(c, NOWHERE)) yield { sheet, kind: 'piece', i: i++, ...p };
+        } else if (c.boat)
+          for (const p of cutUp(c, o.near)) yield { sheet, kind: 'boat', i: c.boat, ...p }; // prettier-ignore
+        else if (c.again === 'first') {
+          kept = i;
+          yield { sheet, kind: 'piece', i: i++, x: c.x, y: c.y, ...develop(c.b, { x: 0, y: 0, w: c.b.w, h: c.b.h }, 1) }; // prettier-ignore
+        } else if (c.again) {
+          yield { sheet, kind: 'piece', i: i++, same: kept, x: c.x, y: c.y, step: 1, w: c.b.w, h: c.b.h, px: new Uint8ClampedArray(0) }; // prettier-ignore
         } else yield* cut(c);
       }
     } else if (sheet.startsWith('wreck.')) {
@@ -296,7 +312,14 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
       const p = yield* steps(gunSteps(n === 'new' ? n : (Number(n) as GunState)));
       yield* cut({ b: p.b, x: GUN_BOX.x, y: GUN_BOX.y });
     } else {
-      const pic = yield* steps(hullSteps({ half: sheet === 'hull.half' }));
+      const half = sheet.endsWith('.half');
+      if (hull?.half !== half) hull = { half, pic: yield* steps(hullSteps({ half })) };
+      const { pic } = hull;
+      if (sheet.startsWith('scars.')) {
+        for (const [n, w] of BATTLE_WOUNDS.entries())
+          yield { sheet, kind: 'wound', i: n, ...hullWound(pic, w, o.near) };
+        continue;
+      }
       yield* cut({ b: pic.b, x: -pic.x, y: -pic.y });
       if (sheet === 'hull.whole')
         for (const w of o.wounds) yield { sheet, kind: 'wound', i: w.i, ...hullWound(pic, w, o.near) }; // prettier-ignore

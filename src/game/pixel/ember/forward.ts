@@ -7,7 +7,15 @@
 import type { ForwardSectionId } from '../../../data/colony/shipGrid';
 import type { PixelBuffer } from '../buffer';
 import { HULL, ORANGE, RUST } from '../palette';
-import { TALL_HANGAR, wingHangar, wreckedHangar } from '../ship/tallHangar';
+import {
+  NUMBER,
+  TALL_HANGAR,
+  emptyWingHangar,
+  hangarNumber,
+  wingBoats,
+  wingHangar,
+  wreckedHangar,
+} from '../ship/tallHangar';
 import type { Pt } from '../shipbattle/sculpt';
 import { Plater, tone, Z } from './plater';
 import { BLOCK, BULKHEAD, CUT_X, GUN, LIP, WING_HANGARS, deckTop } from './shipPlan';
@@ -17,6 +25,10 @@ export interface Cover {
   b: PixelBuffer;
   x: number;
   y: number;
+  /** One of the wing's Kindlings in its hangar, 1 to 16: she leaves it when the wing launches. */
+  boat?: number;
+  /** The same picture as the last one so marked, in another place: it need not be kept twice. */
+  again?: 'first' | 'more';
 }
 const X0 = BULKHEAD.x + BULKHEAD.w;
 /** The plate's own box: from the bulkhead to the lip at the bow. */
@@ -89,5 +101,12 @@ export function* flankSteps(): Generator<Cover | null, void> {
   p.rect(b0, bay.y0 + 2, 2000, bay.y1 - bay.y0 - 4, 0);
   for (const q of WING_HANGARS) p.rect(q.x, q.y, w, h, 0);
   yield { b: p.b, x: FLANK.x, y: FLANK.y };
-  for (const q of WING_HANGARS) yield { b: hangarBefore(q.no), x: q.x, y: q.y };
+  const empty = emptyWingHangar('');
+  for (const q of WING_HANGARS) {
+    // four alike but for the plate over the door
+    yield { b: empty, x: q.x, y: q.y, again: q.no === 1 ? 'first' : 'more' };
+    yield { b: hangarNumber(String(q.no)), x: q.x + NUMBER.x, y: q.y + NUMBER.y };
+    for (const c of wingBoats(q.no * 4 - 3))
+      yield { b: c.b, x: q.x + c.x, y: q.y + c.y, boat: c.n };
+  }
 }

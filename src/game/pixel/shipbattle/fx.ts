@@ -1017,42 +1017,6 @@ export const FX = {
       }
     },
   },
-  // --- the drives and the jump -------------------------------------------------------------------------------------------
-  // the bells at work, burning left (the Ember flies right); mouth at the right edge
-  plume: {
-    frames: 3,
-    ms: 70,
-    w: 72,
-    h: 60,
-    ax: 70,
-    ay: 30,
-    cycles: true,
-    still: 0,
-    paint: (b, f) => {
-      const L = [50, 58, 46][f] as number;
-      for (let x = 0; x < 70; x++) {
-        const k = (69 - x) / L;
-        if (k > 1) continue;
-        const half = 18 * (1 - k) ** 0.62 * (1 + 0.07 * Math.sin(k * 12 - f * 2));
-        for (let d = -half; d <= half; d++) {
-          const a = Math.abs(d) / Math.max(1, half);
-          b.set(
-            x,
-            Math.round(30 + d),
-            a < 0.4 && k < 0.6
-              ? tn(IVORY, 5)
-              : a < 0.7 && k < 0.8
-                ? tn(STAR, 2)
-                : tn(ACCENT, k < 0.5 ? 4 : 3),
-          );
-        }
-      }
-    },
-  },
-  'spool.1': spoolDef(1),
-  'spool.2': spoolDef(2),
-  'spool.3': spoolDef(3),
-  'spool.4': spoolDef(4),
 } satisfies Record<string, FxDef>;
 
 /** Fire in one cell of a room: 1 a corner alight, 2 the floor, 3 the whole room. */
@@ -1100,43 +1064,6 @@ function roomFireDef(level: 1 | 2 | 3): FxDef {
       });
       // the ceiling keeps the smoke in
       for (let y = 0; y < 14; y++) for (let x = 0; x < b.w; x++) b.set(x, y, 0);
-    },
-  };
-}
-
-/** The jump drive winding up in a bell (72 x 72): rings that close in on a light, more and quicker by stage. */
-function spoolDef(stage: 1 | 2 | 3 | 4): FxDef {
-  return {
-    frames: 4,
-    ms: 130 - stage * 20,
-    w: 72,
-    h: 72,
-    ax: 40,
-    ay: 36,
-    cycles: true,
-    still: 1,
-    paint: (b, f) => {
-      for (let i = 0; i < stage; i++) {
-        const k = 1 - ((i / stage + f / 4 / stage) % 1);
-        const rx = 5 + 11 * k;
-        const ry = 10 + 24 * k;
-        for (let a = 0; a < Math.PI * 2; a += 0.03) {
-          const x = Math.round(40 + Math.cos(a) * rx - (1 - k) * 8);
-          const y = Math.round(36 + Math.sin(a) * ry);
-          b.set(x, y, k > 0.7 ? tn(ACCENT, 3) : k > 0.35 ? tn(ACCENT, 4) : tn(VISOR, 4));
-          if (stage > 2) b.set(x + 1, y, tn(ACCENT, 3));
-        }
-      }
-      burst(
-        b,
-        32,
-        36,
-        2 + stage * 2.4 + (f % 2),
-        0,
-        [tn(IVORY, 5), tn(IVORY, 5), tn(VISOR, 4), tn(ACCENT, 4)],
-        400 + stage * 4 + f,
-        0.3,
-      );
     },
   };
 }

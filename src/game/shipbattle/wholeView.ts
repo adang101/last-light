@@ -13,20 +13,33 @@ const FOR_ALL = 0.74;
 const FOR_MORE = 0.92;
 /** What a phone keeps under the rooms for a line of words, so that it does not lie on the lowest deck, px. */
 const PROMPT = 34;
+/** Her plate aft of the rooms that shows beside them on a desktop, art px. */
+const AFT = 40;
 /** The least height the enemy is given over her guns, px. */
 const ENEMY = 176;
 
 export const wholeZoom = (hull: EmberBattleLayout, view: Rect): number =>
   Math.min(1.5, view.w / hull.w, view.h / (hull.h - MASTS));
 
-/** The top of what stands highest on her, but for the masts: the bridge's roof, or a deck gun. */
-export const herTop = (hull: EmberBattleLayout): number =>
-  Math.min(hull.roof, ...hull.guns.map((q) => q.y - 20));
+/** The top of what stands highest on her from `x` forward, but for the masts: her back, the citadel's steps, a deck gun. */
+export const herTop = (hull: EmberBattleLayout, x: number): number =>
+  Math.min(
+    hull.back,
+    ...hull.steps.filter((s) => s.to > x).map((s) => s.y),
+    ...hull.guns.filter((q) => q.x > x).map((q) => q.y - 20),
+  );
+/** No enemy is wider for its height than this, with its names and shots round it: on a desktop it keeps to the right. */
+const ENEMY_WIDE = 2.15;
+const enemyLeft = (lay: BattleLayout, h: number): number =>
+  lay.enemy.x + Math.max(0, lay.enemy.w - h * ENEMY_WIDE);
+/** Where on her, in a view of her, begins what an enemy of that height hangs over. */
+const underEnemy = (lay: BattleLayout, zoom: number, scrollX: number, h: number): number =>
+  scrollX + (enemyLeft(lay, h) - lay.view.x) / zoom;
 
 /** The zoom the rooms are worked at. */
 export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: number): number {
   const { ember: vp } = lay;
-  const g = hull.inner;
+  const g = hull.work;
   const fit = Math.min(vp.w / (g.w + 80), vp.h / (g.h + 100));
   // the rooms whole where that stays readable, else near enough to read, and panned;
   // three decks on a short screen are seen whole rather than large
@@ -39,7 +52,13 @@ export function roomsZoom(hull: EmberBattleLayout, lay: BattleLayout, layers: nu
   // on a low screen a little more, so that the enemy over her stays large enough to aim at
   const { view, enemy } = lay;
   const open = view.y + view.h - enemy.y - ENEMY - 50;
-  return Math.min(zoom, Math.max(layers > 2 ? 0.48 : 0.55, open / (g.h + g.y - herTop(hull))));
+  return Math.min(
+    zoom,
+    Math.max(
+      layers > 2 ? 0.47 : 0.52,
+      open / (g.h + g.y - herTop(hull, underEnemy(lay, zoom, g.x - AFT, ENEMY))),
+    ),
+  );
 }
 
 /** All of her in the middle of the view. */
@@ -55,8 +74,13 @@ export function wholeView(hull: EmberBattleLayout, view: Rect): View {
 /** Where the enemy is drawn: on a desktop over the Ember's bridge and deck guns, and never on them, as the rooms are seen. */
 export function enemyArea(hull: EmberBattleLayout, lay: BattleLayout, rooms: View): Rect {
   if (lay.kind !== 'desktop') return lay.enemy;
-  const top = lay.view.y + (herTop(hull) - rooms.scrollY) * rooms.zoom;
-  return { ...lay.enemy, h: Math.max(ENEMY, Math.min(lay.enemy.h, top - lay.enemy.y)) };
+  const top = (h: number): number =>
+    lay.view.y +
+    (herTop(hull, underEnemy(lay, rooms.zoom, rooms.scrollX, h)) - rooms.scrollY) * rooms.zoom;
+  const { x, y, w } = lay.enemy;
+  const h = Math.max(ENEMY, Math.min(lay.enemy.h, top(lay.enemy.h) - y));
+  const left = Math.round(enemyLeft(lay, h));
+  return { x: left, y, w: w - (left - x), h };
 }
 
 /** The rooms, with as much of the ship round them as there is place for. `focus` is the Bridge's middle. */
@@ -67,7 +91,7 @@ export function roomsView(
   focus: number | null,
 ): View {
   const { view, ember } = lay;
-  const g = hull.inner;
+  const g = hull.work;
   const sees = view.w / zoom;
   let scrollX: number;
   if (g.w + 30 > sees) {
@@ -76,6 +100,9 @@ export function roomsView(
   } else if (sees >= hull.w * 0.86) {
     // all but a strip of her: the prow is worth more than the bells
     scrollX = Math.min(hull.w - sees, g.x - 10);
+  } else if (lay.kind === 'desktop') {
+    // the rooms, and as much ahead of them as goes in: the gun, and the hangars the wing flies from
+    scrollX = g.x - AFT;
   } else {
     // the rooms, and as much of the engines behind them as goes in
     scrollX = Math.min(g.x - 10, Math.max(0, g.x + g.w + 24 - sees));
@@ -86,7 +113,11 @@ export function roomsView(
   const desktop = lay.kind === 'desktop';
   const clear = Math.max(
     ember.y + (desktop ? 40 : 26),
-    desktop ? lay.enemy.y + lay.enemy.h + (g.y - herTop(hull)) * zoom : 0,
+    desktop
+      ? lay.enemy.y +
+          lay.enemy.h +
+          (g.y - herTop(hull, underEnemy(lay, zoom, scrollX, ENEMY))) * zoom
+      : 0,
   );
   const least = desktop ? Math.min(38, (hull.push.y - g.y - g.h) * zoom) : PROMPT;
   const under = Math.max(least, Math.min((hull.keel - g.y - g.h) * zoom + 6, foot - clear - g.h * zoom)); // prettier-ignore

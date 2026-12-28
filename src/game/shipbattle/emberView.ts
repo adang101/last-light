@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import { mute } from '../access/model';
 import { roomName } from '../colony/colonyText';
 import { getRoomDef } from '../../data/colony/rooms';
-import { colonyKeys, roomArtTiers, ROOM_PAD_TOP } from '../colony/art';
+import { colonyKeys, rockVariant, roomArtTiers, ROOM_PAD_TOP } from '../colony/art';
 import { ensureColonistArt, ensureRoomArt, roomOffKey } from '../colony/pixelArt';
 import type { Rect } from '../colony/layout';
 import type { CrewArt } from '../colony/feel/crewArt';
@@ -23,24 +23,30 @@ import {
   secondWork,
 } from '../pixel/ship/crewMotions';
 import { hullStage, shipbattleKeys } from '../pixel/shipbattle';
-import {
-  DAWN_CHARGE,
-  DAWN_CHARGE_STEPS,
-  DECK,
-  emberPieces,
-  emberWounds,
-  flakHeight,
-} from '../pixel/shipbattle/emberHull';
-import { FX, SCREEN_GAP, SCREEN_IDLE, SCREEN_W, type FxName } from '../pixel/shipbattle';
+import { DECK, DRIVE_R, FLAK_HEIGHT, PLUME, SPOOL, spoolMs } from '../pixel/shipbattle/emberHull';
+import { BREECH_WINDOW, chargeCoils } from '../pixel/ember/dawnbreaker';
+import { BATTLE_WOUNDS } from '../pixel/ember/shipPlan';
+import { HullView } from '../colony/HullView';
+import { HULL_X, HULL_Y } from '../colony/shipHull';
+import { SCREEN_GAP, SCREEN_IDLE, SCREEN_W } from '../pixel/shipbattle';
 import { reducedMotion, loopFrame, wave } from '../motion';
 import { DPR } from '../ui/display';
 import { COLORS, FONT_DISPLAY, fontPx, textScale } from '../ui/theme';
 import type { ShipBattleView } from '../../shared/shipbattle';
 import type { RoomTypeId, Tier } from '../../shared/colony/types';
-import { AFT_COLUMNS, isShipCell } from '../../data/colony/shipGrid';
-import { decksOf } from '../../shared/colony/grid';
+import { AFT_COLUMNS, FORWARD_SECTIONS, GUN_BARREL, SHIP_COLUMNS, SHIP_DECKS, isShipCell } from '../../data/colony/shipGrid'; // prettier-ignore
+import { LADDER_PX } from '../../shared/shipbattle/ship';
+import { cellOpen, decksOf, sectionOpen } from '../../shared/colony/grid';
 import { hasSlab } from '../colony/layout';
-import { cellBox, columnLeft, slotOffset, spotX, spotY, type EmberGeometry } from './geometry';
+import {
+  cellBox,
+  columnLeft,
+  slotOffset,
+  spotX,
+  spotY,
+  type EmberGeometry,
+  type EmberState,
+} from './geometry';
 import { BEAT_MS, HURRY_MS, bearing } from './underFire';
 import { BOARDER_FRAMES, BREACH_FRAMES, FIRE_FRAMES, KEY } from './art';
 import { ensureBattleTexture } from './battleArt';
@@ -95,6 +101,9 @@ export interface EmberDrawState {
   time: number;
   frac: number;
   zoom: number;
+  /** The zoom that shows all of her, and the part of her picture in sight. */
+  whole: number;
+  seen: Rect;
   selectedPerson: string | null;
   selectedRoom: string | null;
   cursorRoom: string | null;
@@ -110,6 +119,9 @@ const DEPTH = {
   hull: 0,
   cell: 1,
   room: 2,
+  /** The gun, and what covers her forward half. */
+  front: 2.5,
+  fire: 2.6,
   over: 3,
   crew: 4,
   marks: 5,
@@ -120,7 +132,7 @@ const DEPTH = {
 
 export class EmberView {
   readonly layer: Phaser.GameObjects.Container;
-  private readonly wounds: { img: Phaser.GameObjects.Image; from: number }[] = [];
+  private readonly hull: HullView;
   private readonly plumes: Phaser.GameObjects.Image[] = [];
   /** The jump drive's spool, 0 to 4. */
   spool = 0;
@@ -128,7 +140,10 @@ export class EmberView {
   private readonly bodies = new Map<string, Body>();
   private readonly marks: Phaser.GameObjects.Graphics;
   private readonly crewMarks: Phaser.GameObjects.Graphics;
-  private readonly charge: Phaser.GameObjects.Image;
+  /** The Dawnbreaker's charge: its coils' lamps from the breech forward, the fire in the breech, the light in its mouth. */
+  private readonly coils: Phaser.GameObjects.Image[];
+  private readonly breech: Phaser.GameObjects.Image;
+  private readonly mouth: Phaser.GameObjects.Image;
   private readonly screens: Phaser.GameObjects.Image[] = [];
   private stage = -1;
   private readonly bound = new Map<string, number>();
@@ -146,23 +161,20 @@ export class EmberView {
     named: Readonly<Record<string, string>>,
     /** Those with no post: the ones to send where it burns. They wear hard hats. */
     private readonly party: ReadonlySet<string>,
-    /** Half built, as she fled the yard. */
-    private readonly half = false,
+    /** What of her is open, and how she looks. */
+    private readonly her: EmberState,
   ) {
     this.layer = scene.add.container(0, 0);
     const fixed = (key: string, x: number, y: number, depth: number) =>
       this.add(scene.add.image(x, y, key).setOrigin(0, 0), depth);
-    emberPieces(geo).forEach((p, i) => {
-      const key = shipbattleKeys.piece(geo, i, half);
-      if (ensureBattleTexture(scene, key)) fixed(key, p.x, p.y, DEPTH.hull);
-    });
-    for (const w of emberWounds(geo))
-      this.wounds.push({
-        img: fixed('__DEFAULT', w.x, w.y, DEPTH.hull).setVisible(false),
-        from: w.stage,
-      });
+    this.hull = new HullView(scene, her.look);
+    for (const [part, depth] of [
+      [this.hull.layer, DEPTH.hull],
+      [this.hull.front, DEPTH.front],
+    ] as const)
+      this.layer.add(part.setPosition(geo.x0 - HULL_X, geo.y0 - HULL_Y).setDepth(depth));
     for (const b of geo.hull.bells) {
-      const img = scene.add.image(b.x + 4, b.y, '__DEFAULT').setVisible(false);
+      const img = scene.add.image(b.x + 6, b.y, '__DEFAULT').setVisible(false);
       this.plumes.push(this.add(img, DEPTH.far));
     }
     const { y0 } = geo;
@@ -170,36 +182,48 @@ export class EmberView {
     for (const r of view.ember.rooms)
       for (let d = 0; d < decksOf(r.type as RoomTypeId); d++)
         for (let i = 0; i < r.cells; i++) taken.add(`${r.layer + d}.${r.x + i}`);
-    const liftX = columnLeft(geo, AFT_COLUMNS) - DECK.lift;
-    for (let layer = 0; layer < geo.layers; layer++) {
-      const shaft = fixed(KEY.lift, liftX, y0 + layer * DECK.pitch, DEPTH.cell);
-      // it ends with the last deck
-      if (layer === geo.layers - 1) shaft.setCrop(0, 0, DECK.lift, DECK.room);
-      for (let x = 0; x < geo.cells; x++) {
+    // while her own plate closes the forward half there is nothing to be seen behind it
+    const columns = her.look.covers.includes('flank') ? AFT_COLUMNS : SHIP_COLUMNS;
+    const liftX = columnLeft(geo, AFT_COLUMNS) - DECK.bulkhead + DECK.well;
+    const reach = Math.max(
+      her.layersOpen,
+      ...FORWARD_SECTIONS.map((f) => (sectionOpen(her, f.id) ? f.deck + f.decks - 1 : 0)),
+    );
+    for (let layer = 0; layer < SHIP_DECKS; layer++) {
+      const y = y0 + layer * DECK.pitch;
+      const open = layer <= reach;
+      const shaft = fixed(open ? KEY.lift : KEY.sealed(rockVariant(layer, -1)), liftX, y, DEPTH.cell); // prettier-ignore
+      // it ends with the last deck it serves
+      if (!open || layer === reach) shaft.setCrop(0, 0, DECK.lift, DECK.room);
+      if (!open) fixed(KEY.slab, liftX, y - (DECK.pitch - DECK.room), DEPTH.cell).setCrop(0, 0, DECK.lift, DECK.pitch); // prettier-ignore
+      for (let x = 0; x < columns; x++) {
         // the gun and the bow's cut corners are the hull's
         if (!isShipCell(layer, x) || taken.has(`${layer}.${x}`)) continue;
-        const b = cellBox(geo, layer, x);
-        this.add(scene.add.image(b.x, b.y, KEY.cell).setOrigin(0, 0), DEPTH.cell);
+        const key = cellOpen(her, layer, x) ? KEY.cell : KEY.sealed(rockVariant(layer, x));
+        fixed(key, columnLeft(geo, x), y, DEPTH.cell);
       }
-    }
-    for (let layer = 0; layer + 1 < geo.layers; layer++) {
       // the deck between two rows of rooms; the lift goes through it
-      const y = y0 + layer * DECK.pitch + DECK.room;
-      for (let x = 0; x < geo.cells; x++)
-        if (hasSlab(layer, x)) fixed(KEY.slab, columnLeft(geo, x), y, DEPTH.cell);
+      for (let x = 0; x < columns; x++)
+        if (hasSlab(layer, x)) fixed(KEY.slab, columnLeft(geo, x), y + DECK.room, DEPTH.cell);
     }
+    this.add(this.ladders(), DEPTH.cell);
     for (const r of view.ember.rooms) this.addRoom(r);
-    this.screenHeight = flakHeight(geo);
+    this.screenHeight = FLAK_HEIGHT;
     for (let i = 0; i < 2; i++) {
       const img = scene.add.image(0, 0, '__DEFAULT').setOrigin(48 / SCREEN_W, 0.5);
       this.screens.push(img);
       this.add(img, DEPTH.far);
     }
-    this.charge = scene.add
-      .image(geo.hull.dawnbreaker.x, geo.hull.dawnbreaker.y, '__DEFAULT')
-      .setOrigin((DAWN_CHARGE.w - 4) / DAWN_CHARGE.w, 0.5)
-      .setVisible(false);
-    this.add(this.charge, DEPTH.screen);
+    const { x0 } = geo;
+    this.coils = chargeCoils(her.look.gun).map((c) =>
+      this.add(scene.add.image(x0 + c.x, y0 + c.y, '__DEFAULT').setVisible(false), DEPTH.fire),
+    );
+    this.breech = fixed('__DEFAULT', x0 + BREECH_WINDOW.x, y0 + BREECH_WINDOW.y, DEPTH.fire).setVisible(false); // prettier-ignore
+    const { dawnbreaker } = geo.hull;
+    this.mouth = this.add(
+      scene.add.image(dawnbreaker.x, dawnbreaker.y, '__DEFAULT').setVisible(false),
+      DEPTH.fire,
+    );
     for (const p of view.ember.crew) {
       const room = view.ember.rooms.find((r) => r.id === p.roomId);
       const outfit = this.party.has(p.id) ? 'hardhat' : outfitFor(room?.type, p.soldier);
@@ -384,47 +408,78 @@ export class EmberView {
     const stage = hullStage(e.hull / e.hullMax);
     if (stage !== this.stage) {
       this.stage = stage;
-      this.wounds.forEach((w, i) => {
-        const key = shipbattleKeys.wound(this.geo, i, stage, this.half);
-        const open = stage >= w.from && ensureBattleTexture(this.scene, key);
-        if (open) w.img.setTexture(key);
-        w.img.setVisible(open);
-      });
+      const sheet = this.her.look.half ? 'scars.half' : 'scars.whole';
+      BATTLE_WOUNDS.forEach((w, i) => this.hull.setPart(sheet, 'wound', i, stage >= w.stage));
     }
+    const { x, y, w, h } = s.seen;
+    const { x0, y0 } = this.geo;
+    this.hull.setView(s.zoom, s.whole, DPR, { x: x - this.layer.x - x0 + HULL_X, y: y - this.layer.y - y0 + HULL_Y, w, h }); // prettier-ignore
     this.cheerFor = Math.max(0, this.cheerFor - s.dt);
     this.drawRooms(s);
     this.drawCrew(s);
     this.drawScreens(s);
     this.drawDrive(s);
     const dawn = e.weapons.find((w) => w.id === 'dawnbreaker');
-    const lit = !!dawn && dawn.powered && dawn.charge > 0.05;
-    this.charge.setVisible(lit);
-    if (lit && dawn) {
-      const step = Math.min(
-        DAWN_CHARGE_STEPS - 1,
-        Math.floor(dawn.charge * (DAWN_CHARGE_STEPS - 1)),
-      );
-      const key = shipbattleKeys.charge(step, still ? 0 : loopFrame(s.time, 180, 2));
-      if (ensureBattleTexture(this.scene, key)) this.charge.setTexture(key);
+    this.drawCharge(dawn?.powered ? dawn.charge : 0, still ? 0 : loopFrame(s.time, 180, 2));
+  }
+
+  /** The Dawnbreaker wakes from the breech forward: `charge` 0 to 1. */
+  private drawCharge(charge: number, f: number): void {
+    const show = (img: Phaser.GameObjects.Image, key: string | null): void => {
+      const on = key !== null && ensureBattleTexture(this.scene, key);
+      if (on && img.texture.key !== key) img.setTexture(key);
+      img.setVisible(on);
+    };
+    const K = shipbattleKeys.ember;
+    const full = charge >= 1;
+    const lit = charge < 0.05 ? 0 : Math.max(1, Math.floor(charge * this.coils.length));
+    this.coils.forEach((img, i) => show(img, i < lit ? K.coil((f + i) % 2) : null));
+    show(this.breech, lit ? K.breech(full ? 3 : charge > 0.5 ? 2 : 1, f) : null);
+    show(this.mouth, charge > 0.85 ? K.mouth(full ? 2 : 1, f) : null);
+    this.mouth.setOrigin(0.2, 0.5);
+  }
+
+  /** A boat stands in her hangar until she is out of it. */
+  boat(n: number, aboard: boolean): void {
+    this.hull.setPart('flank', 'boat', n, aboard);
+  }
+
+  /** The ladders beside the breech's forward end, where the decks that lead round it are open. */
+  private ladders(): Phaser.GameObjects.Graphics {
+    const g = this.scene.add.graphics();
+    const x = spotX(this.geo, LADDER_PX);
+    for (const [out, by] of [
+      [1, 2],
+      [5, 4],
+    ] as const) {
+      if (!cellOpen(this.her, out, GUN_BARREL.x) || !cellOpen(this.her, by, GUN_BARREL.x)) continue;
+      const y0 = spotY(this.geo, Math.min(out, by) * 100) - 60;
+      const y1 = spotY(this.geo, Math.max(out, by) * 100);
+      g.fillStyle(0x0b0e12, 0.8);
+      for (const q of [-11, 7]) g.fillRect(x + q, y0, 4, y1 - y0);
+      g.fillStyle(0x8a929a, 1);
+      for (const q of [-10, 8]) g.fillRect(x + q, y0, 2, y1 - y0);
+      for (let y = y0 + 8; y < y1; y += 14) g.fillRect(x - 8, y, 16, 3);
     }
+    return g;
   }
 
   /** Her bells burn while the engines have Power, and wind up when the drive takes her. */
   private drawDrive(s: EmberDrawState): void {
     const pips = this.view.ember.power.pips.engines;
-    const name = this.spool > 0 ? (`spool.${this.spool}` as FxName) : 'plume';
-    const d = FX[name];
+    const { spool } = this;
+    const d = spool > 0 ? { ...SPOOL, ms: spoolMs(spool) } : PLUME;
+    const K = shipbattleKeys.ember;
     this.plumes.forEach((img, i) => {
       const on = this.spool > 0 || pips > 0;
       img.setVisible(on);
       if (!on) return;
       const f = reducedMotion() ? d.still : loopFrame(s.time, d.ms, d.frames, i);
-      const key = shipbattleKeys.fx(name, f);
+      const key = spool > 0 ? K.spool(spool, f) : K.plume(f);
       if (ensureBattleTexture(this.scene, key)) img.setTexture(key);
-      const { r } = this.geo.hull.bells[i]!;
+      const k = this.geo.hull.bells[i]!.r / DRIVE_R;
       img.setOrigin(d.ax / d.w, d.ay / d.h);
-      if (this.spool > 0) img.setScale(r / 26);
-      else img.setScale(0.7 + 0.35 * Math.min(3, pips), r / 21);
+      img.setScale(spool > 0 ? k : k * (0.6 + 0.14 * Math.min(3, pips)), k);
     });
   }
 

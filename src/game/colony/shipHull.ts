@@ -81,10 +81,15 @@ export interface HullLook {
   covers: readonly SheetId[];
   /** The wounds still open: indices into `WOUNDS`. */
   open: readonly number[];
+  /** A battle's own wounds are wanted too: painted now, shown as she takes them. */
+  scars?: boolean;
 }
+/** As the yard left her, until the fight over Eden is done. */
+export const YARD_LOOK: HullLook = { half: true, gun: 'new', covers: ['flank'], open: [] };
 /** The pictures a look is made of, the hull first. */
 export const hullSheets = (l: HullLook): SheetId[] => [
   l.half ? 'hull.half' : 'hull.whole',
+  ...(l.scars ? ([l.half ? 'scars.half' : 'scars.whole'] as const) : []),
   ...l.covers,
   `gun.${l.gun}`,
 ];
@@ -103,9 +108,14 @@ export function hullLook(
 ): HullLook {
   const step = s.campaign.opening?.step;
   const slip = s.campaign.mode === 'unstarted' && step === undefined;
-  if (slip || step === 'slip' || step === 'escape' || step === 'eden')
-    return { half: true, gun: 'new', covers: ['flank'], open: [] };
-  const wrecked = s.rooms.filter(isWrecked).length;
+  if (slip || step === 'slip' || step === 'escape' || step === 'eden') return YARD_LOOK;
+  return lookAfter(s, s.rooms.filter(isWrecked).length);
+}
+/** From the arrival on: by the decks and sections open, and how many rooms lie Wrecked. */
+export function lookAfter(
+  s: Pick<ColonyState, 'layersOpen' | 'sectionsOpen'>,
+  wrecked: number,
+): HullLook {
   const cleared: readonly ForwardSectionId[] = forwardSectionsOpen(s);
   const isOpen = (w: (typeof WOUNDS)[number]): boolean =>
     w.by === null
