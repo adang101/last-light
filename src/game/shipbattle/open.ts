@@ -29,7 +29,7 @@ export function openShipBattle(game: Phaser.Game, search: string): boolean {
     aboard,
     seed,
     saveKey,
-    // both came before the Fall: her forward half closed, the wing aboard
+    // both came before the Fall: her forward half unfinished, the wing aboard
     half: enemy === 'pale_cutter' || enemy === 'aegis_vigil',
     unhurt: enemy === 'pale_cutter',
     onDone: (handover) => {

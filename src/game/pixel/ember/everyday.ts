@@ -1,6 +1,6 @@
 /**
  * The Ember as the colony shows her every day: the hull round the rooms (hull.ts), her wounds as small pictures over the
- * plate, the gun and what covers her forward half before them, all of it cut into pieces no larger than they need be. What is only ever seen from far
+ * plate, the gun and the wing's hangars before them, all of it cut into pieces no larger than they need be. What is only ever seen from far
  * off (the engines, the prow) is kept at half its size. DOM-free and deterministic; loaded with a dynamic import.
  */
 import { PixelBuffer } from '../buffer';
@@ -9,7 +9,7 @@ import { tn } from '../shipbattle/sculpt';
 import { holes, type Wound } from '../shipbattle/wounds';
 import type { ForwardSectionId } from '../../../data/colony/shipGrid';
 import { GUN_BOX, gunSteps, type GunState } from './dawnbreaker';
-import { flankSteps, wrecks } from './forward';
+import { wingHangars, wrecks } from './forward';
 import { hullSteps, type HullPicture } from './hull';
 import { BATTLE_WOUNDS, type HullWound, type Rect } from './shipPlan';
 import { PLATE } from './side';
@@ -257,10 +257,10 @@ export function hullWound(pic: HullPicture, w: HullWound, near?: Rect): Piece {
 
 // --- by the pictures' names, for the worker ---------------------------------------------------------------------
 /**
- * One picture of her, by its name: the hull as the yard left it or whole; the gun, so far mended; her plate over the forward
- * half before the Fall; the wrecked hangars of a section.
+ * One picture of her, by its name: the hull as the yard left it or whole; the gun, so far mended; the wing's hangars before
+ * the Fall; the wrecked hangars of a section.
  */
-export type SheetId = 'hull.half' | 'hull.whole' | 'scars.half' | 'scars.whole' | `gun.${GunState}` | 'flank' | `wreck.${ForwardSectionId}`; // prettier-ignore
+export type SheetId = 'hull.half' | 'hull.whole' | 'scars.half' | 'scars.whole' | `gun.${GunState}` | 'hangars' | `wreck.${ForwardSectionId}`; // prettier-ignore
 export interface HullJob {
   sheets: readonly SheetId[];
   /** What is seen close to, round the rooms' corner. */
@@ -277,7 +277,6 @@ export type HullPart = {
   same?: number;
 } & Piece;
 
-const NOWHERE: Rect = { x: -1e6, y: -1e6, w: 1, h: 1 };
 /** All of it in steps: a part now and then, null between. */
 export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
   // her wounds of a battle are cut from the hull they lie on: painted once when both are wanted
@@ -287,16 +286,10 @@ export function* paintJob(o: HullJob): Generator<HullPart | null, void> {
     const cut = function* (pic: Placed): Generator<HullPart, void> {
       for (const p of cutUp(pic, o.near)) yield { sheet, kind: 'piece', i: i++, ...p };
     };
-    if (sheet === 'flank') {
-      // her plate over the forward half is up for one chapter only: half its size will do, but not for the hangars in it
-      let first = true;
+    if (sheet === 'hangars') {
       let kept = 0;
-      for (const c of flankSteps()) {
-        if (!c) yield null;
-        else if (first) {
-          first = false;
-          for (const p of cutUp(c, NOWHERE)) yield { sheet, kind: 'piece', i: i++, ...p };
-        } else if (c.boat)
+      for (const c of wingHangars()) {
+        if (c.boat)
           for (const p of cutUp(c, o.near)) yield { sheet, kind: 'boat', i: c.boat, ...p }; // prettier-ignore
         else if (c.again === 'first') {
           kept = i;

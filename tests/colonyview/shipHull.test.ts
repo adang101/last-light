@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { SHIP_COLUMNS, SHIP_DECKS, forwardSectionOf } from '../../src/data/colony/shipGrid';
 import { MAX_LAYERS } from '../../src/data/colony/balance';
 import { HULL_BAYS } from '../../src/game/colony/art';
 import { flyTo, limits, newCamera, stepCamera } from '../../src/game/colony/feel/camera';
@@ -23,6 +24,7 @@ import {
   seesWhole,
   shipBox,
   wholeView,
+  wingHangarAt,
 } from '../../src/game/colony/shipHull';
 import { BLOCK, WOUNDS } from '../../src/game/pixel/ember/shipPlan';
 import { createColony } from '../../src/shared/colony';
@@ -94,10 +96,22 @@ describe('her looks, from the save alone', () => {
     const s = home();
     for (const step of ['slip', 'escape', 'eden'] as const) {
       s.campaign.opening = { step, stage: 0, t: 0 } as never;
-      expect(hullLook(s)).toMatchObject({ half: true, gun: 'new', covers: ['flank'], open: [] });
+      expect(hullLook(s)).toMatchObject({ half: true, gun: 'new', covers: ['hangars'], open: [] });
     }
     delete s.campaign.opening;
     expect(hullLook(s).half).toBe(false);
+  });
+
+  it('has the wing in four hangars of six cells each, in the middle sections', () => {
+    const found = new Map<number, number>();
+    for (let deck = 0; deck < SHIP_DECKS; deck++)
+      for (let x = 0; x < SHIP_COLUMNS; x++) {
+        const n = wingHangarAt(deck, x);
+        if (n === null) continue;
+        expect(forwardSectionOf(deck, x)).toBe(n < 3 ? 'upper_mid' : 'lower_mid');
+        found.set(n, (found.get(n) ?? 0) + 1);
+      }
+    expect([...found].sort()).toEqual([1, 2, 3, 4].map((n) => [n, 6]));
   });
 
   it('closes her wounds as decks are restored and rooms repaired', () => {

@@ -97,7 +97,7 @@ export interface ShipBattleData {
   saveKey?: string;
   /** Cast faces by person id (the setup names no one). */
   named?: Readonly<Record<string, string>>;
-  /** Before the Fall: she is half built, her forward half closed, and the wing's sixteen stand in their four hangars. */
+  /** Before the Fall: she is half built, her forward half unfinished, and the wing's sixteen stand in their four hangars. */
   half?: boolean;
   /** Nothing has hit her before this battle (the way out of the slip). */
   unhurt?: boolean;
