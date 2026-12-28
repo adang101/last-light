@@ -48,7 +48,7 @@ describe('the Drop Bay, Weapons Deck and Hangar in the cutaway', () => {
     expect(crafts(s).map((f) => f.load.kind)).toEqual(['drone', 'drone']);
   });
 
-  it('stands each craft in the Hangar the rules give it, on a cradle or a rack', () => {
+  it('stands each craft in the Hangar the rules give it, a Kindling on her dock', () => {
     const { s } = warColony();
     s.rooms = s.rooms.filter((r) => r.type !== 'hangar');
     const one = put(s, 'hangar', 2);
@@ -71,9 +71,10 @@ describe('the Drop Bay, Weapons Deck and Hangar in the cutaway', () => {
     ]);
     const under = () =>
       groundRoomFx(s, s.minute).flatMap((f) => (f.kind === 'fitting' ? [f.fitting] : []));
-    expect(under()).toEqual(['cradle', 'cradle']);
+    expect(under()).toEqual(['dock', 'dock']);
     s.hangar.kindlings.forEach((k) => (k.status = 'lost'));
-    expect(under()).toEqual(['rack', 'rack']);
+    // the small craft stand on the floor and the gantry, which are the room's own
+    expect(under()).toEqual([]);
     expect(new Set(groundRoomFx(s, s.minute).map(fxId)).size).toBe(
       groundRoomFx(s, s.minute).length,
     );
