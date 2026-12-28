@@ -39,6 +39,10 @@ export type ReportEntry =
   | { kind: 'upgrade_done'; minute: number; roomId: string; roomType: RoomTypeId }
   | { kind: 'dig_done'; minute: number; layer: number }
   | { kind: 'section_opened'; minute: number; section: ForwardSectionId }
+  | { kind: 'kindling_ready'; minute: number; no: number }
+  /** A run's escort was hit (K8). */
+  | { kind: 'escort_hit'; minute: number; lost: boolean; no: number | null }
+  | { kind: 'watch_stopped'; minute: number }
   /** A power shortage, with the minute it ended (null: still short at the end of the report). */
   | { kind: 'power_shortage'; minute: number; until: number | null; roomIds: string[] }
   /** Out of rations, with the minute the colony was fed again (null: still hungry). */
@@ -327,6 +331,21 @@ export function buildColonyReport(
         break;
       case 'section_opened':
         entries.push({ kind: 'section_opened', minute: e.minute, section: e.section });
+        break;
+      case 'kindling_ready':
+        entries.push({ kind: 'kindling_ready', minute: e.minute, no: e.no });
+        break;
+      case 'escort_damaged':
+      case 'escort_lost':
+        entries.push({
+          kind: 'escort_hit',
+          minute: e.minute,
+          lost: e.type === 'escort_lost',
+          no: e.no ?? null,
+        });
+        break;
+      case 'watch_stopped':
+        entries.push({ kind: 'watch_stopped', minute: e.minute });
         break;
       case 'power_shortage':
         if (shortage) {

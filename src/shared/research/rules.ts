@@ -77,7 +77,7 @@ export function nodeLock(s: S, def: ResearchNodeDef): NodeLock | null {
     };
   }
   if (!isUnlocked(s, 'research')) return { reason: 'closed', key: 'research.lock.closed' };
-  const act = TIER_ACT[def.tier];
+  const act = def.opensAct ?? TIER_ACT[def.tier];
   if (s.campaign.act < act) return { reason: 'act', key: 'research.lock.act', n: act };
   const chapter = def.needs?.chapter;
   if (chapter !== undefined && (s.campaign.act < 2 || s.campaign.chapter < chapter)) {

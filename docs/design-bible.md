@@ -1605,7 +1605,7 @@ Research costs Data and time. Precursor nodes need salvage from missions, and ea
 
 ## Research tree
 
-The four trees hold 51 nodes, counting both sides of each exclusive choice: 13 in Doctrine, 12 in Life Sciences, 13 in Precursor Engineering and 13 in Signals and Starcraft. Each tree has one exclusive choice at tier 2: picking one side locks out the other for that campaign.
+The four trees hold 52 nodes, counting both sides of each exclusive choice: 13 in Doctrine, 12 in Life Sciences, 14 in Precursor Engineering and 13 in Signals and Starcraft. Each tree has one exclusive choice at tier 2: picking one side locks out the other for that campaign.
 
 **Costs.** Tier 1: 50 Data and 30 minutes. Tier 2: 200 Data and 3 hours. Tier 3: 600 Data, 100 Precursor salvage and 10 hours. There is one research queue; a tier 3 Lab adds a second. Every Precursor Engineering node is a breakthrough: it adds 2 Detection at once.
 
@@ -1658,6 +1658,7 @@ The four trees hold 51 nodes, counting both sides of each exclusive choice: 13 i
 | Shield Harness | 3 | A personal 3-point shield for every soldier |
 | Spark Program | 3 | Sparks and the Spark Forge (after chapter 11) |
 | Precursor Studies | 3 | Reveals the Vault; required for Act IV |
+| Kindling Refit | 3 | Repair K-01 and K-02. Costs as tier 3, but opens in Act II, with the Precursor Vault aboard |
 
 **Signals and Starcraft**
 

@@ -11,6 +11,7 @@ import type { ColonyEvent, ColonyState, Incident, Room } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
 import { numeric } from './crew';
 import { pointDefenseStop } from './defense';
+import { watchChances } from '../hangar/rules';
 import { startIncident } from './incidents';
 import { incidentsIn, isHullRing, isWrecked } from './rooms';
 
@@ -58,6 +59,21 @@ export function launchBoarding(
   now: number,
   events: ColonyEvent[],
 ): Incident | null {
+  // The craft on watch roll first (K8), each by itself, on dice of their own: Point Defense's are as they were.
+  const watch = new Rng(seedFromString(`${s.seed}:watch:${attackId}`));
+  const caught = watchChances(s, now).filter((p) => watch.next() * 100 < p).length > 0;
+  if (caught) {
+    events.push({ type: 'watch_stopped', minute: now, attackId });
+    events.push({
+      type: 'boarding_launched',
+      minute: now,
+      attackId,
+      tier,
+      roomId: null,
+      stopped: true,
+    });
+    return null;
+  }
   const rng = new Rng(seedFromString(`${s.seed}:boarding:${attackId}`));
   const stopped = rng.next() * 100 < pointDefenseStop(s, now);
   const target = clampTarget(s, rng);

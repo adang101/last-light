@@ -57,7 +57,7 @@ describe('research art contract (M4a)', () => {
   it('lists every emblem, node glyph, frame, trust piece and briefing card once', () => {
     const keys = researchTextures().map((t) => t.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(NODE_IDS).toHaveLength(51);
+    expect(NODE_IDS).toHaveLength(52); // K8 added Kindling Refit
     for (const id of NODE_IDS) expect(keys).toContain(researchKeys.node(id));
     for (const t of TREE_IDS) {
       expect(keys).toContain(researchKeys.emblem(t));

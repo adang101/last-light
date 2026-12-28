@@ -100,6 +100,8 @@ const ACTION_TYPES = new Set([
   'move',
   'demolish',
   'dig',
+  'setPost',
+  'repairKindling',
   'assign',
   'autoAssign',
   'lock',

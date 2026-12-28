@@ -124,6 +124,7 @@ export const GEAR_KINDS: readonly GearKind[] = [
   'utility',
   'attachment',
   'support',
+  'craft',
 ];
 /** Mark pips, 20 x 12: 1 to 3 upright bars (for list rows next to an item's name). */
 export const MARK_PIPS = { w: 20, h: 12 } as const;

@@ -3,6 +3,7 @@
  * equip list, a squad preset and the armory's stock, all on one `PickList`. The rows and what a tap does come from
  * `pickerRows` (pure); this routes the tap through `host.dispatch` and keeps the list in step with the colony.
  */
+import { groundWarOn } from '../../shared/ground/effects';
 import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import type { GearKind } from '../../data/gear/items';
@@ -62,7 +63,7 @@ export class SoldierPickers {
 
   // --- the lists ---------------------------------------------------------------------------------------
   openCraft(room: CraftRoom): void {
-    const kinds = craftTabs(room);
+    const kinds = craftTabs(room).filter((k) => k !== 'craft' || groundWarOn(this.host.state));
     const tabs =
       kinds.length > 1 ? kinds.map((k) => ({ id: k, labelKey: `ui.craft.kind.${k}` })) : undefined;
     this.tab = kinds[0];

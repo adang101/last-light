@@ -29,6 +29,8 @@ export interface ResearchNodeDef {
   slice: NodeSlice;
   /** The room whose tier 3 this node opens (a room the tree does not name needs any two finished tier 2 nodes). */
   opensRoomTier3?: RoomTypeId;
+  /** The act the node opens in, where that is not its tier's. */
+  opensAct?: number;
   /** The shuttle upgrade this node unlocks at the Shuttle Bay. */
   unlocksUpgrade?: ShuttleUpgradeId;
   /** An extra gate on top of the tier's: the campaign chapter (an Act II chapter counts from 5), or a story unlock. */
@@ -41,7 +43,10 @@ const node = (
   tier: NodeTier,
   slice: NodeSlice,
   more: Partial<
-    Pick<ResearchNodeDef, 'excludes' | 'live' | 'opensRoomTier3' | 'unlocksUpgrade' | 'needs'>
+    Pick<
+      ResearchNodeDef,
+      'excludes' | 'live' | 'opensRoomTier3' | 'unlocksUpgrade' | 'needs' | 'opensAct'
+    >
   > = {},
 ): ResearchNodeDef => ({
   id,
@@ -107,6 +112,12 @@ export const RESEARCH_NODES: readonly ResearchNodeDef[] = [
   node('shield_harness', 'precursor', 3, 'M5'),
   node('spark_program', 'precursor', 3, 'M5'),
   node('precursor_studies', 'precursor', 3, 'M5'),
+  // K8: tier 3's price, but it opens in Act II, with the Precursor Vault aboard like the tree's tier 2.
+  node('kindling_refit', 'precursor', 3, 'M5', {
+    live: true,
+    opensAct: 2,
+    needs: { unlock: 'precursor_vault' },
+  }),
 
   // Signals and Starcraft (Wren)
   node('emission_discipline', 'signals', 1, 'M4d', {

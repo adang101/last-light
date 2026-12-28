@@ -39,6 +39,7 @@ import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
 import { isAboard, onTheRoad } from '../colony/colonists';
 import { departureFor, dropOrigin } from './travel';
+import { lanternTravelFactor } from '../hangar/rules';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
 import { signalDoctrineFits } from '../signal/spikes';
@@ -329,7 +330,10 @@ function launch(
     : groundWarOn(s) && !site
       ? rollModifiers(s.seed, key, a.kind)
       : [];
-  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a.supportId);
+  const pace =
+    factorsOf({ modifiers }).travel *
+    supportTravelFactor(a.supportId) *
+    lanternTravelFactor(s, s.minute);
   const ground = drop ? 0 : Math.ceil(dep.ground * pace);
   const descent = drop ? DROP_MINUTES : dep.descent;
   const departAt = drop ? s.minute : dep.departAt;

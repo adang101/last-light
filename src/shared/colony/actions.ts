@@ -5,6 +5,8 @@
  */
 import { onTheRoad } from './colonists';
 import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { isHangarAction, performHangar } from '../hangar/actions';
+import { fliesKindling } from '../hangar/rules';
 import { nextSection, occupied, placeRefusal, roomRect, sectionLock } from './grid';
 import {
   BUILD_MINUTES_BY_CELLS,
@@ -113,6 +115,7 @@ function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
   if (s.eden.shuttle.pilot === c.id) return 'colony.error.kindling_at_stick'; // one post at a time (M4j)
+  if (fliesKindling(s, c.id)) return 'colony.error.pilot_taken';
   if (c.soldier?.missionId) return 'colony.error.mission_busy';
   if (c.soldier?.active) return 'colony.error.soldier_enlisted';
   if ((c.injuredUntil ?? 0) > s.minute) return 'colony.error.injured';
@@ -440,6 +443,10 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
   }
   if (isKindlingAction(action)) {
     const r = performKindling(s, action, minute);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
+  if (isHangarAction(action)) {
+    const r = performHangar(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (isGroundAction(action)) {

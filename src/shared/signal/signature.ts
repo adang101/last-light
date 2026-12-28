@@ -8,6 +8,7 @@
  * sensor-dampener node) come to at least 0 for the hex: dampening never goes below silence and never leaks to a hex that
  * is already quiet. In Act I nothing counts: the answer is 0 and no source is listed.
  */
+import { kindlingSignature } from '../hangar/rules';
 import {
   COMMS_ARRAY_SIGNATURE,
   CORE_DAMPENING,
@@ -41,6 +42,7 @@ import { callSignature } from '../calls/state';
 type Input = Pick<
   ColonyState,
   | 'aegis'
+  | 'hangar'
   | 'campaign'
   | 'rooms'
   | 'eden'
@@ -165,7 +167,10 @@ export function signatureBreakdown(s: Input): SignatureBreakdown {
   add('comms', comms, commsCount);
   add('shuttle', shuttle, shuttle > 0 ? 1 : 0);
   add('core', -core, coreCount);
-  const ship = Math.max(0, shipSources - core);
+  // A Kindling flying is heard (K8).
+  const kindlings = kindlingSignature(s, s.minute);
+  add('kindlings', kindlings, kindlings > 0 ? 1 : 0);
+  const ship = Math.max(0, shipSources + kindlings - core);
 
   // ---- Eden ----------------------------------------------------------------------------------------------------------
   const held = heldKeys(s.eden);
@@ -287,6 +292,7 @@ function inputsOf(s: Input, out: (string | number | boolean | null)[]): void {
     hasNode(s, 'dampener_pylons_ii'),
     s.signal !== undefined && s.signal.runUntil > s.minute,
     callSignature(s),
+    kindlingSignature(s, s.minute),
   );
   for (const r of s.rooms) {
     if (r.type === 'reactor') out.push(r.cells, standing(r));

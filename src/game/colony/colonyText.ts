@@ -2,6 +2,7 @@
  * What the colony view says: the detail rows of a room and of a colonist, the top bar numbers and the event
  * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
  */
+import { isSmallCraft } from '../../shared/hangar/rules';
 import { getGear } from '../../data/gear/items';
 import { TRAY_HOURS } from '../../data/colony/balance';
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
@@ -451,6 +452,10 @@ const missionPlace = (state: ColonyState, id: string): string => {
   return hex ? placeLabel(state, hex) : '?';
 };
 
+/** What a message calls an escort: K-01, or a Flint. */
+export const craftName = (no: number | null | undefined): string =>
+  no == null ? t('ui.hangar.a_flint') : `K-0${no}`;
+
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {
   const room = (id: string): string => {
@@ -633,7 +638,19 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         e.breakthrough ? 'colony.event.research_breakthrough' : 'colony.event.research_done',
         { node: t(`research.node.${e.nodeId}.name`) },
       );
+    case 'kindling_ready':
+      return t('colony.event.kindling_ready', { no: e.no });
+    case 'escort_damaged':
+      return t('colony.event.escort_damaged', { craft: craftName(e.no) });
+    case 'escort_lost':
+      return e.craft === 'kindling'
+        ? t('colony.event.kindling_lost', { no: e.no! })
+        : t('colony.event.escort_lost', { craft: craftName(e.no) });
+    case 'watch_stopped':
+      return t('colony.event.watch_stopped');
     case 'craft_done':
+      if (isSmallCraft(e.item))
+        return t('colony.event.craft_built', { item: t(`gear.${e.item}.name`) });
       return t('colony.event.craft_done', {
         item: `${t(getGear(e.item)?.nameKey ?? `gear.${e.item}.name`)} Mk ${'I'.repeat(e.mark)}`,
       });

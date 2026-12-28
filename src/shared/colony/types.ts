@@ -1121,6 +1121,8 @@ export interface ColonyState {
   nextId: number;
   /** Eden's hex map, settlements and shuttle (M3b1). */
   eden: EdenState;
+  /** The craft in the hangars (K8, save v16). */
+  hangar: HangarState;
   /** Squads in the field (M3c). */
   missions: Mission[];
   /** Hex key to the server minute of its last scouting (M3c); see `intelOf`. */
@@ -1208,6 +1210,10 @@ export type ColonyAction =
   | { type: 'demolish'; roomId: string }
   /** Restore the next aft deck, or with `forward` open the next forward section. */
   | { type: 'dig'; forward?: boolean }
+  /** Put a craft (`k1`, `k2` or a small craft's id) on a post. */
+  | { type: 'setPost'; craftId: string; post: CraftPost }
+  /** Start a Kindling's repair with this pilot; its crew wakes for Cryo-stock, or with `wakes` for banked free wakes. */
+  | { type: 'repairKindling'; no: number; pilotId: string; wakes?: boolean }
   | { type: 'assign'; colonistId: string; roomId: string | null }
   | { type: 'autoAssign' }
   | { type: 'lock'; colonistId: string; locked: boolean }
@@ -1362,6 +1368,11 @@ export type ColonyEvent =
   | { type: 'upgrade_done'; minute: number; roomId: string }
   | { type: 'dig_done'; minute: number; layer: number }
   | { type: 'section_opened'; minute: number; section: ForwardSectionId }
+  | { type: 'kindling_ready'; minute: number; no: number }
+  | { type: 'escort_damaged'; minute: number; craft: 'flint' | 'kindling'; no?: number }
+  | { type: 'escort_lost'; minute: number; craft: 'flint' | 'kindling'; no?: number }
+  /** The craft on watch stopped a Skiff before Point Defense rolled. */
+  | { type: 'watch_stopped'; minute: number; attackId: string }
   | { type: 'power_shortage'; minute: number; roomIds: string[] }
   | { type: 'power_restored'; minute: number }
   | { type: 'hungry'; minute: number }
@@ -1777,6 +1788,36 @@ export interface Kindling {
   quiet?: boolean;
 }
 
+/** The craft the hangars hold (K8). A Lantern carries; a Flint and a Kindling fight. */
+export type CraftKind = 'flint' | 'lantern' | 'kindling';
+/** The one post a craft stands on at a time. */
+export type CraftPost = 'escort' | 'watch' | 'cargo' | 'squads' | 'stood_down';
+
+export interface SmallCraft {
+  id: string;
+  kind: 'flint' | 'lantern';
+  post: CraftPost;
+  /** In repair until this minute (0: fit to fly). */
+  until: number;
+}
+
+/** K-01 or K-02, the only Kindlings there can ever be. */
+export interface HangarKindling {
+  no: number;
+  status: 'wreck' | 'repair' | 'ready' | 'lost';
+  post: CraftPost;
+  /** The recovered pilot who flies it; null while it is a wreck and once it is lost. */
+  pilot: string | null;
+  /** While in repair, or damaged: the minute it is done. */
+  until: number;
+}
+
+export interface HangarState {
+  craft: SmallCraft[];
+  /** Always exactly K-01 and K-02. */
+  kindlings: HangarKindling[];
+}
+
 /** The lost wing (M4j, save v8). */
 export interface KindlingsState {
   /** K-01 to K-16 in order; empty before the story's ambush and in a sandbox. */
@@ -1872,6 +1913,17 @@ export type ColonyErrorKey =
   | 'colony.error.no_workers'
   | 'colony.error.dig_busy'
   | 'colony.error.max_sections'
+  | 'colony.error.craft_needs_act_two'
+  | 'colony.error.unknown_craft'
+  | 'colony.error.bad_post'
+  | 'colony.error.kindling_needs_refit'
+  | 'colony.error.kindling_needs_hangar'
+  | 'colony.error.kindling_needs_crew'
+  | 'colony.error.kindling_needs_pilot'
+  | 'colony.error.kindling_one_at_a_time'
+  | 'colony.error.kindling_not_wreck'
+  | 'colony.error.kindling_lost'
+  | 'colony.error.pilot_taken'
   | 'colony.error.section_needs_act_two'
   | 'colony.error.section_needs_decks'
   | 'colony.error.max_layers'

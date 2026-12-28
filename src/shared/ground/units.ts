@@ -6,7 +6,8 @@ import {
   SUPPORT_REPAIR_MINUTES,
 } from '../../data/ground/balance';
 import type { ColonyErrorKey, ColonyState, Mission } from '../colony/types';
-import { hangarCapacity, hangarTier, supportHeld } from './rules';
+import { berthsUsed } from '../hangar/rules';
+import { hangarCapacity, hangarTier } from './rules';
 
 /** What keeps this support unit from going with a squad now, or null. */
 export function supportUnitError(s: ColonyState, supportId: unknown): ColonyErrorKey | null {
@@ -54,7 +55,8 @@ export const supportTravelFactor = (supportId: string | null | undefined): numbe
 /** Can another support unit be held: a craft is refused when the Hangar is full (or there is none). */
 export function hangarRefusal(
   s: ColonyState,
+  berths = 1,
 ): 'colony.error.hangar_none' | 'colony.error.hangar_full' | null {
   if (hangarTier(s) === 0) return 'colony.error.hangar_none';
-  return supportHeld(s) >= hangarCapacity(s) ? 'colony.error.hangar_full' : null;
+  return berthsUsed(s) + berths > hangarCapacity(s) ? 'colony.error.hangar_full' : null;
 }
