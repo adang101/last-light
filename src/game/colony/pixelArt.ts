@@ -183,7 +183,7 @@ export function ensureRoomArt(scene: Phaser.Scene, key: string): boolean {
   if (scene.textures.exists(key) && (windowsOf.has(key) || !isPixelColony(scene))) return true;
   const m = /^colony\.room\.([a-z_]+)\.(\d)\.(\d)$/.exec(key);
   if (!m) return scene.textures.exists(key);
-  // the Hangar is three decks tall: its picture is its own
+  // the Hangar is two decks tall: its picture is its own
   const art =
     m[1] === 'hangar'
       ? tallHangarRoom(Number(m[2]))

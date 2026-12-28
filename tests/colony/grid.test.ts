@@ -110,41 +110,41 @@ describe('cells a room may stand in', () => {
   });
 });
 
-describe('the Hangar, three decks tall', () => {
-  it('covers 2 by 3 cells and costs and draws as 2 cells', () => {
+describe('the Hangar, four cells long and two decks tall', () => {
+  it('covers 4 by 2 cells and costs and draws as 2 cells', () => {
     const def = getRoomDef('hangar');
-    expect([def.decks, def.minCells, def.maxCells]).toEqual([3, 2, 2]);
+    expect([def.decks, def.minCells, def.maxCells]).toEqual([2, 4, 4]);
     const s = ship(4, false);
     const before = s.resources.alloys;
-    const r = tryBuild(s, build('hangar', 0, 13, 2));
+    const r = tryBuild(s, build('hangar', 0, 13, 4));
     expect(r.ok).toBe(true);
-    expect(before - r.state.resources.alloys).toBe(buildCost(def, 2));
-    expect(buildCost(def, 2)).toBe(2 * def.cost);
+    expect(before - r.state.resources.alloys).toBe(buildCost(def, 4));
+    expect(buildCost(def, 4)).toBe(2 * def.cost); // priced as two cells, as it always was
     const h = r.state.rooms.find((x) => x.type === 'hangar')!;
     delete h.construction;
-    expect(roomRect(h)).toEqual({ x: 13, deck: 0, cols: 2, decks: 3 });
+    expect(roomRect(h)).toEqual({ x: 13, deck: 0, cols: 4, decks: 2 });
     expect(powerDraw(h, def)).toBe(2 * POWER_PER_CELL);
     expect(powerDraw({ ...h, layer: 4 }, def)).toBe(2 * (POWER_PER_CELL + DEEP_EXTRA_POWER));
   });
 
-  it('blocks all six cells, and does not fit beside the gun or off the bottom', () => {
+  it('blocks all eight cells, and does not fit beside the gun or off the bottom', () => {
     const s = ship(4, false);
-    s.rooms.push(room(90, 'hangar', 0, 13, 2));
-    for (const deck of [0, 1, 2])
-      expect(tryBuild(s, build('quarters', deck, 14)).error).toBe('colony.error.occupied');
-    expect(tryBuild(s, build('quarters', 4, 14)).ok).toBe(true); // below the barrel
-    expect(tryBuild(s, build('hangar', 0, 12, 2)).error).toBe('colony.error.bad_cells');
-    expect(tryBuild(s, build('hangar', 5, 2, 2)).error).toBe('colony.error.layer_closed');
-    expect(tryBuild(s, build('hangar', 4, 13, 2)).ok).toBe(true);
+    s.rooms.push(room(90, 'hangar', 0, 13, 4));
+    for (const deck of [0, 1])
+      expect(tryBuild(s, build('quarters', deck, 16)).error).toBe('colony.error.occupied');
+    expect(tryBuild(s, build('quarters', 4, 16)).ok).toBe(true); // below the barrel
+    expect(tryBuild(s, build('hangar', 2, 13, 4)).error).toBe('colony.error.bad_cells');
+    expect(tryBuild(s, build('hangar', 6, 2, 4)).error).toBe('colony.error.layer_closed');
+    expect(tryBuild(s, build('hangar', 4, 13, 4)).ok).toBe(true);
   });
 
   it('is beside, above and below by its whole rectangle', () => {
     const s = ship(4, false);
-    const hangar = room(90, 'hangar', 0, 13, 2);
+    const hangar = room(90, 'hangar', 0, 13, 4);
     s.rooms.push(
       hangar,
-      room(91, 'quarters', 2, 15), // beside its lowest deck
-      room(92, 'quarters', 1, 12), // beside its middle deck
+      room(91, 'quarters', 1, 17), // beside its lower deck
+      room(92, 'quarters', 0, 12), // beside its upper deck
       room(93, 'quarters', 3, 0), // nowhere near
     );
     expect(

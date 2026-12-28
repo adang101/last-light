@@ -20,7 +20,7 @@ function colony(): ColonyState {
     type: 'hangar',
     layer: 0,
     x: 13,
-    cells: 2,
+    cells: 4,
     tier: 2,
     tray: 0,
     powered: true,

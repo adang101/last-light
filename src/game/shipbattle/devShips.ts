@@ -32,7 +32,7 @@ const PLANS: Readonly<Record<'weak' | 'normal' | 'strong' | 'hangar', readonly P
     ['lab', 0, 3, 1, 1],
     ['medbay', 0, 4, 1, 1],
     ['mess_hall', 0, 5, 2, 1],
-    ['hangar', 0, 8, 2, 3],
+    ['hangar', 2, 6, 4, 3],
   ],
 };
 
