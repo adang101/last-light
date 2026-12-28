@@ -76,7 +76,7 @@ import { Effects, type Point, type ShotDraw } from './effects';
 import { dawnAt, legAt, legs, type Leg, type Side, type Sight } from './crossing';
 import { cameraOf, sensorWindow } from './sensorWindow';
 import { FRIGATE } from '../pixel/ship/frigate';
-import { LAUNCH_MS, WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
+import { LAUNCH_MS, OUT_MS, WING, launchDelay, type WingField } from '../pixel/shipbattle/wing';
 import { WingView } from './wingView';
 import { dropScars, prepareHull } from '../colony/HullView';
 import { EmberView } from './emberView';
@@ -119,6 +119,9 @@ export interface ShipBattleData {
   backdrop?(scene: ShipBattleScene, back: Phaser.GameObjects.Container): void;
 }
 
+/** So many of the wing are drawn at the rooms: each reads as a ship. */
+const FEW = 3;
+
 /** Sent on the scene's events with what happened and the view it happened in. */
 export const BATTLE_EVENTS = 'shipbattle.events';
 
@@ -140,6 +143,7 @@ export class ShipBattleScene extends Phaser.Scene {
   private fx!: Effects;
   /** What is seen in the enemy's window. */
   private far!: Effects;
+  private nearWing!: WingView;
   private wing!: WingView;
   private farWing!: WingView;
   private farCam!: Phaser.Cameras.Scene2D.Camera;
@@ -359,7 +363,11 @@ export class ShipBattleScene extends Phaser.Scene {
     this.ember.overlay(this.carried);
     // over the ship, and under the window that shows the enemy
     this.wing = new WingView(this);
-    this.ember.overlay(this.wing.layer);
+    // the two that are left come out from behind her; of the sixteen a few are seen so, near at hand
+    if (this.half) this.ember.overlay(this.wing.layer);
+    else this.ember.under(this.wing.layer);
+    this.nearWing = new WingView(this);
+    this.ember.under(this.nearWing.layer);
     this.top = this.add.container(0, 0);
     this.fx = new Effects(this);
     this.far = new Effects(this);
@@ -602,7 +610,10 @@ export class ShipBattleScene extends Phaser.Scene {
   /** The wing flies: all of her is seen until the last of it is out. */
   private watchWing(): void {
     const n = Math.max(1, Math.min(this.session.setup.wing, this.half ? WING : 2));
-    this.watch(wholeView(this.geo.hull, this.lay.view), launchDelay(n - 1) + LAUNCH_MS - 300);
+    this.watch(
+      wholeView(this.geo.hull, this.lay.view),
+      launchDelay(n - 1) + LAUNCH_MS + (this.half ? -300 : OUT_MS),
+    );
   }
   /** The view goes to something for a while and comes back, unless a hand is on it. */
   private watch(to: View, after: number): void {
@@ -748,6 +759,7 @@ export class ShipBattleScene extends Phaser.Scene {
       time: this.anim,
       frac: this.session.paused ? 1 : this.session.frac,
       zoom,
+      since: this.wingSince(),
       whole: wholeZoom(this.geo.hull, this.lay.view),
       seen: { x: this.cam.view.scrollX, y: this.cam.view.scrollY, w: this.lay.view.w / zoom, h: this.lay.view.h / zoom }, // prettier-ignore
       selectedPerson: this.selPerson,
@@ -851,9 +863,19 @@ export class ShipBattleScene extends Phaser.Scene {
     this.drawWing();
   }
 
+  /** How long the wing has been out by the battle's own clock, ms; before that -1. */
+  private wingSince(): number {
+    const { launchedAt } = this.view.ember.wing;
+    if (launchedAt === null) return -1;
+    const frac = this.session.paused ? 1 : this.session.frac;
+    return Math.max(0, (this.view.tick - launchedAt - 1 + frac) * 100);
+  }
+
   private drawWing(): void {
     const { wing } = this.view.ember;
-    const since = wing.launchedAt === null ? -1 : (this.view.tick - wing.launchedAt) * 100;
+    const flown = this.wingSince();
+    // after the Fall they run out of their Hangar first
+    const since = flown < 0 || this.half || reducedMotion() ? flown : Math.max(0, flown - OUT_MS);
     // sixteen before the Fall; of all the Kindlings two came through it
     const craft = Math.min(wing.craft, this.half ? WING : 2);
     const out = wing.launched ? craft : 0;
@@ -888,17 +910,32 @@ export class ShipBattleScene extends Phaser.Scene {
     const who = this.flying;
     // a phone at the rooms has no sky for ships as large as they are: they are seen when all of her is
     const whole = wholeZoom(hull, v);
-    const clear = desktop ? 1 : Math.max(0, Math.min(1, 4 - (2 * zoom) / whole));
+    // on a desktop at the rooms a few of them are, on her far side: the wing's whole number is on its button
+    const near = this.half && desktop ? Math.max(0, Math.min(1, (zoom / whole - 1.2) / 0.3)) : 0;
+    const clear = desktop ? 1 - near : Math.max(0, Math.min(1, 4 - (2 * zoom) / whole));
     this.wing.layer.setAlpha(clear);
     this.wing.draw({ craft: out, sinceLaunch: since, hidden: clear === 0, scale: zoom, who, field, into: (a, b) => this.toWorld(a, b), px: 1 / zoom }); // prettier-ignore
+    const [top, foot] = [over.y + 8, back - 4];
+    const few: WingField = {
+      ...field,
+      few: true,
+      // out of sight to the right: they come up from astern
+      berths: [{ x: Infinity, y: 0 }],
+      n: Math.max(1, Math.min(FEW, Math.floor((foot - top) / (high * 1.05)))),
+      x1: e.x - 14,
+      y0: top,
+      y1: foot,
+    };
+    this.nearWing.layer.setAlpha(near);
+    this.nearWing.draw({ craft: this.half ? out : 0, sinceLaunch: since, hidden: near === 0, scale: zoom, who, field: few, into: (a, b) => this.toWorld(a, b), px: 1 / zoom }); // prettier-ignore
     // far ahead, in the enemy's window: under her rooms, not over them
     const small = Math.min(110, e.w * 0.24);
     const run = { left: this.ahead.x, right: this.ahead.x + this.ahead.w, y: e.y + e.h - 18, long: small }; // prettier-ignore
     this.farWing.draw({ craft: out, sinceLaunch: since, scale: small / FRIGATE.long, who, run });
     if (!this.half) return;
-    const flown = (i: number): boolean =>
+    const away = (i: number): boolean =>
       wing.launched ? reducedMotion() || since >= launchDelay(i) : this.session.setup.wing > 0 && i >= wing.aboard; // prettier-ignore
-    for (let i = 0; i < WING; i++) this.ember.boat(i + 1, !flown(i));
+    for (let i = 0; i < WING; i++) this.ember.boat(i + 1, !away(i));
   }
   /** Where each of the wing stands before she flies, ship px: before the Fall in its four hangars, after it in the Hangars. */
   private doors(): readonly { x: number; y: number; low: boolean }[] {

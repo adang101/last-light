@@ -6,7 +6,7 @@
  *   hangar_wall, _lamp            the ship's side: olive frames over gunmetal; every few tiles a work lamp
  *   hangar_door                   the outer door: tall ribbed leaves with a hazard foot
  *   hangar_cut_l, _cut_r          the door either side of the hole, its edge cut round and still hot
- *   boat_tail, boat_mid1, boat_mid2, boat_nose   a burnt Kindling, a tile each; the middle one says K-01 or K-02
+ *   boat_tail, boat_mid1, boat_mid2, boat_nose   a length of a burnt Kindling, broken open: engine block, cabins, prow
  *   loader, loader_fork           the hangar loader and its forks with a crate on
  *   hangar_crate, hangar_drums    low cover; hangar_stack: high cover; hangar_gas: bottles in a rack (destructible)
  */
@@ -27,7 +27,6 @@ import {
   ROCK,
   RUST,
   SUIT,
-  VISOR,
   type Ramp,
 } from './palette';
 import type { Grid } from './buffer';
@@ -60,19 +59,26 @@ type Model = { prims: Prim[]; decals: Decal[] };
 
 /** Digits of the boats' numbers, white on their plates (3 x 5). */
 const DIGIT: Record<string, readonly string[]> = {
-  K: ['a.a', 'a.a', 'aa.', 'a.a', 'a.a'],
-  '-': ['...', '...', 'aaa', '...', '...'],
-  '0': ['aaa', 'a.a', 'a.a', 'a.a', 'aaa'],
   '1': ['.a.', 'aa.', '.a.', '.a.', 'aaa'],
   '2': ['aaa', '..a', 'aaa', 'a..', 'aaa'],
 };
-function words(s: string): Grid {
-  const rows = ['', '', '', '', ''];
-  [...s].forEach((c, i) =>
-    rows.forEach((_, r) => (rows[r] += (i ? '.' : '') + (DIGIT[c] as readonly string[])[r])),
-  );
-  return { rows, key: { a: IVORY[4] as number } };
-}
+/** One figure of her number as large as it is on her side, the top of it gone with the plates. */
+const huge = (c: string): Grid => ({
+  rows: (DIGIT[c] as readonly string[]).slice(1).flatMap((r) => {
+    const wide = [...r].map((q) => q.repeat(4)).join('');
+    return [wide, wide, wide, wide];
+  }),
+  key: { a: IVORY[3] as number },
+});
+/** The dark of an open door. */
+const OUTLINE_RAMP: Ramp = [
+  OUTLINE,
+  OUTLINE,
+  OUTLINE,
+  OUTLINE,
+  OUTLINE,
+  OUTLINE,
+] as unknown as Ramp;
 const STRIPE: Grid = {
   rows: ['aabbaabbaabbaabb', 'abbaabbaabbaabba', 'bbaabbaabbaabbaa'],
   key: { a: HAZARD[1] as number, b: OUTLINE },
@@ -175,65 +181,101 @@ const drum = (
   );
 const char = (at: V3, s: V3): Prim => ell(at, s, GUN, P(), { bias: -1 });
 
-/** Her long slab side: a deep lower body with its armour belt, a narrower one on it, a pipe trench between. */
-function slabs(x0: number, x1: number, part: number): Prim[] {
-  const [c, hx] = [(x0 + x1) / 2, (x1 - x0) / 2];
-  return [
-    box([c, 0, 13], [hx, 13, 12], ROCK, part, { round: 0.8, rim: true }),
-    box([c, 0, 27], [hx, 8.6, 3.6], ROCK, part + 1, { round: 0.6, rim: true }),
-    ...[-1, 1].flatMap((e) => [
-      box([c, e * 13.4, 9], [hx, 2.4, 6], ROCK, part + 2, { round: 0.8, rim: true }),
-      box([c, e * 12.8, 20.6], [hx, 0.8, 1.2], RUST, part + 3, { round: 0.2 }),
-    ]),
-  ];
-}
+/** The strips her torn plating stands in, and one of them, `c` its middle along x. */
+const STRIPS = 6;
+const stripX = (i: number): number => -T + ((i + 0.5) * 2 * T) / STRIPS;
 
-/** A burnt frigate, a tile at a time (bible: "What the craft look like"): stern and bridge, waist, the two prows. */
+/**
+ * A tile of a frigate broken open, at the size of the people beside her (bible: "What the craft look like"): she carries
+ * three hundred, so what lies on a deck is a length of her and never the whole. A floor to walk on with the bilge under
+ * it, ribs as tall as a man, armour on the far side and torn off in steps on the near one, the next deck begun overhead.
+ * `end` is the side it was torn from the rest of her: there the decks and ribs run on past the plating.
+ */
 function boat(seg: 'tail' | 'mid1' | 'mid2' | 'nose'): Model {
   const prims: Prim[] = [];
   const decals: Decal[] = [];
-  if (seg === 'tail') {
+  const end = seg === 'tail' ? -1 : seg === 'nose' ? 1 : 0;
+  const s = { tail: 1, mid1: 2, mid2: 3, nose: 4 }[seg];
+  // how far strip `i` is from being torn away: the plating gives out toward the broken end
+  const whole = (i: number): number => (end === 0 ? 1 : end < 0 ? i / 3 : (STRIPS - 1 - i) / 3);
+  const x0 = end < 0 ? -T + 3 : -T - 0.6;
+  const x1 = end > 0 ? T - 3 : T + 0.6;
+  const [cx, hx] = [(x0 + x1) / 2, (x1 - x0) / 2];
+  prims.push(
+    // the bilge with a pipe run in it, and the deck on it
+    box([cx, 0, 3.4], [hx, 13, 3.4], HULL, 9600, { round: 0.3 }),
+    box([cx, 0, 8], [hx + (end ? 1.4 : 0), 14.6, 1.2], ROCK, 9601, { round: 0.2, rim: true }),
+    ...[9, 12.4].map((y) => cap([x0, y, 4.6], [x1, y, 4.6], 1.4, RUST, P())),
+  );
+  for (let i = 0; i < STRIPS; i++) {
+    const x = stripX(i);
+    const w = T / STRIPS + 0.3;
+    const at = whole(i);
+    // the far armour, two courses of it and a jagged top
+    const far = (at < 0.3 ? 9 : at < 0.7 ? 22 : 36) + hash(i, s, 960) * (at < 0.7 ? 8 : 19);
+    prims.push(box([x, -14, 9 + far / 2], [w, 2.2, far / 2], ROCK, 9602, { round: 0.2 }));
+    // the near one is torn down to the knee, a jag of it left standing here and there
+    const near = at < 0.5 ? 0 : 4 + hash(i, s, 961) * (i % 3 === s % 3 ? 20 : 7);
+    if (near) prims.push(box([x, 14, 5 + near / 2], [w, 1.8, near / 2 + 4], ROCK, 9603, { round: 0.2 })); // prettier-ignore
+  }
+  // the armour belt outside, broken off short of the end
+  const belt = end ? 13 : hx;
+  for (const e of [-1, 1])
+    prims.push(box([-end * (T - belt), e * 16.4, 5], [belt, 1.6, 4.4], ROCK, 9604, { round: 0.6, rim: true })); // prettier-ignore
+  // ribs, bent where she tore
+  for (const [k, x] of [-15, 0, 15].entries()) {
+    const torn = end !== 0 && x * end > 5;
+    const tall = torn ? 21 : 34;
+    const lean = torn ? end * 0.28 : 0;
     prims.push(
-      ...slabs(-13, T + 0.6, 9500),
-      ...[-8, 0, 8].flatMap((y) => [
-        cap([-20, y, 13], [-12, y, 13], 3.6, ROCK, P(), { rim: true }),
-        box([-21.6, y, 13], [0.8, 2.2, 2.2], GUN, P(), { round: 1.8 }),
-      ]),
-      // the bridge in its steps, its glass dark
-      box([2, 0, 33], [13, 8, 3], ROCK, P(), { round: 0.5, rim: true, bias: 1 }),
-      box([-1, 0, 38.6], [8, 6, 2.8], ROCK, P(), { round: 0.5, rim: true, bias: 1 }),
-      box([7.2, 0, 39], [0.6, 5, 1], VISOR, P(), { round: 0, lo: 0, hi: 1 }),
-      char([13, 10, 24], [8, 6, 6]),
-      ell([12, 10, 28], [3, 3, 3.6], EMBER, P(), { glow: 2 }),
-      ell([13, 10.6, 31], [1.8, 1.8, 3], EMBER, P(), { glow: 3 }),
+      box([x + lean * 14, -10.6, 9 + tall / 2], [1.7, 1.7, tall / 2], GUN, P(), { round: 0.3, rot: rotY(lean), rim: true }), // prettier-ignore
+      box([x, 10.8, 9 + (k === s % 3 ? 15 : 6)], [1.6, 1.6, k === s % 3 ? 15 : 6], GUN, P(), { round: 0.3, rot: rotY(lean), rim: true }), // prettier-ignore
+    );
+    if (!torn) {
+      // and what is left of the ribs over it: she went on up
+      const stub = 3 + hash(k, s, 963) * 7;
+      prims.push(box([x + 1, -9.6, 45 + stub], [1.6, 1.6, stub], GUN, P(), { round: 0.3, rot: rotY((hash(k, s, 964) - 0.5) * 0.5), rim: true })); // prettier-ignore
+      const reach = k === s % 3 ? 11 : 4;
+      prims.push(box([x, (reach - 12) / 2, 41.6], [1.6, (reach + 12) / 2, 1.6], GUN, P(), { round: 0.3, rim: true })); // prettier-ignore
+    }
+  }
+  // the next deck: a shelf of it along the far side, its edge ragged
+  for (let i = 0; i < STRIPS; i++) {
+    if (whole(i) < 0.6) continue;
+    const deep = 2.6 + hash(i, s, 962) * 7;
+    prims.push(box([stripX(i), -12 + deep, 44], [T / STRIPS + 0.3, deep, 1.3], ROCK, 9605, { round: 0.2 })); // prettier-ignore
+  }
+  if (seg === 'tail') {
+    // out of the engine block: a fuel main as wide as a man is tall, cut through, and the frame it hung in
+    prims.push(
+      cap([-19, -1, 20], [T + 0.6, -1, 20], 8.4, ROCK, P(), { rim: true }),
+      box([-20.4, -1, 20], [7.6, 6.2, 6.2], GUN, P(), { round: 6 }),
+      ...[-8, 6, 19].map((x) => box([x, -1, 20], [1.4, 9.4, 9.4], GUN, P(), { round: 5, rim: true })), // prettier-ignore
+      ell([12, 8, 10], [3, 3, 3], EMBER, P(), { glow: 2 }),
+      ell([13, 8.6, 13], [1.6, 1.6, 2.6], EMBER, P(), { glow: 3 }),
     );
   } else if (seg === 'nose') {
+    // out of a prow: its orange band goes right round, one course of plates of it, and a gun cradle stands empty
     prims.push(
-      ...slabs(-T - 0.6, -13, 9500),
-      // side by side, a dark gap between them; the far one has lost its tip
-      box([1, 8, 13], [16, 5, 9], ROCK, P(), { round: 0.8, rim: true }),
-      box([18.6, 8, 11], [3, 3.6, 6], ROCK, P(), { round: 1, rim: true, rot: rotY(0.3) }),
-      box([-3, -8, 15], [12, 5, 9], ROCK, P(), { round: 0.8, rim: true }),
-      box([9.4, -8, 15], [0.8, 4, 7], GUN, P(), { round: 0 }),
-      box([9, 8, 13], [2, 5.4, 9.4], ORANGE, P(), { round: 0.3, lo: 1, hi: 2 }),
-      box([-2, -8, 25], [3, 3, 1.6], ROCK, P(), { round: 0.5, rim: true }),
-      cap([-2, 8, 24], [9, 8, 24.6], 1, GUN, P()),
-      cap([-12, 0, 5], [T, 0, 5], 1.8, GUN, P()),
-      char([-12, 10, 22], [6, 5, 6]),
+      box([-3, -16.2, 23], [4.2, 0.8, 13], ORANGE, P(), { round: 0.1, lo: 1, hi: 2 }),
+      box([-3, -11.6, 23], [4.2, 0.6, 13], ORANGE, P(), { round: 0.1, lo: 0, hi: 1 }),
+      box([-3, 16.6, 8], [4.2, 1.6, 5], ORANGE, P(), { round: 0.1, lo: 1, hi: 2 }),
+      cap([-T, 3, 13], [14, 3, 13], 2.6, GUN, P(), { rim: true }),
+      ...[-13, 6].map((x) => box([x, 3, 11.4], [2, 4.6, 2.6], HAZARD, P(), { round: 0.3, hi: 1 })),
+      char([10, -6, 10], [9, 6, 2]),
     );
   } else {
     const n = seg === 'mid1' ? 1 : 2;
+    // a cabin's worth of her: a bulkhead with its door, two bunks, a locker; one figure of the number, taller than a man
     prims.push(
-      ...slabs(-T - 0.6, T + 0.6, 9500),
-      box([n === 1 ? 10 : -10, 0, 32], [5, 5, 2], ROCK, P(), { round: 0.5, rim: true, bias: 1 }),
-      cap([n === 1 ? 14 : -6, 0, 33], [n === 1 ? 21 : 2, 0, 33.6], 1, GUN, P()),
-      // where she was hit
-      char([n === 1 ? -14 : 15, 6, 28], [9, 8, 4.4]),
-      char([n === 1 ? 16 : -17, -12, 18], [6, 5, 8]),
-      box([n === 1 ? -13 : 14, 5, 31], [1, 7, 1], ROCK, P(), { rot: rotZ(0.4) }),
+      box([-6, -4, 22], [1, 8.6, 13], HULL, P(), { round: 0.2, rim: true }),
+      box([-4.8, -3, 19], [0.6, 3.4, 9], OUTLINE_RAMP, P(), { round: 0 }),
+      ...[14, 24].map((z) => box([9, -8.4, z], [8.6, 3.4, 1.1], OLIVE, P(), { round: 0.3, rim: true })), // prettier-ignore
+      box([-15, -8, 16], [4, 3, 7], GUN, P(), { round: 0.3, rim: true }),
+      char([n === 1 ? 14 : -14, 6, 10], [8, 6, 2]),
+      box([n === 1 ? 6 : -10, 8, 10], [9, 1, 1], ROCK, P(), { rot: rotZ(0.5) }),
     );
-    for (const e of [-1, 1])
-      decals.push({ at: [0, e * 15.9, 10], n: [0, e, 0], grid: words(`K-0${n}`), minFacing: 0.1 });
+    decals.push({ at: [2, -16.4, 25], n: [0, -1, 0], grid: huge(String(n)), minFacing: 0.1 });
   }
   return { prims, decals };
 }

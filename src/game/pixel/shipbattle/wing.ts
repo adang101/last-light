@@ -71,6 +71,8 @@ export interface WingField {
   right: number;
   /** Under her keel: those from the lower hangars go out below it. */
   foot: number;
+  /** No more than a few of them near at hand: each clear of the next, not in ranks. */
+  few?: boolean;
 }
 /** A run at the enemy as the window that shows her has it: its edges, and the height they pass at. */
 export interface WingRun {
@@ -80,6 +82,13 @@ export interface WingRun {
   long: number;
 }
 export const LAUNCH_MS = 2600;
+/** After the Fall she first runs out of the opening of her Hangar (`slideOut`), and only then is she behind the hull. */
+export const OUT_MS = 900;
+/** How far along her way out of the Hangar's opening flyer `i` is, 0 to 1, `since` the launch, ms. */
+export const slideOut = (i: number, since: number): number => {
+  const k = Math.max(0, Math.min(1, (since - launchDelay(i) + 300) / (OUT_MS + 200)));
+  return k * k;
+};
 /** The first of each hangar, one hangar after another, then the second of each. */
 export const launchDelay = (i: number): number => 450 + (i % 4) * 440 + (i >> 2) * 110;
 export const SCREEN_LOOP_MS = 5200;
@@ -96,6 +105,18 @@ const beat = (ms: number, i: number): KindlingPose =>
 
 /** Where craft `i` keeps station: ranks of four one behind another, the far ones higher, each rank a little out of line. */
 function station(i: number, ms: number, f: WingField, still: boolean): WingPlace {
+  if (f.few) {
+    // one height each, the middle one lowest, the foremost highest
+    const gaps = Math.max(1, f.n - 1);
+    const gy = Math.max(0, Math.min((f.y1 - f.y0 - f.high) / gaps, f.high * 1.6));
+    const p = still ? 0 : (ms / SCREEN_LOOP_MS) * Math.PI * 2 + i * 2.1;
+    return {
+      x: Math.round(f.x0 + f.long / 2 + (i * Math.max(0, f.x1 - f.x0 - f.long)) / gaps),
+      y: Math.round(f.y1 - f.high / 2 - ([1, 0, 2][i] ?? 0) * gy + Math.sin(p) * f.high * 0.04),
+      pose: still ? 'fly0' : beat(ms, i),
+      shown: true,
+    };
+  }
   const cols = Math.min(4, f.n);
   const rows = Math.ceil(f.n / 4);
   const col = i % 4;
@@ -207,7 +228,8 @@ export function wingFall(from: { x: number; y: number }, ms: number, f: WingFiel
   const k = Math.max(0, ms / FALL_MS);
   return {
     x: Math.round(from.x + (f.left - past(f.long) - from.x) * k * k),
-    y: Math.round(from.y - f.high * 0.25 * k * (1 - k)),
+    // near at hand she sinks as well, behind the ship
+    y: Math.round(from.y + f.high * (f.few ? 1.3 * k * k : -0.25 * k * (1 - k))),
     pose: Math.floor(ms / 110) % 2 ? 'fall1' : 'fall0',
     shown: k < 1,
   };

@@ -12,6 +12,7 @@ import {
   WING,
   WING_NUMBER_AT,
   launchDelay,
+  FALL_MS,
   wingFall,
   wingPlace,
   wingRun,
@@ -71,6 +72,9 @@ export class WingView {
   private readonly last: ({ x: number; y: number } | null)[] = [];
   private readonly fell = new Map<number, { x: number; y: number; at: number }>();
 
+  /** With only a few drawn: the one that burns, and since when. */
+  private burn: { x: number; y: number; at: number } | null = null;
+
   constructor(private readonly scene: Phaser.Scene) {
     this.layer = scene.add.container(0, 0);
     const image = (): Phaser.GameObjects.Image => {
@@ -104,9 +108,12 @@ export class WingView {
     const still = reducedMotion();
     const placeOf = (i: number): WingPlace | null => {
       if (since < 0) return null;
+      const few = field?.few ? field.n : WING;
+      if (field?.few && i === few) return this.burn && !still ? wingFall(this.burn, since - this.burn.at, field) : null; // prettier-ignore
+      if (i > few) return null;
       if (i >= craft) {
         const hit = this.fell.get(i);
-        return hit && field && !still ? wingFall(hit, since - hit.at, field) : null;
+        return hit && field && !field.few && !still ? wingFall(hit, since - hit.at, field) : null;
       }
       // once all are out, four at a time take a run at her, one after another
       const out = since - launchDelay(WING - 1) - LAUNCH_MS;
@@ -116,13 +123,22 @@ export class WingView {
       if (field) return wingPlace(i, phase, t, field, since - (phase === 'attack' ? beat : 0), still); // prettier-ignore
       return run && phase === 'attack' && !still ? wingRun(i, beat, run) : null;
     };
+    if (field?.few) {
+      if (since < 0) this.burn = null;
+      else if (craft < this.had && !(this.burn && since - this.burn.at < FALL_MS)) {
+        // one at a time: her own place if she was among the few, else out from behind what is ahead
+        const mine = craft < field.n ? this.last[craft] : null;
+        const from = mine ?? { x: field.x1 + field.long * 0.6, y: (field.y0 + field.y1) / 2 };
+        this.burn = { ...from, at: since };
+      }
+    }
     for (let i = 0; i < WING; i++) {
       // one that is lost falls from where she was last seen
       if (i >= craft && i < this.had && this.last[i]) this.fell.set(i, { ...this.last[i]!, at: since }); // prettier-ignore
       if (i < craft) this.fell.delete(i);
       const at = placeOf(i);
       if (i < craft) this.last[i] = at?.shown ? { x: at.x, y: at.y } : null;
-      this.put(i, o.hidden ? null : at, o.who[i] ?? i + 1, o.scale, o.into, o.px);
+      this.put(i, o.hidden ? null : at, o.who[i] ?? i + 1, o.scale, o.into, o.px, !!field?.few);
     }
     this.had = since < 0 ? 0 : craft;
   }
@@ -138,6 +154,7 @@ export class WingView {
     scale: number,
     into: Into = (x, y) => ({ x, y }),
     px = 1,
+    near = false,
   ): void {
     const { hull, no: num } = this.ships[i]!;
     const on = !!at?.shown;
@@ -153,7 +170,7 @@ export class WingView {
       .setPosition(p.x - KINDLING.ax * size, p.y - KINDLING.ay * size)
       .setScale(size / pose.of);
     const far = scale * DPR <= 0.25;
-    if (far) hull.clearTint();
+    if (far || near) hull.clearTint();
     else hull.setTint(DEPTH[i >> 2]!);
     if (at.pose.startsWith('fall') || scale * 5 * WING_NUMBER_AT.k < READ) return;
     const n = sized(this.scene, shipbattleKeys.kindlingNo(no - 1), scale * DPR);

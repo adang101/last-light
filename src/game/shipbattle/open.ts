@@ -1,5 +1,5 @@
 /**
- * Opening the battle screen: the dev link (`?backend=local&shipBattle=<enemy>[&ship=weak|normal|strong|hangar][&seed=n]`).
+ * Opening the battle screen: the dev link (`?backend=local&shipBattle=<enemy>[&ship=weak|normal|strong|hangar|hangars][&seed=n]`).
  * This module is only reached by a dynamic import, so the first download does not grow.
  */
 import type Phaser from 'phaser';

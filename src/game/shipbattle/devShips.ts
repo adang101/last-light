@@ -7,7 +7,9 @@ import type { ColonyState, RoomTypeId, Tier } from '../../shared/colony/types';
 
 type Plan = readonly [RoomTypeId, layer: number, x: number, cells: number, tier: Tier];
 
-const PLANS: Readonly<Record<'weak' | 'normal' | 'strong' | 'hangar', readonly Plan[]>> = {
+const PLANS: Readonly<
+  Record<'weak' | 'normal' | 'strong' | 'hangar' | 'hangars', readonly Plan[]>
+> = {
   weak: [],
   normal: [
     ['barracks', 1, 4, 2, 1],
@@ -34,6 +36,13 @@ const PLANS: Readonly<Record<'weak' | 'normal' | 'strong' | 'hangar', readonly P
     ['mess_hall', 0, 5, 2, 1],
     ['hangar', 2, 6, 4, 3],
   ],
+  // and K-02 too, in a second one low in the ship
+  hangars: [
+    ['barracks', 1, 4, 2, 1],
+    ['mine_shaft', 1, 6, 1, 1],
+    ['hangar', 2, 6, 4, 3],
+    ['hangar', 5, 5, 4, 3],
+  ],
 };
 
 export type DevShipId = keyof typeof PLANS;
@@ -51,10 +60,10 @@ export function devColony(id: DevShipId, seed = 1): ColonyState {
     s.colonists.push(...generateColonists(new Rng(seed + 1), 10, s.nextId));
     s.nextId += 10;
   }
-  if (id === 'hangar') {
-    s.layersOpen = 3;
+  if (id === 'hangar' || id === 'hangars') {
+    s.layersOpen = id === 'hangar' ? 3 : 7;
     s.hangar.craft.push({ id: 'c1', kind: 'lantern', post: 'cargo', until: 0 });
-    for (const k of s.hangar.kindlings) if (k.no === 1) k.status = 'ready';
+    for (const k of s.hangar.kindlings) if (k.no === 1 || id === 'hangars') k.status = 'ready';
   }
   for (const c of s.colonists) c.roomId = null;
   autoAssignColonists(s);

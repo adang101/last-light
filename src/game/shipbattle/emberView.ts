@@ -29,6 +29,7 @@ import {
   secondWork,
 } from '../pixel/ship/crewMotions';
 import { shipbattleKeys } from '../pixel/shipbattle';
+import { slideOut } from '../pixel/shipbattle/wing';
 import { DECK, DRIVE_R, FLAK_HEIGHT, PLUME, SPOOL, spoolMs } from '../pixel/shipbattle/emberHull';
 import { BREECH_WINDOW, chargeCoils } from '../pixel/ember/dawnbreaker';
 import { BATTLE_WOUNDS } from '../pixel/ember/shipPlan';
@@ -112,6 +113,8 @@ export interface EmberDrawState {
   time: number;
   frac: number;
   zoom: number;
+  /** How long the wing has been out, ms; -1 before. */
+  since: number;
   /** The zoom that shows all of her, and the part of her picture in sight. */
   whole: number;
   seen: Rect;
@@ -124,6 +127,9 @@ export interface EmberDrawState {
   /** Shots are coming, or one has just landed. */
   underFire: boolean;
 }
+
+/** The frame of a Hangar's opening, px: she goes out of sight behind it. */
+const HANGAR_POST = 9;
 
 const DEPTH = {
   far: -1,
@@ -292,6 +298,11 @@ export class EmberView {
   /** The carried person's picture goes over everything. */
   overlay(o: Phaser.GameObjects.Container | Phaser.GameObjects.Image): void {
     this.layer.add(o);
+  }
+
+  /** Behind all of her: what flies on her far side. */
+  under(o: Phaser.GameObjects.Container): void {
+    this.layer.addAt(o, 0);
   }
 
   /** A closed cell as she comes into the battle; col -1 is the lift's shaft. */
@@ -571,7 +582,15 @@ export class EmberView {
       for (const { img, craft } of v.stands) {
         // as the colony has it: a wrecked Hangar shows nothing standing, a dark one shows it dark
         const out = craft !== undefined && e.wing.launched && isOut(craft, this.flying);
-        img.setVisible(!room.wrecked && !out);
+        // she runs out of the opening, and what is past its edge is not seen
+        const gone = out && !reducedMotion() ? slideOut(this.flying.findIndex((no) => isOut(craft, [no])), s.since) : out ? 1 : 0; // prettier-ignore
+        img.setVisible(!room.wrecked && gone < 1);
+        if (craft !== undefined) {
+          const at = (img.getData('x') as number | undefined) ?? img.x;
+          img.setData('x', at).setX(at + gone * (b.x + b.w - at));
+          if (gone > 0) img.setCrop(0, 0, Math.max(0, b.x + b.w - HANGAR_POST - img.x), img.height);
+          else if (img.isCropped) img.setCrop();
+        }
         if (dead) img.setTint(UNLIT);
         else img.clearTint();
       }

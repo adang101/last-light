@@ -1240,28 +1240,28 @@ const G_HBAND: Grid = {
 };
 const G_KSEAM: Grid = { rows: ['a', 'a', 'a', 'a', 'a', 'a'], key: { a: ROCK[1] as number } };
 
-/** One of her two prows, sheared off and lying in the dirt, its band still orange (half cover). */
+/**
+ * A slab of her armour thrown into the dirt, wider than a man is tall: ribs stand out of its back where it was torn off
+ * her side, and the end of an orange band runs off its edge (half cover).
+ */
 function wreckWing(): Prim[] {
-  return [
-    box([-3, -1.6, 9], [14, 6.4, 7], KPLATE, 1, {
-      round: 1,
-      rot: mm(rotZ(0.5), rotX(0.2)),
-      rim: true,
-    }),
-    box([12.6, 7, 8.4], [4.4, 4.4, 4.6], KPLATE, 2, {
-      round: 1.2,
-      rot: mm(rotZ(0.5), rotX(0.2)),
-      rim: true,
-    }),
-    box([5.4, 3, 9], [1.7, 6.8, 7.4], ORANGE, 3, {
-      round: 0.3,
-      lo: 1,
-      hi: 3,
-      rot: mm(rotZ(0.5), rotX(0.2)),
-    }),
-    box([12, -8, 3], [5, 4, 1], KPLATE, 4, { round: 0.3, rot: rotZ(1.1), bias: -1 }),
-    ell([0, -8, 1.5], [12, 5, 3], SOIL, 5, { rim: true }),
-  ];
+  const r = mm(rotZ(0.3), rotX(-0.5));
+  const out: Prim[] = [ell([0, 7, 1.5], [17, 9, 3.4], SOIL, 1, { rim: true })];
+  for (let i = 0; i < 6; i++) {
+    const h = 7 + hash(i, 1, 66) * 5;
+    out.push(
+      box([-15 + i * 6, -5 + i * 1.8, 3 + h], [3.2, 1.6, h], i === 3 ? ORANGE : KPLATE, 2, {
+        round: 0.2,
+        rot: r,
+        ...(i === 3 ? { lo: 1, hi: 3 } : {}),
+      }),
+    );
+  }
+  for (const [k, x] of [-11, 0, 11].entries())
+    out.push(
+      box([x, 2 + x * 0.3, 8], [1.2, 3, 8 + (k % 2) * 3], GUN, 10 + k, { round: 0.3, rot: r }),
+    );
+  return out;
 }
 
 /** Debris: torn plates, a spar and a heap of earth (half cover). */
@@ -1297,21 +1297,37 @@ function wreckPod(): Prim[] {
   ];
 }
 
-/** Her bridge, torn off and set down in its steps, the glass shattered, the black box's socket glowing amber. */
+/**
+ * A corner of her bridge, open to the sky: the deck of it with a station and its dead screen, two walls broken off at
+ * different heights, one with a window's empty frame, and the black box's socket glowing amber.
+ */
 function wreckCockpit(): { prims: Prim[]; decals: Decal[] } {
-  const r = rotY(0.35);
-  return {
-    prims: [
-      ell([0, 0, 2], [16, 13, 4], SOIL, 1, { rim: true }),
-      box([0, 0, 11], [12, 10, 8], KPLATE, 2, { round: 1.4, rot: r, rim: true }),
-      box([-4, 0, 19], [6, 7, 2.6], KPLATE, 3, { round: 1, rot: r, rim: true }),
-      box([2, 0, 19.5], [1, 6.4, 1.2], HULL, 4, { round: 0, rot: r }),
-      box([-8, 0, 13], [1.2, 10.4, 3], ORANGE, 5, { round: 0.4, lo: 2, hi: 3, rot: r }),
-      box([-6, 10.3, 13], [3, 0.8, 3], AMBER, 6, { glow: 2, round: 0 }),
-      box([-6, 10.2, 13], [4, 0.6, 4], HULL, 7, { round: 0, bias: -1 }),
-    ],
-    decals: [],
-  };
+  const r = rotY(0.07);
+  const prims: Prim[] = [
+    ell([0, 0, 1.5], [21, 19, 3.6], SOIL, 1, { rim: true }),
+    box([0, 0, 5], [19, 17, 2], KPLATE, 2, { round: 0.3, rot: r, rim: true }),
+    // the station, its chair torn out, the screen dark
+    box([4, 0, 12], [4, 9, 5], KPLATE, 3, { round: 0.8, rot: r, rim: true }),
+    box([1.6, 0, 19], [1, 8, 4], HULL, 4, { round: 0.2, rot: rotY(-0.3), rim: true }),
+    // the socket
+    box([-9, 6, 10], [4, 4, 4], KPLATE, 5, { round: 0.5, rim: true }),
+    box([-9, 6, 14.6], [2.6, 2.6, 0.8], AMBER, 6, { glow: 2, round: 0 }),
+    box([15.6, 14, 5], [6, 1, 1], GUN, 7, { round: 0.3, rot: rotZ(0.6) }),
+  ];
+  for (let i = 0; i < 5; i++) {
+    const h = [17, 20, 15, 9, 5][i]!;
+    prims.push(box([-15 + i * 7, -15.6, 5 + h], [3.7, 1.5, h], KPLATE, 8, { round: 0.2 }));
+  }
+  for (let i = 0; i < 4; i++) {
+    const h = [16, 13, 8, 4][i]!;
+    prims.push(box([-17.6, -12 + i * 7, 5 + h], [1.5, 3.7, h], KPLATE, 9, { round: 0.2 }));
+  }
+  // the window's frame in the taller wall: glass gone
+  prims.push(
+    box([-8, -15.4, 29], [6, 2.4, 5], KPLATE, 8, { cut: true, round: 0 }),
+    box([-8, -15.6, 29], [0.8, 1.2, 5.4], GUN, 10, { round: 0.2 }),
+  );
+  return { prims, decals: [] };
 }
 
 const G_CARGO: Grid = {
