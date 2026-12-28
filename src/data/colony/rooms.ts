@@ -11,6 +11,9 @@ const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
   descKey: `room.${def.id}.desc`,
 });
 
+/** The cells a room is priced as (see `RoomDef.priced`). */
+export const pricedCells = (def: RoomDef, cells: number): number => def.priced ?? cells;
+
 /** Note: every `cost` here is per cell (a 2-cell Mess Hall costs 2 x 150 to build). */
 export const ROOMS: readonly RoomDef[] = [
   // The Bridge takes two Command posts whatever its size (M3e): their Command skills are the Bridge bonus.
@@ -256,7 +259,8 @@ export const ROOMS: readonly RoomDef[] = [
     workersPerCell: 0,
     minCells: HANGAR_COLUMNS,
     maxCells: HANGAR_COLUMNS,
-    decks: HANGAR_DECKS, // one tall space: its cost, power and effects stay those of `cells` cells
+    decks: HANGAR_DECKS,
+    priced: 2, // one great space: it costs, builds, draws and is repaired as two cells, whatever its size
     cost: 350,
     drawsPower: true,
     shutdownOrder: 6,

@@ -3,7 +3,7 @@
  * Aegis's they run inside colony `applyAction`, which simulates first, validates on a copy and applies.
  */
 import { fliesKindling } from '../hangar/rules';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, pricedCells } from '../../data/colony/rooms';
 import {
   MAX_RESPONDERS,
   OVERCLOCK_COOLDOWN_MINUTES,
@@ -96,7 +96,8 @@ export const repairCost = (
   room: Pick<Room, 'type' | 'cells'>,
   s?: Pick<ColonyState, 'research' | 'campaign'>,
 ): number => {
-  const base = getRoomDef(room.type).cost * room.cells * REPAIR_COST_SHARE;
+  const def = getRoomDef(room.type);
+  const base = def.cost * pricedCells(def, room.cells) * REPAIR_COST_SHARE;
   return Math.ceil(s ? base * repairFactor(s) * craftCostFactor(s) : base);
 };
 

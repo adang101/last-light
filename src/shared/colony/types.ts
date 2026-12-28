@@ -81,8 +81,10 @@ export interface RoomDef {
   crewSlots?: number;
   minCells: number;
   maxCells: number;
-  /** Decks the room stands on; absent: 1. The Hangar is 3. */
+  /** Decks the room stands on; absent: 1. The Hangar is 2. */
   decks?: number;
+  /** The cells its price, build time, power and repair are reckoned on, where not the columns it covers. */
+  priced?: number;
   /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this, tier 3 `TIER3_COST_MULT` times). */
   cost: number;
   /** What it makes per cell per hour at full average staffing, by tier. */

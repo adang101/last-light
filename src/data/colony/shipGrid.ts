@@ -47,9 +47,12 @@ export const FORWARD_SECTIONS: readonly ForwardSection[] = [
   { id: 'lower_bow', x: 17, deck: 4, cols: 7, decks: 3, cost: 2500, minutes: 10 * 60 },
 ];
 
-/** Every Hangar is one space of this size. */
-export const HANGAR_COLUMNS = 2;
-export const HANGAR_DECKS = 3;
+/**
+ * Every Hangar is one space of this size: four columns long by two decks tall, as a frigate lies. Four decks would not
+ * fit above or below the gun.
+ */
+export const HANGAR_COLUMNS = 4;
+export const HANGAR_DECKS = 2;
 
 const inside = (b: CellBlock, deck: number, x: number): boolean =>
   x >= b.x && x < b.x + b.cols && deck >= b.deck && deck < b.deck + b.decks;

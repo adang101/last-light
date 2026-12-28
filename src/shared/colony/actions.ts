@@ -4,7 +4,7 @@
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
 import { onTheRoad } from './colonists';
-import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { getRoomDef, ROOMS, slotsOf, takesCrew, pricedCells } from '../../data/colony/rooms';
 import { isHangarAction, performHangar } from '../hangar/actions';
 import { fliesKindling } from '../hangar/rules';
 import { nextSection, occupied, placeRefusal, roomRect, sectionLock } from './grid';
@@ -67,17 +67,17 @@ const done = (events: ColonyEvent[] = []): Outcome => ({ events });
 
 /** Build cost: `def.cost` Alloys per cell (catalog costs are per cell, so a 2-cell Mess Hall costs 2 x 150). */
 export function buildCost(def: RoomDef, cells: number): number {
-  return def.cost * cells;
+  return def.cost * pricedCells(def, cells);
 }
 
 /** Upgrade cost: `def.cost x UPGRADE_COST_MULT` per cell. */
 export function upgradeCost(def: RoomDef, cells: number): number {
-  return Math.ceil(def.cost * UPGRADE_COST_MULT) * cells;
+  return Math.ceil(def.cost * UPGRADE_COST_MULT) * pricedCells(def, cells);
 }
 
 /** Tier 3 upgrade cost in Alloys (M4a): 6 times the base cost per cell. The 20 Precursor salvage is `TIER3_SALVAGE`. */
 export function tier3Cost(def: RoomDef, cells: number): number {
-  return def.cost * TIER3_COST_MULT * cells;
+  return def.cost * TIER3_COST_MULT * pricedCells(def, cells);
 }
 
 /** What the room cost in Alloys in total (tier 1 build, plus each upgrade it has had): the demolish refund base. */
@@ -173,7 +173,7 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
     powered: true,
     construction: {
       kind: 'build',
-      remaining: BUILD_MINUTES_BY_CELLS[a.cells - 1] as number,
+      remaining: BUILD_MINUTES_BY_CELLS[pricedCells(def, a.cells) - 1] as number,
       builderId: builder.id,
     },
   });

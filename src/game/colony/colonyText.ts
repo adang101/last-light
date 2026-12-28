@@ -5,7 +5,7 @@
 import { isSmallCraft } from '../../shared/hangar/rules';
 import { getGear } from '../../data/gear/items';
 import { TRAY_HOURS } from '../../data/colony/balance';
-import { getRoomDef, slotsOf } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, pricedCells } from '../../data/colony/rooms';
 import {
   MORALE_BED,
   MORALE_FED,
@@ -99,7 +99,9 @@ export function constructionTotal(room: Room, state?: Pick<ColonyState, 'researc
   if (room.construction?.kind === 'upgrade')
     return room.tier >= 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
   if (room.construction?.kind === 'repair') return state ? repairMinutes(state) : REPAIR_MINUTES;
-  return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
+  return BUILD_MINUTES_BY_CELLS[
+    Math.min(3, Math.max(1, pricedCells(getRoomDef(room.type), room.cells))) - 1
+  ] as number;
 }
 
 /** 0..1 progress of a room's construction, 1 when there is none. */

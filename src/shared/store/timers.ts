@@ -22,7 +22,7 @@ import { REBUILD_MINUTES, REPAIR_MINUTES } from '../../data/eden/shuttle';
 import { SUPPORT_REPAIR_MINUTES } from '../../data/ground/balance';
 import { SPEED_FLOOR_DIVISOR } from '../../data/store';
 import { interceptionOdds } from '../eden/shuttle';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, pricedCells } from '../../data/colony/rooms';
 import type { ColonyState, Room } from '../colony/types';
 import { fixedUpgrade } from '../soldiers/actions';
 import { isRunning } from '../soldiers/gear';
@@ -119,7 +119,8 @@ function deadline(
 /** A construction's full work, from the room it stands in. */
 function roomWork(s: ColonyState, room: Room): number {
   const kind = room.construction!.kind;
-  if (kind === 'build') return BUILD_MINUTES_BY_CELLS[room.cells - 1] as number;
+  if (kind === 'build')
+    return BUILD_MINUTES_BY_CELLS[pricedCells(getRoomDef(room.type), room.cells) - 1] as number;
   if (kind === 'repair') return repairMinutes(s);
   if (getRoomDef(room.type).fixed) return fixedUpgrade(room.tier)?.minutes ?? UPGRADE_MINUTES;
   return room.tier === 2 ? TIER3_MINUTES : UPGRADE_MINUTES;

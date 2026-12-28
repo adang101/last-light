@@ -73,7 +73,7 @@ describe('v15: the 24 by 7 ship', () => {
     const before = (was.rooms as { id: string }[]).find((r) => r.id === 'h0')!;
     const s = migrateColony(was);
     expect(s.sectionsOpen).toBe(1);
-    expect(s.rooms.find((r) => r.id === 'h0')).toEqual({ ...before, layer: 0, x: 13 });
+    expect(s.rooms.find((r) => r.id === 'h0')).toEqual({ ...before, layer: 0, x: 13, cells: 4 });
     expect(s.rooms.filter((r) => r.id !== 'h0')).toEqual(
       (was.rooms as { id: string }[]).filter((r) => r.id !== 'h0'),
     );
@@ -87,8 +87,9 @@ describe('v15: the 24 by 7 ship', () => {
       const h = s.rooms.filter((r) => r.type === 'hangar').map((r) => [r.layer, r.x]);
       return { h, open: s.sectionsOpen, s };
     };
-    expect(at(2)).toMatchObject({ h: [[0, 13], [0, 15]], open: 1 }); // prettier-ignore
-    expect(at(3)).toMatchObject({ h: [[0, 13], [0, 15], [4, 13]], open: 2 }); // prettier-ignore
+    // one 4 by 2 to a section: the second goes to free decks aft rather than open another
+    expect(at(2)).toMatchObject({ h: [[0, 13], [0, 6]], open: 1 }); // prettier-ignore
+    expect(at(3)).toMatchObject({ h: [[0, 13], [0, 6], [4, 13]], open: 2 }); // prettier-ignore
     const many = at(10);
     expect(many.open).toBe(4);
     const rects = many.s.rooms.map(roomRect);

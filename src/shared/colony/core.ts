@@ -2,7 +2,7 @@
  * Shared helpers of the colony rules: the per-room runtime view (who works where, how fast), power draw,
  * storage caps and beds. Pure functions of the state; no clock, no DOM.
  */
-import { getRoomDef, slotsOf } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, pricedCells } from '../../data/colony/rooms';
 import {
   BASE_STORAGE_CAP,
   CRYO_CAP,
@@ -90,7 +90,10 @@ export function fullRatePerHour(rt: RoomRt): number {
 /** Power drawn per hour by a room: 0 while under construction or upgrade, or for rooms that draw none. */
 export function powerDraw(room: Room, def: RoomDef): number {
   if (!def.drawsPower || room.construction || room.down) return 0;
-  return room.cells * (POWER_PER_CELL + (room.layer > DEEP_LAYER ? DEEP_EXTRA_POWER : 0));
+  return (
+    pricedCells(def, room.cells) *
+    (POWER_PER_CELL + (room.layer > DEEP_LAYER ? DEEP_EXTRA_POWER : 0))
+  );
 }
 
 /** Rooms whose effects (beds, storage) still count: complete, or being upgraded from tier 1. */

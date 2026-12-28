@@ -1,4 +1,4 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening, v15 the 24 by 7 ship, v16 the craft in the hangars; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening, v15 the 24 by 7 ship, v16 the craft in the hangars, v17 Hangars 4 long by 2 decks; add a step here whenever COLONY_VERSION goes up. */
 import { newHangar } from '../hangar/state';
 import {
   COLONY_VERSION,
@@ -10,10 +10,13 @@ import {
   FORWARD_SECTIONS,
   GUN_BARREL,
   HANGAR_COLUMNS,
-  HANGAR_DECKS,
   LIFT_BEFORE_COLUMN,
+  SHIP_COLUMNS,
+  SHIP_DECKS,
+  type CellBlock,
 } from '../../data/colony/shipGrid';
-import { placeRefusal, rectsOverlap, roomRect } from './grid';
+import { decksOf, placeRefusal, rectsOverlap, roomRect } from './grid';
+import { paidFor } from './actions';
 import { CREWED_IMPROVEMENTS } from '../../data/eden/improvements';
 import { growBoard } from '../eden/regions';
 import { generateEden } from '../eden/generate';
@@ -355,9 +358,18 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   14: (save) => wideShip(save),
   // v15 -> v16 (slice K8): the craft in the hangars. No small craft yet; K-01 and K-02 lie wrecked.
   15: (save) => ({ ...save, hangar: newHangar() }),
+  // v16 -> v17: a Hangar is 4 long by 2 decks, no longer 2 by 3.
+  16: (save) => longHangars(save),
 };
 
 type SavedRoom = Pick<Room, 'id' | 'type' | 'layer' | 'x' | 'cells'>;
+
+/** The Hangar as v15 and v16 had it: 2 columns by 3 decks. Frozen here, whatever the catalog says now. */
+const TALL_COLUMNS = 2;
+const TALL_DECKS = 3;
+/** A saved room's cells as v15 and v16 had them. */
+const tallRect = (r: SavedRoom): CellBlock =>
+  r.type === 'hangar' ? { x: r.x, deck: r.layer, cols: r.cells, decks: TALL_DECKS } : roomRect(r);
 
 /** Every place a Hangar can take in the forward half, in the order they are filled (section by section). */
 function hangarBerths(): { section: number; layer: number; x: number }[] {
@@ -365,8 +377,8 @@ function hangarBerths(): { section: number; layer: number; x: number }[] {
     const out: { section: number; layer: number; x: number }[] = [];
     // Columns 13 and 14 first in the middle sections: clear of the breech at both ends of the ship's gun.
     const first = f.x < GUN_BARREL.x ? GUN_BARREL.x : f.x;
-    for (let x = first; x + HANGAR_COLUMNS <= f.x + f.cols; x += HANGAR_COLUMNS) {
-      const at = { x, deck: f.deck, cols: HANGAR_COLUMNS, decks: HANGAR_DECKS };
+    for (let x = first; x + TALL_COLUMNS <= f.x + f.cols; x += TALL_COLUMNS) {
+      const at = { x, deck: f.deck, cols: TALL_COLUMNS, decks: TALL_DECKS };
       if (placeRefusal({ layersOpen: MAX_LAYERS, sectionsOpen: section + 1 }, at) === null) {
         out.push({ section, layer: f.deck, x });
       }
@@ -406,16 +418,116 @@ function freeAft(
 ): { layer: number; x: number } | undefined {
   for (let layer = 0; layer <= layersOpen; layer++) {
     for (let x = 0; x + room.cells <= LIFT_BEFORE_COLUMN; x++) {
-      const at = roomRect({ ...room, layer, x });
+      const at = tallRect({ ...room, layer, x });
       if (
         placeRefusal({ layersOpen, sectionsOpen: 0 }, at) === null &&
-        !rooms.some((r) => rectsOverlap(roomRect(r), at))
+        !rooms.some((r) => rectsOverlap(tallRect(r), at))
       ) {
         return { layer, x };
       }
     }
   }
   return undefined;
+}
+
+/**
+ * A Hangar was 2 columns by 3 decks; it is 4 by 2. Each keeps everything about it and stays where it stands if the new
+ * shape fits there, else goes to the nearest free place, else the next forward section is opened free for it. No other
+ * room moves. A ship with no room left anywhere for one takes it down and gives back all that was paid for it.
+ */
+function longHangars(save: Record<string, unknown>): Record<string, unknown> {
+  const s = structuredClone(save) as unknown as ColonyState;
+  const rooms = Array.isArray(s.rooms) ? s.rooms : [];
+  const hangars = rooms.filter((r) => r.type === 'hangar');
+  if (hangars.length === 0) return save;
+  let layersOpen = typeof s.layersOpen === 'number' ? s.layersOpen : 0;
+  let sectionsOpen = typeof s.sectionsOpen === 'number' ? s.sectionsOpen : 0;
+  // what each place is checked against: rooms as they stand, Hangars already placed at their new shape, and those
+  // still to come as they stand now, though only those that could stay there
+  const taken = new Map<string, CellBlock>(rooms.map((r) => [r.id, tallRect(r)]));
+  const shape = (deck: number, x: number): CellBlock => ({
+    x,
+    deck,
+    cols: HANGAR_COLUMNS,
+    decks: decksOf('hangar'),
+  });
+  const waiting = new Set(hangars.map((r) => r.id));
+  /** Would a Hangar still to be placed fit its new shape where it is, other Hangars aside? If not it holds no ground. */
+  const couldStay = (id: string): boolean => {
+    const room = hangars.find((r) => r.id === id)!;
+    const at = shape(room.layer, room.x);
+    return (
+      placeRefusal({ layersOpen, sectionsOpen }, at) === null &&
+      !rooms.some((r) => r.type !== 'hangar' && rectsOverlap(tallRect(r), at))
+    );
+  };
+  const free = (at: CellBlock, id: string): boolean =>
+    placeRefusal({ layersOpen, sectionsOpen }, at) === null &&
+    ![...taken].some(
+      ([other, r]) =>
+        other !== id && rectsOverlap(r, at) && (!waiting.has(other) || couldStay(other)),
+    );
+  const nearest = (from: Room): CellBlock | undefined => {
+    let best: CellBlock | undefined;
+    let far = Infinity;
+    for (let deck = 0; deck < SHIP_DECKS; deck++) {
+      for (let x = 0; x < SHIP_COLUMNS; x++) {
+        const at = shape(deck, x);
+        // centre to centre, so that a place that covers the old one counts as close
+        const d =
+          Math.abs(x + at.cols / 2 - (from.x + TALL_COLUMNS / 2)) +
+          Math.abs(deck + at.decks / 2 - (from.layer + TALL_DECKS / 2));
+        if (d < far && free(at, from.id)) [best, far] = [at, d];
+      }
+    }
+    return best;
+  };
+  const gone = new Set<string>();
+  for (const room of hangars) {
+    waiting.delete(room.id);
+    let at: CellBlock | undefined = shape(room.layer, room.x);
+    if (!free(at, room.id)) at = nearest(room);
+    while (!at && sectionsOpen < FORWARD_SECTIONS.length) {
+      sectionsOpen++;
+      at = nearest(room);
+    }
+    // every section is open and still nothing: an aft deck costs the player nothing either
+    while (!at && layersOpen < MAX_LAYERS) {
+      layersOpen++;
+      at = nearest(room);
+    }
+    if (at) {
+      room.layer = at.deck;
+      room.x = at.x;
+      room.cells = HANGAR_COLUMNS;
+      taken.set(room.id, at);
+    } else {
+      gone.add(room.id);
+      taken.delete(room.id);
+      takeDown(s, room);
+    }
+  }
+  // a section that was being opened and is open now: the job is done, and what it cost comes back
+  const digging = s.dig?.section;
+  if (digging && FORWARD_SECTIONS.findIndex((f) => f.id === digging) < sectionsOpen) {
+    s.resources.alloys += FORWARD_SECTIONS.find((f) => f.id === digging)!.cost;
+    delete s.dig;
+  }
+  s.layersOpen = layersOpen;
+  s.sectionsOpen = sectionsOpen;
+  s.rooms = rooms.filter((r) => !gone.has(r.id));
+  return s as unknown as Record<string, unknown>;
+}
+
+/** A Hangar there is no room for: everything paid for it comes back, its people are freed. Its craft are kept. */
+function takeDown(s: ColonyState, room: Room): void {
+  // priced as the two cells it was: buying it again costs what comes back
+  s.resources.alloys += paidFor({ ...room, cells: TALL_COLUMNS });
+  for (const c of s.colonists) {
+    if (c.id === room.construction?.builderId) c.building = false;
+    if (c.roomId === room.id) c.roomId = null;
+  }
+  if (s.vault?.incidents) s.vault.incidents = s.vault.incidents.filter((i) => i.roomId !== room.id);
 }
 
 /** A Kindling already brought home before the wing existed (K-03, when Hale has joined): Recovered, nothing new aboard. */
