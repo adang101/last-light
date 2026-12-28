@@ -6,7 +6,7 @@
 // dev link; the slip and the keyboard walk start at the title. Cards, buttons and crew are pressed and dragged where
 // they stand; the ship battles are run on by many ticks a frame with Auto and the hangar is finished by the tests'
 // scripted player, both through the calls the game itself makes. `ONLY=eden,keys` runs some parts.
-/* global window, document -- the functions handed to the page run in the browser */
+/* global window, document, requestAnimationFrame -- the functions handed to the page run in the browser */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 
@@ -51,13 +51,20 @@ async function open(browser, name, device, keys = false) {
     page.evaluate(() =>
       document.activeElement?.tagName === 'BUTTON' ? document.activeElement.textContent : '',
     );
+  const frames = () =>
+    page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+    );
   /** Press the control of that name: where it stands, or with Tab and Enter. */
   const tap = async (label, timeout = 90_000) => {
     const end = Date.now() + timeout;
     for (;;) {
-      const at = await find(label);
+      let at = await find(label);
       if (at) {
         if (!keys) {
+          // a control made this instant is not live until the game's next frame: press what is there after two
+          await frames();
+          at = (await find(label)) ?? at;
           await press(at.x + at.w / 2, at.y + at.h / 2);
           await wait(200);
           return true;
