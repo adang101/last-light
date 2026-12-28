@@ -5,7 +5,7 @@
 import { SALVAGE_CAP } from '../../src/data/colony/balance';
 import { pickBuilder } from '../../src/game/colony/buildPlan';
 import { getRoomDef } from '../../src/data/colony/rooms';
-import { applyAction } from '../../src/shared/colony/actions';
+import { applyAction, buildCost } from '../../src/shared/colony/actions';
 import { occupied, placeRefusal, roomRect } from '../../src/shared/colony/grid';
 import type { ColonyAction, ColonyState, RoomTypeId } from '../../src/shared/colony/types';
 import { interceptionOdds } from '../../src/shared/eden/shuttle';
@@ -26,7 +26,7 @@ function attempt(s: ColonyState, action: ColonyAction): boolean {
 function build(s: ColonyState, type: RoomTypeId): boolean {
   const def = getRoomDef(type);
   const cells = def.minCells;
-  if (s.resources.alloys < def.cost * cells + RESERVE) return false;
+  if (s.resources.alloys < buildCost(def, cells) + RESERVE) return false;
   const builderId = pickBuilder(s);
   if (!builderId) return false;
   for (let layer = 0; layer < 7; layer++) {
