@@ -363,13 +363,19 @@ export class HullView {
   private paintFar(side: Side): void {
     const sheets = [...this.shown].filter(([s]) => isBack(s) === (side.name === 'back'));
     if (!sheets.length) return;
-    const [x0, y0] = [BOX.x - 50, BOX.y - 20];
     // whole device px for the picture, so that it is shown as it was scaled
-    const w = Math.max(1, Math.round((BOX.w + 70) * this.whole * this.dpr));
-    const k = w / (BOX.w + 70);
-    const h = Math.max(1, Math.round((BOX.h + 40) * k));
+    const all = Math.max(1, Math.round((BOX.w + 70) * this.whole * this.dpr));
+    const k = all / (BOX.w + 70);
+    // no larger than what is on it, and on the same px as the other side's
+    const on = sheets.flatMap(([, list]) => list.map(({ at }) => at));
+    const [ax, ay] = [BOX.x - 50, BOX.y - 20];
+    const lo = (v: number): number => Math.max(0, Math.floor(v * k) - 1);
+    const [left, top] = [lo(Math.min(...on.map((p) => p.x)) - ax), lo(Math.min(...on.map((p) => p.y)) - ay)]; // prettier-ignore
+    const [x0, y0] = [ax + left / k, ay + top / k];
+    const w = Math.max(1, Math.ceil((Math.max(...on.map((p) => p.x + p.w)) - x0) * k) + 1);
+    const h = Math.max(1, Math.ceil((Math.max(...on.map((p) => p.y + p.h)) - y0) * k) + 1);
     const off = [...this.off].filter((q) => sheets.some(([s]) => q.startsWith(`${s} `)));
-    const sig = `${sheets.map(([s, l]) => `${s}:${l.length}`).join()}|${off.join()}|${w}`;
+    const sig = `${sheets.map(([s, l]) => `${s}:${l.length}`).join()}|${off.join()}|${all}`;
     if (sig === side.farSig) return;
     side.farSig = sig;
     const { textures } = this.scene;

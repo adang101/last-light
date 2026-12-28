@@ -29,7 +29,7 @@ export interface Piece {
 }
 
 /** A piece is at most this wide and high, in its own px: memory holds no more of the empty corners than that. */
-const TILE = 512;
+const TILE = 384;
 const LUT = PALETTE.map((_, i) => rgba(i));
 
 function crop(from: PixelBuffer, x: number, y: number, w: number, h: number): PixelBuffer {

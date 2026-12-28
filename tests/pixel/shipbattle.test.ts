@@ -303,7 +303,8 @@ describe('the Ember in a battle', () => {
     for (const list of [yard, after]) {
       for (const p of list) expect(Math.max(p.w, p.h)).toBeLessThanOrEqual(640);
       const bytes = list.reduce((n, p) => n + p.px.length, 0);
-      expect(bytes / 1e6).toBeLessThanOrEqual(25);
+      // the two small pictures of the whole ship, made of these, take up to 1 MB more (a phone held sideways)
+      expect(bytes / 1e6).toBeLessThanOrEqual(24);
     }
   });
 
