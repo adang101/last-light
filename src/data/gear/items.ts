@@ -9,7 +9,8 @@ import { WEAPONS } from '../weapons';
  * and a mark feeds the mission formula. Text: `gear.<id>.name` and `.desc`.
  */
 
-export type GearKind = 'weapon' | 'armor' | 'gadget' | 'utility' | 'attachment' | 'support';
+export type GearKind =
+  'weapon' | 'armor' | 'gadget' | 'utility' | 'attachment' | 'support' | 'craft';
 
 /** Which crafting room makes it: weapons, gadgets, drones and turret kits at the Fabricator, armor at the Foundry. */
 export type CraftRoom = 'fabricator' | 'foundry';
@@ -117,6 +118,9 @@ export const GEAR: readonly GearDef[] = [
   small('turret_kit', 'support'),
   small('mule', 'support'),
   small('bulldog', 'support'),
+  // K8: built at the Fabricator, but they go to a Hangar's berth, never to the armory
+  small('flint', 'craft'),
+  small('lantern', 'craft'),
 ];
 
 export const getGear = (id: string): GearDef | undefined => GEAR.find((g) => g.id === id);
@@ -144,18 +148,22 @@ export const MARK_COST: Readonly<Record<1 | 2 | 3, CraftCost>> = {
 };
 /** Gadgets and utility items: 50 A and 20 minutes. Attachments: 80 A and 30 minutes. Drones and turret kits: 150 A. */
 export const SMALL_COST: Readonly<
-  Record<'gadget' | 'utility' | 'attachment' | 'support', CraftCost>
+  Record<'gadget' | 'utility' | 'attachment' | 'support' | 'craft', CraftCost>
 > = {
   gadget: { alloys: 50, salvage: 0, minutes: 20 },
   utility: { alloys: 50, salvage: 0, minutes: 20 },
   attachment: { alloys: 80, salvage: 0, minutes: 30 },
   support: { alloys: 150, salvage: 0, minutes: 30 },
+  // Flints and Lanterns have their own prices below.
+  craft: { alloys: 300, salvage: 10, minutes: 120 },
 };
 
 /** The vehicles cost more than a drone or a kit (bible: the Mule and the Bulldog are the Hangar's own work). */
 export const VEHICLE_COST: Readonly<Record<string, CraftCost>> = {
   mule: { alloys: 400, salvage: 0, minutes: 60 },
   bulldog: { alloys: 800, salvage: 20, minutes: 120 },
+  flint: { alloys: 300, salvage: 10, minutes: 120 },
+  lantern: { alloys: 500, salvage: 20, minutes: 180 },
 };
 
 export function craftCost(id: string, mark: number): CraftCost | null {

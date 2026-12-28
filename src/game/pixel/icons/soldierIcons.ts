@@ -460,6 +460,25 @@ export const GEAR_DRAW: Readonly<Record<string, Draw>> = {
     '.siiiiiiiiiiis.',
     '..i.i.i.i.i.i..',
   ]),
+  // K8: a Flint's swept wings from above, a Lantern's two pods round its load.
+  flint: mid([
+    'ii..........',
+    '.iiii.......',
+    '..ssssss....',
+    '..ssssssssgg',
+    '..ssssss....',
+    '.iiii.......',
+    'ii..........',
+  ]),
+  lantern: mid([
+    'ssssssssss..',
+    'gggggggggg..',
+    '..iiiiii....',
+    '..iiiiiicc..',
+    '..iiiiii....',
+    'gggggggggg..',
+    'ssssssssss..',
+  ]),
   turret_kit: all(
     at(
       SYM.turret!.map((r) => r.replace(/a/g, 's')),

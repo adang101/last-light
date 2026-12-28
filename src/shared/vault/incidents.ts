@@ -2,6 +2,7 @@
  * Starting, ending and wrecking things in the vault: shared by the step, the triggers, the prologue and the
  * actions. Every function mutates the state it is given (callers pass their own copy) and appends events.
  */
+import { fliesKindling } from '../hangar/rules';
 import { getRoomDef, slotsOf } from '../../data/colony/rooms';
 import {
   INCIDENTS,
@@ -171,6 +172,7 @@ export function canRespond(s: ColonyState, id: string, now: number): boolean {
     !isInjured(c, now) &&
     !isStriking(c) &&
     s.eden.shuttle.pilot !== id && // the pilot at the stick answers nothing (M4j)
+    !fliesKindling(s, id) &&
     !s.vault.responders.some((r) => r.id === id)
   );
 }

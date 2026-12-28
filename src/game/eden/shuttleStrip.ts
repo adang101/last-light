@@ -131,6 +131,7 @@ export function oddsParts(o: InterceptionOdds): string {
   if (p.pad) out.push(t('ui.eden.shuttle.part.pad', { n: pts(p.pad) }));
   if (p.order) out.push(t('ui.eden.shuttle.part.order', { n: pts(p.order) }));
   if (p.chaff) out.push(t('ui.eden.shuttle.part.chaff', { n: pts(p.chaff) }));
+  if (p.escort) out.push(t('ui.eden.shuttle.part.escort', { n: pts(p.escort) }));
   if (p.upgrades) out.push(t('ui.eden.shuttle.part.upgrades', { n: pts(p.upgrades) }));
   return out.join(', ');
 }

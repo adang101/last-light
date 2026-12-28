@@ -3,10 +3,10 @@ import {
   CHARGE_CAP,
   CINDER_COURSE_MINUTES,
   DROPS_PER_DAY,
-  HANGAR_CAPACITY,
   SUPPORT_GEAR,
 } from '../../data/ground/balance';
 import { gearKey } from '../../data/gear/items';
+import { berthsTotal } from '../hangar/rules';
 import type { Colonist, ColonyErrorKey, ColonyState, RegionId, Tier } from '../colony/types';
 import { regionOfHex } from '../signal/spikes';
 import { isCrewed, isWrecked } from '../vault/rooms';
@@ -101,10 +101,7 @@ export function supportHeld(s: ColonyState): number {
   return n;
 }
 
-/** How many vehicles and drones the Hangar holds at most: 2 / 4 / 6 by tier, 0 without one. */
-export const hangarCapacity = (s: Pick<ColonyState, 'rooms'>): number => {
-  const t = hangarTier(s);
-  return t > 0 ? (HANGAR_CAPACITY[t - 1] as number) : 0;
-};
+/** Berths of every working Hangar together (2 / 4 / 6 each by tier), 0 without one. */
+export const hangarCapacity = (s: Pick<ColonyState, 'rooms'>): number => berthsTotal(s);
 
 export const COURSE_MINUTES = CINDER_COURSE_MINUTES;

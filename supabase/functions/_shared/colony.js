@@ -10,8 +10,48 @@ var SKILL_IDS = [
   "command"
 ];
 
+// src/data/hangar/balance.ts
+var BERTHS = { flint: 1, lantern: 2, kindling: 4 };
+var KINDLING_NUMBERS = [1, 2];
+var KINDLING_REPAIR = {
+  hangarTier: 2,
+  alloys: 1500,
+  salvage: 150,
+  data: 300,
+  minutes: 3 * 24 * 60,
+  cryo: 50,
+  wakes: 6
+};
+var ESCORT_KINDLING = 6;
+var ESCORT_FLINT = 1;
+var ESCORT_FLINTS_COUNTED = 3;
+var WATCH_KINDLING_PERCENT = 50;
+var WATCH_FLINT_PERCENT = 10;
+var WATCH_FLINTS_COUNTED = 3;
+var CARGO_PER_LANTERN = 0.2;
+var CARGO_LANTERNS_COUNTED = 2;
+var LANTERN_TRAVEL_FACTOR = 0.9;
+var KINDLING_SIGNATURE = 2;
+var CRAFT_REPAIR_MINUTES = 90;
+
+// src/shared/hangar/state.ts
+var newHangar = () => ({
+  craft: [],
+  kindlings: KINDLING_NUMBERS.map((no) => ({
+    no,
+    status: "wreck",
+    post: "stood_down",
+    pilot: null,
+    until: 0
+  }))
+});
+var cloneHangar = (h) => ({
+  craft: h.craft.map((c2) => ({ ...c2 })),
+  kindlings: h.kindlings.map((k) => ({ ...k }))
+});
+
 // src/data/colony/balance.ts
-var COLONY_VERSION = 15;
+var COLONY_VERSION = 16;
 var EDEN_ACT_TWO_ROOMS = ["rec_deck", "precursor_vault_room"];
 var GROUND_WAR_ROOMS = ["drop_bay", "weapons_deck", "hangar"];
 var MAX_LAYERS = 6;
@@ -3411,7 +3451,10 @@ var GEAR = [
   small("recon_drone", "support"),
   small("turret_kit", "support"),
   small("mule", "support"),
-  small("bulldog", "support")
+  small("bulldog", "support"),
+  // K8: built at the Fabricator, but they go to a Hangar's berth, never to the armory
+  small("flint", "craft"),
+  small("lantern", "craft")
 ];
 var getGear = (id) => GEAR.find((g) => g.id === id);
 var gearKey = (id, mark) => `${id}@${mark}`;
@@ -3431,11 +3474,15 @@ var SMALL_COST = {
   gadget: { alloys: 50, salvage: 0, minutes: 20 },
   utility: { alloys: 50, salvage: 0, minutes: 20 },
   attachment: { alloys: 80, salvage: 0, minutes: 30 },
-  support: { alloys: 150, salvage: 0, minutes: 30 }
+  support: { alloys: 150, salvage: 0, minutes: 30 },
+  // Flints and Lanterns have their own prices below.
+  craft: { alloys: 300, salvage: 10, minutes: 120 }
 };
 var VEHICLE_COST = {
   mule: { alloys: 400, salvage: 0, minutes: 60 },
-  bulldog: { alloys: 800, salvage: 20, minutes: 120 }
+  bulldog: { alloys: 800, salvage: 20, minutes: 120 },
+  flint: { alloys: 300, salvage: 10, minutes: 120 },
+  lantern: { alloys: 500, salvage: 20, minutes: 180 }
 };
 function craftCost(id, mark) {
   const def2 = getGear(id);
@@ -3911,52 +3958,6 @@ function presetSquad(s, slot) {
   });
 }
 
-// src/data/ground/balance.ts
-var CHARGE_CAP = [3, 4, 5];
-var CHARGE_REFILL_MINUTES = 6 * 60;
-var ORBITAL_CHANCE = 10;
-var REINFORCE_CHANCE = 10;
-var MEDEVAC_HEAL_FACTOR = 0.5;
-var CINDER_COURSE_MINUTES = 12 * 60;
-var DROPS_PER_DAY = [1, 2, 3];
-var DROP_MINUTES = 15;
-var DROP_AMMO_PENALTY = 1;
-var DROP_LANDING_AP = 1;
-var HANGAR_CAPACITY = [2, 4, 6];
-var SUPPORT_REPAIR_MINUTES = 90;
-var TIMED_BONUS_TURNS = 12;
-var ORBITAL_STRIKE_DAMAGE = 6;
-var MEDEVAC_ALLOYS = 40;
-var MULE_TRAVEL_FACTOR = 0.8;
-var SUPPORT_GEAR = {
-  drone: "recon_drone",
-  turret_kit: "turret_kit",
-  mule: "mule",
-  bulldog: "bulldog"
-};
-var DRONE_RANGE = 12;
-var MULE_HP = 20;
-var MULE_ARMOR = 1;
-var MULE_DAMAGE = [3, 5];
-var BULLDOG_HP = 35;
-var BULLDOG_ARMOR = 3;
-var BULLDOG_DAMAGE = [4, 6];
-var TURRET_KIT_TURRETS = 2;
-var TURRET_KIT_DAMAGE = [3, 4];
-var DEFENSE_DROP_MAX = 5;
-
-// src/shared/signal/sweeps.ts
-var DAY = 1440;
-function sweepSlot(seed, day) {
-  const lo = SWEEP_WARNING_MINUTES + 60;
-  const hi = DAY - SWEEP_MINUTES - 1;
-  return day * DAY + new Rng(seedFromString(`${seed}:sweep:${day}`)).int(lo, hi);
-}
-function sweeping(s, now) {
-  return signalOn(s) && s.signal?.sweep != null && now < s.signal.sweep.end;
-}
-var sweepsAt = (d) => d >= SWEEP_FROM_DETECTION;
-
 // src/data/missions/events.ts
 var choice = (id, c2 = {}) => ({
   id,
@@ -4000,6 +4001,40 @@ var EVENT_ONE_IN = 3;
 var EVENT_WINDOW_MINUTES = 5;
 var EVENT_WINDOW_RELAXED_MINUTES = 10;
 var COMMS_EVENT_LEAD_MINUTES = 5;
+
+// src/data/ground/balance.ts
+var CHARGE_CAP = [3, 4, 5];
+var CHARGE_REFILL_MINUTES = 6 * 60;
+var ORBITAL_CHANCE = 10;
+var REINFORCE_CHANCE = 10;
+var MEDEVAC_HEAL_FACTOR = 0.5;
+var CINDER_COURSE_MINUTES = 12 * 60;
+var DROPS_PER_DAY = [1, 2, 3];
+var DROP_MINUTES = 15;
+var DROP_AMMO_PENALTY = 1;
+var DROP_LANDING_AP = 1;
+var HANGAR_CAPACITY = [2, 4, 6];
+var SUPPORT_REPAIR_MINUTES = 90;
+var TIMED_BONUS_TURNS = 12;
+var ORBITAL_STRIKE_DAMAGE = 6;
+var MEDEVAC_ALLOYS = 40;
+var MULE_TRAVEL_FACTOR = 0.8;
+var SUPPORT_GEAR = {
+  drone: "recon_drone",
+  turret_kit: "turret_kit",
+  mule: "mule",
+  bulldog: "bulldog"
+};
+var DRONE_RANGE = 12;
+var MULE_HP = 20;
+var MULE_ARMOR = 1;
+var MULE_DAMAGE = [3, 5];
+var BULLDOG_HP = 35;
+var BULLDOG_ARMOR = 3;
+var BULLDOG_DAMAGE = [4, 6];
+var TURRET_KIT_TURRETS = 2;
+var TURRET_KIT_DAMAGE = [3, 4];
+var DEFENSE_DROP_MAX = 5;
 
 // src/shared/ground/effects.ts
 var groundWarOn = (s) => actOfState(s) >= 2;
@@ -4056,6 +4091,50 @@ function factorsOf(m, hand) {
   if (m.support?.reinforce && m.support.reinforce.length > 0) f.chance += REINFORCE_CHANCE;
   return f;
 }
+
+// src/shared/hangar/rules.ts
+var isSmallCraft = (item) => item === "flint" || item === "lantern";
+var postsFor = (kind) => kind === "lantern" ? ["cargo", "squads", "stood_down"] : ["escort", "watch", "stood_down"];
+var working = (r) => r.type === "hangar" && r.construction?.kind !== "build" && !r.down && r.powered && !isWrecked(r);
+var berthsTotal = (s) => s.rooms.reduce((n, r) => working(r) ? n + HANGAR_CAPACITY[r.tier - 1] : n, 0);
+var takesBerths = (k) => k.status === "repair" || k.status === "ready";
+function berthsUsed(s) {
+  const support = Object.values(SUPPORT_GEAR);
+  let n = s.ground.repair.length;
+  for (const gear of support) n += s.military.armory[gearKey(gear, 1)] ?? 0;
+  for (const m of s.missions) if (m.supportId !== null) n++;
+  for (const j of s.military.queue) {
+    if (support.includes(j.item)) n++;
+    else if (isSmallCraft(j.item)) n += BERTHS[j.item];
+  }
+  for (const c2 of s.hangar.craft) n += BERTHS[c2.kind];
+  return n + s.hangar.kindlings.filter(takesBerths).length * BERTHS.kindling;
+}
+var craftReady = (c2, now) => c2.until <= now;
+var kindlingReady = (k, now) => k.status === "ready" && k.until <= now;
+var onPost = (s, kind, post, now) => s.hangar.craft.filter((c2) => c2.kind === kind && c2.post === post && craftReady(c2, now));
+var kindlingsOnPost = (s, post, now) => s.hangar.kindlings.filter((k) => k.post === post && kindlingReady(k, now));
+var escortPoints = (s, now) => 0 - (kindlingsOnPost(s, "escort", now).length * ESCORT_KINDLING + Math.min(ESCORT_FLINTS_COUNTED, onPost(s, "flint", "escort", now).length) * ESCORT_FLINT);
+var watchChances = (s, now) => [
+  ...kindlingsOnPost(s, "watch", now).map(() => WATCH_KINDLING_PERCENT),
+  ...onPost(s, "flint", "watch", now).slice(0, WATCH_FLINTS_COUNTED).map(() => WATCH_FLINT_PERCENT)
+];
+var cargoFactor = (s, now) => 1 + CARGO_PER_LANTERN * Math.min(CARGO_LANTERNS_COUNTED, onPost(s, "lantern", "cargo", now).length);
+var lanternTravelFactor = (s, now) => onPost(s, "lantern", "squads", now).length > 0 ? LANTERN_TRAVEL_FACTOR : 1;
+var kindlingSignature = (s, now) => (kindlingsOnPost(s, "escort", now).length + kindlingsOnPost(s, "watch", now).length) * KINDLING_SIGNATURE;
+var fliesKindling = (s, colonistId) => s.hangar.kindlings.some((k) => k.pilot === colonistId);
+
+// src/shared/signal/sweeps.ts
+var DAY = 1440;
+function sweepSlot(seed, day) {
+  const lo = SWEEP_WARNING_MINUTES + 60;
+  const hi = DAY - SWEEP_MINUTES - 1;
+  return day * DAY + new Rng(seedFromString(`${seed}:sweep:${day}`)).int(lo, hi);
+}
+function sweeping(s, now) {
+  return signalOn(s) && s.signal?.sweep != null && now < s.signal.sweep.end;
+}
+var sweepsAt = (d) => d >= SWEEP_FROM_DETECTION;
 
 // src/shared/signal/spikes.ts
 function regionOfHex(s, hex2) {
@@ -4189,17 +4268,7 @@ function dropRefusal(s, hex2, now, guided = false) {
   if (!guided && vigilOverHex(s, hex2)) return "colony.error.support_vigil";
   return null;
 }
-function supportHeld(s) {
-  let n = s.ground.repair.length;
-  for (const gear of Object.values(SUPPORT_GEAR)) n += s.military.armory[gearKey(gear, 1)] ?? 0;
-  for (const m of s.missions) if (m.supportId !== null) n++;
-  for (const j of s.military.queue) if (Object.values(SUPPORT_GEAR).includes(j.item)) n++;
-  return n;
-}
-var hangarCapacity = (s) => {
-  const t = hangarTier(s);
-  return t > 0 ? HANGAR_CAPACITY[t - 1] : 0;
-};
+var hangarCapacity = (s) => berthsTotal(s);
 
 // src/shared/ground/units.ts
 function supportUnitError(s, supportId) {
@@ -4226,9 +4295,9 @@ function returnSupportUnit(s, m, failed, now) {
   }
 }
 var supportTravelFactor = (supportId) => supportId === "mule" ? MULE_TRAVEL_FACTOR : 1;
-function hangarRefusal(s) {
+function hangarRefusal(s, berths = 1) {
   if (hangarTier(s) === 0) return "colony.error.hangar_none";
-  return supportHeld(s) >= hangarCapacity(s) ? "colony.error.hangar_full" : null;
+  return berthsUsed(s) + berths > hangarCapacity(s) ? "colony.error.hangar_full" : null;
 }
 
 // src/data/abilities.ts
@@ -4459,6 +4528,11 @@ function craftRefusal(s, item, mark) {
     const research = def2.kind === "weapon" || def2.kind === "armor" ? MARK_RESEARCH[def2.kind] : null;
     if (research && !hasNode(s, research[mark - 2])) return "colony.error.gear_locked";
   }
+  if (def2.kind === "craft") {
+    if (!groundWarOn(s)) return "colony.error.craft_needs_act_two";
+    const why = hangarRefusal(s, BERTHS[item]);
+    if (why) return why;
+  }
   if (def2.kind === "support") {
     const why = hangarRefusal(s);
     if (why) return why;
@@ -4514,8 +4588,12 @@ function stepCrafting(s, now, events) {
       used[j.room] = used[j.room] + 1;
       j.remaining -= 1;
       if (j.remaining <= 0) {
-        const key5 = gearKey(j.item, j.mark);
-        s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
+        if (isSmallCraft(j.item)) {
+          s.hangar.craft.push({ id: `c-${j.id}`, kind: j.item, post: "stood_down", until: 0 });
+        } else {
+          const key5 = gearKey(j.item, j.mark);
+          s.military.armory[key5] = (s.military.armory[key5] ?? 0) + 1;
+        }
         events.push({ type: "craft_done", minute: now, item: j.item, mark: j.mark });
         finished = true;
         continue;
@@ -4820,7 +4898,7 @@ function lanceHit(s, room2, now, events, source = "lance", damage = LANCE_DAMAGE
 function canRespond(s, id, now) {
   const c2 = s.colonists.find((x) => x.id === id);
   return c2 !== void 0 && isAboard(s, c2) && !c2.building && !isInjured(c2, now) && !isStriking(c2) && s.eden.shuttle.pilot !== id && // the pilot at the stick answers nothing (M4j)
-  !s.vault.responders.some((r) => r.id === id);
+  !fliesKindling(s, id) && !s.vault.responders.some((r) => r.id === id);
 }
 
 // src/shared/vault/crew.ts
@@ -5240,6 +5318,20 @@ function clampTarget(s, rng) {
   return s.rooms.find((r) => ok9(r));
 }
 function launchBoarding(s, attackId, tier, now, events) {
+  const watch = new Rng(seedFromString(`${s.seed}:watch:${attackId}`));
+  const caught = watchChances(s, now).filter((p) => watch.next() * 100 < p).length > 0;
+  if (caught) {
+    events.push({
+      type: "boarding_launched",
+      minute: now,
+      attackId,
+      tier,
+      roomId: null,
+      stopped: true,
+      by: "watch"
+    });
+    return null;
+  }
   const rng = new Rng(seedFromString(`${s.seed}:boarding:${attackId}`));
   const stopped = rng.next() * 100 < pointDefenseStop(s, now);
   const target = clampTarget(s, rng);
@@ -5381,7 +5473,7 @@ var repairCost = (room2, s) => {
 var repairMinutes = (s) => Math.ceil(REPAIR_MINUTES * repairFactor(s));
 function canRepair(s, c2, now) {
   return isAboard(s, c2) && !c2.soldier?.active && !c2.building && !isInjured(c2, now) && !isStriking(c2) && s.eden.shuttle.pilot !== c2.id && // the pilot at the stick repairs nothing (M4j)
-  !s.vault.responders.some((r) => r.id === c2.id);
+  !fliesKindling(s, c2.id) && !s.vault.responders.some((r) => r.id === c2.id);
 }
 function repairRoom(s, a2, now) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
@@ -5537,23 +5629,23 @@ function roomIncidentView(s, roomId) {
 function medbayStatus(s) {
   let capacity = 0;
   let bonus = 0;
-  let working = false;
+  let working2 = false;
   for (const r of s.rooms) {
     if (r.type !== "medbay" || r.construction || r.down || !isCrewed(s, r, s.minute)) continue;
-    working = true;
+    working2 = true;
     capacity += MEDBAY_CAPACITY_PER_CELL[r.tier - 1] * r.cells;
     bonus = Math.max(bonus, MEDBAY_SPEED_BONUS[r.tier - 1]);
   }
-  if (working) bonus += medbaySpeed(s);
+  if (working2) bonus += medbaySpeed(s);
   const injured = s.colonists.filter((c2) => c2.settlementId === null && isInjured(c2, s.minute)).sort(
     (a2, b) => a2.injuredUntil - b.injuredUntil || numeric2(a2.id) - numeric2(b.id)
   ).map((c2) => c2.id);
   return {
     capacity,
     bonus,
-    working,
-    treated: working ? injured.slice(0, capacity) : [],
-    waiting: working ? injured.slice(capacity) : injured
+    working: working2,
+    treated: working2 ? injured.slice(0, capacity) : [],
+    waiting: working2 ? injured.slice(capacity) : injured
   };
 }
 function activateVigil(s, id, minute) {
@@ -6139,7 +6231,9 @@ var MIGRATIONS = {
   // v13 -> v14 (M4k): the new opening. A save in an old step moves to the nearest new one; others are untouched.
   13: (save) => newOpening(save),
   // v14 -> v15 (slice K7): the 24 by 7 ship. Rooms stay where they are; the Hangar, now tall, moves forward.
-  14: (save) => wideShip(save)
+  14: (save) => wideShip(save),
+  // v15 -> v16 (slice K8): the craft in the hangars. No small craft yet; K-01 and K-02 lie wrecked.
+  15: (save) => ({ ...save, hangar: newHangar() })
 };
 function hangarBerths() {
   return FORWARD_SECTIONS.flatMap((f, section) => {
@@ -6318,6 +6412,7 @@ function createColony(seed, minute) {
     rooms,
     layersOpen: START_LAYERS_OPEN,
     sectionsOpen: 0,
+    hangar: newHangar(),
     hungry: false,
     nextId,
     eden: generateEden(seed, minute),
@@ -6418,7 +6513,8 @@ function cloneState(s) {
     research: cloneResearch(s.research),
     military: cloneMilitary(s.military),
     kindlings: cloneKindlings(s.kindlings),
-    ground: cloneGround(s.ground)
+    ground: cloneGround(s.ground),
+    hangar: cloneHangar(s.hangar)
   };
   if (s.signal) out.signal = cloneSignal(s.signal);
   if (s.met) out.met = [...s.met];
@@ -6464,6 +6560,129 @@ function powerOfRuntime(rts) {
 }
 function powerStatus(state) {
   return powerOfRuntime(buildRuntime(state));
+}
+
+// src/data/eden/shuttle.ts
+var INTERCEPT_BASE = [5, 10, 15, 20, 25];
+var INTERCEPT_VIGIL = 15;
+var INTERCEPT_PASSENGERS = 5;
+var INTERCEPT_DARK = -10;
+var INTERCEPT_CHAFF_AFTER = 5;
+var INTERCEPT_MIN = 2;
+var INTERCEPT_MAX = 60;
+var RUN_ORDERS = {
+  standard: { chance: 0, cost: 0 },
+  burn: { chance: -5, cost: 30 },
+  chaff: { chance: -10, cost: 20 },
+  // Covering fire (M4c): free, but needs a staffed Point Defense room, which then stops nothing for 30 minutes.
+  covering: { chance: -8, cost: 0 }
+};
+var OUTCOME_EVADED = 0.4;
+var OUTCOME_DAMAGED = 0.45;
+var DAMAGE_CARGO_MIN = 0.25;
+var DAMAGE_CARGO_MAX = 0.5;
+var REPAIR_MINUTES2 = 60;
+var REBUILD_ALLOYS = 300;
+var REBUILD_MINUTES = 6 * 60;
+var SALVAGE_REBUILD_ALLOYS = 100;
+var SALVAGE_REBUILD_MINUTES = 12 * 60;
+var SHOT_DOWN_DEATH_PERCENT = 10;
+var INJURY_MINUTES = 120;
+var SHUTTLE_UPGRADES = [
+  {
+    id: "armor_plating",
+    nameKey: "eden.upgrade.armor_plating",
+    descKey: "eden.upgrade.armor_plating.desc",
+    cost: 200,
+    armor: true,
+    unlock: "start"
+  },
+  {
+    id: "countermeasure_pods",
+    nameKey: "eden.upgrade.countermeasure_pods",
+    descKey: "eden.upgrade.countermeasure_pods.desc",
+    cost: 250,
+    chance: -5,
+    steps: 1,
+    unlock: "act1"
+  },
+  {
+    id: "tail_turret",
+    nameKey: "eden.upgrade.tail_turret",
+    descKey: "eden.upgrade.tail_turret.desc",
+    cost: 400,
+    steps: 1,
+    unlock: "research"
+  },
+  {
+    id: "escort_drone",
+    nameKey: "eden.upgrade.escort_drone",
+    descKey: "eden.upgrade.escort_drone.desc",
+    cost: 300,
+    salvage: 20,
+    chance: -5,
+    keepsCargo: true,
+    unlock: "research"
+  },
+  {
+    id: "baffled_hull",
+    nameKey: "eden.upgrade.baffled_hull",
+    descKey: "eden.upgrade.baffled_hull.desc",
+    cost: 500,
+    salvage: 30,
+    chance: -10,
+    unlock: "research"
+  },
+  // M4f: a second hull on the same schedule, 90 minutes apart; it rolls, breaks and is rebuilt on its own.
+  {
+    id: "second_shuttle",
+    nameKey: "eden.upgrade.second_shuttle",
+    descKey: "eden.upgrade.second_shuttle.desc",
+    cost: 600,
+    unlock: "research"
+  }
+];
+var SHUTTLE_UPGRADE_IDS = SHUTTLE_UPGRADES.map((u) => u.id);
+function getUpgradeDef(id) {
+  const def2 = SHUTTLE_UPGRADES.find((u) => u.id === id);
+  if (!def2) throw new Error(`unknown shuttle upgrade ${id}`);
+  return def2;
+}
+
+// src/shared/hangar/step.ts
+function stepHangar(s, now, events) {
+  let changed = false;
+  for (const k of s.hangar.kindlings) {
+    if (k.status !== "repair" || k.until > now) continue;
+    k.status = "ready";
+    k.until = 0;
+    events.push({ type: "kindling_ready", minute: now, no: k.no });
+    changed = true;
+  }
+  return changed;
+}
+function hitEscort(s, lost, now, events) {
+  const flint = onPost(s, "flint", "escort", now)[0];
+  const k = flint ? void 0 : kindlingsOnPost(s, "escort", now)[0];
+  if (!flint && !k) return;
+  const who = k ? { craft: "kindling", no: k.no } : { craft: "flint" };
+  if (!lost) {
+    (flint ?? k).until = now + CRAFT_REPAIR_MINUTES;
+    events.push({ type: "escort_damaged", minute: now, ...who });
+    return;
+  }
+  if (flint) s.hangar.craft.splice(s.hangar.craft.indexOf(flint), 1);
+  else if (k) {
+    const pilot = s.colonists.find((c2) => c2.id === k.pilot);
+    if (pilot) {
+      pilot.locked = false;
+      pilot.injuredUntil = Math.max(pilot.injuredUntil ?? 0, now + INJURY_MINUTES);
+    }
+    k.status = "lost";
+    k.post = "stood_down";
+    k.pilot = null;
+  }
+  events.push({ type: "escort_lost", minute: now, ...who });
 }
 
 // src/data/missions/garrison.ts
@@ -6772,6 +6991,12 @@ var RESEARCH_NODES = [
   node("shield_harness", "precursor", 3, "M5"),
   node("spark_program", "precursor", 3, "M5"),
   node("precursor_studies", "precursor", 3, "M5"),
+  // K8: tier 3's price, but it opens in Act II, with the Precursor Vault aboard like the tree's tier 2.
+  node("kindling_refit", "precursor", 3, "M5", {
+    live: true,
+    opensAct: 2,
+    needs: { unlock: "precursor_vault" }
+  }),
   // Signals and Starcraft (Wren)
   node("emission_discipline", "signals", 1, "M4d", {
     live: true,
@@ -6808,93 +7033,6 @@ var upgradeNode = (id) => RESEARCH_NODES.find((n) => n.unlocksUpgrade === id)?.i
 function upgradeUnlocked(s, id) {
   const node2 = upgradeNode(id);
   return node2 === void 0 || hasNode(s, node2);
-}
-
-// src/data/eden/shuttle.ts
-var INTERCEPT_BASE = [5, 10, 15, 20, 25];
-var INTERCEPT_VIGIL = 15;
-var INTERCEPT_PASSENGERS = 5;
-var INTERCEPT_DARK = -10;
-var INTERCEPT_CHAFF_AFTER = 5;
-var INTERCEPT_MIN = 2;
-var INTERCEPT_MAX = 60;
-var RUN_ORDERS = {
-  standard: { chance: 0, cost: 0 },
-  burn: { chance: -5, cost: 30 },
-  chaff: { chance: -10, cost: 20 },
-  // Covering fire (M4c): free, but needs a staffed Point Defense room, which then stops nothing for 30 minutes.
-  covering: { chance: -8, cost: 0 }
-};
-var OUTCOME_EVADED = 0.4;
-var OUTCOME_DAMAGED = 0.45;
-var DAMAGE_CARGO_MIN = 0.25;
-var DAMAGE_CARGO_MAX = 0.5;
-var REPAIR_MINUTES2 = 60;
-var REBUILD_ALLOYS = 300;
-var REBUILD_MINUTES = 6 * 60;
-var SALVAGE_REBUILD_ALLOYS = 100;
-var SALVAGE_REBUILD_MINUTES = 12 * 60;
-var SHOT_DOWN_DEATH_PERCENT = 10;
-var INJURY_MINUTES = 120;
-var SHUTTLE_UPGRADES = [
-  {
-    id: "armor_plating",
-    nameKey: "eden.upgrade.armor_plating",
-    descKey: "eden.upgrade.armor_plating.desc",
-    cost: 200,
-    armor: true,
-    unlock: "start"
-  },
-  {
-    id: "countermeasure_pods",
-    nameKey: "eden.upgrade.countermeasure_pods",
-    descKey: "eden.upgrade.countermeasure_pods.desc",
-    cost: 250,
-    chance: -5,
-    steps: 1,
-    unlock: "act1"
-  },
-  {
-    id: "tail_turret",
-    nameKey: "eden.upgrade.tail_turret",
-    descKey: "eden.upgrade.tail_turret.desc",
-    cost: 400,
-    steps: 1,
-    unlock: "research"
-  },
-  {
-    id: "escort_drone",
-    nameKey: "eden.upgrade.escort_drone",
-    descKey: "eden.upgrade.escort_drone.desc",
-    cost: 300,
-    salvage: 20,
-    chance: -5,
-    keepsCargo: true,
-    unlock: "research"
-  },
-  {
-    id: "baffled_hull",
-    nameKey: "eden.upgrade.baffled_hull",
-    descKey: "eden.upgrade.baffled_hull.desc",
-    cost: 500,
-    salvage: 30,
-    chance: -10,
-    unlock: "research"
-  },
-  // M4f: a second hull on the same schedule, 90 minutes apart; it rolls, breaks and is rebuilt on its own.
-  {
-    id: "second_shuttle",
-    nameKey: "eden.upgrade.second_shuttle",
-    descKey: "eden.upgrade.second_shuttle.desc",
-    cost: 600,
-    unlock: "research"
-  }
-];
-var SHUTTLE_UPGRADE_IDS = SHUTTLE_UPGRADES.map((u) => u.id);
-function getUpgradeDef(id) {
-  const def2 = SHUTTLE_UPGRADES.find((u) => u.id === id);
-  if (!def2) throw new Error(`unknown shuttle upgrade ${id}`);
-  return def2;
 }
 
 // src/shared/eden/income.ts
@@ -6962,8 +7100,10 @@ function interceptionOdds(state, minute, carries, order = effectiveOrder(state, 
     chaff: shuttle.chaffNext ? INTERCEPT_CHAFF_AFTER : 0,
     upgrades,
     swarm: -swarmPoints(state.kindlings),
-    pilot: which === 1 ? pilotIntercept(state, minute) : 0
+    pilot: which === 1 ? pilotIntercept(state, minute) : 0,
     // the one pilot flies the first shuttle
+    escort: which === 1 ? escortPoints(state, minute) : 0
+    // and the craft fly with it
   };
   const sum2 = Object.values(parts).reduce((a2, b) => a2 + b, 0);
   return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum2)), parts, order };
@@ -7004,7 +7144,7 @@ function carryCap(state) {
   if (actOf(state) < 2) return Infinity;
   return SHUTTLE_CARRY_CAP[state.military.hull.shuttle_bay.tier - 1];
 }
-function planShuttleRun(state) {
+function planShuttleRun(state, which = 1, minute = state.minute) {
   const eden = state.eden;
   const shuttle = eden.shuttle;
   const home = new Map(state.colonists.map((c2) => [c2.id, c2.settlementId]));
@@ -7040,7 +7180,7 @@ function planShuttleRun(state) {
   }
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 };
   const takes = [];
-  const carry = carryCap(state);
+  const carry = Math.floor(carryCap(state) * (which === 1 ? cargoFactor(state, minute) : 1));
   for (const group of linkedGroups(eden)) {
     const from = group.map((x) => x.id);
     const people = from.reduce((n, id) => n + (pops.get(id) ?? 0), 0);
@@ -7143,7 +7283,7 @@ function flyShuttle(s, now, events, which) {
     const g = ensureSignal(s, now);
     if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
   }
-  const plan = planShuttleRun(s);
+  const plan = planShuttleRun(s, which, now);
   const dice = hull.rollAt ?? now;
   delete hull.rollAt;
   const roll2 = rollRunDetail(s, now, plan.up.length + plan.down.length > 0, which, dice);
@@ -7158,6 +7298,7 @@ function flyShuttle(s, now, events, which) {
   shuttle.chaffNext = order === "chaff";
   const outcome = roll2.outcome;
   const shotDown = outcome === "shot_down";
+  if (which === 1 && (shotDown || outcome === "damaged")) hitEscort(s, shotDown, now, events);
   const lostShare = shotDown ? 1 : roll2.cargoLost;
   const byId2 = new Map(s.colonists.map((c2) => [c2.id, c2]));
   const injured = [];
@@ -7434,13 +7575,13 @@ function settleable(s, h) {
 function settle(s, index, a2) {
   const eden = s.eden;
   const taken = heldKeys(eden);
-  const working = new Set(eden.settlements.flatMap((x) => x.job ? [x.job.hex] : []));
+  const working2 = new Set(eden.settlements.flatMap((x) => x.job ? [x.job.hex] : []));
   eden.settlements.push({
     id: `s${s.nextId++}`,
     q: a2.q,
     r: a2.r,
     foundedAt: s.minute,
-    held: foundingLand(index, a2, working).filter((k) => !taken.has(k)),
+    held: foundingLand(index, a2, working2).filter((k) => !taken.has(k)),
     crewOrder: [...CREWED_IMPROVEMENTS],
     stockpile: { rations: 0, alloys: 0, data: 0, cryo: 0 },
     hungry: false
@@ -7546,6 +7687,7 @@ function sendDown(s, a2) {
     if (c2.building) return fail2("colony.error.builder_busy");
     if (shuttle.down.includes(c2.id)) return fail2("colony.error.eden_queued");
     if (shuttle.pilot === c2.id) return fail2("colony.error.kindling_at_stick");
+    if (fliesKindling(s, c2.id)) return fail2("colony.error.pilot_taken");
   }
   for (const c2 of named) {
     c2.roomId = null;
@@ -11039,7 +11181,7 @@ function nodeLock(s, def2) {
     };
   }
   if (!isUnlocked(s, "research")) return { reason: "closed", key: "research.lock.closed" };
-  const act = TIER_ACT[def2.tier];
+  const act = def2.opensAct ?? TIER_ACT[def2.tier];
   if (s.campaign.act < act) return { reason: "act", key: "research.lock.act", n: act };
   const chapter2 = def2.needs?.chapter;
   if (chapter2 !== void 0 && (s.campaign.act < 2 || s.campaign.chapter < chapter2)) {
@@ -11080,6 +11222,12 @@ function queueRefusal(s, id) {
 function canPayNode(s, def2) {
   const c2 = nodeCost(def2);
   return s.resources.data >= c2.data && s.resources.salvage >= c2.salvage;
+}
+function queueHeldUp(s) {
+  const first = s.research.queue[0];
+  const def2 = first && getNode(first.id);
+  if (!def2 || s.research.active.length >= researchSlots(s)) return null;
+  return canPayNode(s, def2) ? null : def2;
 }
 var tier3NodeOf = (room2) => RESEARCH_NODES.find((n) => n.opensRoomTier3 === room2)?.id;
 var finishedTier2 = (s) => s.research.done.filter((id) => getNode(id)?.tier === 2).length;
@@ -11173,7 +11321,7 @@ function researchView(s) {
         id: q.id,
         nameKey: def2.nameKey,
         recommended: q.rec === true,
-        waitingFor: i >= slots - s.research.active.length ? "free_slot" : "cost"
+        waitingFor: i > 0 && queueHeldUp(s) !== null ? "behind" : i >= slots - s.research.active.length ? "free_slot" : "cost"
       };
     }),
     breakthroughs: s.research.breakthroughs.length,
@@ -11301,7 +11449,9 @@ function signatureBreakdown(s) {
   add("comms", comms, commsCount);
   add("shuttle", shuttle, shuttle > 0 ? 1 : 0);
   add("core", -core, coreCount);
-  const ship = Math.max(0, shipSources - core);
+  const kindlings = kindlingSignature(s, s.minute);
+  add("kindlings", kindlings, kindlings > 0 ? 1 : 0);
+  const ship = Math.max(0, shipSources + kindlings - core);
   const held = heldKeys(s.eden);
   const radius = pylonRadius(s);
   const src = /* @__PURE__ */ new Map();
@@ -11402,7 +11552,8 @@ function inputsOf(s, out) {
     hasNode(s, "emission_discipline"),
     hasNode(s, "dampener_pylons_ii"),
     s.signal !== void 0 && s.signal.runUntil > s.minute,
-    callSignature(s)
+    callSignature(s),
+    kindlingSignature(s, s.minute)
   );
   for (const r of s.rooms) {
     if (r.type === "reactor") out.push(r.cells, standing3(r));
@@ -12256,10 +12407,89 @@ function simulate(state, toMinute) {
     stepKindlings(s, now, events, index);
     stepSignal(s, now, events);
     stepGround(s, now, events);
+    stepHangar(s, now, events);
   }
   if (span > MAX_OFFLINE_MINUTES) s.minute = toMinute;
   s.eden.shuttle.nextRun = nextDeparture(s.eden.shuttle, s.minute, shuttlePeriod(s));
   return { state: s, events };
+}
+
+// src/shared/hangar/actions.ts
+var HANGAR_ACTION_TYPES = ["setPost", "repairKindling"];
+var isHangarAction = (a2) => HANGAR_ACTION_TYPES.includes(a2.type);
+var fail5 = (error) => ({ error });
+function kindlingPilotError(s, c2) {
+  if (!c2) return "colony.error.unknown_colonist";
+  if (flightRating(c2) <= 0) return "colony.error.kindling_needs_pilot";
+  if (s.eden.shuttle.pilot === c2.id || fliesKindling(s, c2.id)) return "colony.error.pilot_taken";
+  if ((c2.injuredUntil ?? 0) > s.minute) return "colony.error.injured";
+  if (c2.soldier?.active) return "colony.error.soldier_enlisted";
+  if (c2.building) return "colony.error.builder_busy";
+  if (s.eden.shuttle.down.includes(c2.id) || s.eden.shuttle.up.includes(c2.id)) {
+    return "colony.error.eden_queued";
+  }
+  if (!isAboard(s, c2)) return "colony.error.eden_away";
+  if (s.vault.responders.some((r) => r.id === c2.id)) return "colony.error.responding";
+  return null;
+}
+var repairHangar = (s) => s.rooms.some(
+  (r) => r.type === "hangar" && r.tier >= KINDLING_REPAIR.hangarTier && r.construction?.kind !== "build" && !r.down && r.powered && !isWrecked(r)
+);
+function repairError(s, no, wakes) {
+  const k = s.hangar.kindlings.find((x) => x.no === no);
+  if (!k) return "colony.error.unknown_craft";
+  if (k.status === "lost") return "colony.error.kindling_lost";
+  if (k.status !== "wreck") return "colony.error.kindling_not_wreck";
+  if (!hasNode(s, "kindling_refit")) return "colony.error.kindling_needs_refit";
+  if (!repairHangar(s)) return "colony.error.kindling_needs_hangar";
+  if (s.hangar.kindlings.some((x) => x.status === "repair"))
+    return "colony.error.kindling_one_at_a_time";
+  if (berthsUsed(s) + BERTHS.kindling > berthsTotal(s)) return "colony.error.hangar_full";
+  if (s.resources.alloys < KINDLING_REPAIR.alloys || s.resources.salvage < KINDLING_REPAIR.salvage || s.resources.data < KINDLING_REPAIR.data) {
+    return "colony.error.cannot_afford";
+  }
+  if (wakes ? bankedWakes(s.kindlings) < KINDLING_REPAIR.wakes : s.resources.cryo < KINDLING_REPAIR.cryo) {
+    return "colony.error.kindling_needs_crew";
+  }
+  return null;
+}
+function repair(s, a2) {
+  const wakes = a2.wakes === true;
+  const why = repairError(s, a2.no, wakes);
+  if (why) return fail5(why);
+  const c2 = s.colonists.find((x) => x.id === a2.pilotId);
+  const pilot = kindlingPilotError(s, c2);
+  if (pilot) return fail5(pilot);
+  s.resources.alloys -= KINDLING_REPAIR.alloys;
+  s.resources.salvage -= KINDLING_REPAIR.salvage;
+  s.resources.data -= KINDLING_REPAIR.data;
+  if (wakes) s.kindlings.wakesUsed += KINDLING_REPAIR.wakes;
+  else s.resources.cryo -= KINDLING_REPAIR.cryo;
+  const k = s.hangar.kindlings.find((x) => x.no === a2.no);
+  k.status = "repair";
+  k.pilot = c2.id;
+  k.until = s.minute + KINDLING_REPAIR.minutes;
+  c2.roomId = null;
+  c2.locked = true;
+  return { events: [] };
+}
+function setPost(s, a2) {
+  const k = s.hangar.kindlings.find((x) => `k${x.no}` === a2.craftId);
+  const small2 = s.hangar.craft.find((x) => x.id === a2.craftId);
+  const craft = k ?? small2;
+  if (!craft || k && k.status !== "ready") return fail5("colony.error.unknown_craft");
+  if (!postsFor(k ? "kindling" : small2.kind).includes(a2.post))
+    return fail5("colony.error.bad_post");
+  craft.post = a2.post;
+  return { events: [] };
+}
+function performHangar(s, a2) {
+  switch (a2.type) {
+    case "setPost":
+      return setPost(s, a2);
+    case "repairKindling":
+      return repair(s, a2);
+  }
 }
 
 // src/shared/aegis/battle.ts
@@ -12336,7 +12566,7 @@ var MISSION_ACTION_TYPES = [
   "openBattle",
   "reportBattle"
 ];
-var fail5 = (error) => ({ error });
+var fail6 = (error) => ({ error });
 var ok4 = (events = []) => ({ ok: true, events });
 var MISSION_KINDS = [
   "scout",
@@ -12354,15 +12584,16 @@ var isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 var isInt = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 function enlist(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail5("colony.error.unknown_colonist");
-  if (!CLASS_IDS.includes(a2.classId)) return fail5("colony.error.soldier_bad_class");
-  if (c2.settlementId !== null) return fail5("colony.error.eden_away");
-  if (s.eden.shuttle.down.includes(c2.id)) return fail5("colony.error.eden_queued");
-  if (onTheRoad(c2)) return fail5("colony.error.on_the_road");
-  if (c2.soldier?.active) return fail5("colony.error.soldier_enlisted");
-  if (c2.building) return fail5("colony.error.builder_busy");
+  if (!c2) return fail6("colony.error.unknown_colonist");
+  if (fliesKindling(s, c2.id)) return fail6("colony.error.pilot_taken");
+  if (!CLASS_IDS.includes(a2.classId)) return fail6("colony.error.soldier_bad_class");
+  if (c2.settlementId !== null) return fail6("colony.error.eden_away");
+  if (s.eden.shuttle.down.includes(c2.id)) return fail6("colony.error.eden_queued");
+  if (onTheRoad(c2)) return fail6("colony.error.on_the_road");
+  if (c2.soldier?.active) return fail6("colony.error.soldier_enlisted");
+  if (c2.building) return fail6("colony.error.builder_busy");
   if (s.colonists.filter((x) => x.soldier?.active).length >= rosterCap(s)) {
-    return fail5("colony.error.soldier_roster_full");
+    return fail6("colony.error.soldier_roster_full");
   }
   c2.roomId = null;
   c2.locked = false;
@@ -12385,15 +12616,15 @@ function enlist(s, a2) {
 }
 function standDown(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail5("colony.error.unknown_colonist");
-  if (!c2.soldier?.active) return fail5("colony.error.soldier_not_enlisted");
+  if (!c2) return fail6("colony.error.unknown_colonist");
+  if (!c2.soldier?.active) return fail6("colony.error.soldier_not_enlisted");
   if (c2.soldier.missionId !== null || c2.soldier.homeAt !== void 0) {
-    return fail5("colony.error.mission_busy");
+    return fail6("colony.error.mission_busy");
   }
   if (c2.soldier.stationedAt && strikeAt(s, c2.soldier.stationedAt)) {
-    return fail5("colony.error.station_strike");
+    return fail6("colony.error.station_strike");
   }
-  if (isSpared(s, c2)) return fail5("colony.error.story_hale_stays");
+  if (isSpared(s, c2)) return fail6("colony.error.story_hale_stays");
   returnGear(s, c2.soldier);
   delete c2.soldier.training;
   delete c2.soldier.cinderUntil;
@@ -12459,11 +12690,11 @@ var HALE_WAITS = {
   "colony.error.cinder_course": "colony.error.story_hale_course"
 };
 function launch(s, a2) {
-  if (!MISSION_KINDS.includes(a2.kind)) return fail5("colony.error.mission_bad_target");
-  if (a2.mode !== "auto" && a2.mode !== "manual") return fail5("colony.error.mission_bad_target");
+  if (!MISSION_KINDS.includes(a2.kind)) return fail6("colony.error.mission_bad_target");
+  if (a2.mode !== "auto" && a2.mode !== "manual") return fail6("colony.error.mission_bad_target");
   const doctrine = a2.doctrine ?? "standard";
   if (!Object.prototype.hasOwnProperty.call(DOCTRINES, doctrine)) {
-    return fail5("colony.error.mission_bad_target");
+    return fail6("colony.error.mission_bad_target");
   }
   const call2 = a2.callId === void 0 ? void 0 : callById(s, a2.callId);
   if (a2.callId !== void 0) {
@@ -12474,65 +12705,65 @@ function launch(s, a2) {
       drop: a2.drop === true,
       soldierIds: Array.isArray(a2.soldierIds) ? a2.soldierIds : []
     });
-    if (why) return fail5(why);
+    if (why) return fail6(why);
   }
   if (SIGNAL_DOCTRINES.includes(doctrine) && !signalOn(s))
-    return fail5("colony.error.signal_locked");
+    return fail6("colony.error.signal_locked");
   const quiet = call2 !== void 0 && getArchetype(call2.archetype).silent === true;
   if (SIGNAL_DOCTRINES.includes(doctrine) && !quiet && !signalDoctrineFits(a2.kind, a2.mode))
-    return fail5("colony.error.doctrine_no_use");
+    return fail6("colony.error.doctrine_no_use");
   const target = typeof a2.hex === "string" ? parseHexKey(a2.hex) : null;
-  if (!target) return fail5("colony.error.mission_bad_hex");
-  if (!isUnlocked(s, "missions")) return fail5("colony.error.story_locked");
+  if (!target) return fail6("colony.error.mission_bad_hex");
+  if (!isUnlocked(s, "missions")) return fail6("colony.error.story_locked");
   const site4 = call2 ? void 0 : launchSite(s, a2.kind, a2.hex);
   const bad = site4 || call2 ? null : targetError(s, a2.kind, a2.hex);
-  if (bad) return fail5(bad);
+  if (bad) return fail6(bad);
   if (s.missions.some((m) => m.hex === a2.hex && m.callId === void 0 === !call2)) {
-    return fail5("colony.error.mission_hex_busy");
+    return fail6("colony.error.mission_hex_busy");
   }
   if (s.missions.length >= Math.max(MAX_ACTIVE_MISSIONS, squadSlots(s))) {
-    return fail5("colony.error.mission_squad_limit");
+    return fail6("colony.error.mission_squad_limit");
   }
   if (a2.supportId !== void 0 && a2.supportId !== null) {
     const why = supportUnitError(s, a2.supportId);
-    if (why) return fail5(why);
+    if (why) return fail6(why);
   }
-  if (site4?.drop === true && a2.drop !== true) return fail5("colony.error.story_needs_drop");
+  if (site4?.drop === true && a2.drop !== true) return fail6("colony.error.story_needs_drop");
   const squad2 = squadOf(s, a2.soldierIds);
-  if (typeof squad2 === "string") return fail5(squad2);
+  if (typeof squad2 === "string") return fail6(squad2);
   if (site4?.id === "cinderfall") {
     const hale = s.colonists.find((c2) => c2.named === "hale");
     if (hale?.soldier?.active && isAboard(s, hale) && (hale.injuredUntil ?? 0) <= s.minute && hale.soldier.woundedUntil <= s.minute) {
       const why = notReady(hale.soldier, s.minute);
-      if (why) return fail5(HALE_WAITS[why]);
-      if (!squad2.includes(hale)) return fail5("colony.error.story_hale_leads");
+      if (why) return fail6(HALE_WAITS[why]);
+      if (!squad2.includes(hale)) return fail6("colony.error.story_hale_leads");
     }
   }
   for (const c2 of squad2) {
     const why = notReady(c2.soldier, s.minute);
-    if (why) return fail5(why);
+    if (why) return fail6(why);
   }
   const nobodyCanLead = site4 !== void 0 && !hasLeader(s.colonists.flatMap((c2) => c2.soldier?.active ? [c2.soldier] : []));
   if (needsLeader(s) && !nobodyCanLead && !hasLeader(squad2.map((c2) => c2.soldier))) {
-    return fail5("colony.error.mission_no_leader");
+    return fail6("colony.error.mission_no_leader");
   }
   if (a2.kind === "capture") {
     if (!squad2.some((c2) => c2.soldier?.classId === "engineer")) {
-      return fail5("colony.error.mission_no_engineer");
+      return fail6("colony.error.mission_no_engineer");
     }
-    if (s.eden.settlements.length === 0) return fail5("colony.error.mission_no_base");
+    if (s.eden.settlements.length === 0) return fail6("colony.error.mission_no_base");
   }
   const drop = a2.drop === true;
   if (drop) {
-    if (!groundWarOn(s) || !squad2.every(isCinder)) return fail5("colony.error.cinder_not_cinder");
+    if (!groundWarOn(s) || !squad2.every(isCinder)) return fail6("colony.error.cinder_not_cinder");
     const why = dropRefusal(s, a2.hex, s.minute);
-    if (why) return fail5(why);
+    if (why) return fail6(why);
   }
   const dep = departureFor(s, target, s.minute);
   const id = `m${s.nextId++}`;
   const key5 = call2 ? `call:${call2.n}` : groundWarOn(s) ? rollKey(s, a2.kind, a2.hex) : id;
   const modifiers = call2 ? call2.modifier ? [call2.modifier] : [] : groundWarOn(s) && !site4 ? rollModifiers(s.seed, key5, a2.kind) : [];
-  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a2.supportId);
+  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a2.supportId) * lanternTravelFactor(s, s.minute);
   const ground = drop ? 0 : Math.ceil(dep.ground * pace);
   const descent = drop ? DROP_MINUTES : dep.descent;
   const departAt = drop ? s.minute : dep.departAt;
@@ -12625,8 +12856,8 @@ function survivorsError(s, m, r) {
 }
 function openBattle(s, a2) {
   const m = typeof a2.missionId === "string" ? s.missions.find((x) => x.id === a2.missionId) : void 0;
-  if (!m) return fail5("colony.error.mission_unknown");
-  if (m.status !== "awaiting_battle") return fail5("colony.error.mission_not_awaiting");
+  if (!m) return fail6("colony.error.mission_unknown");
+  if (m.status !== "awaiting_battle") return fail6("colony.error.mission_not_awaiting");
   const setup = battleSetupOf(s, m.id);
   if (setup) m.battle = setup;
   m.status = "in_battle";
@@ -12635,13 +12866,13 @@ function openBattle(s, a2) {
 }
 function reportBattle(s, a2) {
   const m = typeof a2.missionId === "string" ? s.missions.find((x) => x.id === a2.missionId) : void 0;
-  if (!m) return fail5("colony.error.mission_unknown");
+  if (!m) return fail6("colony.error.mission_unknown");
   if (m.status !== "in_battle" || m.openedAt === null) {
-    return fail5("colony.error.mission_not_in_battle");
+    return fail6("colony.error.mission_not_in_battle");
   }
   if (m.pendingResult) return ok4();
   const bad = battleResultError(m, a2.result) ?? survivorsError(s, m, a2.result);
-  if (bad) return fail5(bad);
+  if (bad) return fail6(bad);
   const result = cleanResult(a2.result);
   if (s.minute < m.openedAt + MIN_BATTLE_MINUTES) {
     m.pendingResult = result;
@@ -12688,7 +12919,7 @@ function performMission(s, a2) {
 
 // src/shared/aegis/actions.ts
 var AEGIS_ACTION_TYPES = ["station", "relieve", "respond"];
-var fail6 = (error) => ({ error });
+var fail7 = (error) => ({ error });
 var ok5 = (events = []) => ({ ok: true, events });
 var soldiersNamed = (s, ids) => {
   if (!Array.isArray(ids) || ids.length === 0) return "colony.error.unknown_colonist";
@@ -12705,17 +12936,17 @@ var soldiersNamed = (s, ids) => {
 };
 function station(s, a2) {
   const home = s.eden.settlements.find((x) => x.id === a2.settlementId);
-  if (!home) return fail6("colony.error.eden_unknown_settlement");
+  if (!home) return fail7("colony.error.eden_unknown_settlement");
   const named = soldiersNamed(s, a2.soldierIds);
-  if (typeof named === "string") return fail6(named);
+  if (typeof named === "string") return fail7(named);
   for (const c2 of named) {
-    if (c2.settlementId !== null) return fail6("colony.error.eden_away");
-    if (c2.soldier?.homeAt !== void 0) return fail6("colony.error.mission_busy");
+    if (c2.settlementId !== null) return fail7("colony.error.eden_away");
+    if (c2.soldier?.homeAt !== void 0) return fail7("colony.error.mission_busy");
   }
-  if (strikeAt(s, home.id)) return fail6("colony.error.station_strike");
+  if (strikeAt(s, home.id)) return fail7("colony.error.station_strike");
   for (const c2 of named) {
     const from = c2.soldier?.stationedAt;
-    if (from && strikeAt(s, from)) return fail6("colony.error.station_strike");
+    if (from && strikeAt(s, from)) return fail7("colony.error.station_strike");
   }
   for (const c2 of named) {
     const rec = c2.soldier;
@@ -12727,10 +12958,10 @@ function station(s, a2) {
 }
 function relieve(s, a2) {
   const named = soldiersNamed(s, a2.soldierIds);
-  if (typeof named === "string") return fail6(named);
+  if (typeof named === "string") return fail7(named);
   for (const c2 of named) {
     const from = c2.soldier?.stationedAt;
-    if (from && strikeAt(s, from)) return fail6("colony.error.station_strike");
+    if (from && strikeAt(s, from)) return fail7("colony.error.station_strike");
   }
   for (const c2 of named) {
     const rec = c2.soldier;
@@ -12742,10 +12973,10 @@ function relieve(s, a2) {
 var attackNamed = (s, id) => typeof id === "string" ? s.aegis.attacks.find((x) => x.id === id) : void 0;
 function respond(s, a2) {
   const atk = attackNamed(s, a2.attackId);
-  if (!atk) return fail6("colony.error.aegis_unknown_attack");
+  if (!atk) return fail7("colony.error.aegis_unknown_attack");
   const landed = atk.status === "awaiting_battle" && a2.response === "auto";
   if (atk.status !== "warning" && !landed || atk.hex === null) {
-    return fail6("colony.error.aegis_not_warning");
+    return fail7("colony.error.aegis_not_warning");
   }
   const events = [];
   switch (a2.response) {
@@ -12753,7 +12984,7 @@ function respond(s, a2) {
       const at = parseHexKey(atk.hex);
       const owner = at ? ownerOf(s.eden, at.q, at.r) : void 0;
       if (!owner && atk.story !== "convoy" || atk.soldierIds.length === 0) {
-        return fail6("colony.error.aegis_no_garrison");
+        return fail7("colony.error.aegis_no_garrison");
       }
       atk.choice = "defend";
       return ok5();
@@ -12765,7 +12996,7 @@ function respond(s, a2) {
       leaveHex(s, atk, s.minute, events);
       return ok5(events);
     default:
-      return fail6("colony.error.aegis_not_warning");
+      return fail7("colony.error.aegis_not_warning");
   }
 }
 var isAegisAction = (a2) => AEGIS_ACTION_TYPES.includes(a2.type);
@@ -12781,8 +13012,8 @@ function performAegis(s, a2) {
 }
 function openDefense(s, id) {
   const atk = attackNamed(s, id);
-  if (!atk) return fail6("colony.error.mission_unknown");
-  if (atk.status !== "awaiting_battle") return fail6("colony.error.mission_not_awaiting");
+  if (!atk) return fail7("colony.error.mission_unknown");
+  if (atk.status !== "awaiting_battle") return fail7("colony.error.mission_not_awaiting");
   const setup = battleSetupOf(s, atk.id);
   atk.status = "in_battle";
   atk.openedAt = s.minute;
@@ -12791,16 +13022,16 @@ function openDefense(s, id) {
 }
 function reportDefense(s, id, result) {
   const atk = attackNamed(s, id);
-  if (!atk) return fail6("colony.error.mission_unknown");
+  if (!atk) return fail7("colony.error.mission_unknown");
   if (atk.status !== "in_battle" || atk.openedAt === null) {
-    return fail6("colony.error.mission_not_in_battle");
+    return fail7("colony.error.mission_not_in_battle");
   }
   if (atk.pendingResult) return ok5();
   const bad = battleResultError(
     { battleSeed: atk.battleSeed, soldierIds: atk.soldierIds },
     result
   );
-  if (bad) return fail6(bad);
+  if (bad) return fail7(bad);
   const clean = {
     battleSeed: result.battleSeed,
     outcome: result.outcome,
@@ -12835,15 +13066,15 @@ var CAMPAIGN_ACTION_TYPES = [
   "abortConvoy"
 ];
 var isCampaignAction = (a2) => CAMPAIGN_ACTION_TYPES.includes(a2.type);
-var fail7 = (error) => ({ error });
+var fail8 = (error) => ({ error });
 var ok6 = (events = []) => ({ ok: true, events });
 function answerEvent(s, a2, now) {
   const pending = s.campaign.events.pending;
   const def2 = pending ? getEvent(pending.id) : void 0;
-  if (!pending || !def2 || pending.id !== a2.eventId) return fail7("colony.error.story_no_event");
+  if (!pending || !def2 || pending.id !== a2.eventId) return fail8("colony.error.story_no_event");
   const choice2 = def2.choices[a2.choice];
-  if (!Number.isInteger(a2.choice) || !choice2) return fail7("colony.error.story_bad_choice");
-  if (!canAfford(s, choice2)) return fail7("colony.error.cannot_afford");
+  if (!Number.isInteger(a2.choice) || !choice2) return fail8("colony.error.story_bad_choice");
+  if (!canAfford(s, choice2)) return fail8("colony.error.cannot_afford");
   const events = [];
   resolveEvent(s, a2.choice, now, events);
   return ok6(events);
@@ -12851,12 +13082,12 @@ function answerEvent(s, a2, now) {
 function chooseWake(s, a2, now) {
   const c2 = s.campaign;
   if (c2.mode !== "story" || c2.phase !== "chapter" || c2.chapter !== 4) {
-    return fail7("colony.error.story_wake_not_ready");
+    return fail8("colony.error.story_wake_not_ready");
   }
-  if (c2.choices.wake !== void 0) return fail7("colony.error.story_wake_chosen");
+  if (c2.choices.wake !== void 0) return fail8("colony.error.story_wake_chosen");
   if (a2.choice !== "needed" && a2.choice !== "volunteers")
-    return fail7("colony.error.story_bad_choice");
-  if (s.resources.cryo < WAKE_CRYO_COST) return fail7("colony.error.cannot_afford");
+    return fail8("colony.error.story_bad_choice");
+  if (s.resources.cryo < WAKE_CRYO_COST) return fail8("colony.error.cannot_afford");
   s.resources.cryo -= WAKE_CRYO_COST;
   c2.choices.wake = a2.choice;
   c2.wake = { choice: a2.choice, remaining: WAKE_TOTAL, nextAt: now, arrived: 0 };
@@ -12866,10 +13097,10 @@ function startHold(s, now) {
   const c2 = s.campaign;
   const h = c2.hold;
   if (c2.mode !== "story" || c2.phase !== "hold" || !h)
-    return fail7("colony.error.story_hold_not_ready");
-  if (h.status !== "ready") return fail7("colony.error.story_hold_running");
+    return fail8("colony.error.story_hold_not_ready");
+  if (h.status !== "ready") return fail8("colony.error.story_hold_running");
   const base = s.eden.settlements[0];
-  if (!base) return fail7("colony.error.story_hold_not_ready");
+  if (!base) return fail8("colony.error.story_hold_not_ready");
   h.status = "running";
   h.hex = settlementKey(base);
   h.elapsed = 0;
@@ -12880,16 +13111,16 @@ function startHold(s, now) {
 }
 function holdSacrifice(s, a2, now) {
   const h = s.campaign.hold;
-  if (!h || s.campaign.phase !== "hold") return fail7("colony.error.story_hold_not_ready");
-  if (h.status !== "running") return fail7("colony.error.story_hold_not_ready");
-  if (h.sacrifice) return fail7("colony.error.story_sacrifice_done");
-  if (!HOLD_SACRIFICES.includes(a2.kind)) return fail7("colony.error.story_bad_sacrifice");
-  if (h.waves < HOLD_SACRIFICE_FROM_WAVE) return fail7("colony.error.story_sacrifice_early");
+  if (!h || s.campaign.phase !== "hold") return fail8("colony.error.story_hold_not_ready");
+  if (h.status !== "running") return fail8("colony.error.story_hold_not_ready");
+  if (h.sacrifice) return fail8("colony.error.story_sacrifice_done");
+  if (!HOLD_SACRIFICES.includes(a2.kind)) return fail8("colony.error.story_bad_sacrifice");
+  if (h.waves < HOLD_SACRIFICE_FROM_WAVE) return fail8("colony.error.story_sacrifice_early");
   let target;
   if (a2.kind === "rearguard") {
     const c2 = s.colonists.find((x) => x.id === a2.target);
     if (!c2?.soldier || !canHoldRearguard(s, c2, now)) {
-      return fail7("colony.error.story_bad_sacrifice");
+      return fail8("colony.error.story_bad_sacrifice");
     }
     target = c2.id;
     c2.soldier.woundedUntil = now + REARGUARD_MINUTES;
@@ -12900,7 +13131,7 @@ function holdSacrifice(s, a2, now) {
     const hex2 = edenIndex(s.eden).get(key5);
     const owner = s.eden.settlements.find((st) => st.held.includes(key5));
     if (!hex2 || !owner || isCentre(s.eden, key5) || hex2.improvement === void 0 || !killableImprovement(hex2.improvement)) {
-      return fail7("colony.error.story_bad_sacrifice");
+      return fail8("colony.error.story_bad_sacrifice");
     }
     delete hex2.improvement;
     delete hex2.road;
@@ -12910,7 +13141,7 @@ function holdSacrifice(s, a2, now) {
     const reactor = s.rooms.find(
       (r) => r.type === "reactor" && !r.construction && !r.down && !isWrecked(r)
     );
-    if (!reactor) return fail7("colony.error.story_bad_sacrifice");
+    if (!reactor) return fail8("colony.error.story_bad_sacrifice");
     const events = [];
     const surge = startIncident(s, "surge", reactor, "overclock", now, events);
     surge.redline = true;
@@ -12954,12 +13185,12 @@ function performCampaign(s, a2, now) {
       return holdSacrifice(s, a2, now);
     case "beginActTwo": {
       const events = [];
-      return startActTwo(s, now, events) ? ok6(events) : fail7("colony.error.story_act_two_not_ready");
+      return startActTwo(s, now, events) ? ok6(events) : fail8("colony.error.story_act_two_not_ready");
     }
     case "chooseWreck": {
-      if (s.campaign.choices.wreck !== void 0) return fail7("colony.error.story_wreck_chosen");
-      if (!wreckChoiceOpen(s)) return fail7("colony.error.story_wreck_not_ready");
-      if (a2.choice !== "strip" && a2.choice !== "bury") return fail7("colony.error.story_bad_choice");
+      if (s.campaign.choices.wreck !== void 0) return fail8("colony.error.story_wreck_chosen");
+      if (!wreckChoiceOpen(s)) return fail8("colony.error.story_wreck_not_ready");
+      if (a2.choice !== "strip" && a2.choice !== "bury") return fail8("colony.error.story_bad_choice");
       const events = [];
       chooseWreck(s, a2.choice, now, events);
       return ok6(events);
@@ -12967,12 +13198,12 @@ function performCampaign(s, a2, now) {
     case "startConvoy": {
       const events = [];
       const error = startConvoy(s, a2.route, a2.soldierIds, events);
-      return error ? fail7(error) : ok6(events);
+      return error ? fail8(error) : ok6(events);
     }
     case "abortConvoy": {
       const events = [];
       const error = abortConvoy(s, events);
-      return error ? fail7(error) : ok6(events);
+      return error ? fail8(error) : ok6(events);
     }
   }
 }
@@ -14356,7 +14587,7 @@ function isConcealed(state, u) {
 }
 
 // src/shared/battle/abilities.ts
-var fail8 = (key5, vars) => ({
+var fail9 = (key5, vars) => ({
   ok: false,
   error: vars ? { key: key5, vars } : { key: key5 }
 });
@@ -14386,85 +14617,85 @@ function inCone(from, aim, tile) {
 function abilityCheck(state, unit, action) {
   const def2 = getAbility(action.abilityId);
   if (!def2 || def2.kind !== "active" || !hasAbility2(unit, def2.id)) {
-    return fail8("battle.error.no_ability");
+    return fail9("battle.error.no_ability");
   }
-  if (cooldownOf(unit, def2.id) > 0) return fail8("battle.error.cooldown");
-  if (usesLeft(unit, def2) === 0) return fail8("battle.error.no_uses");
+  if (cooldownOf(unit, def2.id) > 0) return fail9("battle.error.cooldown");
+  if (usesLeft(unit, def2) === 0) return fail9("battle.error.no_uses");
   if (def2.ammo !== void 0 && unit.ammo !== null && unit.ammo < def2.ammo) {
-    return fail8("battle.error.no_ammo");
+    return fail9("battle.error.no_ammo");
   }
-  if (def2.id === "run_and_gun" && (unit.ap < 2 || unit.runGun)) return fail8("battle.error.no_ap");
+  if (def2.id === "run_and_gun" && (unit.ap < 2 || unit.runGun)) return fail9("battle.error.no_ap");
   const range2 = def2.range ?? DEFAULT_RANGE;
   const target = action.targetId !== void 0 ? getUnit(state, action.targetId) : void 0;
   switch (def2.target) {
     case "enemy":
     case "cone": {
       if (!target || target.team !== "enemy" || target.status !== "active") {
-        return fail8("battle.error.bad_target");
+        return fail9("battle.error.bad_target");
       }
-      if (isConcealed(state, target)) return fail8("battle.error.no_los");
-      if (!canTarget(state, unit, target)) return fail8("battle.error.no_los");
+      if (isConcealed(state, target)) return fail9("battle.error.no_los");
+      if (!canTarget(state, unit, target)) return fail9("battle.error.no_los");
       if (def2.id === "shield_break" && chebyshev(unit.pos, target.pos) > range2) {
-        return fail8("battle.error.out_of_range");
+        return fail9("battle.error.out_of_range");
       }
       if (def2.id === "suppressing_cone" && chebyshev(unit.pos, target.pos) > CONE_LENGTH) {
-        return fail8("battle.error.out_of_range");
+        return fail9("battle.error.out_of_range");
       }
       if (def2.id === "shield_break" && target.maxShield === 0)
-        return fail8("battle.error.bad_target");
+        return fail9("battle.error.bad_target");
       if (unit.weapon.range === "melee" && chebyshev(unit.pos, target.pos) > 1) {
-        return fail8("battle.error.out_of_range");
+        return fail9("battle.error.out_of_range");
       }
       if (def2.id === "ghost_strike" && seenByEnemy(state, unit.pos)) {
-        return fail8("battle.error.seen");
+        return fail9("battle.error.seen");
       }
       return OK;
     }
     case "ally": {
       if (!target || target.team !== "player" || !isOnBoard(target) || isTurret(target)) {
-        return fail8("battle.error.bad_target");
+        return fail9("battle.error.bad_target");
       }
       if ((def2.id === "stim" || def2.id === "rally") && target.id === unit.id) {
-        return fail8("battle.error.bad_target");
+        return fail9("battle.error.bad_target");
       }
       if (def2.id === "stim" && unit.stimmed?.includes(target.id)) {
-        return fail8("battle.error.already_stimmed");
+        return fail9("battle.error.already_stimmed");
       }
       if (def2.id === "remote_revive") {
-        if (target.status !== "downed") return fail8("battle.error.bad_target");
+        if (target.status !== "downed") return fail9("battle.error.bad_target");
       } else if (target.status !== "active") {
-        return fail8("battle.error.bad_target");
+        return fail9("battle.error.bad_target");
       }
       if (def2.id !== "rally" && chebyshev(unit.pos, target.pos) > range2) {
-        return fail8("battle.error.out_of_range");
+        return fail9("battle.error.out_of_range");
       }
       if (def2.id === "remote_revive" && !canSeeFrom(state, unit.pos, target.pos, range2)) {
-        return fail8("battle.error.no_los");
+        return fail9("battle.error.no_los");
       }
       return OK;
     }
     case "tile": {
       const to = action.to;
-      if (!to) return fail8("battle.error.bad_target");
+      if (!to) return fail9("battle.error.bad_target");
       const tile = tileAt(state.grid, to);
-      if (tile === null) return fail8("battle.error.bad_target");
+      if (tile === null) return fail9("battle.error.bad_target");
       if (def2.id === "repair_cover") {
-        if (tile !== "open" || unitAt(state, to)) return fail8("battle.error.bad_target");
+        if (tile !== "open" || unitAt(state, to)) return fail9("battle.error.bad_target");
         if (!state.ruins?.some((r) => r.pos.x === to.x && r.pos.y === to.y)) {
-          return fail8("battle.error.no_ruin");
+          return fail9("battle.error.no_ruin");
         }
-        return chebyshev(unit.pos, to) <= REPAIR_RANGE ? OK : fail8("battle.error.out_of_range");
+        return chebyshev(unit.pos, to) <= REPAIR_RANGE ? OK : fail9("battle.error.out_of_range");
       }
       if (def2.id === "shield_dome") {
-        if (chebyshev(unit.pos, to) > DOME_RANGE) return fail8("battle.error.out_of_range");
-        return canSeeFrom(state, unit.pos, to, DOME_RANGE) ? OK : fail8("battle.error.no_los");
+        if (chebyshev(unit.pos, to) > DOME_RANGE) return fail9("battle.error.out_of_range");
+        return canSeeFrom(state, unit.pos, to, DOME_RANGE) ? OK : fail9("battle.error.no_los");
       }
       if (def2.id === "shadowstep") {
-        return getReachableTiles(state, unit.id, 1).some((t) => t.x === to.x && t.y === to.y) ? OK : fail8("battle.error.unreachable");
+        return getReachableTiles(state, unit.id, 1).some((t) => t.x === to.x && t.y === to.y) ? OK : fail9("battle.error.unreachable");
       }
-      if (!isWalkable(state.grid, to) || unitAt(state, to)) return fail8("battle.error.bad_target");
-      if (chebyshev(unit.pos, to) > FIELD_TURRET_RANGE) return fail8("battle.error.out_of_range");
-      if (!canSeeFrom(state, unit.pos, to, FIELD_TURRET_RANGE)) return fail8("battle.error.no_los");
+      if (!isWalkable(state.grid, to) || unitAt(state, to)) return fail9("battle.error.bad_target");
+      if (chebyshev(unit.pos, to) > FIELD_TURRET_RANGE) return fail9("battle.error.out_of_range");
+      if (!canSeeFrom(state, unit.pos, to, FIELD_TURRET_RANGE)) return fail9("battle.error.no_los");
       return OK;
     }
     default:
@@ -15124,41 +15355,41 @@ function refreshKnowledge(state) {
     });
   }
 }
-var fail9 = (key5, vars) => ({
+var fail10 = (key5, vars) => ({
   ok: false,
   error: vars ? { key: key5, vars } : { key: key5 }
 });
 var OK2 = { ok: true };
 function actorCheck(state, unitId, needAp = 1) {
-  if (state.outcome !== "ongoing") return fail9("battle.error.battle_over");
-  if (state.phase !== "player") return fail9("battle.error.not_player_phase");
+  if (state.outcome !== "ongoing") return fail10("battle.error.battle_over");
+  if (state.phase !== "player") return fail10("battle.error.not_player_phase");
   const unit = getUnit(state, unitId);
-  if (!unit) return fail9("battle.error.no_unit");
-  if (unit.team !== "player" || isTurret(unit)) return fail9("battle.error.not_your_unit");
-  if (unit.status !== "active") return fail9("battle.error.unit_down");
-  if (unit.panicked) return fail9("battle.error.panicked");
-  if (unit.ap < needAp) return fail9("battle.error.no_ap");
+  if (!unit) return fail10("battle.error.no_unit");
+  if (unit.team !== "player" || isTurret(unit)) return fail10("battle.error.not_your_unit");
+  if (unit.status !== "active") return fail10("battle.error.unit_down");
+  if (unit.panicked) return fail10("battle.error.panicked");
+  if (unit.ap < needAp) return fail10("battle.error.no_ap");
   return { ...OK2, unit };
 }
 function medkitTargetCheck(state, unit, target) {
-  if (target.team !== "player" || !isOnBoard(target)) return fail9("battle.error.bad_target");
+  if (target.team !== "player" || !isOnBoard(target)) return fail10("battle.error.bad_target");
   if (distSq(unit.pos, target.pos) > MEDKIT_RANGE * MEDKIT_RANGE)
-    return fail9("battle.error.out_of_range");
-  if (target.status === "active" && target.hp >= target.maxHp) return fail9("battle.error.full_hp");
-  if (!canSeeFrom(state, unit.pos, target.pos, MEDKIT_RANGE)) return fail9("battle.error.no_los");
+    return fail10("battle.error.out_of_range");
+  if (target.status === "active" && target.hp >= target.maxHp) return fail10("battle.error.full_hp");
+  if (!canSeeFrom(state, unit.pos, target.pos, MEDKIT_RANGE)) return fail10("battle.error.no_los");
   return OK2;
 }
 function canPerform(state, action) {
   if (action.type === "endTurn") {
-    if (state.outcome !== "ongoing") return fail9("battle.error.battle_over");
-    return state.phase === "player" ? OK2 : fail9("battle.error.not_player_phase");
+    if (state.outcome !== "ongoing") return fail10("battle.error.battle_over");
+    return state.phase === "player" ? OK2 : fail10("battle.error.not_player_phase");
   }
   const need2 = action.type === "dash" ? 2 : action.type === "ability" ? getAbility(action.abilityId)?.ap ?? 1 : 1;
   const a2 = actorCheck(state, action.unitId, need2);
   if (!a2.ok || !a2.unit) return a2;
   const unit = a2.unit;
   if (unit.dashShot && action.type !== "shoot") {
-    return fail9("battle.error.dash_shot_only");
+    return fail10("battle.error.dash_shot_only");
   }
   switch (action.type) {
     case "move":
@@ -15167,57 +15398,57 @@ function canPerform(state, action) {
       const tile = getReachableTiles(state, unit.id, dash ? 2 : 1).find(
         (t) => t.x === action.to.x && t.y === action.to.y
       );
-      return tile ? OK2 : fail9("battle.error.unreachable");
+      return tile ? OK2 : fail10("battle.error.unreachable");
     }
     case "shoot": {
       const target = getUnit(state, action.targetId);
       if (!target || target.team !== "enemy" || !isOnBoard(target))
-        return fail9("battle.error.bad_target");
-      if (unit.ammo !== null && unit.ammo <= 0) return fail9("battle.error.no_ammo");
-      if (isShielded(state, target)) return fail9("battle.error.core_shielded");
+        return fail10("battle.error.bad_target");
+      if (unit.ammo !== null && unit.ammo <= 0) return fail10("battle.error.no_ammo");
+      if (isShielded(state, target)) return fail10("battle.error.core_shielded");
       if (!canTarget(state, unit, target) || isConcealed(state, target)) {
-        return fail9("battle.error.no_los");
+        return fail10("battle.error.no_los");
       }
       if (unit.weapon.range === "melee" && chebyshev(unit.pos, target.pos) > 1) {
-        return fail9("battle.error.out_of_range");
+        return fail10("battle.error.out_of_range");
       }
       return OK2;
     }
     case "ability":
       return abilityCheck(state, unit, action);
     case "overwatch":
-      return unit.ammo !== null && unit.ammo <= 0 ? fail9("battle.error.no_ammo") : OK2;
+      return unit.ammo !== null && unit.ammo <= 0 ? fail10("battle.error.no_ammo") : OK2;
     case "hunker":
       return OK2;
     case "reload":
-      return unit.ammo === null || unit.ammo >= (unit.maxAmmo ?? 0) ? fail9("battle.error.full_ammo") : OK2;
+      return unit.ammo === null || unit.ammo >= (unit.maxAmmo ?? 0) ? fail10("battle.error.full_ammo") : OK2;
     case "useItem": {
-      if (unit.medkits <= 0) return fail9("battle.error.no_item");
+      if (unit.medkits <= 0) return fail10("battle.error.no_item");
       const target = getUnit(state, action.targetId);
-      return target ? medkitTargetCheck(state, unit, target) : fail9("battle.error.bad_target");
+      return target ? medkitTargetCheck(state, unit, target) : fail10("battle.error.bad_target");
     }
     case "revive": {
       const target = getUnit(state, action.targetId);
       if (!target || target.team !== "player" || target.status !== "downed")
-        return fail9("battle.error.bad_target");
-      return chebyshev(unit.pos, target.pos) <= 1 ? OK2 : fail9("battle.error.out_of_range");
+        return fail10("battle.error.bad_target");
+      return chebyshev(unit.pos, target.pos) <= 1 ? OK2 : fail10("battle.error.out_of_range");
     }
     case "interact": {
       const light = hardLightPoi(state);
       if (light && action.poiId === light.id) {
-        return isAtPoi(light, unit.pos) ? OK2 : fail9("battle.error.not_at_poi");
+        return isAtPoi(light, unit.pos) ? OK2 : fail10("battle.error.not_at_poi");
       }
       const poi = interactPoi(state);
-      if (!poi || poi.id !== action.poiId) return fail9("battle.error.bad_target");
-      if (state.objectiveDone) return fail9("battle.error.objective_done");
+      if (!poi || poi.id !== action.poiId) return fail10("battle.error.bad_target");
+      if (state.objectiveDone) return fail10("battle.error.objective_done");
       if (needsHack(state) && !(unit.classId === "engineer" && hasAbility2(unit, "hack"))) {
-        return fail9("battle.error.needs_engineer");
+        return fail10("battle.error.needs_engineer");
       }
-      return isAtPoi(poi, unit.pos) ? OK2 : fail9("battle.error.not_at_poi");
+      return isAtPoi(poi, unit.pos) ? OK2 : fail10("battle.error.not_at_poi");
     }
     case "evac": {
       const zone = evacZone(state);
-      return zone && inArea(zone, unit.pos) ? OK2 : fail9("battle.error.not_in_zone");
+      return zone && inArea(zone, unit.pos) ? OK2 : fail10("battle.error.not_in_zone");
     }
   }
 }
@@ -16459,9 +16690,9 @@ var enemyEvasion = (s) => Math.round(enemyDef(s).evasion * enemyWorks(s, "drive"
 function bridgeState(s) {
   const bridges = roomsOfRole(s, "bridge");
   if (bridges.length === 0) return "empty";
-  const working = bridges.filter((r) => condition(r) > 0);
-  if (working.length === 0) return "wrecked";
-  return working.some((r) => crewAt(s, r).length > 0) ? "crewed" : "empty";
+  const working2 = bridges.filter((r) => condition(r) > 0);
+  if (working2.length === 0) return "wrecked";
+  return working2.some((r) => crewAt(s, r).length > 0) ? "crewed" : "empty";
 }
 function jumpRate(s, power = livePower(s)) {
   if (bridgeState(s) === "wrecked") return 0;
@@ -17217,23 +17448,23 @@ function giveOrder(s, order) {
 }
 
 // src/shared/shipbattle/replay.ts
-var fail10 = (error, index) => ({ ok: false, error, index });
+var fail11 = (error, index) => ({ ok: false, error, index });
 function replayShipBattle(setup, seed, log) {
   if (typeof seed !== "number" || !Number.isSafeInteger(seed))
-    return fail10("shipbattle.error.bad_log", -1);
-  if (!Array.isArray(log) || log.length > MAX_ORDERS) return fail10("shipbattle.error.bad_log", -1);
+    return fail11("shipbattle.error.bad_log", -1);
+  if (!Array.isArray(log) || log.length > MAX_ORDERS) return fail11("shipbattle.error.bad_log", -1);
   const state = createShipBattle(setup, seed);
   let last = 0;
   for (let i = 0; i < log.length; i++) {
     const entry = log[i];
-    if (!Array.isArray(entry) || entry.length !== 2) return fail10("shipbattle.error.bad_log", i);
+    if (!Array.isArray(entry) || entry.length !== 2) return fail11("shipbattle.error.bad_log", i);
     const tick = entry[0];
     if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick < last || tick > MAX_TICKS)
-      return fail10("shipbattle.error.bad_log", i);
+      return fail11("shipbattle.error.bad_log", i);
     last = tick;
     while (state.tick < tick && state.result === null) stepShipBattle(state);
     const given = giveOrder(state, entry[1]);
-    if ("error" in given) return fail10(given.error, i);
+    if ("error" in given) return fail11(given.error, i);
   }
   while (state.result === null) stepShipBattle(state);
   return { ok: true, state };
@@ -17362,7 +17593,7 @@ function hangarSetup(s) {
 }
 
 // src/shared/campaign/opening.ts
-var fail11 = (error) => ({ error });
+var fail12 = (error) => ({ error });
 var OPENING_STEPS = [
   "slip",
   "escape",
@@ -17480,25 +17711,25 @@ function replayHangar(s, seed, log) {
 function reportBattle2(s, a2, events) {
   const op = s.campaign.opening;
   if (!op) {
-    return s.campaign.mode === "story" ? { ok: true, events } : fail11("colony.error.prologue_not_started");
+    return s.campaign.mode === "story" ? { ok: true, events } : fail12("colony.error.prologue_not_started");
   }
   const at = OPENING_STEPS.indexOf(op.step);
   const of = OPENING_STEPS.indexOf(a2.battle);
-  if (of < 0 || a2.battle === "slip") return fail11("colony.error.prologue_wrong_step");
+  if (of < 0 || a2.battle === "slip") return fail12("colony.error.prologue_wrong_step");
   if (at > of) return { ok: true, events };
-  if (at < of) return fail11("colony.error.prologue_wrong_step");
+  if (at < of) return fail12("colony.error.prologue_wrong_step");
   if (a2.battle === "hangar") {
     const state = replayHangar(s, a2.seed, a2.log);
-    if (!state) return fail11("colony.error.prologue_bad_result");
+    if (!state) return fail12("colony.error.prologue_bad_result");
     const down = state.units.filter((u) => u.team === "player" && u.status !== "active").map((u) => u.id);
     leaveHangarDeck(s, op, down, state.outcome === "victory" ? "held" : "relieved", events);
     return { ok: true, events };
   }
   if (a2.seed !== openingSeed(s, a2.battle) || !Array.isArray(a2.log) || a2.log.length > MAX_ORDERS) {
-    return fail11("colony.error.prologue_bad_result");
+    return fail12("colony.error.prologue_bad_result");
   }
   const replay = replayShipBattle(openingBattleSetup(s, a2.battle), a2.seed, a2.log);
-  if (!replay.ok) return fail11("colony.error.prologue_bad_result");
+  if (!replay.ok) return fail12("colony.error.prologue_bad_result");
   afterShip(s, op, replay.state);
   return { ok: true, events };
 }
@@ -17723,7 +17954,7 @@ function skip(s, to, events) {
 }
 function beginPrologue(s) {
   const c2 = s.campaign;
-  if (c2.mode !== "unstarted" || c2.opening) return fail11("colony.error.story_started");
+  if (c2.mode !== "unstarted" || c2.opening) return fail12("colony.error.story_started");
   c2.opening = { step: "slip", stage: 0, t: 0 };
   const hydro = s.rooms.find((r) => r.type === "hydroponics");
   if (hydro) {
@@ -17743,17 +17974,17 @@ function performOpening(s, a2, real) {
     return r;
   }
   const op = s.campaign.opening;
-  if (!op) return fail11("colony.error.prologue_not_started");
+  if (!op) return fail12("colony.error.prologue_not_started");
   switch (a2.type) {
     case "openingTick": {
       if (op.step === "slip" && op.stage === 2) {
         if (fireHands(s) > 0) answerMinute(s, op, events);
       } else if (op.step === "lances") answerMinute(s, op, events);
-      else return fail11("colony.error.prologue_wrong_step");
+      else return fail12("colony.error.prologue_wrong_step");
       break;
     }
     case "letBridgeChoose":
-      if (op.step !== "lances") return fail11("colony.error.prologue_wrong_step");
+      if (op.step !== "lances") return fail12("colony.error.prologue_wrong_step");
       bridgeChooses(s, op, events);
       break;
     case "continueOpening":
@@ -17761,23 +17992,23 @@ function performOpening(s, a2, real) {
         finishOpening(s, real, events);
         return { ok: true, events };
       }
-      if (op.step !== "slip" || op.stage !== 3) return fail11("colony.error.prologue_wrong_step");
+      if (op.step !== "slip" || op.stage !== 3) return fail12("colony.error.prologue_wrong_step");
       op.step = "escape";
       break;
     case "leaveHangar":
-      if (op.step !== "hangar") return fail11("colony.error.prologue_wrong_step");
+      if (op.step !== "hangar") return fail12("colony.error.prologue_wrong_step");
       leaveHangarDeck(s, op, [], "auto", events);
       break;
     case "skipOpening": {
       const to = a2.to ?? "orbit";
       if (!OPENING_STEPS.includes(to) || OPENING_STEPS.indexOf(to) < OPENING_STEPS.indexOf(op.step)) {
-        return fail11("colony.error.prologue_wrong_step");
+        return fail12("colony.error.prologue_wrong_step");
       }
       skip(s, to, events);
       break;
     }
     default:
-      return fail11("colony.error.unknown_action");
+      return fail12("colony.error.unknown_action");
   }
   progressOpening(s, events);
   return { ok: true, events };
@@ -17786,7 +18017,7 @@ function performOpening(s, a2, real) {
 // src/shared/kindlings/actions.ts
 var KINDLING_ACTION_TYPES = ["assignPilot", "freeWake"];
 var isKindlingAction = (a2) => KINDLING_ACTION_TYPES.includes(a2.type);
-var fail12 = (error) => ({ error });
+var fail13 = (error) => ({ error });
 var ok7 = (events = []) => ({ ok: true, events });
 function assignPilot(s, a2) {
   const shuttle = s.eden.shuttle;
@@ -17798,16 +18029,17 @@ function assignPilot(s, a2) {
     return ok7();
   }
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail12("colony.error.unknown_colonist");
-  if (flightRating(c2) <= 0) return fail12("colony.error.kindling_not_pilot");
-  if ((c2.injuredUntil ?? 0) > s.minute) return fail12("colony.error.injured");
-  if (c2.soldier?.active) return fail12("colony.error.soldier_enlisted");
-  if (c2.building) return fail12("colony.error.builder_busy");
+  if (!c2) return fail13("colony.error.unknown_colonist");
+  if (flightRating(c2) <= 0) return fail13("colony.error.kindling_not_pilot");
+  if (fliesKindling(s, c2.id)) return fail13("colony.error.pilot_taken");
+  if ((c2.injuredUntil ?? 0) > s.minute) return fail13("colony.error.injured");
+  if (c2.soldier?.active) return fail13("colony.error.soldier_enlisted");
+  if (c2.building) return fail13("colony.error.builder_busy");
   if (shuttle.down.includes(c2.id) || shuttle.up.includes(c2.id)) {
-    return fail12("colony.error.eden_queued");
+    return fail13("colony.error.eden_queued");
   }
-  if (!isAboard(s, c2)) return fail12("colony.error.eden_away");
-  if (s.vault.responders.some((r) => r.id === c2.id)) return fail12("colony.error.responding");
+  if (!isAboard(s, c2)) return fail13("colony.error.eden_away");
+  if (s.vault.responders.some((r) => r.id === c2.id)) return fail13("colony.error.responding");
   if (before !== null && before !== c2.id) {
     const old = s.colonists.find((x) => x.id === before);
     if (old) old.locked = false;
@@ -17818,9 +18050,9 @@ function assignPilot(s, a2) {
   return ok7();
 }
 function freeWake(s, now) {
-  if (bankedWakes(s.kindlings) < 1) return fail12("colony.error.kindling_no_wake");
+  if (bankedWakes(s.kindlings) < 1) return fail13("colony.error.kindling_no_wake");
   if (freeBeds(s) < WAKE_SIZE) {
-    return fail12("colony.error.kindling_no_beds");
+    return fail13("colony.error.kindling_no_beds");
   }
   const rng = new Rng(seedFromString(`${s.seed}:freewake:${s.kindlings.wakesUsed}`));
   const fresh = generateColonists(rng, WAKE_SIZE, nextColonistNo(s));
@@ -18124,16 +18356,16 @@ function speedQuote(removable, cryo) {
   return { minutes, cost: Math.ceil(minutes / SPEED_MINUTES_PER_CRYO) };
 }
 function performStore(s, a2) {
-  const fail17 = (error) => ({ ok: false, error });
-  if (!s.store?.on) return fail17("colony.error.store_off");
+  const fail18 = (error) => ({ ok: false, error });
+  if (!s.store?.on) return fail18("colony.error.store_off");
   if (!Number.isInteger(a2.cryo) || a2.cryo < 1 || a2.cryo > SPEED_MAX_CRYO) {
-    return fail17("colony.error.speed_bad");
+    return fail18("colony.error.speed_bad");
   }
   const timer = speedTimer(s, a2.timer);
-  if (!timer) return fail17("colony.error.speed_no_timer");
+  if (!timer) return fail18("colony.error.speed_no_timer");
   const { minutes, cost } = speedQuote(timer.removable, a2.cryo);
-  if (minutes < 1) return fail17("colony.error.speed_floor");
-  if (s.resources.cryo < cost) return fail17("colony.error.cannot_afford");
+  if (minutes < 1) return fail18("colony.error.speed_floor");
+  if (s.resources.cryo < cost) return fail18("colony.error.cannot_afford");
   s.resources.cryo -= cost;
   timer.remove(minutes);
   return { ok: true, events: [] };
@@ -18148,29 +18380,29 @@ var SIGNAL_ACTION_TYPES = [
 ];
 var isSignalAction = (a2) => SIGNAL_ACTION_TYPES.includes(a2.type);
 var WREN_SIGNAL_FLAG = "wren_signal_told";
-var fail13 = (error) => ({ error });
+var fail14 = (error) => ({ error });
 var ok8 = (events = []) => ({ ok: true, events });
 function performSignal(s, a2) {
   switch (a2.type) {
     case "tightBeam": {
-      if (!signalOn(s)) return fail13("colony.error.signal_locked");
+      if (!signalOn(s)) return fail14("colony.error.signal_locked");
       const room2 = s.rooms.find((r) => r.id === a2.roomId);
-      if (!room2 || room2.type !== "comms_array") return fail13("colony.error.signal_no_comms");
-      if (typeof a2.on !== "boolean") return fail13("colony.error.signal_no_comms");
+      if (!room2 || room2.type !== "comms_array") return fail14("colony.error.signal_no_comms");
+      if (typeof a2.on !== "boolean") return fail14("colony.error.signal_no_comms");
       if (a2.on) room2.tightBeam = true;
       else delete room2.tightBeam;
       return ok8();
     }
     case "tellSignal": {
-      if (!signalOn(s)) return fail13("colony.error.signal_locked");
+      if (!signalOn(s)) return fail14("colony.error.signal_locked");
       addFlag(s.campaign, WREN_SIGNAL_FLAG);
       return ok8();
     }
     case "goQuiet": {
-      if (!signalOn(s)) return fail13("colony.error.signal_locked");
+      if (!signalOn(s)) return fail14("colony.error.signal_locked");
       const k = kindlingById(s, a2.kindlingId);
       if (!k || k.status !== "located" || typeof a2.on !== "boolean") {
-        return fail13("colony.error.kindling_not_quiet");
+        return fail14("colony.error.kindling_not_quiet");
       }
       if (a2.on) k.quiet = true;
       else delete k.quiet;
@@ -18180,7 +18412,7 @@ function performSignal(s, a2) {
       const list = a2.priorities;
       const act = actOfState(s);
       if (!Array.isArray(list) || list.length > MAX_PRIORITIES || new Set(list).size !== list.length || !list.every((id) => PRIORITY_IDS.includes(id) && act >= PRIORITY_FROM_ACT[id])) {
-        return fail13("colony.error.signal_bad_priorities");
+        return fail14("colony.error.signal_bad_priorities");
       }
       if (list.length > 0) s.priorities = [...list];
       else delete s.priorities;
@@ -18194,49 +18426,49 @@ function performSignal(s, a2) {
 }
 
 // src/shared/ground/support.ts
-var fail14 = (error) => ({ error });
+var fail15 = (error) => ({ error });
 var MAX_REINFORCE = 3;
 var CALLABLE = ["outbound", "working"];
 function callSupport(s, a2) {
   const m = s.missions.find((x) => x.id === a2.missionId);
-  if (!m) return fail14("colony.error.mission_unknown");
-  if (!groundWarOn(s)) return fail14("colony.error.support_unknown");
+  if (!m) return fail15("colony.error.mission_unknown");
+  if (!groundWarOn(s)) return fail15("colony.error.support_unknown");
   if (!CALLABLE.includes(m.status) || m.mode !== "auto" || m.result) {
-    return fail14("colony.error.support_late");
+    return fail15("colony.error.support_late");
   }
   const called = m.support ?? {};
   const events = [];
   const now = s.minute;
   const region = regionOfHex(s, m.hex);
   if (a2.option === "orbital") {
-    if (called.orbital) return fail14("colony.error.support_done");
-    if (vigilOverHex(s, m.hex)) return fail14("colony.error.support_vigil");
+    if (called.orbital) return fail15("colony.error.support_done");
+    if (vigilOverHex(s, m.hex)) return fail15("colony.error.support_vigil");
     if (weaponsDeckTier(s) === 0 || s.ground.charge < 1)
-      return fail14("colony.error.support_no_charge");
-    if (factorsOf(m).noOrbital) return fail14("colony.error.support_storm");
+      return fail15("colony.error.support_no_charge");
+    if (factorsOf(m).noOrbital) return fail15("colony.error.support_storm");
     s.ground.charge -= 1;
     called.orbital = true;
     m.support = called;
     events.push({ type: "support_called", minute: now, missionId: m.id, option: "orbital" });
     addSpike(s, "orbital_strike", SPIKES.orbital_strike, now, events, region);
   } else if (a2.option === "reinforce") {
-    if (called.reinforce && called.reinforce.length > 0) return fail14("colony.error.support_done");
+    if (called.reinforce && called.reinforce.length > 0) return fail15("colony.error.support_done");
     const ids = a2.soldierIds;
     if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_REINFORCE) {
-      return fail14("colony.error.support_no_cinders");
+      return fail15("colony.error.support_no_cinders");
     }
     const crew = [];
     for (const id of ids) {
       const c2 = typeof id === "string" ? s.colonists.find((x) => x.id === id) : void 0;
-      if (!c2?.soldier?.active || crew.includes(c2)) return fail14("colony.error.unknown_colonist");
-      if (!isCinder(c2)) return fail14("colony.error.cinder_not_cinder");
-      if (!isAboard(s, c2)) return fail14("colony.error.mission_busy");
+      if (!c2?.soldier?.active || crew.includes(c2)) return fail15("colony.error.unknown_colonist");
+      if (!isCinder(c2)) return fail15("colony.error.cinder_not_cinder");
+      if (!isAboard(s, c2)) return fail15("colony.error.mission_busy");
       const why = notReady(c2.soldier, now);
-      if (why) return fail14(why);
+      if (why) return fail15(why);
       crew.push(c2);
     }
     const refused = dropRefusal(s, m.hex, now);
-    if (refused) return fail14(refused);
+    if (refused) return fail15(refused);
     for (const c2 of crew) c2.soldier.missionId = m.id;
     called.reinforce = crew.map((c2) => c2.id);
     m.support = called;
@@ -18244,26 +18476,26 @@ function callSupport(s, a2) {
     events.push({ type: "support_called", minute: now, missionId: m.id, option: "reinforce" });
     addSpike(s, "cinder_drop", SPIKES.cinder_drop, now, events, region);
   } else if (a2.option === "medevac") {
-    if (callOf(s, m)?.twist === "no_dropship") return fail14("colony.error.call_no_dropship");
-    if (called.medevac) return fail14("colony.error.support_done");
-    if (s.resources.alloys < MEDEVAC_ALLOYS) return fail14("colony.error.cannot_afford");
+    if (callOf(s, m)?.twist === "no_dropship") return fail15("colony.error.call_no_dropship");
+    if (called.medevac) return fail15("colony.error.support_done");
+    if (s.resources.alloys < MEDEVAC_ALLOYS) return fail15("colony.error.cannot_afford");
     s.resources.alloys -= MEDEVAC_ALLOYS;
     called.medevac = true;
     m.support = called;
     events.push({ type: "support_called", minute: now, missionId: m.id, option: "medevac" });
   } else {
-    return fail14("colony.error.support_unknown");
+    return fail15("colony.error.support_unknown");
   }
   return { ok: true, events };
 }
 function extractSquad(s, a2) {
   const m = s.missions.find((x) => x.id === a2.missionId);
-  if (!m) return fail14("colony.error.mission_unknown");
-  if (callOf(s, m)?.twist === "no_dropship") return fail14("colony.error.call_no_dropship");
-  if (!groundWarOn(s)) return fail14("colony.error.support_unknown");
+  if (!m) return fail15("colony.error.mission_unknown");
+  if (callOf(s, m)?.twist === "no_dropship") return fail15("colony.error.call_no_dropship");
+  if (!groundWarOn(s)) return fail15("colony.error.support_unknown");
   const live = ["outbound", "working", "awaiting_battle"];
   if (!live.includes(m.status) || m.result || m.pendingResult) {
-    return fail14("colony.error.extract_late");
+    return fail15("colony.error.extract_late");
   }
   const events = [];
   if (eventOpen(m) && m.event) {
@@ -18340,15 +18572,16 @@ function performGround(s, a2) {
 // src/shared/research/actions.ts
 var RESEARCH_ACTION_TYPES = [
   "queueResearch",
-  "unqueueResearch"
+  "unqueueResearch",
+  "deferResearch"
 ];
 var isResearchAction = (a2) => RESEARCH_ACTION_TYPES.includes(a2.type);
-var fail15 = (error) => ({ error });
+var fail16 = (error) => ({ error });
 function performResearch(s, a2, now) {
   const events = [];
   if (a2.type === "queueResearch") {
     const refusal = queueRefusal(s, a2.nodeId);
-    if (refusal) return fail15(refusal);
+    if (refusal) return fail16(refusal);
     const def2 = getNode(a2.nodeId);
     const officer = officerOfTree(def2.tree);
     const busy = s.research.queue.some((q) => getNode(q.id)?.tree === def2.tree) || s.research.active.some((a3) => getNode(a3.id)?.tree === def2.tree);
@@ -18358,13 +18591,17 @@ function performResearch(s, a2, now) {
     return { ok: true, events };
   }
   const at = s.research.queue.findIndex((q) => q.id === a2.nodeId);
-  if (at < 0) return fail15("colony.error.research_not_queued");
-  s.research.queue.splice(at, 1);
+  if (at < 0) return fail16("colony.error.research_not_queued");
+  const [entry] = s.research.queue.splice(at, 1);
+  if (a2.type === "deferResearch") {
+    s.research.queue.push(entry);
+    startQueued(s, now, events);
+  }
   return { ok: true, events };
 }
 
 // src/shared/colony/actions.ts
-var fail16 = (error) => ({ error });
+var fail17 = (error) => ({ error });
 var done = (events = []) => ({ events });
 function buildCost(def2, cells) {
   return def2.cost * cells;
@@ -18393,6 +18630,7 @@ function unavailable(s, c2) {
   if (c2.settlementId !== null) return "colony.error.eden_away";
   if (s.eden.shuttle.down.includes(c2.id)) return "colony.error.eden_queued";
   if (s.eden.shuttle.pilot === c2.id) return "colony.error.kindling_at_stick";
+  if (fliesKindling(s, c2.id)) return "colony.error.pilot_taken";
   if (c2.soldier?.missionId) return "colony.error.mission_busy";
   if (c2.soldier?.active) return "colony.error.soldier_enlisted";
   if ((c2.injuredUntil ?? 0) > s.minute) return "colony.error.injured";
@@ -18415,22 +18653,22 @@ function pay(s, cost) {
 }
 function build(s, a2) {
   const def2 = ROOMS.find((r) => r.id === a2.roomType);
-  if (!def2) return fail16("colony.error.unknown_room");
-  if (def2.fixed) return fail16("colony.error.fixed");
+  if (!def2) return fail17("colony.error.unknown_room");
+  if (def2.fixed) return fail17("colony.error.fixed");
   if (def2.gate !== void 0 && !s.vault.unlocks.includes(def2.gate)) {
-    return fail16("colony.error.room_locked");
+    return fail17("colony.error.room_locked");
   }
-  if (def2.hullRing && a2.layer !== 0) return fail16("colony.error.hull_ring_only");
+  if (def2.hullRing && a2.layer !== 0) return fail17("colony.error.hull_ring_only");
   if (!Number.isInteger(a2.cells) || a2.cells < def2.minCells || a2.cells > def2.maxCells) {
-    return fail16("colony.error.bad_cells");
+    return fail17("colony.error.bad_cells");
   }
   const refused = placeError(s, def2.id, a2.layer, a2.x, a2.cells);
-  if (refused !== null) return fail16(refused);
+  if (refused !== null) return fail17(refused);
   const builder = checkBuilder(s, a2.builderId);
-  if (typeof builder === "string") return fail16(builder);
+  if (typeof builder === "string") return fail17(builder);
   const salvage = def2.salvage ?? 0;
-  if (s.resources.salvage < salvage) return fail16("colony.error.cannot_afford");
-  if (!pay(s, buildCost(def2, a2.cells))) return fail16("colony.error.cannot_afford");
+  if (s.resources.salvage < salvage) return fail17("colony.error.cannot_afford");
+  if (!pay(s, buildCost(def2, a2.cells))) return fail17("colony.error.cannot_afford");
   s.resources.salvage -= salvage;
   const id = `r${s.nextId++}`;
   s.rooms.push({
@@ -18454,25 +18692,25 @@ function build(s, a2) {
 }
 function upgrade(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail16("colony.error.unknown_room");
+  if (!room2) return fail17("colony.error.unknown_room");
   const def2 = getRoomDef(room2.type);
-  if (def2.fixed && room2.type !== "command_bunker") return fail16("colony.error.fixed");
-  if (room2.tier >= 3) return fail16("colony.error.max_tier");
-  if (room2.construction) return fail16("colony.error.room_busy");
-  if (isWrecked(room2)) return fail16("colony.error.room_wrecked");
+  if (def2.fixed && room2.type !== "command_bunker") return fail17("colony.error.fixed");
+  if (room2.tier >= 3) return fail17("colony.error.max_tier");
+  if (room2.construction) return fail17("colony.error.room_busy");
+  if (isWrecked(room2)) return fail17("colony.error.room_wrecked");
   if (def2.fixed) return upgradeFixed(s, room2, a2.builderId);
   const toThree = room2.tier === 2;
-  if (toThree && tier3Lock(s, room2.type) !== null) return fail16("colony.error.research_locked");
+  if (toThree && tier3Lock(s, room2.type) !== null) return fail17("colony.error.research_locked");
   const builder = checkBuilder(s, a2.builderId);
-  if (typeof builder === "string") return fail16(builder);
+  if (typeof builder === "string") return fail17(builder);
   if (toThree) {
     if (s.resources.alloys < tier3Cost(def2, room2.cells) || s.resources.salvage < TIER3_SALVAGE) {
-      return fail16("colony.error.cannot_afford");
+      return fail17("colony.error.cannot_afford");
     }
     s.resources.alloys -= tier3Cost(def2, room2.cells);
     s.resources.salvage -= TIER3_SALVAGE;
   } else if (!pay(s, upgradeCost(def2, room2.cells))) {
-    return fail16("colony.error.cannot_afford");
+    return fail17("colony.error.cannot_afford");
   }
   room2.construction = {
     kind: "upgrade",
@@ -18485,11 +18723,11 @@ function upgrade(s, a2) {
 }
 function upgradeFixed(s, room2, builderId) {
   const next = fixedUpgrade(room2.tier);
-  if (!next) return fail16("colony.error.max_tier");
+  if (!next) return fail17("colony.error.max_tier");
   const builder = checkBuilder(s, builderId);
-  if (typeof builder === "string") return fail16(builder);
+  if (typeof builder === "string") return fail17(builder);
   if (s.resources.alloys < next.alloys || s.resources.salvage < next.salvage) {
-    return fail16("colony.error.cannot_afford");
+    return fail17("colony.error.cannot_afford");
   }
   s.resources.alloys -= next.alloys;
   s.resources.salvage -= next.salvage;
@@ -18500,22 +18738,22 @@ function upgradeFixed(s, room2, builderId) {
 }
 function move(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail16("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail16("colony.error.fixed");
-  if (room2.construction) return fail16("colony.error.room_busy");
-  if (workersIn(s, room2.id).length > 0) return fail16("colony.error.not_empty");
-  if (getRoomDef(room2.type).hullRing && a2.layer !== 0) return fail16("colony.error.hull_ring_only");
+  if (!room2) return fail17("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail17("colony.error.fixed");
+  if (room2.construction) return fail17("colony.error.room_busy");
+  if (workersIn(s, room2.id).length > 0) return fail17("colony.error.not_empty");
+  if (getRoomDef(room2.type).hullRing && a2.layer !== 0) return fail17("colony.error.hull_ring_only");
   const refused = placeError(s, room2.type, a2.layer, a2.x, room2.cells, room2.id);
-  if (refused !== null) return fail16(refused);
+  if (refused !== null) return fail17(refused);
   room2.layer = a2.layer;
   room2.x = a2.x;
   return done();
 }
 function demolish(s, a2) {
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail16("colony.error.unknown_room");
-  if (getRoomDef(room2.type).fixed) return fail16("colony.error.fixed");
-  if (room2.construction) return fail16("colony.error.room_busy");
+  if (!room2) return fail17("colony.error.unknown_room");
+  if (getRoomDef(room2.type).fixed) return fail17("colony.error.fixed");
+  if (room2.construction) return fail17("colony.error.room_busy");
   const refund = Math.floor(DEMOLISH_REFUND * paidFor(room2));
   const cap = storageCap(
     s.rooms.filter((r) => r !== room2),
@@ -18527,42 +18765,42 @@ function demolish(s, a2) {
   return done();
 }
 function dig(s, forward) {
-  if (s.dig) return fail16("colony.error.dig_busy");
+  if (s.dig) return fail17("colony.error.dig_busy");
   if (forward) return openSection(s);
   const layer = s.layersOpen + 1;
-  if (layer > MAX_LAYERS) return fail16("colony.error.max_layers");
-  if (!deckOpen(s, layer)) return fail16("colony.error.deck_needs_research");
-  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail16("colony.error.cannot_afford");
+  if (layer > MAX_LAYERS) return fail17("colony.error.max_layers");
+  if (!deckOpen(s, layer)) return fail17("colony.error.deck_needs_research");
+  if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail17("colony.error.cannot_afford");
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
   return done();
 }
 function openSection(s) {
   const lock2 = sectionLock(s);
-  if (lock2 !== null) return fail16(`colony.error.${lock2}`);
+  if (lock2 !== null) return fail17(`colony.error.${lock2}`);
   const next = nextSection(s);
-  if (!pay(s, next.cost)) return fail16("colony.error.cannot_afford");
+  if (!pay(s, next.cost)) return fail17("colony.error.cannot_afford");
   s.dig = { section: next.id, remaining: next.minutes };
   return done();
 }
 function assign(s, a2) {
   const colonist = s.colonists.find((c2) => c2.id === a2.colonistId);
-  if (!colonist) return fail16("colony.error.unknown_colonist");
+  if (!colonist) return fail17("colony.error.unknown_colonist");
   const away = unavailable(s, colonist);
-  if (away) return fail16(away);
-  if (colonist.building) return fail16("colony.error.builder_busy");
-  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail16("colony.error.responding");
+  if (away) return fail17(away);
+  if (colonist.building) return fail17("colony.error.builder_busy");
+  if (s.vault.responders.some((r) => r.id === colonist.id)) return fail17("colony.error.responding");
   if (a2.roomId === null) {
     colonist.roomId = null;
     return done();
   }
   const room2 = s.rooms.find((r) => r.id === a2.roomId);
-  if (!room2) return fail16("colony.error.unknown_room");
+  if (!room2) return fail17("colony.error.unknown_room");
   const def2 = getRoomDef(room2.type);
-  if (room2.construction) return fail16("colony.error.room_busy");
-  if (!takesCrew(def2)) return fail16("colony.error.no_workers");
+  if (room2.construction) return fail17("colony.error.room_busy");
+  if (!takesCrew(def2)) return fail17("colony.error.no_workers");
   if (colonist.roomId === room2.id) return done();
   if (workersIn(s, room2.id).length >= slotsOf(def2, room2.cells)) {
-    return fail16("colony.error.room_full");
+    return fail17("colony.error.room_full");
   }
   colonist.roomId = room2.id;
   return done();
@@ -18573,7 +18811,7 @@ function autoAssign(s) {
 }
 function lock(s, a2) {
   const c2 = s.colonists.find((x) => x.id === a2.colonistId);
-  if (!c2) return fail16("colony.error.unknown_colonist");
+  if (!c2) return fail17("colony.error.unknown_colonist");
   c2.locked = a2.locked;
   return done();
 }
@@ -18591,9 +18829,9 @@ function collectRoom(s, room2, minute) {
 }
 function collect(s, a2, minute) {
   const room2 = s.rooms.find((r2) => r2.id === a2.roomId);
-  if (!room2) return fail16("colony.error.unknown_room");
+  if (!room2) return fail17("colony.error.unknown_room");
   const r = collectRoom(s, room2, minute);
-  return "error" in r ? fail16(r.error) : done([r.event]);
+  return "error" in r ? fail17(r.error) : done([r.event]);
 }
 function collectAll(s, minute) {
   const events = [];
@@ -18603,18 +18841,18 @@ function collectAll(s, minute) {
     if ("event" in r) events.push(r.event);
     else if (r.error === "colony.error.storage_full") blocked = r.error;
   }
-  return events.length > 0 ? done(events) : fail16(blocked);
+  return events.length > 0 ? done(events) : fail17(blocked);
 }
 function perform2(s, action, minute) {
   const op = s.campaign.opening;
   if (isOpeningAction(action)) {
     const r2 = performOpening(s, action, minute);
-    return "error" in r2 ? fail16(r2.error) : done(r2.events);
+    return "error" in r2 ? fail17(r2.error) : done(r2.events);
   }
   if (!op) return performAny(s, action, minute);
-  if (!openOnDuringOpening(action)) return fail16("colony.error.story_locked");
+  if (!openOnDuringOpening(action)) return fail17("colony.error.story_locked");
   const trial = slipBuild(s, action);
-  if (trial === "blocked") return fail16("colony.error.prologue_wrong_step");
+  if (trial === "blocked") return fail17("colony.error.prologue_wrong_step");
   if (trial === "free" && action.type === "build") {
     const def2 = ROOMS.find((x) => x.id === action.roomType);
     if (def2 && Number.isInteger(action.cells)) s.resources.alloys += buildCost(def2, action.cells);
@@ -18631,65 +18869,69 @@ function perform2(s, action, minute) {
 function performAny(s, action, minute) {
   if (action.type === "wake") {
     const error = wakeRefusal(s);
-    if (error !== null) return fail16(error);
+    if (error !== null) return fail17(error);
     orderWake(s, minute);
     return done();
   }
   if (isEdenAction(action)) {
     const r = performEden(s, action);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isStoreAction(action)) {
     const r = performStore(s, action);
-    return r.ok ? done(r.events) : fail16(r.error);
+    return r.ok ? done(r.events) : fail17(r.error);
   }
   if (isAegisAction(action)) {
     const r = performAegis(s, action);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if ((action.type === "openBattle" || action.type === "reportBattle") && s.aegis.attacks.some((x) => x.id === action.missionId)) {
     const r = action.type === "openBattle" ? openDefense(s, action.missionId) : reportDefense(s, action.missionId, action.result);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isCampaignAction(action)) {
     const r = performCampaign(s, action, minute);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isResearchAction(action)) {
     const r = performResearch(s, action, minute);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isSoldierAction(action)) {
     const r = performSoldier(s, action);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isVaultAction(action)) {
     const r = performVault(s, action, minute);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isMissionAction(action)) {
     const r = performMission(s, action);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isKindlingAction(action)) {
     const r = performKindling(s, action, minute);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
+  }
+  if (isHangarAction(action)) {
+    const r = performHangar(s, action);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (isGroundAction(action)) {
     const r = performGround(s, action);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   if (action.type === "letGoCall") {
     const call2 = callById(s, action.callId);
-    if (!call2) return fail16("colony.error.call_gone");
-    if (call2.missionId !== void 0) return fail16("colony.error.call_taken");
+    if (!call2) return fail17("colony.error.call_gone");
+    if (call2.missionId !== void 0) return fail17("colony.error.call_taken");
     const events = [];
     closeCall(s, call2, "let_go", false, s.minute, events);
     return done(events);
   }
   if (isSignalAction(action)) {
     const r = performSignal(s, action);
-    return "error" in r ? fail16(r.error) : done(r.events);
+    return "error" in r ? fail17(r.error) : done(r.events);
   }
   switch (action.type) {
     case "build":
@@ -18713,7 +18955,7 @@ function performAny(s, action, minute) {
     case "collectAll":
       return collectAll(s, minute);
     default:
-      return fail16("colony.error.unknown_action");
+      return fail17("colony.error.unknown_action");
   }
 }
 function applyAction2(state, action, minute) {
@@ -22970,14 +23212,14 @@ var DEFAULT_GUARD_RADIUS = 8;
 var NEAR_RADIUS = 4;
 var POI_CLEARANCE_FROM_LZ = 6;
 function missionStage(bp, seed, def2) {
-  const fail17 = (msg) => {
+  const fail18 = (msg) => {
     const full = `mission ${def2.id}: ${msg}`;
     bp.log.push(full);
     throw new StageError("mission", full);
   };
   const rng = new Rng(seed);
   const grid = blueprintGrid(bp);
-  if (bp.landingZone.length === 0) fail17("the blueprint has no landing zone");
+  if (bp.landingZone.length === 0) fail18("the blueprint has no landing zone");
   const dist = walkDistances2(grid, bp.landingZone);
   const sight = lzSightMask(grid, bp.landingZone);
   for (const s of bp.sockets) if (bp.pois.some((p) => p.id === s.usedBy)) delete s.usedBy;
@@ -23019,7 +23261,7 @@ function missionStage(bp, seed, def2) {
   }
   function nearPoi(req, n) {
     const anchor = pois.find((p) => p.tag === req.near);
-    if (!anchor) return fail17(`no '${req.near}' POI to place '${req.tag}' beside`);
+    if (!anchor) return fail18(`no '${req.near}' POI to place '${req.tag}' beside`);
     const used = new Set(pois.flatMap((p) => [p.pos, ...p.area]).map((p) => `${p.x},${p.y}`));
     const around2 = [];
     for (let y = anchor.pos.y - NEAR_RADIUS; y <= anchor.pos.y + NEAR_RADIUS; y++)
@@ -23029,7 +23271,7 @@ function missionStage(bp, seed, def2) {
         if (isStandable(grid, p) && Number.isFinite(dist[y]?.[x])) around2.push(p);
       }
     around2.sort((a2, b) => a2.y - b.y || a2.x - b.x);
-    if (around2.length === 0) return fail17(`no open tile for '${req.tag}' beside '${req.near}'`);
+    if (around2.length === 0) return fail18(`no open tile for '${req.tag}' beside '${req.near}'`);
     const pos = rng.pick(around2);
     return {
       id: `${req.tag}${n}`,
@@ -23075,7 +23317,7 @@ function missionStage(bp, seed, def2) {
       }
       if (all.length === 0) {
         const band = `${req.minDistFromLz ?? POI_CLEARANCE_FROM_LZ}..${req.maxDistFromLz ?? "any"}`;
-        fail17(
+        fail18(
           `no '${req.tag}' socket fits (#${n}: ${stats.sockets} sockets, ${stats.standable} reachable, ${stats.band} within ${band} tiles of the LZ, ${stats.guarded} with ${req.guards ?? 0} guard socket(s) within ${radius})`
         );
       }
@@ -23305,25 +23547,25 @@ var MAX_PARCEL_COVER_SHARE = 0.4;
 var STREET_COVER_BAND = [0.02, 0.15];
 function validateBlueprint(bp, opts = {}) {
   const band = opts.openShareBand ?? OPEN_SHARE_BAND;
-  const fail17 = [];
+  const fail18 = [];
   const { width, height, terrain } = bp;
   const solid = (x, y) => isSolidChar(terrain[y]?.[x]);
   if (terrain.length !== height || terrain.some((r) => r.length !== width))
-    fail17.push("terrain grid has the wrong size");
+    fail18.push("terrain grid has the wrong size");
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++)
-      if (!".hF^~D".includes(terrain[y]?.[x] ?? "?")) fail17.push(`bad terrain char at ${x},${y}`);
+      if (!".hF^~D".includes(terrain[y]?.[x] ?? "?")) fail18.push(`bad terrain char at ${x},${y}`);
   for (const z of bp.zones)
-    if (!bp.parcels.some((p) => p.zoneId === z.id)) fail17.push(`zone ${z.id} has no parcel`);
+    if (!bp.parcels.some((p) => p.zoneId === z.id)) fail18.push(`zone ${z.id} has no parcel`);
   for (let i = 0; i < bp.parcels.length; i++) {
     const a2 = bp.parcels[i];
     if (!a2) continue;
     if (a2.x < 0 || a2.y < 0 || a2.x + a2.w > width || a2.y + a2.h > height)
-      fail17.push(`parcel ${a2.parcelId} leaves the map`);
+      fail18.push(`parcel ${a2.parcelId} leaves the map`);
     for (let j = i + 1; j < bp.parcels.length; j++) {
       const b = bp.parcels[j];
       if (b && a2.x < b.x + b.w && b.x < a2.x + a2.w && a2.y < b.y + b.h && b.y < a2.y + a2.h)
-        fail17.push(`parcels ${a2.parcelId} and ${b.parcelId} overlap`);
+        fail18.push(`parcels ${a2.parcelId} and ${b.parcelId} overlap`);
     }
   }
   for (let i = 0; i < bp.buildings.length; i++) {
@@ -23332,52 +23574,52 @@ function validateBlueprint(bp, opts = {}) {
     for (let j = i + 1; j < bp.buildings.length; j++) {
       const b = bp.buildings[j];
       if (b && a2.x < b.x + b.w && b.x < a2.x + a2.w && a2.y < b.y + b.h && b.y < a2.y + a2.h)
-        fail17.push(`buildings ${i} and ${j} overlap`);
+        fail18.push(`buildings ${i} and ${j} overlap`);
     }
   }
   if (bp.landingZone.length < MIN_LZ_TILES)
-    fail17.push(`landing zone has ${bp.landingZone.length} tiles, needs ${MIN_LZ_TILES}`);
+    fail18.push(`landing zone has ${bp.landingZone.length} tiles, needs ${MIN_LZ_TILES}`);
   if (bp.soldierSpawns.length < MIN_SPAWNS)
-    fail17.push(`only ${bp.soldierSpawns.length} soldier spawns, needs ${MIN_SPAWNS}`);
+    fail18.push(`only ${bp.soldierSpawns.length} soldier spawns, needs ${MIN_SPAWNS}`);
   for (const s of bp.soldierSpawns) {
-    if (solid(s.x, s.y)) fail17.push(`spawn ${s.x},${s.y} is not walkable`);
+    if (solid(s.x, s.y)) fail18.push(`spawn ${s.x},${s.y} is not walkable`);
     if (!bp.landingZone.some((p) => p.x === s.x && p.y === s.y))
-      fail17.push(`spawn ${s.x},${s.y} is outside the landing zone`);
+      fail18.push(`spawn ${s.x},${s.y} is outside the landing zone`);
   }
   let walkable = 0;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (!solid(x, y)) walkable++;
   const share = walkable / (width * height);
   if (share < band[0] || share > band[1])
-    fail17.push(`walkable share ${share.toFixed(2)} outside ${band.join("-")}`);
+    fail18.push(`walkable share ${share.toFixed(2)} outside ${band.join("-")}`);
   const dist = walkDistances(bp, bp.soldierSpawns.slice(0, 1));
   const reach = (x, y) => dist[y * width + x] !== -1;
   let unreachable = 0;
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) if (!solid(x, y) && !reach(x, y)) unreachable++;
   if (unreachable > 0)
-    fail17.push(`${unreachable} walkable tiles cannot be reached from the landing zone`);
+    fail18.push(`${unreachable} walkable tiles cannot be reached from the landing zone`);
   for (const s of bp.sockets) {
     if (s.kind !== "poi" && s.kind !== "pod") continue;
     const c2 = socketCentre(s);
     if (solid(c2.x, c2.y) || !reach(c2.x, c2.y))
-      fail17.push(`socket ${s.id} (${s.tags[0]}) is unreachable`);
+      fail18.push(`socket ${s.id} (${s.tags[0]}) is unreachable`);
   }
   for (const p of bp.pois) {
-    if (!reach(p.pos.x, p.pos.y)) fail17.push(`poi ${p.id} is unreachable`);
+    if (!reach(p.pos.x, p.pos.y)) fail18.push(`poi ${p.id} is unreachable`);
     for (const a2 of p.area)
       if (solid(a2.x, a2.y) || !reach(a2.x, a2.y))
-        fail17.push(`poi ${p.id} area tile ${a2.x},${a2.y} is unreachable`);
+        fail18.push(`poi ${p.id} area tile ${a2.x},${a2.y} is unreachable`);
   }
   for (const [tag, need2] of Object.entries(REQUIRED_POI_SOCKETS)) {
     const have = bp.sockets.filter((s) => s.kind === "poi" && s.tags[0] === tag).length;
-    if (have < need2) fail17.push(`only ${have} ${tag} sockets, needs ${need2}`);
+    if (have < need2) fail18.push(`only ${have} ${tag} sockets, needs ${need2}`);
   }
   const terminals = bp.sockets.filter((s) => s.kind === "poi" && s.tags[0] === "terminal");
   if (terminals.length > 0 && !terminals.some((s) => {
     const c2 = socketCentre(s);
     return (dist[c2.y * width + c2.x] ?? -1) >= FAR_TERMINAL_DIST;
   }))
-    fail17.push(`no terminal socket is ${FAR_TERMINAL_DIST}+ steps from the landing zone`);
+    fail18.push(`no terminal socket is ${FAR_TERMINAL_DIST}+ steps from the landing zone`);
   const inside2 = new Uint8Array(width * height);
   for (const b of bp.buildings)
     for (let y = b.y; y < b.y + b.h; y++)
@@ -23396,7 +23638,7 @@ function validateBlueprint(bp, opts = {}) {
         }
       const label = `region ${rx / REGION},${ry / REGION}`;
       if (!lz && outdoorOpen >= MIN_OUTDOOR_OPEN && cover < MIN_REGION_COVER)
-        fail17.push(`${label} has too little cover (${cover})`);
+        fail18.push(`${label} has too little cover (${cover})`);
     }
   }
   for (const p of bp.parcels) {
@@ -23415,7 +23657,7 @@ function validateBlueprint(bp, opts = {}) {
         }
       }
     if (open2 >= 8 && cover / (cover + open2) > MAX_PARCEL_COVER_SHARE)
-      fail17.push(`parcel ${p.parcelId} at ${p.x},${p.y} is over-covered (${cover}/${cover + open2})`);
+      fail18.push(`parcel ${p.parcelId} at ${p.x},${p.y} is over-covered (${cover}/${cover + open2})`);
   }
   let streetTiles = 0;
   let streetCover = 0;
@@ -23429,9 +23671,9 @@ function validateBlueprint(bp, opts = {}) {
   if (streetTiles > 0) {
     const share2 = streetCover / streetTiles;
     if (share2 < STREET_COVER_BAND[0] || share2 > STREET_COVER_BAND[1])
-      fail17.push(`street cover share ${share2.toFixed(3)} outside ${STREET_COVER_BAND.join("-")}`);
+      fail18.push(`street cover share ${share2.toFixed(3)} outside ${STREET_COVER_BAND.join("-")}`);
   }
-  return fail17;
+  return fail18;
 }
 
 // src/shared/mapgen/generate.ts
@@ -23588,7 +23830,7 @@ function podBudget(bp, scale = 1) {
   return Math.round(base * area * scale);
 }
 function podStage(bp, seed, templates) {
-  const fail17 = (msg) => {
+  const fail18 = (msg) => {
     bp.log.push(`pods: ${msg}`);
     throw new StageError("pods", msg);
   };
@@ -23603,7 +23845,7 @@ function podStage(bp, seed, templates) {
   const pool = templates.filter(
     (t) => t.minDifficulty <= d && (t.maxDifficulty === void 0 || d <= t.maxDifficulty)
   );
-  if (pool.length === 0) fail17(`no pod template is allowed at difficulty ${d}`);
+  if (pool.length === 0) fail18(`no pod template is allowed at difficulty ${d}`);
   const maxPods = Math.max(rules.maxPods ?? DEFAULT_MAX_PODS, guardCount);
   const minPods = Math.max(rules.minPods ?? DEFAULT_MIN_PODS, guardCount);
   const budget = podBudget(bp, rules.budgetScale ?? 1);
@@ -23719,7 +23961,7 @@ function podStage(bp, seed, templates) {
         (c2) => tryCommit(c2.a, inRadius, { poiId: poi.id, radius, pos: poi.pos })
       );
       if (!hit)
-        fail17(
+        fail18(
           `no pod socket can guard ${poi.id} (${near.length} candidates within ${radius} tiles)`
         );
     }
@@ -23785,7 +24027,7 @@ function podStage(bp, seed, templates) {
     if (!moved) break;
   }
   if (chosen.length < Math.min(minPods, wanted))
-    fail17(
+    fail18(
       `only ${chosen.length} of ${minPods} pods fit (${anchors.length} usable pod sockets, ${podSockets.length} pod sockets)`
     );
   picked.sort((a2, b) => a2.cost - b.cost || a2.id.localeCompare(b.id));
@@ -24504,6 +24746,7 @@ var SyncError = class extends Error {
 var ACTION_TYPES = /* @__PURE__ */ new Set([
   "queueResearch",
   "unqueueResearch",
+  "deferResearch",
   "pickAbility",
   "respec",
   "trainSoldier",
@@ -24519,6 +24762,8 @@ var ACTION_TYPES = /* @__PURE__ */ new Set([
   "move",
   "demolish",
   "dig",
+  "setPost",
+  "repairKindling",
   "assign",
   "autoAssign",
   "lock",
@@ -24637,6 +24882,7 @@ function validEdenShape(a2) {
       return isStringList(a2.colonistIds);
     case "queueResearch":
     case "unqueueResearch":
+    case "deferResearch":
       return isString(a2.nodeId);
     case "cancelShuttle":
       return isString(a2.colonistId);
@@ -24920,6 +25166,18 @@ function buildColonyReport(before, after, events) {
       case "section_opened":
         entries.push({ kind: "section_opened", minute: e2.minute, section: e2.section });
         break;
+      case "kindling_ready":
+        entries.push({ kind: "kindling_ready", minute: e2.minute, no: e2.no });
+        break;
+      case "escort_damaged":
+      case "escort_lost":
+        entries.push({
+          kind: "escort_hit",
+          minute: e2.minute,
+          lost: e2.type === "escort_lost",
+          no: e2.no ?? null
+        });
+        break;
       case "power_shortage":
         if (shortage) {
           for (const id of e2.roomIds) if (!shortage.roomIds.includes(id)) shortage.roomIds.push(id);
@@ -25201,6 +25459,7 @@ function buildColonyReport(before, after, events) {
           kind: "boarding",
           minute: e2.minute,
           stopped: e2.stopped,
+          ...e2.by ? { by: e2.by } : {},
           roomType: e2.roomId === null ? null : typeOf(e2.roomId) ?? null
         });
         break;

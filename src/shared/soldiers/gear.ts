@@ -33,6 +33,9 @@ import type {
   SoldierRecord,
 } from '../colony/types';
 import { roomTier } from './readiness';
+import { BERTHS } from '../../data/hangar/balance';
+import { groundWarOn } from '../ground/effects';
+import { isSmallCraft } from '../hangar/rules';
 import { hangarRefusal } from '../ground/units';
 import { branchOf } from './ranks';
 
@@ -64,6 +67,7 @@ export type CraftRefusal =
   | 'colony.error.gear_locked'
   | 'colony.error.gear_queue_full'
   | 'colony.error.gear_stack'
+  | 'colony.error.craft_needs_act_two'
   | 'colony.error.hangar_none'
   | 'colony.error.hangar_full'
   | 'colony.error.cannot_afford';
@@ -96,6 +100,12 @@ export function craftRefusal(
     if (roomTier(s, 'armory') < need) return 'colony.error.gear_no_room';
     const research = def.kind === 'weapon' || def.kind === 'armor' ? MARK_RESEARCH[def.kind] : null;
     if (research && !hasNode(s, research[mark - 2] as string)) return 'colony.error.gear_locked';
+  }
+  // Flints and Lanterns (K8): Act II, and a Hangar with room for them.
+  if (def.kind === 'craft') {
+    if (!groundWarOn(s as ColonyState)) return 'colony.error.craft_needs_act_two';
+    const why = hangarRefusal(s as ColonyState, BERTHS[item as 'flint' | 'lantern']);
+    if (why) return why;
   }
   // A drone, a kit or a vehicle needs a Hangar with room for it (M4e).
   if (def.kind === 'support') {
@@ -159,8 +169,12 @@ export function stepCrafting(s: ColonyState, now: number, events: ColonyEvent[])
       used[j.room] = (used[j.room] as number) + 1;
       j.remaining -= 1;
       if (j.remaining <= 0) {
-        const key = gearKey(j.item, j.mark);
-        s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+        if (isSmallCraft(j.item)) {
+          s.hangar.craft.push({ id: `c-${j.id}`, kind: j.item, post: 'stood_down', until: 0 });
+        } else {
+          const key = gearKey(j.item, j.mark);
+          s.military.armory[key] = (s.military.armory[key] ?? 0) + 1;
+        }
         events.push({ type: 'craft_done', minute: now, item: j.item, mark: j.mark });
         finished = true;
         continue;

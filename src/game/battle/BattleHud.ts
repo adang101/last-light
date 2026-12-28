@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { gesture, lastPointerTouch } from '../ui/pointer';
+import { forHand } from '../opening/director';
 import { TapScroll } from '../ui/TapScroll';
 import { EndTurnControl, HOLD_MS } from './endTurnControl';
 import { t } from '../../i18n';
@@ -299,17 +301,17 @@ export class BattleHud {
       });
       btn.disabledClick = () => {
         const opt = this.model?.options?.find((o) => o.type === type);
-        cb.onDisabledAction(opt?.reasonKey ?? 'battle.hint.select');
+        cb.onDisabledAction(opt?.reasonKey ?? forHand('battle.hint.select', lastPointerTouch()));
       };
       btn.reason = () => {
         const opt = this.model?.options?.find((o) => o.type === type);
-        return t(opt?.reasonKey ?? 'battle.hint.select');
+        return opt?.reasonKey ? t(opt.reasonKey) : gesture('battle.hint.select');
       };
       this.abilityBtns.set(type, btn);
     }
     this.endBtn = new HudButton(scene, {
       labelKey: 'battle.hud.end_turn',
-      sub: this.touch ? t('battle.hud.hold_hint') : t('battle.hud.hold_hint_key'),
+      sub: this.holdHint(),
       width: 200,
       height: 56,
       fontSize: 17,
@@ -862,6 +864,8 @@ export class BattleHud {
   // ---------------------------------------------------------------- update
 
   update(m: HudModel): void {
+    // the words follow the hand: a finger after a mouse, or the other way round
+    this.endBtn.setSub(this.endSub());
     // a preview (what a move or a shot would do) is read out, and so is who is now chosen
     if (m.hasPending && m.detail && m.detail !== this.model?.detail) announce(m.detail);
     const chosen = m.unitIsSelected ? m.unit : null;
@@ -1024,7 +1028,8 @@ export class BattleHud {
     // Detail card (hints, previews)
     // large text on a short screen: the standing how-to-move hint would cover the board and the camera buttons
     const standing =
-      (this.compact || (textScale() > 1 && this.h < 700)) && m.detail === t('battle.hint.move');
+      (this.compact || (textScale() > 1 && this.h < 700)) &&
+      m.detail === gesture('battle.hint.move');
     if (m.detail && !standing) {
       this.detailText.setText(m.detail).setWordWrapWidth(this.detailAnchor.w - 16);
       // a long hint in large text must not climb over the header
@@ -1108,19 +1113,20 @@ export class BattleHud {
     this.showArmed();
   }
 
+  /** Under End turn: the gesture, and the key where the device has one. */
+  private holdHint(): string {
+    return gesture(this.touch ? 'battle.hud.hold_hint' : 'battle.hud.hold_hint_key');
+  }
+
+  private endSub(): string {
+    return this.endTurn.armed ? gesture('battle.hud.confirm_hint') : this.holdHint();
+  }
+
   private showArmed(): void {
     const armed = this.endTurn.armed;
     if (armed) announce(t('ui.access.end_armed'));
     this.endBtn.setLabel(armed ? 'battle.hud.end_turn_confirm' : 'battle.hud.end_turn');
-    this.endBtn.setSub(
-      t(
-        armed
-          ? 'battle.hud.confirm_hint'
-          : this.touch
-            ? 'battle.hud.hold_hint'
-            : 'battle.hud.hold_hint_key',
-      ),
-    );
+    this.endBtn.setSub(this.endSub());
   }
 
   // ---------------------------------------------------------------- log / toast / banner / result

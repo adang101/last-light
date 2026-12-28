@@ -3,6 +3,7 @@
  * once against the Aegis's orbital drones; the dice are seeded from the campaign seed and the run's minute (never
  * from `state.rngState`, which belongs to the ship), so a run resolves the same way live, offline or on the server.
  */
+import { cargoFactor, escortPoints } from '../hangar/rules';
 import { EDEN_RATIONS_PER_COLONIST_HOUR, SHUTTLE_RESERVE_HOURS } from '../../data/eden/balance';
 import {
   DAMAGE_CARGO_MAX,
@@ -104,6 +105,8 @@ export interface InterceptionOdds {
     swarm: number;
     /** A recovered Kindling pilot at the stick takes 2, 3 or 4 points off (M4j). */
     pilot: number;
+    /** The craft on escort (K8): 6 for a Kindling, 1 for each Flint up to three. */
+    escort: number;
   };
   order: RunOrder;
 }
@@ -144,6 +147,7 @@ export function interceptionOdds(
     upgrades,
     swarm: -swarmPoints(state.kindlings),
     pilot: which === 1 ? pilotIntercept(state, minute) : 0, // the one pilot flies the first shuttle
+    escort: which === 1 ? escortPoints(state, minute) : 0, // and the craft fly with it
   };
   const sum = Object.values(parts).reduce((a, b) => a + b, 0);
   return { chance: Math.min(INTERCEPT_MAX, Math.max(INTERCEPT_MIN, sum)), parts, order };
@@ -247,7 +251,11 @@ export function carryCap(state: Pick<ColonyState, 'aegis' | 'military'>): number
  * few hours, counted on the population after the moves), limited by the room left in the ship's stores and by what
  * the shuttle carries. Older settlements load first. Pure.
  */
-export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
+export function planShuttleRun(
+  state: Readonly<ColonyState>,
+  which: ShuttleNo = 1,
+  minute: number = state.minute,
+): ShuttlePlan {
   const eden = state.eden;
   const shuttle = eden.shuttle;
   const home = new Map<string, string | null>(state.colonists.map((c) => [c.id, c.settlementId]));
@@ -286,7 +294,8 @@ export function planShuttleRun(state: Readonly<ColonyState>): ShuttlePlan {
 
   const delivered = { rations: 0, alloys: 0, data: 0, cryo: 0 } as Record<ResourceId, number>;
   const takes: ShuttlePlan['takes'] = [];
-  const carry = carryCap(state);
+  // Lanterns on cargo fly with the first shuttle (K8).
+  const carry = Math.floor(carryCap(state) * (which === 1 ? cargoFactor(state, minute) : 1));
   for (const group of linkedGroups(eden)) {
     const from = group.map((x) => x.id);
     const people = from.reduce((n, id) => n + (pops.get(id) ?? 0), 0);

@@ -9,6 +9,7 @@ import { isAboard } from '../colony/colonists';
 import { generateColonists } from '../colony/colonists';
 import type { ColonyAction, ColonyErrorKey, ColonyEvent, ColonyState } from '../colony/types';
 import { Rng, seedFromString } from '../rng';
+import { fliesKindling } from '../hangar/rules';
 import { flightRating } from './pilots';
 import { bankedWakes } from './states';
 
@@ -36,6 +37,7 @@ function assignPilot(
   const c = s.colonists.find((x) => x.id === a.colonistId);
   if (!c) return fail('colony.error.unknown_colonist');
   if (flightRating(c) <= 0) return fail('colony.error.kindling_not_pilot');
+  if (fliesKindling(s, c.id)) return fail('colony.error.pilot_taken');
   if ((c.injuredUntil ?? 0) > s.minute) return fail('colony.error.injured');
   if (c.soldier?.active) return fail('colony.error.soldier_enlisted');
   if (c.building) return fail('colony.error.builder_busy');

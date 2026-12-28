@@ -45,6 +45,7 @@ import { rationsMult } from '../research/effects';
 import { addSalvage, stepSalvage } from '../research/salvage';
 import { shuttlePeriod, shuttlePilot } from '../kindlings/pilots';
 import { returnGear } from '../soldiers/gear';
+import { hitEscort } from '../hangar/step';
 import { recordFallen } from '../vault/fallen';
 import { Rng, seedFromString } from '../rng';
 import { COVERING_FIRE_MINUTES } from '../../data/vault/balance';
@@ -123,7 +124,7 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
     const g = ensureSignal(s, now);
     if (g) g.runUntil = now + SHUTTLE_RUN_MINUTES;
   }
-  const plan = planShuttleRun(s);
+  const plan = planShuttleRun(s, which, now);
   // A repair a speed-up shortened keeps the dice of the minute the run was due (M4i): paying never rerolls.
   const dice = hull.rollAt ?? now;
   delete hull.rollAt;
@@ -142,6 +143,8 @@ function flyShuttle(s: ColonyState, now: number, events: ColonyEvent[], which: S
 
   const outcome = roll.outcome;
   const shotDown = outcome === 'shot_down';
+  // The first shuttle's escort takes its share of a hit (K8).
+  if (which === 1 && (shotDown || outcome === 'damaged')) hitEscort(s, shotDown, now, events);
   const lostShare = shotDown ? 1 : roll.cargoLost;
   const byId = new Map(s.colonists.map((c) => [c.id, c]));
   const injured: string[] = [];

@@ -699,7 +699,7 @@ export class ResearchView {
           originX: 0.5,
         });
       }
-      const wrapW = b.w - 60 - (row.remove ? 52 : 8);
+      const wrapW = b.w - 60 - (row.remove ? 52 : 8) - (row.later ? 48 : 0);
       this.text(t(m.nameKey), b.x + 58, b.y + 6 * k_, {
         font: FONT_DISPLAY,
         size: 17,
@@ -711,7 +711,7 @@ export class ResearchView {
         size: 11,
         color: COLORS.textDim,
         wrap: wrapW,
-        lines: 2,
+        lines: m.holds || k_ > 1 ? 0 : 2,
       });
       if (m.kind === 'active') {
         g.fillStyle(0x05080d, 1).fillRect(b.x + 58, b.y + b.h - 8, wrapW, 4);
@@ -722,6 +722,33 @@ export class ResearchView {
         run: () => this.openFromQueue(m.id),
         label: t('ui.access.named', { name: t(m.nameKey), label: t(m.detailKey, m.detailVars) }),
       });
+      if (row.later) {
+        const lb = shift(row.later);
+        g.lineStyle(1, 0xd89a3c, lineAlpha(0.9)).strokeRect(
+          lb.x + 0.5,
+          lb.y + 0.5,
+          lb.w - 1,
+          lb.h - 1,
+        );
+        this.text(t('ui.research.queue.later'), lb.x + lb.w / 2, lb.y + lb.h / 2 - 7 * k_, {
+          font: FONT_DISPLAY,
+          size: 12,
+          originX: 0.5,
+          bold: true,
+        });
+        this.hits.unshift({
+          box: lb,
+          label: t('ui.access.done_to', {
+            label: t('ui.research.queue.later_long'),
+            name: t(m.nameKey),
+          }),
+          run: () => {
+            this.host.dispatch({ type: 'deferResearch', nodeId: m.id });
+            this.sig = '';
+            this.refresh();
+          },
+        });
+      }
       if (row.remove) {
         const rb = shift(row.remove);
         g.lineStyle(1, COLORS.steel, lineAlpha(0.6)).strokeRect(
@@ -840,7 +867,7 @@ export class ResearchView {
     for (const th of lay.tiers) {
       if (!this.onScreen(th.head)) continue;
       const b = shift(th.head);
-      const need = treeActNote(th.tier, this.host.state.campaign.act);
+      const need = treeActNote(th.tier, this.host.state.campaign.act, this.tree);
       this.text(
         need === null
           ? t('ui.research.tier_head', { tier: th.tier })

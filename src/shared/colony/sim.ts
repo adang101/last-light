@@ -11,6 +11,7 @@
  * aboard: ship upkeep and beds count only the ship's colonists, and Eden's own step feeds and houses the rest.
  * Rates in the balance file are per hour; a step covers STEP_MINUTES, so they are divided by 60.
  */
+import { stepHangar } from '../hangar/step';
 import {
   CRYO_CAP,
   CRYO_PER_DAY,
@@ -331,6 +332,9 @@ export function simulate(state: ColonyState, toMinute: number): SimResult {
 
     // 16. The ground war (M4e): Weapons Deck Charge, the day's Cinder drops, courses, Hangar repairs.
     stepGround(s, now, events);
+
+    // 17. The craft (K8): a Kindling's repair ends.
+    stepHangar(s, now, events);
   }
 
   // Beyond the offline cap the colony waits.

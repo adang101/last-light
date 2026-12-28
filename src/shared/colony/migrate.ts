@@ -1,4 +1,5 @@
-/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening, v15 the 24 by 7 ship; add a step here whenever COLONY_VERSION goes up. */
+/** Colony save versions. v1 is the first format, v2 adds Eden, v3 the territory board, v4 soldiers and missions, v5 research, salvage and the trust meter, v6 the military state (armory, crafting, presets), v7 regions, the Memorial Wall and ship defense, v8 the lost wing (Kindlings), v9 the Signal (Detection from Act II), v10 the ground war, v11 the Act II regions, v12 Act II's story, v13 calls, v14 the new opening, v15 the 24 by 7 ship, v16 the craft in the hangars; add a step here whenever COLONY_VERSION goes up. */
+import { newHangar } from '../hangar/state';
 import {
   COLONY_VERSION,
   EDEN_ACT_TWO_ROOMS,
@@ -352,6 +353,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   13: (save) => newOpening(save),
   // v14 -> v15 (slice K7): the 24 by 7 ship. Rooms stay where they are; the Hangar, now tall, moves forward.
   14: (save) => wideShip(save),
+  // v15 -> v16 (slice K8): the craft in the hangars. No small craft yet; K-01 and K-02 lie wrecked.
+  15: (save) => ({ ...save, hangar: newHangar() }),
 };
 
 type SavedRoom = Pick<Room, 'id' | 'type' | 'layer' | 'x' | 'cells'>;

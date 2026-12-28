@@ -312,6 +312,7 @@ export const NODE_DRAW: Readonly<Record<string, Draw>> = {
     },
   ),
   precursor_studies: mid(P.arch!),
+  kindling_refit: all(at(P.ship!, 1, 1), at(SYM.plus!, 8, 9)),
   // Signals and Starcraft
   emission_discipline: all(
     at(P.ship!, 1, 8),

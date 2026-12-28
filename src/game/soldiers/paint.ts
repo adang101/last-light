@@ -1016,7 +1016,9 @@ function paintGearFigure(g: Ctx, id: string, mark: number): boolean {
           ? UTILITY
           : def.kind === 'attachment'
             ? ATTACHMENT
-            : SUPPORT;
+            : def.kind === 'craft'
+              ? HANGAR_CRAFT
+              : SUPPORT;
     const f = table[id];
     if (!f) return false;
     f(g, K.ink);
@@ -1025,6 +1027,20 @@ function paintGearFigure(g: Ctx, id: string, mark: number): boolean {
   return true;
 }
 
+/** The Hangar's small craft, seen from above: a Flint's swept wings, a Lantern's two pods and its load. */
+const HANGAR_CRAFT: Readonly<Record<string, Glyph>> = {
+  flint: (g) => {
+    rect(g, 10, 12, 12, 6, K.steelDark, 2);
+    rect(g, 10, 30, 12, 6, K.steelDark, 2);
+    rect(g, 14, 20, 26, 8, K.steelLight, 3);
+  },
+  lantern: (g) => {
+    rect(g, 12, 10, 24, 7, K.steelDark, 2);
+    rect(g, 12, 31, 24, 7, K.steelDark, 2);
+    rect(g, 16, 18, 18, 12, K.steelLight, 2);
+  },
+};
+
 const SLOT_FIGURE: Readonly<Record<GearKind, (g: Ctx) => void>> = {
   weapon: (g) => weaponIcon(g, 'cr7', K.steelDark),
   armor: (g) => plate(g, 24, 22, 1.1, 'medium', K.steelDark),
@@ -1032,6 +1048,7 @@ const SLOT_FIGURE: Readonly<Record<GearKind, (g: Ctx) => void>> = {
   utility: (g) => UTILITY.ammo_pouch!(g, 0),
   attachment: (g) => ATTACHMENT.scope!(g, 0),
   support: (g) => drone(g, 24, 24, 1.2, K.steelDark),
+  craft: (g) => HANGAR_CRAFT.flint!(g, K.steelDark),
 };
 
 // --- frames, insignia, badges -----------------------------------------------------------------------------------

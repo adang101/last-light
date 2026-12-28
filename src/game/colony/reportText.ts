@@ -2,6 +2,7 @@
  * What the colony report says (M2e): durations, clock times and one line per timeline entry. Pure functions
  * of the report, the states it was built from and the string table, so they are tested without Phaser.
  */
+import { craftName } from './colonyText';
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { getImprovementDef } from '../../data/eden/improvements';
@@ -163,6 +164,13 @@ export function entryText(
         text: t('colony.report.section_opened', { section: t(`ship.section.${e.section}`) }),
         warn: false,
       };
+    case 'kindling_ready':
+      return { text: t('colony.event.kindling_ready', { no: e.no }), warn: false };
+    case 'escort_hit': {
+      const what = e.lost ? (e.no === null ? 'escort_lost' : 'kindling_lost') : 'escort_damaged';
+      const vars = { craft: craftName(e.no), no: e.no ?? 0 };
+      return { text: t(`colony.event.${what}`, vars), warn: true };
+    }
     case 'dig_done':
       return { text: t('colony.report.dig_done', { layer: e.layer }), warn: false };
     case 'cryo_gift':
@@ -306,7 +314,7 @@ export function entryText(
       return {
         text:
           e.roomType === null
-            ? t('colony.report.boarding_stopped')
+            ? t(e.by === 'watch' ? 'colony.event.watch_stopped' : 'colony.report.boarding_stopped')
             : t('colony.report.boarding', { room: t(`room.${e.roomType}.name`) }),
         warn: !e.stopped,
       };

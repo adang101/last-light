@@ -1000,6 +1000,14 @@ const PRECURSOR: Record<string, Glyph> = {
     ] as const)
       dot(g, x, y, 1.6, K.seam);
   },
+  kindling_refit: (g, acc) => {
+    // A gunship on the crane: the hook over a long hull.
+    g.fillStyle = css(K.steel);
+    g.fillRect(22, 8, 4, 12);
+    g.fillRect(8, 24, 32, 10);
+    g.fillStyle = css(acc);
+    g.fillRect(18, 34, 12, 4);
+  },
   precursor_studies: (g, acc) => {
     // The Vault's door: nested arches round an eye.
     for (const [r, col] of [
