@@ -4,13 +4,15 @@
  * is the simulated state (time has still passed) with the simulation's events and nothing from the action.
  */
 import { onTheRoad } from './colonists';
-import { getRoomDef, ROOMS, slotsOf, takesCrew } from '../../data/colony/rooms';
+import { getRoomDef, ROOMS, slotsOf, takesCrew, pricedCells } from '../../data/colony/rooms';
+import { isHangarAction, performHangar } from '../hangar/actions';
+import { fliesKindling } from '../hangar/rules';
+import { nextSection, occupied, placeRefusal, roomRect, sectionLock } from './grid';
 import {
   BUILD_MINUTES_BY_CELLS,
   DEMOLISH_REFUND,
   DIG_COST_PER_LAYER,
   DIG_MINUTES_PER_LAYER,
-  GRID_WIDTH,
   MAX_LAYERS,
   TIER3_COST_MULT,
   TIER3_MINUTES,
@@ -26,11 +28,10 @@ import { isMissionAction, performMission } from '../missions/actions';
 import { isCampaignAction, performCampaign } from '../campaign/actions';
 import {
   isOpeningAction,
-  isRangeReport,
   openOnDuringOpening,
   performOpening,
   progressOpening,
-  roomsTrialBuild,
+  slipBuild,
 } from '../campaign/opening';
 import { isKindlingAction, performKindling } from '../kindlings/actions';
 import { isStoreAction, performStore } from '../store/actions';
@@ -66,17 +67,17 @@ const done = (events: ColonyEvent[] = []): Outcome => ({ events });
 
 /** Build cost: `def.cost` Alloys per cell (catalog costs are per cell, so a 2-cell Mess Hall costs 2 x 150). */
 export function buildCost(def: RoomDef, cells: number): number {
-  return def.cost * cells;
+  return def.cost * pricedCells(def, cells);
 }
 
 /** Upgrade cost: `def.cost x UPGRADE_COST_MULT` per cell. */
 export function upgradeCost(def: RoomDef, cells: number): number {
-  return Math.ceil(def.cost * UPGRADE_COST_MULT) * cells;
+  return Math.ceil(def.cost * UPGRADE_COST_MULT) * pricedCells(def, cells);
 }
 
 /** Tier 3 upgrade cost in Alloys (M4a): 6 times the base cost per cell. The 20 Precursor salvage is `TIER3_SALVAGE`. */
 export function tier3Cost(def: RoomDef, cells: number): number {
-  return def.cost * TIER3_COST_MULT * cells;
+  return def.cost * TIER3_COST_MULT * pricedCells(def, cells);
 }
 
 /** What the room cost in Alloys in total (tier 1 build, plus each upgrade it has had): the demolish refund base. */
@@ -89,20 +90,19 @@ export function paidFor(room: Room): number {
   );
 }
 
-function layerOpen(s: ColonyState, layer: number): boolean {
-  return Number.isInteger(layer) && layer >= 0 && layer <= s.layersOpen;
-}
-
-function overlaps(
+/** Why a room of this type and width cannot stand at this deck and column, or null when it can. */
+function placeError(
   s: ColonyState,
+  type: Room['type'],
   layer: number,
   x: number,
   cells: number,
   ignoreId?: string,
-): boolean {
-  return s.rooms.some(
-    (r) => r.id !== ignoreId && r.layer === layer && x < r.x + r.cells && r.x < x + cells,
-  );
+): ColonyErrorKey | null {
+  const at = roomRect({ type, layer, x, cells });
+  const refused = placeRefusal(s, at);
+  if (refused !== null) return `colony.error.${refused}`;
+  return occupied(s.rooms, at, ignoreId) ? 'colony.error.occupied' : null;
 }
 
 function workersIn(s: ColonyState, roomId: string): Colonist[] {
@@ -115,6 +115,7 @@ function unavailable(s: ColonyState, c: Colonist): ColonyErrorKey | null {
   if (c.settlementId !== null) return 'colony.error.eden_away';
   if (s.eden.shuttle.down.includes(c.id)) return 'colony.error.eden_queued';
   if (s.eden.shuttle.pilot === c.id) return 'colony.error.kindling_at_stick'; // one post at a time (M4j)
+  if (fliesKindling(s, c.id)) return 'colony.error.pilot_taken';
   if (c.soldier?.missionId) return 'colony.error.mission_busy';
   if (c.soldier?.active) return 'colony.error.soldier_enlisted';
   if ((c.injuredUntil ?? 0) > s.minute) return 'colony.error.injured';
@@ -145,15 +146,12 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
   if (def.gate !== undefined && !s.vault.unlocks.includes(def.gate)) {
     return fail('colony.error.room_locked');
   }
-  if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
   if (def.hullRing && a.layer !== 0) return fail('colony.error.hull_ring_only');
   if (!Number.isInteger(a.cells) || a.cells < def.minCells || a.cells > def.maxCells) {
     return fail('colony.error.bad_cells');
   }
-  if (!Number.isInteger(a.x) || a.x < 0 || a.x + a.cells > GRID_WIDTH) {
-    return fail('colony.error.bad_cells');
-  }
-  if (overlaps(s, a.layer, a.x, a.cells)) return fail('colony.error.occupied');
+  const refused = placeError(s, def.id, a.layer, a.x, a.cells);
+  if (refused !== null) return fail(refused);
   const builder = checkBuilder(s, a.builderId);
   if (typeof builder === 'string') return fail(builder);
   // The Precursor Vault (M4f) also takes Precursor salvage.
@@ -175,7 +173,7 @@ function build(s: ColonyState, a: Extract<ColonyAction, { type: 'build' }>): Out
     powered: true,
     construction: {
       kind: 'build',
-      remaining: BUILD_MINUTES_BY_CELLS[a.cells - 1] as number,
+      remaining: BUILD_MINUTES_BY_CELLS[pricedCells(def, a.cells) - 1] as number,
       builderId: builder.id,
     },
   });
@@ -244,11 +242,10 @@ function move(s: ColonyState, a: Extract<ColonyAction, { type: 'move' }>): Outco
   if (getRoomDef(room.type).fixed) return fail('colony.error.fixed');
   if (room.construction) return fail('colony.error.room_busy');
   if (workersIn(s, room.id).length > 0) return fail('colony.error.not_empty');
-  if (!layerOpen(s, a.layer)) return fail('colony.error.layer_closed');
-  if (!Number.isInteger(a.x) || a.x < 0 || a.x + room.cells > GRID_WIDTH) {
-    return fail('colony.error.bad_cells');
-  }
-  if (overlaps(s, a.layer, a.x, room.cells, room.id)) return fail('colony.error.occupied');
+  // A hull-ring room stays on the ring when it is moved too.
+  if (getRoomDef(room.type).hullRing && a.layer !== 0) return fail('colony.error.hull_ring_only');
+  const refused = placeError(s, room.type, a.layer, a.x, room.cells, room.id);
+  if (refused !== null) return fail(refused);
   room.layer = a.layer;
   room.x = a.x;
   return done();
@@ -271,13 +268,24 @@ function demolish(s: ColonyState, a: Extract<ColonyAction, { type: 'demolish' }>
   return done();
 }
 
-function dig(s: ColonyState): Outcome {
+function dig(s: ColonyState, forward: boolean): Outcome {
   if (s.dig) return fail('colony.error.dig_busy');
+  if (forward) return openSection(s);
   const layer = s.layersOpen + 1;
   if (layer > MAX_LAYERS) return fail('colony.error.max_layers');
   if (!deckOpen(s, layer)) return fail('colony.error.deck_needs_research'); // Deck Restoration (decks 4 to 6)
   if (!pay(s, DIG_COST_PER_LAYER * layer)) return fail('colony.error.cannot_afford');
   s.dig = { layer, remaining: DIG_MINUTES_PER_LAYER * layer };
+  return done();
+}
+
+/** The next forward section, under the same one job as the aft decks. */
+function openSection(s: ColonyState): Outcome {
+  const lock = sectionLock(s);
+  if (lock !== null) return fail(`colony.error.${lock}`);
+  const next = nextSection(s)!;
+  if (!pay(s, next.cost)) return fail('colony.error.cannot_afford');
+  s.dig = { section: next.id, remaining: next.minutes };
   return done();
 }
 
@@ -360,13 +368,13 @@ function collectAll(s: ColonyState, minute: number): Outcome {
  */
 function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome {
   const op = s.campaign.opening;
-  if (isOpeningAction(action) || (op && isRangeReport(action))) {
+  if (isOpeningAction(action)) {
     const r = performOpening(s, action, minute);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
   if (!op) return performAny(s, action, minute);
   if (!openOnDuringOpening(action)) return fail('colony.error.story_locked');
-  const trial = roomsTrialBuild(s, action);
+  const trial = slipBuild(s, action);
   if (trial === 'blocked') return fail('colony.error.prologue_wrong_step');
   if (trial === 'free' && action.type === 'build') {
     // the yard pays for the Reactor: credit its cost so the ordinary build rules take it back
@@ -379,7 +387,7 @@ function perform(s: ColonyState, action: ColonyAction, minute: number): Outcome 
   s.minute = base;
   if ('error' in r) return r;
   const events = [...r.events];
-  progressOpening(s, minute, events);
+  progressOpening(s, events);
   return done(events);
 }
 
@@ -437,6 +445,10 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
     const r = performKindling(s, action, minute);
     return 'error' in r ? fail(r.error) : done(r.events);
   }
+  if (isHangarAction(action)) {
+    const r = performHangar(s, action);
+    return 'error' in r ? fail(r.error) : done(r.events);
+  }
   if (isGroundAction(action)) {
     const r = performGround(s, action);
     return 'error' in r ? fail(r.error) : done(r.events);
@@ -464,7 +476,7 @@ function performAny(s: ColonyState, action: ColonyAction, minute: number): Outco
     case 'demolish':
       return demolish(s, action);
     case 'dig':
-      return dig(s);
+      return dig(s, action.forward === true);
     case 'assign':
       return assign(s, action);
     case 'autoAssign':

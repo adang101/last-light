@@ -2,6 +2,7 @@
  * Soldier and mission actions (M3c). Like Eden's, they run inside colony `applyAction` (which simulates first,
  * validates on a copy and applies), so this file only validates and changes the state it is given.
  */
+import { fliesKindling } from '../hangar/rules';
 import { hasLeader, needsLeader, notReady, rosterCap, squadSlots } from '../soldiers/readiness';
 import { returnGear } from '../soldiers/gear';
 import { launchSite } from '../campaign/sites';
@@ -39,6 +40,7 @@ import { edenIndex, hexAt, heldKeys, isCentre } from '../eden/rules';
 import { seedFromString } from '../rng';
 import { isAboard, onTheRoad } from '../colony/colonists';
 import { departureFor, dropOrigin } from './travel';
+import { lanternTravelFactor } from '../hangar/rules';
 import { applyBattleResult } from './resolve';
 import { parseHexKey } from '../eden/hex';
 import { signalDoctrineFits } from '../signal/spikes';
@@ -100,6 +102,7 @@ function enlist(
 ): MissionOutcomeResult {
   const c = s.colonists.find((x) => x.id === a.colonistId);
   if (!c) return fail('colony.error.unknown_colonist');
+  if (fliesKindling(s, c.id)) return fail('colony.error.pilot_taken');
   if (!CLASS_IDS.includes(a.classId)) return fail('colony.error.soldier_bad_class');
   if (c.settlementId !== null) return fail('colony.error.eden_away');
   if (s.eden.shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
@@ -329,7 +332,10 @@ function launch(
     : groundWarOn(s) && !site
       ? rollModifiers(s.seed, key, a.kind)
       : [];
-  const pace = factorsOf({ modifiers }).travel * supportTravelFactor(a.supportId);
+  const pace =
+    factorsOf({ modifiers }).travel *
+    supportTravelFactor(a.supportId) *
+    lanternTravelFactor(s, s.minute);
   const ground = drop ? 0 : Math.ceil(dep.ground * pace);
   const descent = drop ? DROP_MINUTES : dep.descent;
   const departAt = drop ? s.minute : dep.departAt;

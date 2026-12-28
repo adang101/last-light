@@ -106,7 +106,7 @@ const P: Readonly<Record<string, Rows>> = {
   ],
   magnifier: ['.wwww.', 'w....w', 'w....w', 'w....w', 'w....w', '.wwwws', '.....ss', '......ss'],
   leaf: ['....ll', '..llll', '.lllll', 'llllll', 'llll..', 'l.....'],
-  ship: ['.....ss.......', '...ssssssss...', 'gsssssccsssssa', 'gssssssssssss.', '...ss....ss...'],
+  ship: ['....sss.......', 'gsssssssssss..', 'gsssscccccsssa', 'gsssssssssssss', '....ssssss....'],
   shuttle: ['...sss....', '.ssssssss.', 'ssscssssss', 'ssssssssss', '.g......g.'],
   crystal: ['..pp..', '.pppp.', 'ppttpp', 'pptppp', '.pppp.', '..pp..'],
   ingot: ['..pppppp', '.pppppp.', 'pppppppp', 'ptttttpp', 'pppppp..'],
@@ -312,6 +312,25 @@ export const NODE_DRAW: Readonly<Record<string, Draw>> = {
     },
   ),
   precursor_studies: mid(P.arch!),
+  // a Kindling under the crane, half her plates still off
+  kindling_refit: at(
+    [
+      'aaaaaaaaaaaaaa',
+      '....g.....g...',
+      '....g.....g...',
+      '..ss......a...',
+      '.sssssssssss..',
+      'gsssssssssssss',
+      'gssss.........',
+      'gsa.assssssss.',
+      'gsaaasssssss..',
+      '..ssss.ggggggg',
+      '...a.....a....',
+      '..aaa...aaa...',
+    ],
+    1,
+    2,
+  ),
   // Signals and Starcraft
   emission_discipline: all(
     at(P.ship!, 1, 8),

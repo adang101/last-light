@@ -4,6 +4,7 @@
  * rules; every number in it can be checked against the two states to the unit.
  */
 import type { ArchetypeId } from '../../data/calls';
+import type { ForwardSectionId } from '../../data/colony/shipGrid';
 import { MAX_OFFLINE_MINUTES } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { signalOn } from '../signal/state';
@@ -37,6 +38,11 @@ export type ReportEntry =
   | { kind: 'build_done'; minute: number; roomId: string; roomType: RoomTypeId }
   | { kind: 'upgrade_done'; minute: number; roomId: string; roomType: RoomTypeId }
   | { kind: 'dig_done'; minute: number; layer: number }
+  | { kind: 'section_opened'; minute: number; section: ForwardSectionId }
+  | { kind: 'kindling_ready'; minute: number; no: number }
+  /** A run's escort was hit (K8). */
+  | { kind: 'escort_hit'; minute: number; lost: boolean; no: number | null }
+
   /** A power shortage, with the minute it ended (null: still short at the end of the report). */
   | { kind: 'power_shortage'; minute: number; until: number | null; roomIds: string[] }
   /** Out of rations, with the minute the colony was fed again (null: still hungry). */
@@ -145,7 +151,13 @@ export type ReportEntry =
   | { kind: 'lance'; minute: number; roomId: string; roomType: RoomTypeId; blocked: boolean }
   | { kind: 'room_repaired'; minute: number; roomId: string; roomType: RoomTypeId }
   /** A Skiff boarding craft came (M4c): `roomType` is the room it clamped to, null when Point Defense stopped it. */
-  | { kind: 'boarding'; minute: number; stopped: boolean; roomType: RoomTypeId | null }
+  | {
+      kind: 'boarding';
+      minute: number;
+      stopped: boolean;
+      by?: 'watch';
+      roomType: RoomTypeId | null;
+    }
   /** A crew member was killed by boarders and is on the Memorial Wall (M4c). */
   | {
       kind: 'fallen';
@@ -322,6 +334,21 @@ export function buildColonyReport(
       }
       case 'dig_done':
         entries.push({ kind: 'dig_done', minute: e.minute, layer: e.layer });
+        break;
+      case 'section_opened':
+        entries.push({ kind: 'section_opened', minute: e.minute, section: e.section });
+        break;
+      case 'kindling_ready':
+        entries.push({ kind: 'kindling_ready', minute: e.minute, no: e.no });
+        break;
+      case 'escort_damaged':
+      case 'escort_lost':
+        entries.push({
+          kind: 'escort_hit',
+          minute: e.minute,
+          lost: e.type === 'escort_lost',
+          no: e.no ?? null,
+        });
         break;
       case 'power_shortage':
         if (shortage) {
@@ -605,6 +632,7 @@ export function buildColonyReport(
           kind: 'boarding',
           minute: e.minute,
           stopped: e.stopped,
+          ...(e.by ? { by: e.by } : {}),
           roomType: e.roomId === null ? null : (typeOf(e.roomId) ?? null),
         });
         break;

@@ -21,7 +21,7 @@ import { generateFx } from '../art/textures';
 import { artKindFor, withVariants, type ArtKind } from '../art/unitArt';
 import { pixelKindFor, withPixelVariants, type PixelUnitKind } from '../pixel/atlas';
 import { DPR } from '../ui/display';
-import { ensurePixelKinds, ensureRangeDrones } from './pixelUnits';
+import { ensurePixelKinds } from './pixelUnits';
 import type { PixelBoardMap } from './pixelBoard';
 import { preparePixelBoard, setPixelTitleArt } from './pixelBoard';
 
@@ -83,10 +83,8 @@ export interface PrepareOptions {
   squadClasses?: readonly string[];
   search?: string;
   onProgress?: (fraction: number) => void;
-  /** P7: the board's theme (the crash site or the Anvil range). */
+  /** P7: the board's theme (the crash site or the hangar deck). */
   theme?: PixelBoardMap['theme'];
-  /** P7: the map's Motes and Pickets are range drones (the Anvil): they wear the training paint. */
-  rangeDrones?: boolean;
   /** M4e: a Cinder drop and the support unit the squad brings (their looks are fetched with the rest). */
   ground?: GroundLook;
 }
@@ -99,9 +97,7 @@ export async function prepareBattleArt(o: PrepareOptions): Promise<boolean> {
   setLightMood(resolveMood(map, search));
   setArtBiome(resolveArtBiome(map, search));
   // The unit sprites are pixel atlases (prebuilt files), independent of the board art and fetched in parallel.
-  const units = ensurePixelKinds(scene, pixelBattleKinds(map, o.squadClasses, o.ground)).then(() =>
-    o.rangeDrones ? ensureRangeDrones(scene) : undefined,
-  );
+  const units = ensurePixelKinds(scene, pixelBattleKinds(map, o.squadClasses, o.ground));
   // The art for this very map is in use already (the battle was left and resumed): nothing to bake again.
   if (isBattleArtReady(map)) {
     await units;

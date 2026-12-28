@@ -2,6 +2,7 @@
  * The room sheet's rows with the vault's words in them (M3e part 4): the plain room rows (`roomRows`) with the room's
  * incidents, damage, repair, Medbay beds, Shield Array charges and the Overclock note put in under its description.
  */
+import { gesture } from '../ui/pointer';
 import type { ColonyState } from '../../shared/colony';
 import { labRows } from '../research/researchModel';
 import { roomRows } from './colonyText';
@@ -70,6 +71,9 @@ function chapelRows(state: ColonyState): Row[] {
       value: String(state.vault.fallen.length),
       art: { key: colonyKeys.defenseIcon('fallen') },
     },
-    { kind: 'dim', text: t(wall.available ? 'ui.ship.memorial_hint' : 'ui.ship.memorial_none') },
+    {
+      kind: 'dim',
+      text: gesture(wall.available ? 'ui.ship.memorial_hint' : 'ui.ship.memorial_none'),
+    },
   ];
 }

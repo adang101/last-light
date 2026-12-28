@@ -74,7 +74,7 @@ describe('the prologue incident', () => {
 describe('the prologue incident at the end of the Eden ambush (M4j)', () => {
   const lastVolley = (seed: number) =>
     playPrologue(createColony(seed, 0), 0, {
-      until: (s) => s.campaign.opening?.engagement?.last === true,
+      until: (s) => s.campaign.opening?.step === 'lances',
     }).state;
   const typeOf = (s: ColonyState, id: string) => s.rooms.find((r) => r.id === id)!.type;
 

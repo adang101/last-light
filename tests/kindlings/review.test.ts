@@ -8,7 +8,7 @@ import {
   POD_LOAD_REWARD,
   FREED_WOUNDED_MINUTES,
 } from '../../src/data/kindlings/balance';
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { ROOMS } from '../../src/data/colony/rooms';
 import { WOUNDED_AFTER_MINUTES } from '../../src/data/kindlings/balance';
 import { applyAction } from '../../src/shared/colony/actions';
@@ -74,7 +74,7 @@ describe('the pilot at the stick has one post', () => {
     const def = ROOMS.find((r) => !r.fixed && r.gate === undefined && r.minCells === 1)!;
     let spot: { layer: number; x: number } | null = null;
     for (let layer = 0; layer <= at.layersOpen && !spot; layer++) {
-      for (let x = 0; x < GRID_WIDTH && !spot; x++) {
+      for (let x = 0; x < AFT_COLUMNS && !spot; x++) {
         if (!at.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + 1)) {
           spot = { layer, x };
         }

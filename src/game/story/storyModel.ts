@@ -4,12 +4,14 @@
  * Hold the Landfall's night and its sacrifice chooser, and the Act I ending. Every number and flag is read from the
  * state through the campaign selectors; nothing here changes it. An existing colony (sandbox) has no story screens.
  */
+import { gesture } from '../ui/pointer';
 import { soldiersOutRows } from '../calls/model';
 import { HOLD_SACRIFICE_FROM_WAVE, REARGUARD_MINUTES } from '../../data/campaign/balance';
 import { REBUILD_ALLOYS, REBUILD_MINUTES } from '../../data/eden/shuttle';
 import { ACT_TWO_EVENTS } from '../../data/campaign/actTwo';
 import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
+import { sheetRows } from './pages';
 import type { MessageVars } from '../../i18n';
 import {
   campaignView,
@@ -29,6 +31,7 @@ import { PROLOGUE_AUTO_MINUTES } from '../../data/vault/balance';
 import type { Row } from '../colony/colonyText';
 import { placeLabel, spanText } from '../squads/squadText';
 import { actTwoChip, actTwoWren, eventTrust, nextActTwoCard } from './actTwoModel';
+import { actOneScene, eventPlace, scene } from './scenes';
 import { portraitKey, storyKeys } from './art';
 import type { ActTwoCard, ChapterCard, PortraitExpression, StoryCast } from './art';
 
@@ -238,7 +241,7 @@ export function wrenSheet(state: ColonyState, minute: number): StorySheet {
           tone: g.done ? 'good' : 'mid',
         });
       }
-      if (!g.done) rows.push({ kind: 'dim', text: t(g.hintKey) });
+      if (!g.done) rows.push({ kind: 'dim', text: gesture(g.hintKey) });
     }
     const wake = wakeView(state);
     if (wake.available || wake.choice) {
@@ -298,8 +301,8 @@ export function eventSheet(state: ColonyState): StorySheet | null {
       text: t(ev.titleKey),
       ...(who ? { art: portrait(who, 'neutral', state.campaign.act) } : {}),
     },
-    { kind: 'sub', text: who ? speakerName(who) : t('campaign.event.title') },
-    { kind: 'text', text: t(ev.textKey) },
+    { kind: 'sub', text: eventPlace(ev.id) },
+    ...sheetRows(t(ev.textKey)),
     { kind: 'dim', text: t('campaign.event.safe') },
   ];
   const trust = state.campaign.act >= 2 ? eventTrust(state) : [];
@@ -337,8 +340,8 @@ export function eventResultSheet(eventId: string, choice: number): StorySheet {
         text: t(`campaign.event.${eventId}.title`),
         ...(who ? { art: portrait(who, 'warm', ACT_TWO_EVENT_IDS.has(eventId) ? 2 : 1) } : {}),
       },
-      { kind: 'sub', text: who ? speakerName(who) : t('campaign.event.title') },
-      { kind: 'text', text: t(`campaign.event.${eventId}.result.${choice}`) },
+      { kind: 'sub', text: eventPlace(eventId) },
+      ...sheetRows(t(`campaign.event.${eventId}.result.${choice}`)),
     ],
     actions: [
       {
@@ -360,9 +363,15 @@ export interface CardModel {
   /** The picture: a chapter card key, or a portrait. */
   art: string;
   /** Portrait-format card art fills the screen; a portrait card is a small panel. */
-  kind: 'chapter' | 'portrait';
-  /** Who speaks the lines (their small portrait sits beside them on a chapter card). */
+  kind: 'chapter' | 'portrait' | 'picture';
+  /** No portrait beside the words (a scene seen by somebody with no face in the game). */
+  faceless?: boolean;
+  /** Buttons on the last page instead of the one; Skip leads to them. */
+  choices?: { labelKey: string; run(): void }[];
+  /** Whose scene it is, or who speaks the lines (their small portrait sits beside them on a chapter card). */
   speaker: StoryCast;
+  /** Where a narrated scene takes place: shown over the words instead of the speaker's name. */
+  place?: string;
   /** The act whose look the speaker wears (Act I when absent). */
   act?: number;
   kicker: string;
@@ -375,18 +384,18 @@ export interface CardModel {
   then?: string;
 }
 
-/** A chapter's card: Act I's 0 to 5, Act II's 5 to 9 (9 is its finale). */
+/** A chapter's card: Act I's 1 to 5, Act II's 5 to 9 (9 is its finale). */
 export const chapterCardKey = (n: number, act: number = 1): string =>
   act >= 2
     ? storyKeys.actTwoCard(`chapter${Math.max(5, Math.min(9, n))}` as ActTwoCard)
-    : storyKeys.chapter(Math.max(0, Math.min(5, n)) as ChapterCard);
+    : storyKeys.chapter(Math.max(1, Math.min(5, n)) as ChapterCard);
 
 /** The previous chapter's outro line, said at the start of the next one. */
 function outroOf(n: number, state: ColonyState): string | null {
   if (n === 0) {
     const saved = state.campaign.choices.saved;
     return t('campaign.prologue.done', {
-      room: saved === undefined ? '' : t(`room.${saved}.name`),
+      room: saved ?? '',
     });
   }
   return n >= 1 && n <= 4 ? t(`campaign.chapter.${n}.outro`) : null;
@@ -406,6 +415,20 @@ export function nextCard(state: ColonyState, seen: (id: string) => boolean): Car
   // the prologue's own captions and cards are the prologue screens' (src/game/prologue); the story's first card is chapter 1's
   if (view.mode !== 'story') return null;
   if (view.act >= 2) return nextActTwoCard(state, seen);
+  // she comes aboard before the chapter that finds her here
+  if (state.campaign.flags.includes('hale_joined') && !seen('hale')) {
+    return {
+      id: 'hale',
+      art: storyKeys.portrait('hale', 'stern'),
+      kind: 'portrait',
+      ...scene('hale', 'shuttle_bay'),
+      kicker: t('ui.story.card.joins'),
+      title: speakerName('hale'),
+      lines: [t('campaign.hale.arrival')],
+      goals: [],
+      buttonKey: 'ui.story.ok',
+    };
+  }
   const chapterId = `chapter:${view.chapter}`;
   if (view.phase === 'chapter' && view.chapter >= 1 && !seen(chapterId)) {
     const outro = outroOf(view.chapter - 1, state);
@@ -413,7 +436,7 @@ export function nextCard(state: ColonyState, seen: (id: string) => boolean): Car
       id: chapterId,
       art: chapterCardKey(view.chapter),
       kind: 'chapter',
-      speaker: 'wren',
+      ...actOneScene(view.chapter),
       kicker: t('ui.story.card.chapter', { n: view.chapter }),
       title: view.nameKey ? t(view.nameKey) : '',
       lines: [...(outro ? [outro] : []), view.introKey ? t(view.introKey) : ''].filter(Boolean),
@@ -426,7 +449,7 @@ export function nextCard(state: ColonyState, seen: (id: string) => boolean): Car
       id: 'chapter:5',
       art: chapterCardKey(5),
       kind: 'chapter',
-      speaker: 'okafor_reyes',
+      ...actOneScene(5),
       kicker: t('ui.story.card.finale'),
       title: t('campaign.chapter.5.name'),
       lines: [t('campaign.chapter.4.outro'), t('campaign.chapter.5.intro.hold')],
@@ -437,27 +460,14 @@ export function nextCard(state: ColonyState, seen: (id: string) => boolean): Car
   if (view.phase === 'boss' && !seen('boss')) {
     return {
       id: 'boss',
-      art: chapterCardKey(5),
+      art: storyKeys.chapter('boss'),
       kind: 'chapter',
-      speaker: 'wren',
+      ...actOneScene(5),
       kicker: t('ui.story.card.finale'),
       title: t('campaign.site.canyon_mouth.name'),
-      lines: [t('campaign.hold.won'), t('campaign.chapter.5.intro.boss')],
+      lines: [t('campaign.hold.won.card'), t('campaign.chapter.5.intro.boss')],
       goals: [],
       buttonKey: 'ui.story.card.go',
-    };
-  }
-  if (state.campaign.flags.includes('hale_joined') && !seen('hale')) {
-    return {
-      id: 'hale',
-      art: storyKeys.portrait('hale', 'stern'),
-      kind: 'portrait',
-      speaker: 'hale',
-      kicker: t('ui.story.card.joins'),
-      title: speakerName('hale'),
-      lines: [t('campaign.site.pod.win')],
-      goals: [],
-      buttonKey: 'ui.story.ok',
     };
   }
   return null;

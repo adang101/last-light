@@ -310,17 +310,34 @@ export class ShuttleStrip {
     const n = Math.max(1, row);
     const w = Math.floor((inner - BAY_W - gap * n) / n);
     let bx = x;
-    const place = (b: OrderButton, bw: number, withIcon: boolean, shown: boolean, at = y): void => {
+    // the buttons are narrow: their words wrap, and the row is as tall as the longest needs
+    const first = this.buttons.slice(0, row);
+    let top = ICON;
+    for (const b of first) {
+      b.name.setWordWrapWidth(w - ICON - 12).setText(b.name.text);
+      b.detail.setWordWrapWidth(w - 10).setText(b.detail.text);
+      top = Math.max(top, b.name.height);
+    }
+    const tall = Math.max(ORDER_H, ...first.map((b) => top + 8 + b.detail.height + 4));
+    const place = (
+      b: OrderButton,
+      bw: number,
+      withIcon: boolean,
+      shown: boolean,
+      at = y,
+      h = tall,
+      under = top,
+    ): void => {
       for (const o of [b.box, b.name, b.detail, b.hit])
         (o as unknown as Phaser.GameObjects.Image).setVisible(shown);
       b.icon.setVisible(shown && withIcon && this.scene.textures.exists(b.icon.texture.key));
       if (!shown) return;
-      b.box.setSize(bw, ORDER_H).setPosition(bx, at);
+      b.box.setSize(bw, h).setPosition(bx, at);
       b.icon.setPosition(bx + 4 + ICON / 2, at + 5 + ICON / 2);
       b.name.setPosition(bx + (withIcon ? ICON + 8 : 6), at + 5);
-      b.detail.setPosition(bx + 6, at + 5 + ICON + 3);
-      b.hit.setPosition(bx, at).setSize(bw, Math.max(ORDER_H, MIN_TAP));
-      b.hit.input?.hitArea.setTo(0, 0, bw, Math.max(ORDER_H, MIN_TAP));
+      b.detail.setPosition(bx + 6, at + 5 + under + 3);
+      b.hit.setPosition(bx, at).setSize(bw, Math.max(h, MIN_TAP));
+      b.hit.input?.hitArea.setTo(0, 0, bw, Math.max(h, MIN_TAP));
       bx += bw + gap;
     };
     this.buttons.forEach((b, i) => {
@@ -328,16 +345,17 @@ export class ShuttleStrip {
     });
     this.bay.detail.setText('');
     place(this.bay, BAY_W, false, true);
-    let height = ORDER_H + GAP + 2;
+    let height = tall + GAP + 2;
     const wide = this.buttons[3]!;
     const cover = orders[3];
     if (cover) {
       bx = x;
-      place(wide, inner, true, true, y + height);
       wide.detail
         .setText(t('ui.eden.covering.detail', { detail: cover.detail, note: cover.note ?? '' }))
         .setWordWrapWidth(inner - 12);
-      height += ORDER_H + GAP + 2;
+      const h = Math.max(ORDER_H, ICON + 8 + wide.detail.height + 4);
+      place(wide, inner, true, true, y + height, h, ICON);
+      height += h + GAP + 2;
     } else {
       place(wide, 0, false, false);
     }

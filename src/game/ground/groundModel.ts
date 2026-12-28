@@ -3,6 +3,8 @@
  * soldier sheet say about modifiers, support, the Cinders and the Hangar. Everything here is Act II's: in Act I each
  * function returns nothing (`groundWarOn`). The rules are `src/shared/ground`; this only words and gates them.
  */
+import { craftRows } from '../colony/hangarSheet';
+import { berthsUsed } from '../../shared/hangar/rules';
 import { getMidEvent } from '../../data/missions/events';
 import type { EventChoice } from '../../data/missions/events';
 import { getModifier } from '../../data/missions/modifiers';
@@ -37,7 +39,6 @@ import {
   hangarCapacity,
   hangarTier,
   isCinder,
-  supportHeld,
   vigilOverHex,
   weaponsDeckStaffed,
   weaponsDeckTier,
@@ -720,7 +721,7 @@ function hangarRows(state: ColonyState, minute: number): Row[] {
     {
       kind: 'kv',
       text: t('ui.ground.room.hangar_held'),
-      value: t('ui.ground.room.of', { n: supportHeld(state), max: cap }),
+      value: t('ui.ground.room.of', { n: berthsUsed(state), max: cap }),
     },
   ];
   const parked = new Map<string, number>();
@@ -757,7 +758,7 @@ function hangarRows(state: ColonyState, minute: number): Row[] {
     });
   }
   rows.push({ kind: 'dim', text: t('ui.ground.room.hangar_note') });
-  return rows;
+  return [...rows, ...craftRows(state)];
 }
 
 /** What the ground war's rooms add to their sheet (the Drop Bay, the Weapons Deck, the Hangar); nothing for others or in Act I. */

@@ -1,4 +1,5 @@
 import type { Action } from '../battle/types';
+import type { ForwardSectionId } from '../../data/colony/shipGrid';
 import type { BattleSpec } from '../missions/battle';
 import type { ClassId, RankId } from '../types';
 import type { SpeedLedger, StoreState } from '../store/types';
@@ -80,6 +81,10 @@ export interface RoomDef {
   crewSlots?: number;
   minCells: number;
   maxCells: number;
+  /** Decks the room stands on; absent: 1. The Hangar is 2. */
+  decks?: number;
+  /** The cells its price, build time, power and repair are reckoned on, where not the columns it covers. */
+  priced?: number;
   /** Tier 1 build cost in Alloys (tier 2 costs `UPGRADE_COST_MULT` times this, tier 3 `TIER3_COST_MULT` times). */
   cost: number;
   /** What it makes per cell per hour at full average staffing, by tier. */
@@ -386,10 +391,11 @@ export interface Construction {
 export interface Room {
   id: string;
   type: RoomTypeId;
-  /** 0 is the surface row, 1..MAX_LAYERS are underground. */
+  /** The deck, 0 (the hull ring, at the top) to MAX_LAYERS; a tall room's topmost deck. */
   layer: number;
-  /** Leftmost cell, 0..GRID_WIDTH-1. */
+  /** Aftmost column, 0..SHIP_COLUMNS-1. */
   x: number;
+  /** Columns wide: what the room's cost and effects count (a tall room's decks do not multiply them). */
   cells: number;
   tier: Tier;
   /** Output waiting to be collected (resource of `produces`; never power). */
@@ -408,12 +414,12 @@ export interface Room {
   tightBeam?: boolean;
 }
 
-export interface DigJob {
-  layer: number;
+/** The one job that opens more of the ship: the next aft deck, or the next forward section. */
+export type DigJob = {
   remaining: number;
   /** Minutes speed-ups have removed from this timer (M4i). */
   sped?: number;
-}
+} & ({ layer: number; section?: undefined } | { section: ForwardSectionId; layer?: undefined });
 
 export type TerrainId = 'flats' | 'forest' | 'canyon' | 'mountains' | 'glass' | 'ash' | 'coast';
 export type FeatureId =
@@ -856,47 +862,19 @@ export interface HoldState {
   attempts: number;
 }
 
-/** The prologue's steps, in order (M4j): the Steadfast trials, the Fall and the Eden ambush. */
-export type OpeningStep = 'rooms' | 'exercise' | 'live_fire' | 'fall' | 'ambush';
-export type EngagementId = 'exercise' | 'fall' | 'ambush';
-export type EngagementCard = 'dawnbreaker' | 'brace' | 'kindlings';
+/** The opening's steps, in order (M4k part 3): The Last Burn. */
+export type OpeningStep = 'slip' | 'escape' | 'eden' | 'hangar' | 'lances' | 'orbit';
+export type OpeningBattle = 'escape' | 'eden' | 'hangar';
 
-/** A ship engagement in progress (M4j): scripted, paced by the player, impossible to lose. */
-export interface EngagementState {
-  id: EngagementId;
-  /** Exchanges played so far (an exchange is an order, a volley and an answer). */
-  exchange: number;
-  /** The Dawnbreaker's charge (fires at `DAWNBREAKER_FIRES_AT`). */
-  charge: number;
-  /** Brace was played: the next volley's incidents start at half strength. */
-  brace: boolean;
-  /** Hull pips left on each contact (the script's order). */
-  hull: number[];
-  /** The Dawnbreaker's shots so far. */
-  shots: number;
-  /** The Kindlings are launched and screening the ship; `wing` is how many of the sixteen still fly. */
-  launched: boolean;
-  wing: number;
-  /** The Fall: the jump drive's spool. */
-  spool: number;
-  /** Exchanges in which the Reactor was online by the end of the answer (the Fall's spool bonus). */
-  online: number;
-  /** The ambush's last volley (the three lances) has struck: the crew choose the room they hold. */
-  last: boolean;
-  /** The fleet exercise's grade (0 best), set when it ends. */
-  grade?: number;
-}
-
-/** Where the prologue stands (M4j). Present from the first step until the ambush ends. */
+/** Where the opening stands. Present from the first step until chapter 1 begins. */
 export interface OpeningState {
   step: OpeningStep;
-  /** The Steadfast rooms trial: 0 crew Hydroponics, 1 build a Reactor, 2 put out the drill fire. */
+  /** The slip: 0 crew Hydroponics, 1 build a Reactor, 2 put out the fire, 3 the news. */
   stage: number;
-  /** Minutes the prologue's own sub-clock has run (the colony's minute stays where it was). */
+  /** Minutes the opening's own sub-clock has run (the colony's minute stays where it was). */
   t: number;
-  engagement?: EngagementState;
-  /** The live-fire squad's colonist ids (set when the step begins). */
-  squad?: string[];
+  /** Who stood where the dock's power came in: idle from the start, and not the first to be sent to Hydroponics. */
+  dockCrew?: string[];
 }
 
 /** The Act I campaign (M3e part 2): the story's state, derived goals aside. Pure data; the rules are in shared/campaign. */
@@ -986,9 +964,7 @@ export type IncidentSource =
   | 'prologue'
   | 'boarding'
   /** The prologue's trials (M4j): a drill fire that burns nothing and hurts nobody. */
-  | 'drill'
-  /** A volley of a prologue ship engagement (M4j): an ordinary incident that never costs integrity. */
-  | 'engagement';
+  | 'drill';
 
 /** A crew member sent to answer the incidents in a room, and the room they left (null: they were idle). */
 export interface Responder {
@@ -1137,14 +1113,18 @@ export interface ColonyState {
   resources: Stock;
   colonists: Colonist[];
   rooms: Room[];
-  /** Underground layers open (2 at the start, up to MAX_LAYERS). */
+  /** The deepest aft deck open (the top deck is 0; 2 at the start, up to MAX_LAYERS). */
   layersOpen: number;
+  /** Forward sections opened, 0 to 4: they open in the order of `FORWARD_SECTIONS` (v15). */
+  sectionsOpen: number;
   dig?: DigJob;
   hungry: boolean;
   /** Counter for new ids. */
   nextId: number;
   /** Eden's hex map, settlements and shuttle (M3b1). */
   eden: EdenState;
+  /** The craft in the hangars (K8, save v16). */
+  hangar: HangarState;
   /** Squads in the field (M3c). */
   missions: Mission[];
   /** Hex key to the server minute of its last scouting (M3c); see `intelOf`. */
@@ -1230,7 +1210,12 @@ export type ColonyAction =
   | { type: 'upgrade'; roomId: string; builderId: string }
   | { type: 'move'; roomId: string; layer: number; x: number }
   | { type: 'demolish'; roomId: string }
-  | { type: 'dig' }
+  /** Restore the next aft deck, or with `forward` open the next forward section. */
+  | { type: 'dig'; forward?: boolean }
+  /** Put a craft (`k1`, `k2` or a small craft's id) on a post. */
+  | { type: 'setPost'; craftId: string; post: CraftPost }
+  /** Start a Kindling's repair with this pilot; its crew wakes for Cryo-stock, or with `wakes` for banked free wakes. */
+  | { type: 'repairKindling'; no: number; pilotId: string; wakes?: boolean }
   | { type: 'assign'; colonistId: string; roomId: string | null }
   | { type: 'autoAssign' }
   | { type: 'lock'; colonistId: string; locked: boolean }
@@ -1275,12 +1260,20 @@ export type ColonyAction =
   | { type: 'repairRoom'; roomId: string; builderId?: string }
   /** Finish a room's cycle at once, at the risk of an incident. */
   | { type: 'overclock'; roomId: string }
-  /** Begin the prologue on a new colony: the Steadfast trials (M4j). The story proper begins when the Eden ambush ends. */
+  /** Begin the opening on a new colony. The story proper begins when it ends. */
   | { type: 'beginPrologue' }
-  /** One exchange of a ship engagement, or one minute of the rooms trial's drill: play an order card (or none) (M4j). */
-  | { type: 'engage'; card?: EngagementCard; target?: number }
-  /** Live fire (M4j): leave the range to Auto-resolve or skip it. A hand-played result goes through `reportBattle`. */
-  | { type: 'playLiveFire'; mode: 'auto' | 'skip' }
+  /** One minute of the opening's sub-clock: crew at a fire or a lance strike work on it. */
+  | { type: 'openingTick' }
+  /** Leave the lances to the Bridge. */
+  | { type: 'letBridgeChoose' }
+  /** Turn past the news at Steadfast, or the first orbit. */
+  | { type: 'continueOpening' }
+  /** A battle of the opening, as its seed and log: the rules replay it (orders for a ship, actions for the hangar). */
+  | { type: 'reportOpeningBattle'; battle: OpeningBattle; seed: number; log: unknown[] }
+  /** Leave the hangar to the Marines. */
+  | { type: 'leaveHangar' }
+  /** Play the rest of the opening by the plain captain's results, up to `to` (absent: first orbit). */
+  | { type: 'skipOpening'; to?: OpeningStep }
   /** Answer the waiting story event with one of its choices. */
   | { type: 'answerEvent'; eventId: string; choice: number }
   /** The irreversible wake choice of chapter 4: the 50 you need or the 50 who volunteered. */
@@ -1301,6 +1294,8 @@ export type ColonyAction =
   | { type: 'queueResearch'; nodeId: string }
   /** Take a waiting node out of the queue (a running node cannot be taken out). */
   | { type: 'unqueueResearch'; nodeId: string }
+  /** Send a waiting node to the back of the queue: nothing is paid or lost. */
+  | { type: 'deferResearch'; nodeId: string }
   /** Learn the ability a rank earned: `slot` private (one of two), branch (a branch id) or command (one of three) (M4b). */
   | { type: 'pickAbility'; colonistId: string; slot: 'private' | 'branch' | 'command'; id: string }
   /** Clear a soldier's picks for 50 Data per rank level and 12 hours off the roster's duties (M4b). */
@@ -1376,6 +1371,10 @@ export type ColonyEvent =
   | { type: 'build_done'; minute: number; roomId: string }
   | { type: 'upgrade_done'; minute: number; roomId: string }
   | { type: 'dig_done'; minute: number; layer: number }
+  | { type: 'section_opened'; minute: number; section: ForwardSectionId }
+  | { type: 'kindling_ready'; minute: number; no: number }
+  | { type: 'escort_damaged'; minute: number; craft: 'flint' | 'kindling'; no?: number }
+  | { type: 'escort_lost'; minute: number; craft: 'flint' | 'kindling'; no?: number }
   | { type: 'power_shortage'; minute: number; roomIds: string[] }
   | { type: 'power_restored'; minute: number }
   | { type: 'hungry'; minute: number }
@@ -1587,6 +1586,8 @@ export type ColonyEvent =
       /** The hull-ring room the craft clamped to; null when Point Defense destroyed it first. */
       roomId: string | null;
       stopped: boolean;
+      /** The craft on watch stopped it, before Point Defense rolled (K8). */
+      by?: 'watch';
     }
   /** Boarders cut through the bulkhead into the next room toward the Bridge. */
   | { type: 'boarders_advanced'; minute: number; fromRoomId: string; roomId: string }
@@ -1791,6 +1792,36 @@ export interface Kindling {
   quiet?: boolean;
 }
 
+/** The craft the hangars hold (K8). A Lantern carries; a Flint and a Kindling fight. */
+export type CraftKind = 'flint' | 'lantern' | 'kindling';
+/** The one post a craft stands on at a time. */
+export type CraftPost = 'escort' | 'watch' | 'cargo' | 'squads' | 'stood_down';
+
+export interface SmallCraft {
+  id: string;
+  kind: 'flint' | 'lantern';
+  post: CraftPost;
+  /** In repair until this minute (0: fit to fly). */
+  until: number;
+}
+
+/** K-01 or K-02, the only Kindlings there can ever be. */
+export interface HangarKindling {
+  no: number;
+  status: 'wreck' | 'repair' | 'ready' | 'lost';
+  post: CraftPost;
+  /** The recovered pilot who flies it; null while it is a wreck and once it is lost. */
+  pilot: string | null;
+  /** While in repair, or damaged: the minute it is done. */
+  until: number;
+}
+
+export interface HangarState {
+  craft: SmallCraft[];
+  /** Always exactly K-01 and K-02. */
+  kindlings: HangarKindling[];
+}
+
 /** The lost wing (M4j, save v8). */
 export interface KindlingsState {
   /** K-01 to K-16 in order; empty before the story's ambush and in a sandbox. */
@@ -1885,6 +1916,20 @@ export type ColonyErrorKey =
   | 'colony.error.max_tier'
   | 'colony.error.no_workers'
   | 'colony.error.dig_busy'
+  | 'colony.error.max_sections'
+  | 'colony.error.craft_needs_act_two'
+  | 'colony.error.unknown_craft'
+  | 'colony.error.bad_post'
+  | 'colony.error.kindling_needs_refit'
+  | 'colony.error.kindling_needs_hangar'
+  | 'colony.error.kindling_needs_crew'
+  | 'colony.error.kindling_needs_pilot'
+  | 'colony.error.kindling_one_at_a_time'
+  | 'colony.error.kindling_not_wreck'
+  | 'colony.error.kindling_lost'
+  | 'colony.error.pilot_taken'
+  | 'colony.error.section_needs_act_two'
+  | 'colony.error.section_needs_decks'
   | 'colony.error.max_layers'
   | 'colony.error.nothing_to_collect'
   | 'colony.error.storage_full'
@@ -2004,9 +2049,6 @@ export type ColonyErrorKey =
   | 'colony.error.kindling_at_stick'
   | 'colony.error.prologue_not_started'
   | 'colony.error.prologue_wrong_step'
-  | 'colony.error.prologue_bad_card'
-  | 'colony.error.prologue_no_charge'
-  | 'colony.error.prologue_final'
   | 'colony.error.prologue_bad_result'
   | 'colony.error.signal_locked'
   | 'colony.error.doctrine_no_use'

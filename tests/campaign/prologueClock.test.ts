@@ -27,7 +27,7 @@ describe('the colony clock during the prologue', () => {
 
   it('is not moved by time passing while the prologue waits', () => {
     const mid = playPrologue(createColony(3, 100), 100, {
-      until: (x) => x.campaign.opening?.step === 'live_fire',
+      until: (x) => x.campaign.opening?.step === 'hangar',
     }).state;
     for (const later of [101, 5000, 100_000]) {
       const r = simulate(markSeen(mid, later), later).state;
@@ -68,7 +68,7 @@ describe('the colony clock during the prologue', () => {
 
   it('a leave-and-resume play (steps at different real minutes) ends at the last one', () => {
     let s = applyAction(createColony(6, 10), { type: 'beginPrologue' }, 10).state;
-    s = playPrologue(s, 300, { until: (x) => x.campaign.opening?.step === 'fall' }).state;
+    s = playPrologue(s, 300, { until: (x) => x.campaign.opening?.step === 'eden' }).state;
     expect(s.minute).toBe(10);
     s = playPrologue(s, 9000, {}).state;
     expect(s.campaign.startedAt).toBe(9000);

@@ -15,7 +15,7 @@ import { CREWED_IMPROVEMENTS, getImprovementDef } from '../../src/data/eden/impr
 import { hexKey } from '../../src/shared/eden/hex';
 import { rebuildWouldStrand } from '../../src/shared/eden/income';
 import { edenIndex, settlementPops } from '../../src/shared/eden/rules';
-import { GRID_WIDTH } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { markSeen } from '../../src/shared/aegis/online';
 import { pickBuilder } from '../../src/game/colony/buildPlan';
@@ -446,7 +446,7 @@ function spendSurplus(p: Played, minute: number): void {
 
 function freeSpot(s: ColonyState, cells: number): { layer: number; x: number } | null {
   for (let layer = 1; layer <= s.layersOpen; layer++) {
-    for (let x = 0; x + cells <= GRID_WIDTH; x++) {
+    for (let x = 0; x + cells <= AFT_COLUMNS; x++) {
       if (!s.rooms.some((r) => r.layer === layer && x < r.x + r.cells && r.x < x + cells)) {
         return { layer, x };
       }

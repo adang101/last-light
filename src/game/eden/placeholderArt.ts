@@ -659,7 +659,8 @@ export const placeholderEdenArt: EdenArtSource = {
   baked: false,
   async load(scene, dpr) {
     for (const spec of placeholderEdenSpecs()) {
-      if (scene.textures.exists(spec.key)) scene.textures.remove(spec.key);
+      // what an earlier source put up may be on screen already (the Alert chip's glyph): it stays
+      if (scene.textures.exists(spec.key)) continue;
       const s = spec.frame === 'backdrop' ? 1 : dpr;
       const canvas = makeCanvas(spec.w * s, spec.h * s);
       drawEdenSpec(canvas.getContext('2d', { willReadFrequently: true }) as Ctx, s, spec);

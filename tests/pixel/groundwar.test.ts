@@ -8,9 +8,7 @@ import {
   DROP_TUBE_W,
   GROUND_ICON,
   GROUND_ICONS,
-  HANGAR_UNIT_H,
-  HANGAR_UNIT_W,
-  HANGAR_UNITS,
+  HANGAR_NUMBERS,
   ROOM_H,
   WEAPONS_FIRE_FRAMES,
   colonyKeys,
@@ -36,14 +34,9 @@ import { pixelHash } from '../../src/game/pixel/icons/ink';
 import { GROUND_ICON_IDS, groundIcon } from '../../src/game/pixel/icons/groundIcons';
 import { PALETTE, TRANSPARENT } from '../../src/game/pixel/palette';
 import type { PixelBuffer } from '../../src/game/pixel/buffer';
+import { tallHangarRoom } from '../../src/game/pixel/ship/tallHangar';
 import { shipRoom } from '../../src/game/pixel/ship/rooms';
-import {
-  DROP_BAY,
-  HANGAR,
-  WEAPONS,
-  capsAtTier,
-  hangarCapacity,
-} from '../../src/game/pixel/ship/groundRooms';
+import { DROP_BAY, WEAPONS, capsAtTier } from '../../src/game/pixel/ship/groundRooms';
 import * as SG from '../../src/game/pixel/ship/groundwar';
 import { SOLDIER_CLASSES } from '../../src/game/pixel/soldier';
 import {
@@ -133,8 +126,8 @@ describe('M4e the ground war: board pieces', () => {
 });
 
 describe('M4e the ground war: the cutaway', () => {
-  it('paints the Drop Bay, Weapons Deck and Hangar at every tier, deterministic and distinct', () => {
-    for (const type of ['drop_bay', 'weapons_deck', 'hangar'] as const) {
+  it('paints the Drop Bay, the Weapons Deck and the three-deck Hangar at every tier, deterministic and distinct', () => {
+    for (const type of ['drop_bay', 'weapons_deck'] as const) {
       const hashes = new Set<number>();
       for (const tier of [1, 2, 3] as const) {
         const a = shipRoom(type, tier, 2);
@@ -146,11 +139,15 @@ describe('M4e the ground war: the cutaway', () => {
       }
       expect(hashes.size).toBe(3);
     }
+    const tall = [1, 2, 3].map((t) => tallHangarRoom(t).base);
+    for (const b of tall) {
+      expect(inPalette(b)).toBe(true);
+      expect(b.h).toBeGreaterThan(2 * ROOM_H);
+    }
+    expect(new Set(tall.map(hash)).size).toBe(3);
     expect(DROP_BAY.tubes).toHaveLength(3);
     expect(WEAPONS.caps.map((_, i) => i)).toHaveLength(5);
     expect([1, 2, 3].map(capsAtTier)).toEqual([3, 4, 5]);
-    expect([1, 2, 3].map(hangarCapacity)).toEqual([2, 4, 6]);
-    expect(HANGAR.slots).toHaveLength(6);
   }, 60_000);
 
   it('draws every overlay state and frame at its contract size', () => {
@@ -160,8 +157,6 @@ describe('M4e the ground war: the cutaway', () => {
     expect(SG.CHARGE_LEVELS).toBe(CHARGE_LEVELS);
     expect(SG.CHARGE_FRAMES).toBe(CHARGE_FRAMES);
     expect(SG.FIRE_FRAMES).toBe(WEAPONS_FIRE_FRAMES);
-    expect(SG.HANGAR_UNITS).toEqual(HANGAR_UNITS);
-    expect([SG.HANGAR_UNIT_W, SG.HANGAR_UNIT_H]).toEqual([HANGAR_UNIT_W, HANGAR_UNIT_H]);
     const levels = new Set<number>();
     for (let lv = 0; lv < CHARGE_LEVELS; lv++) levels.add(lit(SG.weaponsCharge(lv, 0)));
     expect(levels.size).toBe(CHARGE_LEVELS);
@@ -187,7 +182,7 @@ describe('M4e the ground war: the cutaway', () => {
       n +
         CHARGE_LEVELS * CHARGE_FRAMES +
         WEAPONS_FIRE_FRAMES +
-        HANGAR_UNITS.length +
+        HANGAR_NUMBERS +
         GROUND_ICONS.length,
     );
     const keys = new Set(pixelColonyKeys());
@@ -199,7 +194,7 @@ describe('M4e the ground war: the cutaway', () => {
       if (t.key.startsWith('colony.icon.')) expect(pixelArtFor(t.key), t.key).not.toBeNull();
       else {
         expect(keys.has(t.key), t.key).toBe(true);
-        expect(pixelColonyKey(t.key, 0)).not.toBeNull();
+        expect(pixelColonyKey(t.key)).not.toBeNull();
       }
     }
     expect(colonyKeys.dropTube('launch', 2)).toBe('colony.ground.tube.launch.2');

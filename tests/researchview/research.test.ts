@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { notePointer } from '../../src/game/ui/pointer';
 import { t } from '../../src/i18n';
 import { TIER3_SALVAGE } from '../../src/data/colony/balance';
 import { applyAction, cloneState } from '../../src/shared/colony';
@@ -122,9 +123,9 @@ describe('the node sheet', () => {
       id: 'queue',
       enabled: false,
       reasonKey: 'research.lock.act',
-      reasonVars: { n: 2 },
+      reasonVars: { n: 'II' },
     });
-    expect(t('research.lock.act', { n: 2 })).toContain('Act 2');
+    expect(t('research.lock.act', sheet.actions[0]!.reasonVars)).toContain('Act II');
     // the Precursor Vault gate names what is missing
     const vault = nodeSheet(researchColony(2), 'beam_lance', false)!;
     expect(vault.actions[0]!.reasonKey).toBe('research.lock.unlock.precursor_vault');
@@ -162,6 +163,7 @@ describe('the node sheet', () => {
   });
 
   it('asks for a second tap on one side of an exclusive choice and names what it shuts', () => {
+    notePointer('touch'); // the words for a finger
     const s = researchColony(2);
     const node = nodeOf(s, 'fortress_settlements');
     expect(needsConfirm(node)).toBe(true);

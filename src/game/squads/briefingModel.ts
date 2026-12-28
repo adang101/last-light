@@ -21,6 +21,7 @@ import {
 } from '../../data/missions/balance';
 import { MISSION_SPIKE, OVERWHELMING_FACTOR } from '../../data/signal/balance';
 import { t } from '../../i18n';
+import { sheetRows } from '../story/pages';
 import {
   signalDoctrineFits,
   silentNoticeChance,
@@ -38,6 +39,7 @@ import {
   garrisonOf,
   intelOf,
   isWounded,
+  fighting,
   lootFor,
   soldierStrength,
   timeoutResolveAt,
@@ -143,8 +145,8 @@ export function squadCandidates(
 ): SquadCandidate[] {
   const out: SquadCandidate[] = [];
   for (const c of state.colonists) {
-    const r = c.soldier;
-    if (!r?.active || !isAboard(state, c)) continue;
+    if (!c.soldier?.active || !isAboard(state, c)) continue;
+    const r = fighting(c);
     if (cindersOnly && !isCinder(c)) continue;
     out.push({
       id: c.id,
@@ -545,7 +547,7 @@ export function storyBriefRows(state: ColonyState, hex: string): Row[] {
     { kind: 'head', text: t(site.nameKey), ...top },
     // M4k: before the Plough, who is still out on a call.
     ...(site.id === 'plough' ? soldiersOutRows(state) : []),
-    { kind: 'text', text: t(site.briefKey), ...top },
+    ...sheetRows(t(site.briefKey)).map((row): Row => ({ ...row, ...top })),
     ...(site.boss
       ? [
           {
@@ -814,7 +816,7 @@ export function briefingModel(
     rows.push({
       kind: 'kv',
       text: colonistName(c, t),
-      value: `${t(`class.${c.soldier.classId}.name`)}${isWounded(c.soldier, minute) ? `, ${t('ui.squads.brief.wounded_tag')}` : ''}`,
+      value: `${t(`class.${c.soldier.classId}.name`)}${isWounded(fighting(c), minute) ? `, ${t('ui.squads.brief.wounded_tag')}` : ''}`,
     });
   }
 

@@ -8,7 +8,8 @@ import {
   ROOM_PAD_X,
   roomArtTiers,
 } from '../../src/game/colony/art';
-import { WORLD_W, ZOOM_LEVELS, pixelZoomLevels } from '../../src/game/colony/layout';
+import { colonyKeys } from '../../src/game/colony/art';
+import { ZOOM_LEVELS, pixelZoomLevels } from '../../src/game/colony/layout';
 import { pixelColonyKey } from '../../src/game/colony/pixelArt';
 import { placeholderSpecs } from '../../src/game/colony/placeholderArt';
 import { pixelHash } from '../../src/game/pixel/icons/ink';
@@ -23,7 +24,9 @@ import { shipRoom, type ShipRoomType } from '../../src/game/pixel/ship/rooms';
 import { SPACE_TILE, spaceTile } from '../../src/game/pixel/ship/space';
 import type { Tier } from '../../src/shared/colony/types';
 
-const variants = ROOMS.flatMap((def) =>
+// the Hangar is three decks tall and painted apart (tests/pixel/groundwar.test.ts)
+const BOXED = ROOMS.filter((def) => def.id !== 'hangar');
+const variants = BOXED.flatMap((def) =>
   roomArtTiers(def).flatMap((tier) =>
     Array.from({ length: def.maxCells - def.minCells + 1 }, (_, i) => ({
       type: def.id as ShipRoomType,
@@ -61,7 +64,7 @@ describe('P6 ship pixel art', () => {
   it('is deterministic, and every tier and room type reads differently', () => {
     const hashOf = (type: ShipRoomType, tier: Tier, cells: number) =>
       pixelHash(shipRoom(type, tier, cells).base);
-    for (const def of ROOMS) {
+    for (const def of BOXED) {
       const cells = def.minCells;
       const type = def.id as ShipRoomType;
       const tiers = roomArtTiers(getRoomDef(def.id));
@@ -69,7 +72,7 @@ describe('P6 ship pixel art', () => {
       const byTier = new Set(tiers.map((t) => hashOf(type, t, cells)));
       expect(byTier.size, def.id).toBe(tiers.length);
     }
-    const two = ROOMS.filter((d) => d.minCells <= 2 && d.maxCells >= 2);
+    const two = BOXED.filter((d) => d.minCells <= 2 && d.maxCells >= 2);
     const byType = new Set(two.map((d) => hashOf(d.id as ShipRoomType, 2, 2)));
     expect(byType.size).toBe(two.length);
   }, 60_000);
@@ -79,7 +82,9 @@ describe('P6 ship pixel art', () => {
       /^colony\.(cell|slab|backdrop|lift|construction|repair|wrecked|fx|shield|lab\.active|vigil|memorial|signal|ground|region)/;
     for (const spec of placeholderSpecs()) {
       if (spec.kind === 'room') continue;
-      const b = pixelColonyKey(spec.key, WORLD_W);
+      // the scene has the ship herself and her ring's wall for these
+      if (spec.key === colonyKeys.backdrop || spec.key === colonyKeys.liftHead) continue;
+      const b = pixelColonyKey(spec.key);
       if (!covered.test(spec.key)) {
         expect(b, spec.key).toBeNull();
         continue;

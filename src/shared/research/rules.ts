@@ -33,7 +33,7 @@ export function nodeCost(def: ResearchNodeDef): NodeCost {
   const t = TIER_COST[def.tier];
   return {
     data: t.data,
-    salvage: t.salvage + (def.tree === 'precursor' ? t.precursorSalvage : 0),
+    salvage: def.salvage ?? t.salvage + (def.tree === 'precursor' ? t.precursorSalvage : 0),
     minutes: t.minutes,
   };
 }
@@ -77,7 +77,7 @@ export function nodeLock(s: S, def: ResearchNodeDef): NodeLock | null {
     };
   }
   if (!isUnlocked(s, 'research')) return { reason: 'closed', key: 'research.lock.closed' };
-  const act = TIER_ACT[def.tier];
+  const act = def.opensAct ?? TIER_ACT[def.tier];
   if (s.campaign.act < act) return { reason: 'act', key: 'research.lock.act', n: act };
   const chapter = def.needs?.chapter;
   if (chapter !== undefined && (s.campaign.act < 2 || s.campaign.chapter < chapter)) {
@@ -137,6 +137,19 @@ export function queueRefusal(s: S, id: string): QueueRefusal | null {
 export function canPayNode(s: Pick<S, 'resources'>, def: ResearchNodeDef): boolean {
   const c = nodeCost(def);
   return s.resources.data >= c.data && s.resources.salvage >= c.salvage;
+}
+
+/**
+ * The node at the head of the queue that a free place cannot start for want of its price, so that everything behind it
+ * waits too; null when the queue is not held up this way.
+ */
+export function queueHeldUp(
+  s: Pick<S, 'research' | 'resources' | 'rooms'>,
+): ResearchNodeDef | null {
+  const first = s.research.queue[0];
+  const def = first && getNode(first.id);
+  if (!def || s.research.active.length >= researchSlots(s)) return null;
+  return canPayNode(s, def) ? null : def;
 }
 
 // ---- tier 3 rooms ------------------------------------------------------------------------------------------------
@@ -270,7 +283,12 @@ export interface ResearchView {
   queueLength: number;
   trees: { tree: TreeId; officer: Officer; nodes: NodeView[]; done: number; total: number }[];
   active: ActiveView[];
-  queue: { id: string; nameKey: string; recommended: boolean; waitingFor: 'free_slot' | 'cost' }[];
+  queue: {
+    id: string;
+    nameKey: string;
+    recommended: boolean;
+    waitingFor: 'free_slot' | 'cost' | 'behind';
+  }[];
   /** Finished Precursor Engineering nodes (breakthroughs), and how many count as Detection (Act II and later). */
   breakthroughs: number;
   salvage: number;
@@ -332,7 +350,12 @@ export function researchView(s: S): ResearchView {
         id: q.id,
         nameKey: def.nameKey,
         recommended: q.rec === true,
-        waitingFor: i >= slots - s.research.active.length ? 'free_slot' : 'cost',
+        waitingFor:
+          i > 0 && queueHeldUp(s) !== null
+            ? 'behind'
+            : i >= slots - s.research.active.length
+              ? 'free_slot'
+              : 'cost',
       };
     }),
     breakthroughs: s.research.breakthroughs.length,

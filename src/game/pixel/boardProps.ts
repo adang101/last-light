@@ -64,6 +64,7 @@ import {
 } from './rig';
 import { TILE_SIDE, hash, propDecals, propPrims } from './tiles';
 import { CALL_PROP_KINDS, callPropModel, type CallPropKind } from './boardCall';
+import { HANGAR_PROP_KINDS, hangarPropModel, type HangarPropKind } from './boardHangar';
 import { warPropModel, type WarPropKind } from './boardWar';
 import type { Grid } from './buffer';
 
@@ -118,19 +119,22 @@ export const WRECK_PROP_KINDS = [
   'survivor',
   'survivor_wave',
 ] as const;
-export const RANGE_PROP_KINDS = ['range_barrier', 'range_wall', 'range_target'] as const;
 /** M4e: the ground war's pieces (the `war` set): the drop pod, the Sabotage cores and charge, the Rescue pen (boardWar.ts). */
 export { WAR_PROP_KINDS } from './boardWar';
 /** M4k: the calls' pieces (the `calls` set, boardCall.ts). */
 export { CALL_PROP_KINDS };
+/** K3: the hangar deck's pieces (the `hangar` set, boardHangar.ts). */
+export { HANGAR_PROP_KINDS };
+const isHangarProp = (k: PropKind): k is HangarPropKind =>
+  (HANGAR_PROP_KINDS as readonly string[]).includes(k);
 const isCallProp = (k: PropKind): k is CallPropKind =>
   (CALL_PROP_KINDS as readonly string[]).includes(k);
 export type PropKind =
   | (typeof PROP_KINDS)[number]
   | WarPropKind
   | CallPropKind
-  | (typeof WRECK_PROP_KINDS)[number]
-  | (typeof RANGE_PROP_KINDS)[number];
+  | HangarPropKind
+  | (typeof WRECK_PROP_KINDS)[number];
 
 export const RUN_KINDS = [
   'h_wall',
@@ -647,13 +651,8 @@ function propModel(kind: PropKind): { prims: Prim[]; decals: Decal[] } {
       return { prims: survivor(false), decals: [] };
     case 'survivor_wave':
       return { prims: survivor(true), decals: [] };
-    case 'range_barrier':
-      return rangeBarrier();
-    case 'range_wall':
-      return rangeWall();
-    case 'range_target':
-      return rangeTarget();
     default:
+      if (isHangarProp(kind)) return hangarPropModel(kind);
       return isCallProp(kind) ? callPropModel(kind) : warPropModel(kind);
   }
 }
@@ -1150,10 +1149,10 @@ export function runPiece(kind: RunKind, mask: number, variant = 0): PieceSprite 
 
 /**
  * Variants baked per mask for the natural runs (rock and leaves vary along a cliff or a hedge); the wreck's hull has
- * plain plate, a walk-in tear and a hazard band.
+ * her ribs open to the sky, a walk-in tear, an orange band, and her armour still on.
  */
 export function runVariants(kind: RunKind): number {
-  if (kind === 'wreck_hull') return 3;
+  if (kind === 'wreck_hull') return 4;
   return kind === 'cliff' || kind === 'hedge' ? 2 : 1;
 }
 
@@ -1162,39 +1161,65 @@ export function runVariants(kind: RunKind): number {
 const KPLATE = ROCK;
 
 /**
- * The broken hull, a full-cover run: a gunmetal slab buckled at the top that joins its hull neighbours, rounded where
- * the hull ends. Variant 1 tears a walk-in gash in a free side (dark interior, a bent frame); variant 2 carries the
- * hazard band behind the nose.
+ * A length of the frigate's hull lying open to the sky, a full-cover run: armour on every free side, torn off in steps
+ * at the top, and inside it the ribs and a deck, so that it reads as the lower part of something far larger. Variant 1
+ * tears a walk-in gash in a free side (dark interior, a bent frame); variant 2 carries an orange band; variant 3 still has
+ * the armour over it.
  */
 function wreckHull(mask: number, variant: number): { prims: Prim[]; decals: Decal[] } {
   const H = z(32);
   const [x0, x1] = span(-T + 3, T - 3, !!(mask & 8), !!(mask & 2));
   const [y0, y1] = span(-T + 3, T - 3, !!(mask & 1), !!(mask & 4));
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
+  const [cx, cy, hx, hy] = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
+  const deck = H * 0.6;
+  const roofed = variant === 3;
   const prims: Prim[] = [
-    box([cx, cy, H / 2], [(x1 - x0) / 2, (y1 - y0) / 2, H / 2], KPLATE, 1, { round: 9, rim: true }),
-    // soot streaked up the flank from the belly
-    box([cx, cy, H * 0.22], [(x1 - x0) / 2 + 0.3, (y1 - y0) / 2 + 0.3, H * 0.22], HULL, 9, {
-      round: 6,
-      lo: 2,
-      hi: 4,
-    }),
+    box([cx, cy, deck / 2], [hx, hy, deck / 2], HULL, 1, { round: 0.3 }),
+    box([cx, cy, deck], [hx, hy, 0.8], KPLATE, 2, { round: 0, lo: 1, hi: 2 }),
     // the belly ploughed into the dirt
-    box([cx, cy, 2], [(x1 - x0) / 2 + 1, (y1 - y0) / 2 + 1, 3], SOIL, 2, { round: 2, bias: -1 }),
+    box([cx, cy, 2], [hx + 1, hy + 1, 3], SOIL, 3, { round: 2, bias: -1 }),
+    // ribs across her, a pipe run along her under them, a bulkhead's foot
+    ...[-11, 11].map((x) =>
+      box([x, cy, deck + 3], [1.5, hy, 3], GUN, 4, { round: 0.3, rim: true }),
+    ),
+    box([cx, 7, deck + 2.4], [hx, 1.7, 1.7], RUST, 5, { round: 1.5 }),
+    box([cx, 11, deck + 2], [hx, 1.2, 1.2], KPLATE, 6, { round: 1 }),
+    box([0, -9, deck + 1.6], [9, 6, 1.4], KPLATE, 7, { round: 0.3, rot: rotZ(0.24), rim: true }),
   ];
-  // buckled plates on the top
-  for (let i = 0; i < 3; i++) {
-    const px = -T * 0.6 + hash(i, mask, 51) * T * 1.2;
-    const py = -T * 0.6 + hash(i, mask, 52) * T * 1.2;
+  if (roofed)
     prims.push(
-      box([px, py, H + 0.5], [5 + hash(i, 3, 53) * 4, 4 + hash(i, 4, 53) * 3, 1.2], KPLATE, 3 + i, {
-        round: 0.4,
-        rot: mm(rotZ(hash(i, 5, 53) * 3), rotX((hash(i, 6, 53) - 0.5) * 0.5)),
-        rim: true,
-        bias: i === 1 ? -1 : 0,
-      }),
+      // two courses of plates with a gap between them, a hatch, a grille
+      box([cx, (y0 - 2) / 2, H * 0.94], [hx, (-2 - y0) / 2, 1.3], KPLATE, 20, { round: 0.2, rim: true }), // prettier-ignore
+      box([cx, (y1 + 1) / 2, H * 0.94 + 1], [hx, (y1 - 1) / 2, 1.3], KPLATE, 21, { round: 0.2, rim: true }), // prettier-ignore
+      box([-8, 10, H * 0.94 + 3], [5, 5, 1], KPLATE, 22, { round: 0.6, rim: true }),
+      ...[6, 9, 12].map((x) => box([x, -10, H * 0.94 + 1.6], [0.7, 6, 0.6], GUN, 23, { round: 0 })),
     );
+  // and one rib of the deck above still standing
+  else if (mask !== 15)
+    prims.push(box([-11, cy - hy * 0.4, H * 0.95], [1.3, 1.3, H * 0.34], GUN, 24, { round: 0.3, rot: rotY(0.16), rim: true })); // prettier-ignore
+  // armour on the free sides, a strip at a time
+  for (const sd of SIDES) {
+    if (mask & sd.bit) continue;
+    const along = sd.along === 'x';
+    const [lo, hi] = along ? [x0, x1] : [y0, y1];
+    const n = 6;
+    const w = (hi - lo) / n / 2;
+    for (let i = 0; i < n; i++) {
+      const at = lo + w * (2 * i + 1);
+      // long steps, a tear running down to one end
+      const step = [0.94, 0.94, 0.86, 0.74, 0.74, 0.66][(sd.bit + mask) % 2 ? i : n - 1 - i]!;
+      const top = H * (roofed ? 0.94 : step + hash(i >> 1, sd.bit + mask * 3, 57) * 0.08);
+      const out = T - 3;
+      prims.push(
+        box(
+          along ? [at, sd.n[1] * out, top / 2] : [sd.n[0] * out, at, top / 2],
+          along ? [w + 0.2, 1.8, top / 2] : [1.8, w + 0.2, top / 2],
+          variant === 2 && i === 2 ? ORANGE : KPLATE,
+          8 + sd.bit,
+          { round: 0.1, ...(variant === 2 && i === 2 ? { lo: 1, hi: 3 } : {}) },
+        ),
+      );
+    }
   }
   const decals: Decal[] = [];
   const free = SIDES.filter((sd) => !(mask & sd.bit));
@@ -1215,13 +1240,6 @@ function wreckHull(mask: number, variant: number): { prims: Prim[]; decals: Deca
       }),
     );
   }
-  if (variant === 2)
-    for (const sd of free)
-      decals.push({
-        at: [sd.n[0] * (T - 3), sd.n[1] * (T - 3), H * 0.55],
-        n: sd.n,
-        grid: G_HBAND,
-      });
   // plate seams on the free sides
   for (const sd of free)
     for (const a of [-12, 4]) {
@@ -1232,25 +1250,30 @@ function wreckHull(mask: number, variant: number): { prims: Prim[]; decals: Deca
   return { prims, decals };
 }
 
-const G_HBAND: Grid = {
-  rows: ['abab', 'baba', 'abab', 'baba'],
-  key: { a: ORANGE[3] as number, b: ASPHALT[1] as number },
-};
 const G_KSEAM: Grid = { rows: ['a', 'a', 'a', 'a', 'a', 'a'], key: { a: ROCK[1] as number } };
 
-/** The sheared wing lying tilted in the dirt, its down-turned tip in the air (half cover). */
+/**
+ * A slab of her armour thrown into the dirt, wider than a man is tall: ribs stand out of its back where it was torn off
+ * her side, and the end of an orange band runs off its edge (half cover).
+ */
 function wreckWing(): Prim[] {
-  return [
-    box([0, 0, 9], [18, 11, 1.4], KPLATE, 1, {
-      round: 0.6,
-      rot: mm(rotZ(0.5), rotX(0.42)),
-      rim: true,
-    }),
-    box([-12, 9, 18], [5, 1, 5], KPLATE, 2, { round: 0.4, rot: rotZ(0.5), rim: true }),
-    box([-10, 10.5, 22], [1.6, 0.6, 0.8], ACCENT, 3, { glow: 2, round: 0 }),
-    box([12, -8, 3], [5, 4, 1], KPLATE, 4, { round: 0.3, rot: rotZ(1.1), bias: -1 }),
-    ell([0, -8, 1.5], [12, 5, 3], SOIL, 5, { rim: true }),
-  ];
+  const r = mm(rotZ(0.3), rotX(-0.5));
+  const out: Prim[] = [ell([0, 7, 1.5], [17, 9, 3.4], SOIL, 1, { rim: true })];
+  for (let i = 0; i < 6; i++) {
+    const h = 7 + hash(i, 1, 66) * 5;
+    out.push(
+      box([-15 + i * 6, -5 + i * 1.8, 3 + h], [3.2, 1.6, h], i === 3 ? ORANGE : KPLATE, 2, {
+        round: 0.2,
+        rot: r,
+        ...(i === 3 ? { lo: 1, hi: 3 } : {}),
+      }),
+    );
+  }
+  for (const [k, x] of [-11, 0, 11].entries())
+    out.push(
+      box([x, 2 + x * 0.3, 8], [1.2, 3, 8 + (k % 2) * 3], GUN, 10 + k, { round: 0.3, rot: r }),
+    );
+  return out;
 }
 
 /** Debris: torn plates, a spar and a heap of earth (half cover). */
@@ -1286,21 +1309,37 @@ function wreckPod(): Prim[] {
   ];
 }
 
-/** The cockpit: the Kindling's nose ploughed in, the bridge glass shattered, the black box's socket glowing amber. */
+/**
+ * A corner of her bridge, open to the sky: the deck of it with a station and its dead screen, two walls broken off at
+ * different heights, one with a window's empty frame, and the black box's socket glowing amber.
+ */
 function wreckCockpit(): { prims: Prim[]; decals: Decal[] } {
-  const r = rotY(0.35);
-  return {
-    prims: [
-      ell([0, 0, 2], [16, 13, 4], SOIL, 1, { rim: true }),
-      box([0, 0, 11], [12, 10, 8], KPLATE, 2, { round: 5, rot: r, rim: true }),
-      box([-4, 0, 19], [6, 7, 2.6], KPLATE, 3, { round: 1, rot: r, rim: true }),
-      box([2, 0, 19.5], [1, 6.4, 1.2], HULL, 4, { round: 0, rot: r }),
-      box([-8, 0, 13], [1.2, 10.4, 3], ORANGE, 5, { round: 0.4, lo: 2, hi: 3, rot: r }),
-      box([-6, 10.3, 13], [3, 0.8, 3], AMBER, 6, { glow: 2, round: 0 }),
-      box([-6, 10.2, 13], [4, 0.6, 4], HULL, 7, { round: 0, bias: -1 }),
-    ],
-    decals: [],
-  };
+  const r = rotY(0.07);
+  const prims: Prim[] = [
+    ell([0, 0, 1.5], [21, 19, 3.6], SOIL, 1, { rim: true }),
+    box([0, 0, 5], [19, 17, 2], KPLATE, 2, { round: 0.3, rot: r, rim: true }),
+    // the station, its chair torn out, the screen dark
+    box([4, 0, 12], [4, 9, 5], KPLATE, 3, { round: 0.8, rot: r, rim: true }),
+    box([1.6, 0, 19], [1, 8, 4], HULL, 4, { round: 0.2, rot: rotY(-0.3), rim: true }),
+    // the socket
+    box([-9, 6, 10], [4, 4, 4], KPLATE, 5, { round: 0.5, rim: true }),
+    box([-9, 6, 14.6], [2.6, 2.6, 0.8], AMBER, 6, { glow: 2, round: 0 }),
+    box([15.6, 14, 5], [6, 1, 1], GUN, 7, { round: 0.3, rot: rotZ(0.6) }),
+  ];
+  for (let i = 0; i < 5; i++) {
+    const h = [17, 20, 15, 9, 5][i]!;
+    prims.push(box([-15 + i * 7, -15.6, 5 + h], [3.7, 1.5, h], KPLATE, 8, { round: 0.2 }));
+  }
+  for (let i = 0; i < 4; i++) {
+    const h = [16, 13, 8, 4][i]!;
+    prims.push(box([-17.6, -12 + i * 7, 5 + h], [1.5, 3.7, h], KPLATE, 9, { round: 0.2 }));
+  }
+  // the window's frame in the taller wall: glass gone
+  prims.push(
+    box([-8, -15.4, 29], [6, 2.4, 5], KPLATE, 8, { cut: true, round: 0 }),
+    box([-8, -15.6, 29], [0.8, 1.2, 5.4], GUN, 10, { round: 0.2 }),
+  );
+  return { prims, decals: [] };
 }
 
 const G_CARGO: Grid = {
@@ -1368,70 +1407,3 @@ function survivor(wave: boolean): Prim[] {
 }
 
 // --- P7: the Anvil range ----------------------------------------------------------------------------------------
-const G_CHEVRON: Grid = {
-  rows: ['aab', 'abb', 'bba', 'baa'],
-  key: { a: HAZARD[2] as number, b: ASPHALT[0] as number },
-};
-
-/** A range barrier: a low concrete jersey barrier painted in hazard chevrons (half cover). */
-function rangeBarrier(): { prims: Prim[]; decals: Decal[] } {
-  const prims: Prim[] = [
-    box([0, 0, 4], [T - 1, 6, 4], CONCRETE, 1, { round: 1, rim: true }),
-    box([0, 0, 13], [T - 1.5, 3.4, 6], CONCRETE, 2, { round: 1.4, rim: true }),
-    box([0, 0, 19.2], [T - 1.4, 3.6, 0.9], HAZARD, 3, { round: 0.4, lo: 1, hi: 2 }),
-  ];
-  const decals: Decal[] = [];
-  for (let i = -3; i <= 3; i++) {
-    decals.push({ at: [i * 5.6, 3.5, 12], n: [0, 1, 0], grid: G_CHEVRON });
-    decals.push({ at: [i * 5.6, -3.5, 12], n: [0, -1, 0], grid: G_CHEVRON });
-  }
-  return { prims, decals };
-}
-
-const G_RANGE_NUM: Grid = {
-  rows: ['aaa.a', '..a.a', 'aaa.a', 'a...a', 'aaa.a'],
-  key: { a: IVORY[5] as number },
-};
-
-/** A blast wall: tall poured panels with a hazard cap, a lane number and a lamp on a bracket (full cover). */
-function rangeWall(): { prims: Prim[]; decals: Decal[] } {
-  const prims: Prim[] = [];
-  for (let i = 0; i < 2; i++)
-    prims.push(
-      box([-T / 2 + i * T, 0, 21], [T / 2 - 0.6, 5, 21], CONCRETE, 1 + i, {
-        round: 0.8,
-        rim: true,
-        bias: i ? -0.4 : 0,
-      }),
-    );
-  prims.push(box([0, 0, 43], [T - 0.4, 5.4, 1.4], HAZARD, 3, { round: 0.4, lo: 1, hi: 2 }));
-  prims.push(box([0, 0, 1.5], [T, 6.4, 1.5], ASPHALT, 4, { round: 0.4 }));
-  prims.push(box([T - 6, 6, 36], [1, 1.6, 1], GUN, 5));
-  prims.push(box([T - 6, 7.4, 35], [1.4, 0.6, 1], LAMP, 6, { glow: 2 }));
-  return {
-    prims,
-    decals: [
-      { at: [-8, 5.1, 26], n: [0, 1, 0], grid: G_RANGE_NUM },
-      { at: [8, 5.1, 12], n: [0, 1, 0], grid: G_STRIPE },
-    ],
-  };
-}
-
-const G_TARGET: Grid = {
-  rows: ['..aaa..', '.abbba.', 'abaaaba', 'abacaba', 'abaaaba', '.abbba.', '..aaa..'],
-  key: { a: IVORY[4] as number, b: RED[3] as number, c: RED[4] as number },
-};
-
-/** A pop-up target: a steel silhouette plate on a sprung arm over a sandbagged base (destructible). */
-function rangeTarget(): { prims: Prim[]; decals: Decal[] } {
-  return {
-    prims: [
-      ell([0, 0, 3], [10, 8, 3.6], KHAKI, 1, { rim: true }),
-      box([0, 0, 8], [6, 4, 2.4], GUN, 2, { round: 0.8 }),
-      box([0, 0, 14], [0.8, 0.8, 5], GUN, 3),
-      box([0, 0, 25], [6, 0.8, 8], HAZARD, 4, { round: 1.8, rim: true }),
-      ell([0, 0, 35], [3.4, 0.9, 3.2], HAZARD, 5, { rim: true }),
-    ],
-    decals: [{ at: [0, 1, 26], n: [0, 1, 0], grid: G_TARGET }],
-  };
-}

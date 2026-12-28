@@ -153,6 +153,22 @@ const lerp = (a: Vec2, b: Vec2, f: number): Vec2 => ({
 
 const key = (x: number, y: number) => `${x},${y}`;
 
+/** What stands round a board that is indoors (the hangar deck): the dark behind it, its walls, its colours on the map. */
+export interface BoardRoom {
+  /** The static layer behind the board, in place of the sky. */
+  dark(w: number, h: number, dpr: number): HTMLCanvasElement;
+  /** The room's pictures for a turn of the camera, at world px; they are drawn under the board. */
+  walls(
+    scene: Phaser.Scene,
+    rot: Rotation,
+    dims: GridDims,
+  ): { key: string; x: number; y: number }[];
+  /** Take the walls' textures away again. */
+  close(scene: Phaser.Scene): void;
+  /** The minimap's colour for each kind of tile. */
+  map: Record<TileType, number>;
+}
+
 /** Draws the isometric board and owns the camera (rotation, zoom, pan) for the battle scene. */
 export class IsoRenderer {
   readonly world: Phaser.GameObjects.Container;
@@ -196,6 +212,9 @@ export class IsoRenderer {
   private groundOff: (() => void) | null = null;
   /** Flat dusty stand-in under the chunks, so tiles whose chunk is not baked yet never show sky. */
   private groundHold: Phaser.GameObjects.Graphics | null = null;
+  /** The room the board stands in, if it is indoors. Set before `build`. */
+  room: BoardRoom | null = null;
+  private roomImgs: Phaser.GameObjects.Image[] = [];
   private readonly groundImgs = new Map<
     string,
     { img: Phaser.GameObjects.Image; key: string; sig: string }
@@ -406,7 +425,7 @@ export class IsoRenderer {
     if (w === this.backdropSize.w && h === this.backdropSize.h) return;
     this.backdropSize = { w, h };
     const dpr = backdropDpr();
-    setBackdropCanvas(renderSkyVignette(w, h, dpr));
+    setBackdropCanvas(this.room ? this.room.dark(w, h, dpr) : renderSkyVignette(w, h, dpr));
   }
 
   // ---------------------------------------------------------------- board
@@ -486,6 +505,15 @@ export class IsoRenderer {
       this.world.sendToBack(hold);
       this.groundHold = hold;
     }
+    for (const i of this.roomImgs) i.destroy();
+    this.roomImgs = (this.room?.walls(this.scene, rot, dims) ?? []).map((w) => {
+      const img = this.scene.add
+        .image(w.x, w.y, w.key)
+        .setOrigin(0, 0)
+        .setDepth(DEPTH_GROUND - 2);
+      this.world.add(img);
+      return img;
+    });
     const set = groundChunks(tiles, rot, dims, tileHeight);
     this.groundSet = set;
     this.groundOff = set.onReady(() => this.redrawFog(true));

@@ -3,12 +3,16 @@
  * value and needs research (see `tier3Lock` in `shared/research/rules.ts`). Numbers are first-pass and tuned in M2.
  */
 import type { RoomDef, RoomTypeId } from '../../shared/colony/types';
+import { HANGAR_COLUMNS, HANGAR_DECKS } from './shipGrid';
 
 const room = (def: Omit<RoomDef, 'nameKey' | 'descKey'>): RoomDef => ({
   ...def,
   nameKey: `room.${def.id}.name`,
   descKey: `room.${def.id}.desc`,
 });
+
+/** The cells a room is priced as (see `RoomDef.priced`). */
+export const pricedCells = (def: RoomDef, cells: number): number => def.priced ?? cells;
 
 /** Note: every `cost` here is per cell (a 2-cell Mess Hall costs 2 x 150 to build). */
 export const ROOMS: readonly RoomDef[] = [
@@ -253,8 +257,10 @@ export const ROOMS: readonly RoomDef[] = [
     id: 'hangar',
     skill: 'engineering',
     workersPerCell: 0,
-    minCells: 2,
-    maxCells: 2,
+    minCells: HANGAR_COLUMNS,
+    maxCells: HANGAR_COLUMNS,
+    decks: HANGAR_DECKS,
+    priced: 2, // one great space: it costs, builds, draws and is repaired as two cells, whatever its size
     cost: 350,
     drawsPower: true,
     shutdownOrder: 6,

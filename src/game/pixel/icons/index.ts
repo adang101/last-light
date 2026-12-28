@@ -2,7 +2,7 @@
  * P3: which texture keys of the art contracts are pixel art, and the pixel art for each (DOM-free). The art sources
  * (story, research, soldiers, battle FX, the colony's icons) ask `pixelArtFor(key)` for every key they register: a
  * buffer means the key is drawn from it (native size, shown NEAREST at whole-number scales, see ./textures), null
- * that the key stays painted (UI chrome: frames, meters, cards; the chapter illustrations). Keys never change, so the
+ * that the key stays painted (UI chrome: frames, meters, cards) or made elsewhere (Act I's cards: src/game/story/artSource.ts). Keys never change, so the
  * screens need no change beyond sizes. `?art=3d` (the legacy look) keeps the painted icons.
  */
 import { ABILITIES } from '../../../data/abilities';
@@ -23,7 +23,6 @@ import { actTwoPicture } from '../story/actTwoCards';
 import { regionIcon } from './regionIcons';
 import { storeIcon } from './storeIcons';
 import { storeHeader } from '../story/storeCard';
-import { engagementIcon } from './engagementIcons';
 import { incidentIcon, statusIcon, stockIcon, trayIcon } from './smallIcons';
 import {
   abilityIcon,
@@ -105,7 +104,6 @@ export function pixelArtFor(key: string): PixelBuffer | null {
     if (kind === 'icon' && a === 'signal' && b) return signalIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'ground' && b) return groundIcon(p.slice(3).join('.'));
     if (kind === 'icon' && a === 'region' && b) return regionIcon(p.slice(3).join('.'));
-    if (kind === 'icon' && a === 'engagement' && b) return engagementIcon(p.slice(3).join('.'));
   }
   return null;
 }

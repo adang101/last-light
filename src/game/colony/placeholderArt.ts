@@ -5,7 +5,7 @@
  * hull ring's windows onto Eden. Colonists are the 2D chibi figures of src/game/art2d/chibi (the same
  * sheets as the 3D path), which pop off the map.
  */
-import { GRID_WIDTH } from '../../data/colony/balance';
+import { SHIP_COLUMNS } from '../../data/colony/shipGrid';
 import { ROOMS } from '../../data/colony/rooms';
 import { RESOURCE_IDS } from '../../shared/colony/types';
 import type { ResourceId, RoomTypeId, Tier } from '../../shared/colony/types';
@@ -87,7 +87,7 @@ export function placeholderSpecs(): TextureSpec[] {
           kind: 'room',
           key: colonyKeys.room(def.id, tier, cells),
           w: roomW(cells),
-          h: roomH,
+          h: roomH + ((def.decks ?? 1) - 1) * (CELL_H + SLAB_H),
           type: def.id,
           tier,
           cells,
@@ -114,7 +114,7 @@ export function placeholderSpecs(): TextureSpec[] {
     {
       kind: 'backdrop',
       key: colonyKeys.backdrop,
-      w: LIFT_W + GRID_WIDTH * CELL_W + SIDE_MARGIN_R,
+      w: (SHIP_COLUMNS + 1) * CELL_W + SIDE_MARGIN_R,
       h: BACKDROP_H + CELL_H,
     },
     { kind: 'liftShaft', key: colonyKeys.liftShaft, w: LIFT_W, h: CELL_H + SLAB_H },
@@ -317,8 +317,8 @@ function drawBackdrop(ctx: Ctx, w: number, h: number): void {
   box(ctx, 0, ring - 2, w, 2, C.ink, 0.8);
   // the hull ring's wall: a window per cell between ribs
   box(ctx, 0, ring, w, CELL_H, 0x353c44);
-  for (let i = 0; i < GRID_WIDTH; i++) {
-    const x = LIFT_W + i * CELL_W;
+  for (let i = 0; i < SHIP_COLUMNS; i++) {
+    const x = i * CELL_W;
     if (i === 8) continue;
     const x1 = i === 7 ? x + 2 * CELL_W - 22 : x + CELL_W - 22;
     // Eden through the window: olive land, a stretch of sea and a band of cloud
@@ -330,9 +330,9 @@ function drawBackdrop(ctx: Ctx, w: number, h: number): void {
     ctx.lineWidth = 3;
     ctx.strokeRect(x + 30, ring + 24, x1 - x - 30, 62);
   }
-  for (let i = 0; i <= GRID_WIDTH; i++) {
+  for (let i = 0; i <= SHIP_COLUMNS; i++) {
     if (i === 8) continue; // cells 7-8 share one long viewport
-    box(ctx, LIFT_W + i * CELL_W - 4, ring, 12, CELL_H, 0x4a525b);
+    box(ctx, i * CELL_W - 4, ring, 12, CELL_H, 0x4a525b);
   }
 }
 
@@ -757,6 +757,16 @@ function drawDoor(ctx: Ctx, x: number, floorY: number): void {
 function drawRoom(ctx: Ctx, spec: Extract<TextureSpec, { kind: 'room' }>): void {
   const { type, tier, cells, w, h } = spec;
   const [top, bot] = WALL[type];
+  if (h > roomH) {
+    // a tall room (the Hangar): one plain bay, its floor where the bottom deck's is
+    vgrad(ctx, 0, 0, w, h, C.hullLight, C.hullDark);
+    vgrad(ctx, BAY_INSET, ROOM_PAD_TOP, w - 2 * BAY_INSET, h - ROOM_PAD_TOP, top, bot);
+    box(ctx, BAY_INSET, h - 14, w - 2 * BAY_INSET, 14, 0x2a3036);
+    box(ctx, BAY_INSET, ROOM_PAD_TOP + 20, w - 2 * BAY_INSET, 5, C.steel);
+    drawDoor(ctx, 1, h);
+    drawDoor(ctx, w - BAY_INSET + 1, h);
+    return;
+  }
   const mx0 = ROOM_PAD_X + BAY_INSET;
   const modW = cells * CELL_W - 2 * BAY_INSET;
   const mx1 = mx0 + modW;

@@ -11,7 +11,7 @@ import { convoyView, holdView, pendingEvent, wakeView, wreckView } from '../../s
 import type { ColonyState } from '../../shared/colony';
 import { canStartActTwo } from '../../shared/campaign/actTwo';
 import { isUnlocked } from '../../shared/campaign/state';
-import { queueRefusal } from '../../shared/research/rules';
+import { nodeCost, queueHeldUp, queueRefusal } from '../../shared/research/rules';
 import { isWrecked } from '../../shared/vault/rooms';
 import { strikeLines } from '../aegis/strikeText';
 import { isLastHours } from '../calls/model';
@@ -214,6 +214,25 @@ function idle(state: ColonyState, minute: number): Notice[] {
         kind: 'research',
       }),
     );
+  const held = queueHeldUp(state);
+  if (held && research.queue.length > 1) {
+    const cost = nodeCost(held);
+    out.push(
+      notice(
+        'research',
+        'held',
+        false,
+        t('ui.notices.research_held'),
+        t('ui.notices.research_held_detail', {
+          name: t(held.nameKey),
+          data: cost.data,
+          salvage: cost.salvage,
+          n: research.queue.length - 1,
+        }),
+        { kind: 'research' },
+      ),
+    );
+  }
   for (const type of ['fabricator', 'foundry'] as const) {
     if (!state.rooms.some((r) => r.type === type && !r.construction && !isWrecked(r))) continue;
     if (state.military.queue.some((j) => j.room === type)) continue;

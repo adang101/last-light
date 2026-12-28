@@ -100,7 +100,7 @@ describe("a boss's briefing", () => {
     expect(openingDraft(s, 'scout', hex, s.minute).mode).toBe('auto');
     const brief = briefingModel(s, 'assault', hex, draft, s.minute)!;
     const top = brief.sheet.rows.filter((r) => r.top).map((r) => r.text);
-    expect(top).toContain(t('campaign.site.plough.brief'));
+    expect(top.join(' ')).toContain(t('campaign.site.plough.brief'));
     expect(top).toContain(t('ui.squads.brief.boss_cap', { max: 50 }));
     expect(top.join(' ')).toContain(t('campaign.site.plough.counter.legs'));
     expect(brief.sheet.sheetFrac).toBeGreaterThan(0.6);
@@ -114,7 +114,7 @@ describe("a boss's briefing", () => {
   it('does not tell the ending before the fight', () => {
     const s = at('plough');
     const rows = storyBriefRows(s, s.campaign.sites.plough!).map((r) => r.text);
-    expect(rows).not.toContain(winLine());
+    expect(rows.join(' ')).not.toContain(winLine());
   }, 60_000);
 });
 
@@ -122,7 +122,7 @@ describe('winning a story mission', () => {
   it('is told after it on Auto', () => {
     const s = autoWon();
     const after = afterAction(s, s, { missionId: s.missions[0]!.id })!;
-    expect(after.rows.map((r) => r.text)).toContain(winLine());
+    expect(after.rows.map((r) => r.text).join(' ')).toContain(winLine());
   }, 60_000);
 
   it('holds the ending until that result has been seen and closed', () => {
@@ -188,7 +188,7 @@ describe('winning a story mission', () => {
     const row = debrief.soldiers.find((x) => x.id === hale.id)!;
     expect(row).toMatchObject({ dead: false, wounded: true });
     const model = afterActionModel(debrief, 0);
-    expect(model.summary).toContain(winLine());
+    expect(model.story?.join(' ')).toBe(winLine());
     expect(model.summary.join(' ')).not.toContain(t('battle.after.casualties', { count: 1 }));
   }, 60_000);
 });
@@ -319,7 +319,7 @@ describe('the convoy and the panels', () => {
     const scene = (strikes: number) => ({
       ready: true,
       story: { isOpen: false, cardOpen: false },
-      prologue: { cardOpen: false },
+      opening: { cardOpen: false },
       report: { isOpen: false },
       people: { isOpen: false },
       buildMenu: { open: false },

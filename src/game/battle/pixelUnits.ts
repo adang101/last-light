@@ -20,7 +20,6 @@ import {
 } from '../pixel/atlas';
 import { buildAtlasFile, PIXEL_UNIT_DIR, type AtlasFile } from '../pixel/atlasFiles';
 import { toCanvas } from '../pixel/canvas';
-import { RANGE_DRONE_KINDS, rangeDroneBake } from '../pixel/rangeDrones';
 
 export const pixelTextureKey = (kind: PixelUnitKind): string => `px_${kind}`;
 
@@ -134,29 +133,4 @@ export function ensurePixelNow(scene: Phaser.Scene, kind: PixelUnitKind): void {
   if (files.has(kind) && scene.textures.exists(pixelTextureKey(kind))) return;
   const { sheet, file } = buildAtlasFile(bakeAtlas(kind));
   register(scene, file, toCanvas(sheet));
-}
-
-/** The kinds currently wearing the range's paint (they share the real kinds' texture keys until released). */
-const painted = new Set<PixelUnitKind>();
-
-/**
- * The Anvil range's drones (P7): the Mote and Picket atlases with the training-target recolour, registered under the
- * real kinds' keys so the renderer needs no change. `releaseRangeDrones` puts the real ones back for the next battle.
- */
-export async function ensureRangeDrones(scene: Phaser.Scene): Promise<void> {
-  for (const kind of RANGE_DRONE_KINDS) {
-    const a = await bakeAtlasAsync(kind, rangeDroneBake);
-    const { sheet, file } = buildAtlasFile(a);
-    register(scene, file, toCanvas(sheet));
-    painted.add(kind);
-  }
-}
-
-/** Forget the range's painted drones: the real Mote and Picket load again the next time a battle asks. */
-export function releaseRangeDrones(scene: Phaser.Scene): void {
-  for (const kind of painted) {
-    files.delete(kind);
-    if (scene.textures.exists(pixelTextureKey(kind))) scene.textures.remove(pixelTextureKey(kind));
-  }
-  painted.clear();
 }

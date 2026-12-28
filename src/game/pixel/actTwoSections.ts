@@ -16,6 +16,7 @@ import type { LabSection } from './groundwarSections';
 import { ACT_TWO_DEFS } from './icons/actTwoIcons';
 import { CAST, EXPRESSIONS, castPortrait } from './icons/portraits';
 import { regionIcon } from './icons/regionIcons';
+import { ACT_ONE_PICTURES } from './story/actOneCards';
 import { ACT_TWO_PICTURES } from './story/actTwoCards';
 import { GRASS } from './palette';
 import { facingOf, ploughFacing } from './plough';
@@ -231,6 +232,10 @@ const icons = (): LabSection[] => [
 ];
 
 const cards = (): LabSection[] => [
+  {
+    sec: 'Act I cards and ending',
+    items: Object.entries(ACT_ONE_PICTURES).map(([name, make]) => ({ name, buf: make(), k: 2 })),
+  },
   {
     sec: 'Act II cards and endings',
     items: Object.entries(ACT_TWO_PICTURES).map(([name, make]) => ({ name, buf: make(), k: 2 })),

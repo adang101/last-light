@@ -33,6 +33,7 @@ export {
   intelOf,
   isSuccess,
   isWounded,
+  fighting,
   lootFor,
   missionBattleSpec,
   missionOdds,
@@ -211,13 +212,14 @@ export {
 export {
   OPENING_ACTION_TYPES,
   isOpeningAction,
-  liveFireOutcome,
-  liveFireSeed,
-  liveFireSetup,
-  liveFireSquad,
+  hangarSeed,
+  hangarSetup,
+  hangarSquad,
+  openingBattleSetup,
+  openingSeed,
+  fireHands,
+  OPENING_STEPS,
 } from '../campaign';
-export { engagementView } from '../engagement';
-export type { EngagementView, ContactView } from '../engagement';
 export type {
   CampaignAction,
   CampaignView,

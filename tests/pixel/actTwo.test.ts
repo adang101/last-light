@@ -254,6 +254,7 @@ describe('M4g story pictures and portraits', () => {
     const card = nextCard(s, (id) => id === 'chapter:5' || id === 'act2:opening')!;
     expect(card).toMatchObject({ art: storyKeys.actTwoCard('chapter5'), act: 2 });
     expect(chapterCardKey(5)).toBe(storyKeys.chapter(5));
+    expect(chapterCardKey(0)).toBe(storyKeys.chapter(1));
     expect(chapterCardKey(9, 2)).toBe(storyKeys.actTwoCard('chapter9'));
     for (const e of ACT_TWO_EVENTS) expect(EVENT_SPEAKER[e.id], e.id).toBeDefined();
   });

@@ -43,6 +43,8 @@ const SPENDS: Record<ActionType, boolean> = {
   armCrew: false,
   assign: false,
   assignPilot: false,
+  setPost: false,
+  repairKindling: true,
   autoAssign: false,
   beginActTwo: false,
   beginPrologue: false,
@@ -59,7 +61,12 @@ const SPENDS: Record<ActionType, boolean> = {
   demolish: false,
   dig: false,
   dropToDefend: false,
-  engage: false,
+  openingTick: false,
+  letBridgeChoose: false,
+  continueOpening: false,
+  reportOpeningBattle: false,
+  leaveHangar: false,
+  skipOpening: false,
   enlist: false,
   equip: false,
   extractSquad: false,
@@ -75,7 +82,6 @@ const SPENDS: Record<ActionType, boolean> = {
   openBattle: false,
   overclock: false,
   pickAbility: false,
-  playLiveFire: false,
   queueResearch: false,
   rebuildShuttle: false,
   recall: false,
@@ -101,6 +107,7 @@ const SPENDS: Record<ActionType, boolean> = {
   trainSoldier: false,
   unequip: false,
   unqueueResearch: false,
+  deferResearch: false,
   upgrade: false,
   upgradeHull: false,
   upgradeShip: false,
@@ -222,7 +229,7 @@ describe('no pay to win', () => {
       Object.keys(SPENDS)
         .filter((k) => SPENDS[k as ActionType])
         .sort(),
-    ).toEqual(['answerEvent', 'chooseWake', 'speedUp', 'wake']);
+    ).toEqual(['answerEvent', 'chooseWake', 'repairKindling', 'speedUp', 'wake']);
   });
 
   it('knows every place the rules write Cryo-stock', () => {
@@ -245,6 +252,7 @@ describe('no pay to win', () => {
       'colony/sim.ts': 1, // the daily gift
       'eden/cryo.ts': 1, // wake
       'eden/sim.ts': 1, // shuttle cargo
+      'hangar/actions.ts': 1, // repairKindling: her crew's wake
       'kindlings/recover.ts': 1, // recovery loot
       'missions/resolve.ts': 1, // mission loot
       'store/actions.ts': 1, // speedUp

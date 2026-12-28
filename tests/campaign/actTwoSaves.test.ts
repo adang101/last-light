@@ -27,6 +27,18 @@ function finishes(s: ColonyState, seed = 3): ColonyState {
   return run.state;
 }
 
+/** No small craft, K-01 and K-02 wrecks. */
+const NO_CRAFT = {
+  craft: [],
+  kindlings: [1, 2].map((no) => ({
+    no,
+    status: 'wreck',
+    post: 'stood_down',
+    pilot: null,
+    until: 0,
+  })),
+};
+
 describe('version 11 saves', () => {
   it.each(['act2-fresh', 'act2-days', 'act2-progress', 'act2-no-hale'])(
     'v11-%s: gets Act II at chapter 5 with nothing lost, and finishes it',
@@ -67,7 +79,8 @@ describe('version 11 saves', () => {
     for (const name of ['act1-mid', 'sandbox']) {
       const old = raw(name);
       const s = load(name);
-      expect(s).toEqual({ ...old, version: COLONY_VERSION });
+      // v15 adds only the count of forward sections open (none in these), v16 the hangars' craft
+      expect(s).toEqual({ ...old, version: COLONY_VERSION, sectionsOpen: 0, hangar: NO_CRAFT });
       expect(applyAction(s, { type: 'beginActTwo' }, s.minute).error).toBe(
         'colony.error.story_act_two_not_ready',
       );

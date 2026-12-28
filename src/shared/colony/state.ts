@@ -1,4 +1,5 @@
 /** Creating, copying and (de)serializing the colony state. */
+import { cloneHangar, newHangar } from '../hangar/state';
 import {
   COLONY_VERSION,
   START_COLONISTS,
@@ -53,6 +54,8 @@ export function createColony(seed: number, minute: number): ColonyState {
     colonists,
     rooms,
     layersOpen: START_LAYERS_OPEN,
+    sectionsOpen: 0,
+    hangar: newHangar(),
     hungry: false,
     nextId,
     eden: generateEden(seed, minute), // its own generator: `rng` above is never used for the map
@@ -161,6 +164,7 @@ export function cloneState(s: ColonyState): ColonyState {
     military: cloneMilitary(s.military),
     kindlings: cloneKindlings(s.kindlings),
     ground: cloneGround(s.ground),
+    hangar: cloneHangar(s.hangar),
   };
   if (s.signal) out.signal = cloneSignal(s.signal);
   if (s.met) out.met = [...s.met];

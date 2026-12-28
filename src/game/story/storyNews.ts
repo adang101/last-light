@@ -5,6 +5,7 @@
  * lines (`colony.report.story.*`) are the words, so the log, the report and the toast never disagree.
  */
 import { t } from '../../i18n';
+import { sheetRows } from './pages';
 import type { ColonyEvent } from '../../shared/colony';
 import { storyVars } from '../colony/storyText';
 import type { AfterAction } from '../squads/afterAction';
@@ -48,8 +49,7 @@ export function storyNews(e: Story): AfterAction | null {
     { kind: 'title', text: t('ui.story.news.title') },
     { kind: 'text', text },
   ];
-  if (e.what === 'story_won' && e.id)
-    rows.push({ kind: 'dim', text: t(`campaign.site.${e.id}.win`) });
+  if (e.what === 'story_won' && e.id) rows.push(...sheetRows(t(`campaign.site.${e.id}.win`)));
   return {
     missionId: `story:${e.what}:${e.id ?? ''}:${e.minute}`,
     toast: text,

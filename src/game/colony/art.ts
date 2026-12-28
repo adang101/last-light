@@ -9,9 +9,9 @@
  * (ribbed steel, a girder, cable trays) between them. Layer 0 is the hull ring, the outermost deck; the
  * backdrop (the outer hull against space, Eden turning below) sits above it.
  *
- * World x (bible: "Colony look and feel", slice M2c2): [0, LIFT_W) is the lift shaft column, the 10-cell
- * grid starts at GRID_X0 = LIFT_W, and SIDE_MARGIN_R of sealed hull closes the right edge. The lift is
- * scenery only: it takes no cell and the rules never see it.
+ * World x (bible: "The rooms follow the ship"): column 0 starts at GRID_X0, an armored bulkhead one cell wide stands
+ * between columns 9 and 10 with the lift shaft (LIFT_W) in the middle of it, and SIDE_MARGIN_R of sealed hull closes
+ * the right edge. The lift is scenery only: it takes no cell and the rules never see it.
  */
 import type {
   IncidentKind,
@@ -28,9 +28,10 @@ export const CELL_W = 176;
 export const CELL_H = 136;
 /** Deck floor between two layers: ribbed steel, a girder and cable trays (about a third of a room's height). */
 export const SLAB_H = 44;
-/** The lift shaft column on the left of the grid, and where the grid starts. */
+/** The lift shaft's width: it stands amidships, in the bulkhead between columns 9 and 10 (see ./layout.ts). */
 export const LIFT_W = 112;
-export const GRID_X0 = LIFT_W;
+/** World x of column 0, the aftmost. */
+export const GRID_X0 = 0;
 /** Sealed hull to the right of the grid. */
 export const SIDE_MARGIN_R = 56;
 /** The lift car (drawn inside the shaft; its floor lines up with a layer's floor when stopped). */
@@ -185,7 +186,7 @@ export const INCIDENT_ICONS: readonly IncidentIcon[] = [
 ];
 /**
  * The Vigil overhead (VIGIL_W x VIGIL_H): the Aegis orbital platform's silhouette, drawn in the backdrop's
- * space band above the hull (between y 40 and BACKDROP_H - 140). Frames: 0 watching, 1 charging (the lance
+ * in the space over the hull's terraces. Frames: 0 watching, 1 charging (the lance
  * focus lit), 2 firing (the focus and a beam stub pointing down).
  */
 export const VIGIL_W = 260;
@@ -254,18 +255,16 @@ export const BOARDERS_IDLE: readonly number[] = [0, 1];
 export const BOARDERS_ATTACK: readonly number[] = [2, 3];
 /**
  * The Skiff clamped to the outer hull above the boarded room (SKIFF_W x SKIFF_H). Its nose meets the hull at
- * SKIFF_ANCHOR: put that point at (the room's centre x, layerTop(0) - HULL_TOP_ABOVE), so it sits on the outer hull
+ * SKIFF_ANCHOR: put that point at (the room's centre x, her back there: shipHull.ts `deckY`), so it sits on the outer hull
  * whatever deck the room is on. Loop the SKIFF_FRAMES cutting-glow frames ~140 ms. Drawn in the backdrop band.
  */
 export const SKIFF_W = 160;
 export const SKIFF_H = 112;
 export const SKIFF_ANCHOR = { x: 80, y: 100 } as const;
 export const SKIFF_FRAMES = 3;
-/** How far above the hull ring's top (layerTop(0)) the outer hull's surface is in the backdrop. */
-export const HULL_TOP_ABOVE = 60;
 /**
  * Point Defense firing (FLAK_W x FLAK_H): tracers climbing from the hull and flak bursts. Draw it with its bottom
- * centre on the hull surface over a Point Defense room (x = room centre, y = layerTop(0) - HULL_TOP_ABOVE); loop the
+ * centre at the turret over a Point Defense room (shipHull.ts `mountX`, `deckY`); loop the
  * FLAK_FRAMES ~90 ms while a boarding craft is engaged, or while the shuttle flies with Covering fire.
  */
 export const FLAK_W = 192;
@@ -379,14 +378,9 @@ export const DROP_TUBE_FRAMES: Readonly<Record<DropTubeState, number>> = {
 export const CHARGE_LEVELS = 6;
 export const CHARGE_FRAMES = 2;
 export const WEAPONS_FIRE_FRAMES = 3;
-/**
- * A support unit parked in the Hangar (HANGAR_UNIT_W x HANGAR_UNIT_H, its ground point at (W / 2, H - 2): draw it on
- * the pixel art's `HANGAR.slots`, filled in order, one per unit held).
- */
-export const HANGAR_UNIT_W = 80;
-export const HANGAR_UNIT_H = 52;
-export const HANGAR_UNITS = ['drone', 'turret_kit', 'mule', 'bulldog'] as const;
-export type HangarUnitId = (typeof HANGAR_UNITS)[number];
+/** The number plate over a Hangar's door (its place in the tall picture: pixel/ship/tallHangar.ts `NUMBER`). */
+export const HANGAR_NO = { w: 76, h: 59 } as const;
+export const HANGAR_NUMBERS = 16;
 /** Ground war icons (GROUND_ICON nominal px square): see src/game/pixel/icons/groundIcons.ts for the ids. */
 export const GROUND_ICON = 32;
 export const GROUND_ICONS = [
@@ -431,10 +425,10 @@ export const CRYO_THAW_FRAMES = 3;
 export const BAY_STATES = ['home', 'lost'] as const;
 export type BayState = (typeof BAY_STATES)[number];
 export const HULL_BAY_SINK = 6;
-/** World x and size of each hull bay (the Skiffs clamp on in front of them). */
+/** The size of each hull bay (where they stand: shipHull.ts `bayX`; the Skiffs clamp on in front of them). */
 export const HULL_BAYS = {
-  cryo: { x: 196, w: 200, h: 78 },
-  shuttle: { x: 496, w: 264, h: 86 },
+  cryo: { w: 200, h: 78 },
+  shuttle: { w: 264, h: 86 },
 } as const;
 /** Act II icons (REGION_ICON nominal px square): see src/game/pixel/icons/regionIcons.ts for the ids. */
 export const REGION_ICON = 32;
@@ -529,7 +523,8 @@ export const colonyKeys = {
   /**
    * Space, Eden and the outer hull, with the hull ring's inner wall and its windows in the lower CELL_H band:
    * (LIFT_W + grid + SIDE_MARGIN_R) x (BACKDROP_H + CELL_H), drawn from world y 0, so it also shows behind the
-   * hull ring (`surface` is transparent above its deck floor).
+   * hull ring (`surface` is transparent above its deck floor). The scene shows only that band of it: the hull and the sky
+   * are the same whichever source draws the rooms, and the pixel source paints the band alone (pixelArt.ts RING_KEY).
    */
   backdrop: 'colony.backdrop',
   /**
@@ -541,7 +536,7 @@ export const colonyKeys = {
   liftPit: 'colony.lift.pit',
   /** The lift car, LIFT_CAR_W x LIFT_CAR_H; riders are drawn on top of it. */
   liftCar: 'colony.lift.car',
-  /** The lift housing (hull-ring landing and the winch house on the outer hull), LIFT_W x LIFT_HEAD_H. */
+  /** The lift housing (hull-ring landing and the winch house on the outer hull), LIFT_W x LIFT_HEAD_H: only the landing is shown. */
   liftHead: 'colony.lift.head',
   /** Spritesheet per variant; frame names `${pose}${index}` (e.g. walk2), facing right. Flip for left. */
   colonist: (variant: number) => `colony.colonist.${variant}`,
@@ -609,8 +604,8 @@ export const colonyKeys = {
   weaponsCharge: (level: number, frame: number) => `colony.ground.charge.${level}.${frame}`,
   /** An orbital strike leaving the Weapons Deck, frame 0..WEAPONS_FIRE_FRAMES-1 (a two-cell room overlay). */
   weaponsFire: (frame: number) => `colony.ground.fire.${frame}`,
-  /** A support unit parked in the Hangar. */
-  hangarUnit: (unit: HangarUnitId) => `colony.ground.hangar.${unit}`,
+  /** The number over a Hangar's door, 1 up. */
+  hangarNo: (n: number) => `colony.ground.hangarno.${n}`,
   /** A ground war icon. */
   groundIcon: (id: GroundIcon) => `colony.icon.ground.${id}`,
   // The Act II regions (M4f).
@@ -683,7 +678,7 @@ export function groundTextures(): { key: string; w: number; h: number }[] {
       add(colonyKeys.weaponsCharge(lv, i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
   for (let i = 0; i < WEAPONS_FIRE_FRAMES; i++)
     add(colonyKeys.weaponsFire(i), 2 * CELL_W + 2 * ROOM_PAD_X, ROOM_H);
-  for (const u of HANGAR_UNITS) add(colonyKeys.hangarUnit(u), HANGAR_UNIT_W, HANGAR_UNIT_H);
+  for (let n = 1; n <= HANGAR_NUMBERS; n++) add(colonyKeys.hangarNo(n), HANGAR_NO.w, HANGAR_NO.h);
   for (const id of GROUND_ICONS) add(colonyKeys.groundIcon(id), GROUND_ICON, GROUND_ICON);
   return out;
 }

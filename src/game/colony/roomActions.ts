@@ -3,6 +3,8 @@
  * other half of M2d). Every enabled flag and reason comes from `canPerform`, so the buttons never promise what
  * the rules would refuse.
  */
+import { gestureKey } from '../ui/pointer';
+import { craftActions } from './hangarSheet';
 import { DEMOLISH_REFUND } from '../../data/colony/balance';
 import { getRoomDef } from '../../data/colony/rooms';
 import { buildCost, canPerform, paidFor } from '../../shared/colony';
@@ -138,7 +140,9 @@ export function roomPanelActions(
     const armed = demolishError === undefined && arm.isArmed(roomId);
     out.push({
       id: 'demolish',
-      labelKey: armed ? 'ui.colony.action.demolish_confirm' : 'ui.colony.action.demolish',
+      labelKey: armed
+        ? gestureKey('ui.colony.action.demolish_confirm')
+        : 'ui.colony.action.demolish',
       ...(armed ? { vars: { amount: demolishRefund(room) } } : {}),
       enabled: demolishError === undefined,
       ...(demolishError ? { reasonKey: demolishError } : {}),
@@ -157,7 +161,9 @@ export function roomPanelActions(
 
   const soldier = soldierRoomSheet(state, room, state.minute)?.actions ?? [];
   const soldierButtons = soldier.map((a) => soldierPanelAction(host, a));
+  const craft = room.type === 'hangar' && !room.construction ? craftActions(host, arm, roomId) : [];
   return [
+    ...craft,
     ...defenseButtons(host, room),
     ...soldierButtons,
     ...out,

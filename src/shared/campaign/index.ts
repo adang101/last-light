@@ -62,17 +62,15 @@ export { convoyDestination, convoyHex, escortRefusal, planConvoy, settlerPool } 
 export { siteKind } from './sites';
 export {
   OPENING_ACTION_TYPES,
+  OPENING_STEPS,
+  fireHands,
   isOpeningAction,
-  isRangeReport,
   openOnDuringOpening,
+  openingBattleSetup,
+  openingSeed,
   performOpening,
   progressOpening,
+  replayHangar,
 } from './opening';
-export {
-  LIVE_FIRE_CLASSES,
-  liveFireOutcome,
-  liveFireSeed,
-  liveFireSetup,
-  liveFireSquad,
-} from './liveFire';
-export type { LiveFireOutcome } from './liveFire';
+export type { ShipStep } from './opening';
+export { hangarSeed, hangarSetup, hangarSquad } from './hangar';

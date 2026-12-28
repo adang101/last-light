@@ -2,6 +2,7 @@
  * Eden's player actions. They run inside colony `applyAction` (which simulates first, validates on a copy and
  * applies), so this file only validates and changes the state it is given. Costs are paid from the ship's stores.
  */
+import { fliesKindling } from '../hangar/rules';
 import { onTheRoad } from '../colony/colonists';
 import { isUnlocked } from '../campaign/state';
 import { SPIKES } from '../../data/signal/balance';
@@ -284,6 +285,7 @@ function sendDown(s: ColonyState, a: Extract<EdenAction, { type: 'sendDown' }>):
     if (c.building) return fail('colony.error.builder_busy');
     if (shuttle.down.includes(c.id)) return fail('colony.error.eden_queued');
     if (shuttle.pilot === c.id) return fail('colony.error.kindling_at_stick'); // the pilot flies, not rides
+    if (fliesKindling(s, c.id)) return fail('colony.error.pilot_taken');
   }
   for (const c of named) {
     c.roomId = null; // they wait in the Shuttle Bay

@@ -3,6 +3,7 @@
  * Memorial Wall's list of the fallen, and the list of crew to arm first. All three are `PickList`s built from the pure
  * rows in `shipModel.ts` and `boardersModel.ts`; the choices run through `host.dispatch`.
  */
+import { gesture } from '../ui/pointer';
 import type Phaser from 'phaser';
 import { t } from '../../i18n';
 import { armPlaces, armRows, togglePin } from './boardersModel';
@@ -33,6 +34,7 @@ export class ShipUi {
   readonly list: PickList;
   private tab: ShipTab = 'defense';
   private view: View = null;
+  private ofShip = false;
   private sig = '';
   private page: SheetPage | null = null;
   /** Open the Codex (M4h): the Ship status and Settings sheets have a button for it once this is set. */
@@ -52,6 +54,11 @@ export class ShipUi {
     return this.list.isOpen && this.view !== null;
   }
 
+  /** The sheet on screen is the Ship's (its status, or a page reached from it): its tab is the one marked. */
+  get onShip(): boolean {
+    return this.isOpen && this.ofShip;
+  }
+
   get current(): View {
     return this.list.isOpen ? this.view : null;
   }
@@ -63,6 +70,7 @@ export class ShipUi {
   }
 
   openPage(page: SheetPage): void {
+    this.ofShip = false;
     this.host.setMode({ kind: 'browse' });
     this.list.open(page.options(), this.placeFn());
     this.view = 'page';
@@ -146,6 +154,7 @@ export class ShipUi {
   }
 
   openStatus(tab?: string): void {
+    this.ofShip = true;
     if (tab && (SHIP_TABS as readonly string[]).includes(tab)) this.tab = tab as ShipTab;
     this.host.setMode({ kind: 'browse' });
     this.view = 'status';
@@ -180,6 +189,7 @@ export class ShipUi {
   }
 
   openMemorial(): void {
+    this.ofShip = this.view === 'status';
     const rows = this.memorialPickRows();
     this.view = 'memorial';
     this.list.open(
@@ -221,6 +231,7 @@ export class ShipUi {
   }
 
   openArm(): void {
+    this.ofShip = this.view === 'status';
     const state = this.host.state;
     this.view = 'arm';
     this.list.open(
@@ -240,7 +251,7 @@ export class ShipUi {
     this.list.setNotice(
       armPlaces(state, state.minute) === 0
         ? t('ui.boarders.arm_no_places')
-        : t('ui.boarders.arm_hint'),
+        : gesture('ui.boarders.arm_hint'),
     );
     this.sig = this.signature();
   }
@@ -259,6 +270,7 @@ export class ShipUi {
   private leaving: (() => boolean) | null = null;
 
   openLeave(text: string, open: () => boolean, leave: () => void): void {
+    this.ofShip = false;
     this.view = 'leave';
     this.leaving = open;
     this.list.open(
@@ -305,6 +317,7 @@ export class ShipUi {
   }
 
   openSettings(): void {
+    this.ofShip = false;
     this.view = 'settings';
     this.list.open(
       {

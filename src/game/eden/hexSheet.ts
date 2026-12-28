@@ -8,6 +8,7 @@ import { getArchetype } from '../../data/calls';
 import { IMPROVEMENT_IDS, getImprovementDef } from '../../data/eden/improvements';
 import { getTerrainDef } from '../../data/eden/terrain';
 import { t } from '../../i18n';
+import { sheetRows } from '../story/pages';
 import type {
   ColonyAction,
   ColonyErrorKey,
@@ -180,7 +181,7 @@ function hexRows(
   const story = openSiteAt(state, key);
   if (story) {
     rows.push({ kind: 'head', text: t(story.nameKey) });
-    rows.push({ kind: 'text', text: t(story.briefKey) });
+    rows.push(...sheetRows(t(story.briefKey)));
   }
   if (aegisZone(eden.hexes).has(key)) rows.push({ kind: 'warn', text: t('ui.eden.hex.aegis') });
   rows.push(...siteRows(state, h, key), ...restoreRows(state, h, key));

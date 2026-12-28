@@ -1,10 +1,14 @@
 /**
- * Colonists commuting by lift (bible: "Colony look and feel", pure, no Phaser). When the rules move a
- * colonist to another room the view only shows the trip: walk to the nearest bulkhead door, along the
- * layer to the lift, ride the car, walk to the new room. `planCommute` lays out the path; `LiftCar` is the
- * one car shared by everybody (queue, 4 riders at a time, doors pause 0.3 s).
+ * Colonists commuting (bible: "Colony look and feel", pure, no Phaser). When the rules move a colonist to another room
+ * the view only shows the trip: walk to the room's door, along the deck to the lift amidships, ride the car, walk to the
+ * new room. The gun is never walked through: forward of the lift, the breech fills columns 10 to 12 of the decks above
+ * and below the barrel, so those decks are reached from the lift one deck further out and by a ladder beside the
+ * breech's forward end. `planCommute` lays out the path; `LiftCar` is the one car shared by everybody (queue, 4 riders
+ * at a time, doors pause 0.3 s).
  */
-import { LAYER_PITCH, LIFT_BOARD_X, doorX } from './layout';
+import { GUN_BARREL, GUN_BREECH } from '../../data/colony/shipGrid';
+import { BAY_INSET } from './art';
+import { LAYER_PITCH, LIFT_BOARD_X, columnX, doorX, roomRect, type Footprint } from './layout';
 
 /** Walking speed of a colonist on the way somewhere, px/s. */
 export const COMMUTE_WALK_SPEED = 110;
@@ -17,11 +21,10 @@ export const LIFT_CAPACITY = 4;
 /** More colonists commuting than this and the extras skip the walk and fade into place. */
 export const CROWD_LIMIT = 8;
 
-export interface RoomSpan {
-  layer: number;
-  x: number;
-  cells: number;
-}
+/** The ladder beside the forward end of the breech. */
+export const LADDER_X = columnX(GUN_BARREL.x) + BAY_INSET;
+
+export type RoomSpan = Footprint;
 
 /** A place on the layer map: world x, the layer, and the room there if any (null on open ground). */
 export interface Spot {
@@ -31,7 +34,9 @@ export interface Spot {
 }
 
 export type Step =
-  { kind: 'walk'; layer: number; x: number } | { kind: 'ride'; from: number; to: number };
+  | { kind: 'walk'; layer: number; x: number }
+  | { kind: 'ride'; from: number; to: number }
+  | { kind: 'climb'; from: number; to: number };
 
 /** Add a walk, skipping one that goes nowhere. */
 function walk(steps: Step[], layer: number, x: number, at: { x: number }): void {
@@ -40,28 +45,51 @@ function walk(steps: Step[], layer: number, x: number, at: { x: number }): void 
   at.x = x;
 }
 
+/** Is this place cut off from the lift on its own deck: forward of the breech, on a deck the breech fills. */
+export function behindBreech(layer: number, x: number): boolean {
+  const beside = layer >= GUN_BREECH.deck && layer < GUN_BREECH.deck + GUN_BREECH.decks;
+  return beside && x >= columnX(GUN_BARREL.x);
+}
+
+/** The deck that leads round the breech: the one just above it, or just below. */
+const roundDeck = (layer: number): number =>
+  layer < GUN_BARREL.deck ? GUN_BREECH.deck - 1 : GUN_BREECH.deck + GUN_BREECH.decks;
+
+/** The door of a room that faces a world x. */
+const doorToward = (room: RoomSpan, x: number): number =>
+  doorX(room, x < roomRect(room).x + roomRect(room).w / 2 ? 'left' : 'right');
+
 /**
- * The trip from one spot to another. Same layer: out of the room's door toward the target, and in at the
- * target room's door. Another layer: to the door that faces the lift (the left one), along to the lift,
- * the ride, and out of the lift to the new room's left door. Empty when there is nowhere to go.
+ * The trip from one spot to another. Out of the room's door toward where the colonist is going, round the breech by the
+ * ladder where it is in the way, to the lift when the deck changes, and in at the new room's door. Empty when there is
+ * nowhere to go.
  */
 export function planCommute(from: Spot, to: Spot): Step[] {
   const steps: Step[] = [];
   const at = { x: from.x };
-  if (from.layer === to.layer) {
-    const same = from.room && to.room && from.room.x === to.room.x;
-    if (!same && from.room)
-      walk(steps, from.layer, doorX(from.room, to.x < from.x ? 'left' : 'right'), at);
-    if (!same && to.room)
-      walk(steps, to.layer, doorX(to.room, to.x < from.x ? 'right' : 'left'), at);
-    walk(steps, to.layer, to.x, at);
-    return steps;
+  const out = behindBreech(from.layer, from.x);
+  const inward = behindBreech(to.layer, to.x);
+  // both behind the breech on one deck: along it
+  const direct = from.layer === to.layer && out === inward;
+  const exit = out && !direct ? roundDeck(from.layer) : from.layer;
+  const enter = inward && !direct ? roundDeck(to.layer) : to.layer;
+  const same = from.layer === to.layer && from.room && to.room && from.room.x === to.room.x;
+  const first = out && !direct ? LADDER_X : exit !== enter ? LIFT_BOARD_X : to.x;
+  if (!same && from.room) walk(steps, from.layer, doorToward(from.room, first), at);
+  if (exit !== from.layer) {
+    walk(steps, from.layer, LADDER_X, at);
+    steps.push({ kind: 'climb', from: from.layer, to: exit });
   }
-  if (from.room) walk(steps, from.layer, doorX(from.room, 'left'), at);
-  walk(steps, from.layer, LIFT_BOARD_X, at);
-  steps.push({ kind: 'ride', from: from.layer, to: to.layer });
-  at.x = LIFT_BOARD_X;
-  if (to.room) walk(steps, to.layer, doorX(to.room, 'left'), at);
+  if (exit !== enter) {
+    walk(steps, exit, LIFT_BOARD_X, at);
+    steps.push({ kind: 'ride', from: exit, to: enter });
+    at.x = LIFT_BOARD_X;
+  }
+  if (enter !== to.layer) {
+    walk(steps, enter, LADDER_X, at);
+    steps.push({ kind: 'climb', from: enter, to: to.layer });
+  }
+  if (!same && to.room) walk(steps, to.layer, doorToward(to.room, at.x), at);
   walk(steps, to.layer, to.x, at);
   return steps;
 }

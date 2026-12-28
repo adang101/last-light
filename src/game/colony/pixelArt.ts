@@ -13,9 +13,7 @@
  */
 import type { ColonyArtSource } from './art';
 import {
-  LIFT_W,
   ROCK_VARIANTS,
-  SIDE_MARGIN_R,
   colonyKeys,
   defenseTextures,
   incidentTextures,
@@ -29,7 +27,7 @@ import { defensePixelArt } from './defenseArt';
 import { signalPixelArt } from './signalArt';
 import { groundPixelArt } from './groundArt';
 import { regionPixelArt } from './regionArt';
-import { GRID_W } from './layout';
+import { RING_END } from './shipHull';
 import { paintPlaceholderSpecs, placeholderSpecs, type TextureSpec } from './placeholderArt';
 import { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
@@ -37,13 +35,13 @@ import { shiftTable } from '../pixel/remap';
 import * as P from '../pixel/palette';
 import { shipRoom, type ShipRoomType } from '../pixel/ship/rooms';
 import { SPACE_TILE, spaceTile } from '../pixel/ship/space';
+import { tallHangarRoom } from '../pixel/ship/tallHangar';
 import {
-  backdrop,
   emptyCell,
   liftCar,
-  liftHead,
   liftPit,
   liftShaft,
+  ringWall,
   rockCell,
   slab,
   surfaceCell,
@@ -76,6 +74,8 @@ const SLICE_MS = 12;
 /** Bump when the pixel colony art changes (documents the look; nothing is cached across versions). */
 export const PIXEL_COLONY_VERSION = 3;
 
+/** The hull ring's inner wall with its windows and the lift's landing, one deck high (`ringWall`). */
+export const RING_KEY = 'colony.px.ring';
 /** The tiling starfield behind room windows. */
 export const SPACE_KEY = 'colony.px.space';
 export const SPACE_TILE_SIZE = SPACE_TILE;
@@ -97,16 +97,14 @@ function register(scene: Phaser.Scene, key: string, b: PixelBuffer, remap?: Uint
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 /** The pixel painter for a contract key, or null (the painted 2D art then draws it). */
-export function pixelColonyKey(key: string, worldW: number): PixelBuffer | null {
+export function pixelColonyKey(key: string): PixelBuffer | null {
   let m: RegExpExecArray | null;
   if (key === colonyKeys.empty) return emptyCell();
   if (key === colonyKeys.surface) return surfaceCell();
   if (key === colonyKeys.slab) return slab();
-  if (key === colonyKeys.backdrop) return backdrop(worldW);
   if (key === colonyKeys.liftShaft) return liftShaft();
   if (key === colonyKeys.liftPit) return liftPit();
   if (key === colonyKeys.liftCar) return liftCar();
-  if (key === colonyKeys.liftHead) return liftHead();
   if ((m = /^colony\.cell\.rock\.(\d)$/.exec(key))) return rockCell(Number(m[1]));
   if ((m = /^colony\.construction\.(\d)$/.exec(key))) return construction(Number(m[1]));
   if ((m = /^colony\.repair\.(\d)$/.exec(key))) return construction(Number(m[1]), true);
@@ -132,14 +130,12 @@ export function pixelColonyKey(key: string, worldW: number): PixelBuffer | null 
 /** Every eagerly painted key (cells, lift, backdrop, overlays and effects), in load order. */
 export function pixelColonyKeys(): string[] {
   const keys: string[] = [
-    colonyKeys.backdrop,
     colonyKeys.empty,
     colonyKeys.surface,
     colonyKeys.slab,
     colonyKeys.liftShaft,
     colonyKeys.liftPit,
     colonyKeys.liftCar,
-    colonyKeys.liftHead,
   ];
   for (let v = 0; v < ROCK_VARIANTS; v++) keys.push(colonyKeys.rock(v));
   for (let n = 1; n <= 3; n++) keys.push(colonyKeys.construction(n));
@@ -187,7 +183,11 @@ export function ensureRoomArt(scene: Phaser.Scene, key: string): boolean {
   if (scene.textures.exists(key) && (windowsOf.has(key) || !isPixelColony(scene))) return true;
   const m = /^colony\.room\.([a-z_]+)\.(\d)\.(\d)$/.exec(key);
   if (!m) return scene.textures.exists(key);
-  const art = shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
+  // the Hangar is two decks tall: its picture is its own
+  const art =
+    m[1] === 'hangar'
+      ? tallHangarRoom(Number(m[2]))
+      : shipRoom(m[1] as ShipRoomType, Number(m[2]), Number(m[3]));
   register(scene, key, art.base);
   register(scene, roomOffKey(key), art.base, UNLIT);
   register(scene, roomFgKey(key), art.fg);
@@ -242,13 +242,14 @@ export function isPixelColony(scene: Phaser.Scene): boolean {
 export const pixelColonyArt: ColonyArtSource = {
   baked: false,
   async load(scene, dpr) {
-    const worldW = LIFT_W + GRID_W + SIDE_MARGIN_R;
     let t0 = performance.now();
     register(scene, SPACE_KEY, spaceTile());
+    register(scene, RING_KEY, ringWall(RING_END));
     const flat: TextureSpec[] = [];
     for (const spec of placeholderSpecs()) {
       if (spec.kind === 'room') continue; // painted per room on demand (ensureRoomArt)
-      const b = pixelColonyKey(spec.key, worldW);
+      if (spec.key === colonyKeys.backdrop || spec.key === colonyKeys.liftHead) continue; // RING_KEY
+      const b = pixelColonyKey(spec.key);
       if (!b) {
         // UI markers, tray and stock icons (P3 swaps those for pixel icons) and the legacy colonist variants
         flat.push(spec);

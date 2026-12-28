@@ -1,17 +1,18 @@
 /** Taps on the two bays on the outer hull (M4f, pure): the module drawn there opens its sheet. */
 import type { ColonyState } from '../../shared/colony';
 import { actTwoOn } from '../eden/actTwoSheet';
-import { HULL_BAYS, HULL_BAY_SINK, HULL_TOP_ABOVE } from './art';
+import { HULL_BAYS, HULL_BAY_SINK } from './art';
 import type { Rect } from './layout';
-import { layerTop } from './layout';
+import { bayX, deckY, type HullBayId } from './shipHull';
 import { MIN_TAP } from '../ui/theme';
 
-export type HullBayId = 'cryo' | 'shuttle';
+export type { HullBayId };
 
-/** World rectangle of a bay's art. */
+/** World rectangle of a bay's art: it stands on her back, wherever that is. */
 export function hullBayRect(id: HullBayId): Rect {
   const b = HULL_BAYS[id];
-  return { x: b.x, y: layerTop(0) - HULL_TOP_ABOVE + HULL_BAY_SINK - b.h, w: b.w, h: b.h };
+  const x = bayX(id);
+  return { x, y: deckY(x + b.w / 2) + HULL_BAY_SINK - b.h, w: b.w, h: b.h };
 }
 
 /** The bays answer in every act once the prologue (which guides its own taps) is over. */

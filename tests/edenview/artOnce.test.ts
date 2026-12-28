@@ -15,4 +15,24 @@ describe('Eden art loads once per game', () => {
     await loadEdenArt(gameB, 1, source);
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it('shares a load that is still under way', async () => {
+    let end = (): void => undefined;
+    const load = vi.fn(() => new Promise<void>((r) => (end = r)));
+    const source: EdenArtSource = { baked: false, load };
+    const game = { textures: {} } as unknown as Phaser.Scene;
+    const both = Promise.all([loadEdenArt(game, 1, source), loadEdenArt(game, 1, source)]);
+    end();
+    expect(await both).toEqual([source, source]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives art that is only painted the time it takes', async () => {
+    const source: EdenArtSource = {
+      baked: false,
+      load: () => new Promise((r) => setTimeout(r, 30)),
+    };
+    const game = { textures: {} } as unknown as Phaser.Scene;
+    expect(await loadEdenArt(game, 1, source, 1)).toBe(source);
+  });
 });

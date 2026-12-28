@@ -84,6 +84,7 @@ describe('i18n', () => {
       y: 1,
       deck: 1,
       column: 1,
+      section: 'upper bow',
       count: 1,
       survivors: 1,
       officers: 1,
@@ -91,6 +92,20 @@ describe('i18n', () => {
       // Act II's screens (M4g)
       passed: 1,
       ambushes: 1,
+      // the ship battle (M4k)
+      speed: 1,
+      seconds: 1,
+      layers: 1,
+      pips: 1,
+      craft: 1,
+      crew: 1,
+      role: 'Role',
+      hull: 1,
+      posts: 1,
+      systems: 'Guns',
+      said: 'Words',
+      arrow: '>',
+      more: '',
       // the probe wreck (M4g)
       trust: 1,
       of: 1,
@@ -289,11 +304,18 @@ describe('i18n', () => {
       note: 'Point Defense offline',
       region: 'Ashfall Canyon',
       combat: 3,
+      // the opening (M4k)
+      marine1: 'Ana Bo',
       // prologue screens (M4j)
       grade: 'A',
       rating: 1,
       load: 'Spares',
       no: 1,
+      post: 'Escort',
+      banked: 0,
+      wakes: 6,
+      cryo: 50,
+      pilot: 'Vale',
       // the Signal (M4d)
       added: 2,
       signature: 18,

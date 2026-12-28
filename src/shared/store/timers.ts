@@ -7,6 +7,7 @@
  * A speed-up leaves at least a minute, so the simulation (never the action) finishes the timer: the split of time
  * does not matter, and nothing that happens at completion can happen early or twice.
  */
+import { FORWARD_SECTIONS } from '../../data/colony/shipGrid';
 import {
   BUILD_MINUTES_BY_CELLS,
   DIG_MINUTES_PER_LAYER,
@@ -21,7 +22,7 @@ import { REBUILD_MINUTES, REPAIR_MINUTES } from '../../data/eden/shuttle';
 import { SUPPORT_REPAIR_MINUTES } from '../../data/ground/balance';
 import { SPEED_FLOOR_DIVISOR } from '../../data/store';
 import { interceptionOdds } from '../eden/shuttle';
-import { getRoomDef } from '../../data/colony/rooms';
+import { getRoomDef, pricedCells } from '../../data/colony/rooms';
 import type { ColonyState, Room } from '../colony/types';
 import { fixedUpgrade } from '../soldiers/actions';
 import { isRunning } from '../soldiers/gear';
@@ -118,7 +119,8 @@ function deadline(
 /** A construction's full work, from the room it stands in. */
 function roomWork(s: ColonyState, room: Room): number {
   const kind = room.construction!.kind;
-  if (kind === 'build') return BUILD_MINUTES_BY_CELLS[room.cells - 1] as number;
+  if (kind === 'build')
+    return BUILD_MINUTES_BY_CELLS[pricedCells(getRoomDef(room.type), room.cells) - 1] as number;
   if (kind === 'repair') return repairMinutes(s);
   if (getRoomDef(room.type).fixed) return fixedUpgrade(room.tier)?.minutes ?? UPGRADE_MINUTES;
   return room.tier === 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
@@ -152,7 +154,10 @@ export function speedTimers(s: ColonyState): TimerHandle[] {
 
   const dig = s.dig;
   if (dig) {
-    const full = DIG_MINUTES_PER_LAYER * dig.layer;
+    const full =
+      dig.section !== undefined
+        ? FORWARD_SECTIONS.find((f) => f.id === dig.section)!.minutes
+        : DIG_MINUTES_PER_LAYER * dig.layer;
     out.push(
       countdown('dig', 'dig', dig.remaining, full, dig.sped ?? 0, 1, (work, sped) => {
         dig.remaining = work;

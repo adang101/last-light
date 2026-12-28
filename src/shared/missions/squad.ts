@@ -9,10 +9,19 @@ import {
   WOUNDED_STRENGTH_FACTOR,
 } from '../../data/missions/balance';
 import type { RankId } from '../types';
-import type { SoldierRecord } from '../colony/types';
+import type { Colonist, SoldierRecord } from '../colony/types';
 
 export const isWounded = (r: Pick<SoldierRecord, 'woundedUntil'>, minute: number): boolean =>
   r.woundedUntil > minute;
+
+/**
+ * A soldier as they stand: hurt aboard or in a fight (`injuredUntil`, the colonist's) is a wound like any other, and
+ * the later of the two heals last. For reading only: where the wound is the colonist's, this is a copy.
+ */
+export function fighting(c: Pick<Colonist, 'soldier' | 'injuredUntil'>): SoldierRecord {
+  const r = c.soldier as SoldierRecord;
+  return (c.injuredUntil ?? 0) > r.woundedUntil ? { ...r, woundedUntil: c.injuredUntil! } : r;
+}
 
 /** Class base + 10 x rank level + 8 x weapon mark + 8 x armor mark; a wounded soldier counts half. */
 export function soldierStrength(r: SoldierRecord, minute: number): number {

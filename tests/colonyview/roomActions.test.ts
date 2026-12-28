@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { notePointer } from '../../src/game/ui/pointer';
 import { t } from '../../src/i18n';
 import { applyAction, cloneState, createColony } from '../../src/shared/colony';
 import type { ColonyAction, ColonyErrorKey, ColonyState } from '../../src/shared/colony';
@@ -153,6 +154,7 @@ describe('room panel actions', () => {
 
 describe('demolish confirmation', () => {
   it('needs a second tap within 3 seconds and refunds half of what was paid', () => {
+    notePointer('touch'); // the words for a finger
     let now = 1000;
     const arm = new ConfirmArm(() => now);
     const s = start();

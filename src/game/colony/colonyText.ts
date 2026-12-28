@@ -2,9 +2,10 @@
  * What the colony view says: the detail rows of a room and of a colonist, the top bar numbers and the event
  * lines. Pure functions of the colony state and the string table, so they are tested without Phaser.
  */
+import { isSmallCraft } from '../../shared/hangar/rules';
 import { getGear } from '../../data/gear/items';
 import { TRAY_HOURS } from '../../data/colony/balance';
-import { getRoomDef, slotsOf } from '../../data/colony/rooms';
+import { getRoomDef, slotsOf, pricedCells } from '../../data/colony/rooms';
 import {
   MORALE_BED,
   MORALE_FED,
@@ -98,7 +99,9 @@ export function constructionTotal(room: Room, state?: Pick<ColonyState, 'researc
   if (room.construction?.kind === 'upgrade')
     return room.tier >= 2 ? TIER3_MINUTES : UPGRADE_MINUTES;
   if (room.construction?.kind === 'repair') return state ? repairMinutes(state) : REPAIR_MINUTES;
-  return BUILD_MINUTES_BY_CELLS[Math.min(3, Math.max(1, room.cells)) - 1] as number;
+  return BUILD_MINUTES_BY_CELLS[
+    Math.min(3, Math.max(1, pricedCells(getRoomDef(room.type), room.cells))) - 1
+  ] as number;
 }
 
 /** 0..1 progress of a room's construction, 1 when there is none. */
@@ -110,12 +113,13 @@ export function constructionProgress(room: Room, state?: Pick<ColonyState, 'rese
 
 export interface TopBarModel {
   stock: { id: ResourceId; amount: number; cap: number }[];
-  power: { supply: number; demand: number; short: boolean };
+  /** `dock`: the slip before dock power drops, when the Ember draws from the yard. */
+  power: { supply: number; demand: number; short: boolean; dock?: boolean };
   colonists: number;
   beds: number;
   hungry: boolean;
-  /** The Aegis Alert chip (M3d). */
-  alert: AlertChipModel;
+  /** The Aegis Alert chip (M3d). Null until the opening is in orbit: at Steadfast nobody has heard of the Aegis. */
+  alert: AlertChipModel | null;
   /** Precursor salvage (M4a): its chip shows once research is open or any is aboard. */
   salvage: SalvageChipModel;
   /** The Signal's meter (M4d): Signature with Detection under it. Null in Act I, where nothing of it shows. */
@@ -144,8 +148,13 @@ export function salvageChip(state: ColonyState): SalvageChipModel {
   };
 }
 
+const heardOfTheAegis = ({ campaign }: ColonyState): boolean =>
+  !campaign.opening || campaign.opening.step === 'orbit';
+
 export function topBarModel(state: ColonyState): TopBarModel {
   const power = powerStatus(state);
+  // the slip before the dock's power drops: the ship has no reactor, and draws from the yard
+  const dock = state.campaign.opening?.step === 'slip' && state.campaign.opening.stage === 0;
   return {
     stock: RESOURCE_IDS.map((id) => ({
       id,
@@ -153,15 +162,16 @@ export function topBarModel(state: ColonyState): TopBarModel {
       cap: storageCap(state.rooms, id),
     })),
     power: {
-      supply: whole(power.supply),
+      supply: whole(dock ? power.demand : power.supply),
       demand: whole(power.demand),
       // Short when anything had to be shut down, or demand still passes supply.
-      short: power.shutdown.length > 0 || power.demand > power.supply,
+      short: !dock && (power.shutdown.length > 0 || power.demand > power.supply),
+      ...(dock ? { dock } : {}),
     },
     colonists: state.colonists.filter((c) => c.settlementId === null).length, // those aboard
     beds: bedCount(state.rooms),
     hungry: state.hungry,
-    alert: alertChipModel(state),
+    alert: heardOfTheAegis(state) ? alertChipModel(state) : null,
     salvage: salvageChip(state),
     signal: signalChipModel(state),
     signalCompact: signalChipModel(state, true),
@@ -447,6 +457,10 @@ const missionPlace = (state: ColonyState, id: string): string => {
   return hex ? placeLabel(state, hex) : '?';
 };
 
+/** What a message calls an escort: K-01, or a Flint. */
+export const craftName = (no: number | null | undefined): string =>
+  no == null ? t('ui.hangar.a_flint') : `K-0${no}`;
+
 /** One line for a colony event (the report in M2e is built from the same events). */
 export function eventText(e: ColonyEvent, state: ColonyState): string {
   const room = (id: string): string => {
@@ -464,6 +478,8 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       return t('colony.event.build_done', { room: room(e.roomId) });
     case 'upgrade_done':
       return t('colony.event.upgrade_done', { room: room(e.roomId) });
+    case 'section_opened':
+      return t('colony.event.section_opened', { section: t(`ship.section.${e.section}`) });
     case 'dig_done':
       return t('colony.event.dig_done', { layer: e.layer });
     case 'power_shortage':
@@ -590,7 +606,7 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
       });
     case 'boarding_launched':
       return e.roomId === null
-        ? t('colony.event.boarding_stopped')
+        ? t(e.by === 'watch' ? 'colony.event.watch_stopped' : 'colony.event.boarding_stopped')
         : t('colony.event.boarding_launched', { room: room(e.roomId) });
     case 'boarders_advanced':
       return t('colony.event.boarders_advanced', {
@@ -627,7 +643,17 @@ export function eventText(e: ColonyEvent, state: ColonyState): string {
         e.breakthrough ? 'colony.event.research_breakthrough' : 'colony.event.research_done',
         { node: t(`research.node.${e.nodeId}.name`) },
       );
+    case 'kindling_ready':
+      return t('colony.event.kindling_ready', { no: e.no });
+    case 'escort_damaged':
+      return t('colony.event.escort_damaged', { craft: craftName(e.no) });
+    case 'escort_lost':
+      return e.craft === 'kindling'
+        ? t('colony.event.kindling_lost', { no: e.no! })
+        : t('colony.event.escort_lost', { craft: craftName(e.no) });
     case 'craft_done':
+      if (isSmallCraft(e.item))
+        return t('colony.event.craft_built', { item: t(`gear.${e.item}.name`) });
       return t('colony.event.craft_done', {
         item: `${t(getGear(e.item)?.nameKey ?? `gear.${e.item}.name`)} Mk ${'I'.repeat(e.mark)}`,
       });

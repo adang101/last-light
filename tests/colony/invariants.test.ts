@@ -2,7 +2,8 @@ import { slotsOf } from '../../src/data/colony/rooms';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { GRID_WIDTH, MAX_OFFLINE_MINUTES } from '../../src/data/colony/balance';
+import { MAX_OFFLINE_MINUTES } from '../../src/data/colony/balance';
+import { AFT_COLUMNS } from '../../src/data/colony/shipGrid';
 import { MIN_BATTLE_MINUTES } from '../../src/data/missions/balance';
 import { getRoomDef } from '../../src/data/colony/rooms';
 import { applyAction } from '../../src/shared/colony/actions';
@@ -42,7 +43,7 @@ function checkInvariants(s: ColonyState): void {
   }
   for (const r of s.rooms) {
     expect(r.x).toBeGreaterThanOrEqual(0);
-    expect(r.x + r.cells).toBeLessThanOrEqual(GRID_WIDTH);
+    expect(r.x + r.cells).toBeLessThanOrEqual(AFT_COLUMNS);
     expect(r.layer).toBeLessThanOrEqual(s.layersOpen);
     expect(r.tray).toBeGreaterThanOrEqual(0);
     const def = getRoomDef(r.type);
@@ -88,7 +89,7 @@ function randomAction(s: ColonyState, rng: Rng): ColonyAction {
         type: 'build',
         roomType: rng.pick(ROOM_TYPES),
         layer: rng.int(0, s.layersOpen),
-        x: rng.int(0, GRID_WIDTH - 1),
+        x: rng.int(0, AFT_COLUMNS - 1),
         cells: rng.int(1, 3),
         builderId: pickColonist(),
       };

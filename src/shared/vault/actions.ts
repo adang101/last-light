@@ -2,7 +2,8 @@
  * Vault actions (M3e): send crew to an incident, repair a Wrecked room, overclock a room. Like Eden's and the
  * Aegis's they run inside colony `applyAction`, which simulates first, validates on a copy and applies.
  */
-import { getRoomDef } from '../../data/colony/rooms';
+import { fliesKindling } from '../hangar/rules';
+import { getRoomDef, pricedCells } from '../../data/colony/rooms';
 import {
   MAX_RESPONDERS,
   OVERCLOCK_COOLDOWN_MINUTES,
@@ -95,7 +96,8 @@ export const repairCost = (
   room: Pick<Room, 'type' | 'cells'>,
   s?: Pick<ColonyState, 'research' | 'campaign'>,
 ): number => {
-  const base = getRoomDef(room.type).cost * room.cells * REPAIR_COST_SHARE;
+  const def = getRoomDef(room.type);
+  const base = def.cost * pricedCells(def, room.cells) * REPAIR_COST_SHARE;
   return Math.ceil(s ? base * repairFactor(s) * craftCostFactor(s) : base);
 };
 
@@ -112,6 +114,7 @@ export function canRepair(s: ColonyState, c: Colonist, now: number): boolean {
     !isInjured(c, now) &&
     !isStriking(c) &&
     s.eden.shuttle.pilot !== c.id && // the pilot at the stick repairs nothing (M4j)
+    !fliesKindling(s, c.id) &&
     !s.vault.responders.some((r) => r.id === c.id)
   );
 }

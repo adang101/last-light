@@ -46,6 +46,8 @@ export class Minimap {
   private size = 96;
   private shown = true;
   private baseSig = '';
+  /** The tiles' colours; a board that is not open ground has its own. */
+  colours: Record<TileType, number> = TILE_COLOR;
   private lastState: BattleState | null = null;
   private lastExplored: boolean[][] = [];
   private lastRot = -1;
@@ -179,7 +181,7 @@ export class Minimap {
           const known = explored[y]?.[x] ?? false;
           const p = this.toMini(x, y);
           const q = this.toMini(x + 1, y + 1);
-          g.fillStyle(known ? TILE_COLOR[state.grid.tiles[y]?.[x] ?? 'open'] : UNEXPLORED, 1);
+          g.fillStyle(known ? this.colours[state.grid.tiles[y]?.[x] ?? 'open'] : UNEXPLORED, 1);
           g.fillRect(Math.min(p.x, q.x), Math.min(p.y, q.y), this.cell, this.cell);
         }
       }

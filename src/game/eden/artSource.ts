@@ -12,7 +12,7 @@ type Loader = () => Promise<{ eden3dArt?: EdenArtSource }>;
 
 const loaders = import.meta.glob<{ eden3dArt?: EdenArtSource }>('../art3d/eden/index.ts');
 
-/** Longest the 3D bake may take before the placeholder is used instead. */
+/** Longest the 3D bake may take before the placeholder is used instead. The pixel art only paints, however slowly. */
 export const EDEN_BAKE_TIMEOUT_MS = 60_000;
 
 export interface EdenArtChoice {
@@ -46,6 +46,8 @@ export async function chooseEdenArt(choice: EdenArtChoice): Promise<EdenArtSourc
  * draw a dead texture on every frame.
  */
 const loadedInto = new WeakMap<object, EdenArtSource>();
+/** The load under way into each manager. */
+const loading = new WeakMap<object, Promise<EdenArtSource>>();
 /** The colour-blind palette each manager's overlays were registered in (M4h). */
 const paletteOf = new WeakMap<object, string>();
 
@@ -65,11 +67,21 @@ export async function loadEdenArt(
     }
     return held;
   }
+  // a scene started again while the first is still at it waits for the same load
+  const under = loading.get(scene.textures);
+  if (under) return under;
   const palette = THEME.palette;
-  const done = await loadFresh(scene, dpr, source, timeoutMs);
-  paletteOf.set(scene.textures, palette);
-  loadedInto.set(scene.textures, done);
-  return done;
+  const load = loadFresh(scene, dpr, source, timeoutMs).then((done) => {
+    paletteOf.set(scene.textures, palette);
+    loadedInto.set(scene.textures, done);
+    return done;
+  });
+  loading.set(scene.textures, load);
+  try {
+    return await load;
+  } finally {
+    loading.delete(scene.textures);
+  }
 }
 
 async function loadFresh(
@@ -83,6 +95,10 @@ async function loadFresh(
     return source;
   }
   try {
+    if (!source.baked) {
+      await source.load(scene, dpr);
+      return source;
+    }
     let timer = 0;
     const timeout = new Promise<never>((_, reject) => {
       timer = window.setTimeout(() => reject(new Error('Eden art timed out')), timeoutMs);

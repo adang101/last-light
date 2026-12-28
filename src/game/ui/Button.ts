@@ -20,17 +20,23 @@ export interface ButtonOptions {
   danger?: boolean;
   /** What a screen reader calls it, when the words on it are a symbol. */
   spoken?: () => string;
+  /** Stands over a picture: when disabled it keeps a solid backing and dims its words, instead of fading through. */
+  solid?: boolean;
 }
+
+const HOVER_ALPHA = 0.1;
 
 /** Tappable button with a hit area of at least MIN_TAP x MIN_TAP. Text comes from a string key. */
 export class Button extends Phaser.GameObjects.Container {
   private readonly bg: Phaser.GameObjects.Rectangle;
   private readonly box: HoloRect;
+  private backing: Phaser.GameObjects.Rectangle | null = null;
   private readonly label: Phaser.GameObjects.Text;
   private labelKey: string;
   private vars?: MessageVars;
   private selected = false;
   private enabled = true;
+  private hint: Phaser.GameObjects.Text | null = null;
   private readonly opts: ButtonOptions;
 
   constructor(scene: Phaser.Scene, x: number, y: number, opts: ButtonOptions) {
@@ -51,12 +57,24 @@ export class Button extends Phaser.GameObjects.Container {
       .setOrigin(0.5)
       .setResolution(DPR);
     this.add([this.box, this.label, this.bg]);
+    if (opts.solid) {
+      this.backing = scene.add.rectangle(0, 0, MIN_TAP, MIN_TAP, COLORS.panel, 1);
+      this.addAt(this.backing, 0);
+    }
     this.bg.setInteractive({ useHandCursor: true });
     this.bg.on('pointerdown', () => this.box.setAlpha(0.7));
-    this.bg.on('pointerout', () => this.box.setAlpha(1));
-    this.bg.on('pointerup', () => {
+    // a mouse over it lights it (a finger has no hover)
+    this.bg.on('pointerover', (p: Phaser.Input.Pointer) => {
+      if (this.enabled && !p.wasTouch) this.bg.setFillStyle(0xffffff, HOVER_ALPHA);
+    });
+    this.bg.on('pointerout', () => {
       this.box.setAlpha(1);
-      if (this.enabled) opts.onClick();
+      this.bg.setFillStyle(0xffffff, 0.01);
+    });
+    this.bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+      this.box.setAlpha(1);
+      // the right and middle buttons close and pan: they press nothing
+      if (this.enabled && !(p.button > 0)) opts.onClick();
     });
     scene.add.existing(this);
     this.refresh();
@@ -76,6 +94,17 @@ export class Button extends Phaser.GameObjects.Container {
     }));
   }
 
+  /** Show the key that does this, in the corner (only asked for on devices with a mouse). */
+  setHotkey(key: string): this {
+    this.hint ??= this.scene.add
+      .text(0, 0, '', { fontFamily: FONT_DISPLAY, fontSize: fontPx(11), color: COLORS.textDim })
+      .setOrigin(1, 0)
+      .setResolution(DPR);
+    this.hint.setText(key);
+    this.addAt(this.hint, this.getIndex(this.label) + 1);
+    return this.refresh();
+  }
+
   setLabel(key: string, vars?: MessageVars): this {
     this.labelKey = key;
     this.vars = vars;
@@ -85,7 +114,8 @@ export class Button extends Phaser.GameObjects.Container {
   /** Disabled buttons are dimmed and do nothing when tapped. */
   setEnabled(enabled: boolean): this {
     this.enabled = enabled;
-    return this.setAlpha(enabled ? 1 : 0.45);
+    if (!this.opts.solid) return this.setAlpha(enabled ? 1 : 0.45);
+    return this.refresh();
   }
 
   /** Change the look (primary amber, danger red, or plain) and the fixed width. */
@@ -93,7 +123,6 @@ export class Button extends Phaser.GameObjects.Container {
     this.opts.primary = style.primary ?? false;
     this.opts.danger = style.danger ?? false;
     this.opts.width = style.width;
-    this.label.setColor(this.opts.primary ? COLORS.textOnAccent : COLORS.text);
     return this.refresh();
   }
 
@@ -137,18 +166,27 @@ export class Button extends Phaser.GameObjects.Container {
     const h = Math.max(this.opts.minHeight ?? MIN_TAP, MIN_TAP, this.label.height + pad);
     this.bg.setSize(w, h);
     this.bg.input?.hitArea.setTo(0, 0, w, h);
+    // a solid button that is off takes the plain box on its backing, and dim words
+    const off = this.backing !== null && !this.enabled;
+    const onAccent = this.opts.primary && !off;
+    this.label.setColor(off ? COLORS.textDim : onAccent ? COLORS.textOnAccent : COLORS.text);
+    this.hint?.setColor(onAccent ? COLORS.textOnAccent : COLORS.textDim);
+    this.backing?.setSize(w, h).setVisible(off);
     this.box
       .setVariant(
-        this.opts.primary
-          ? 'primary'
-          : this.opts.danger
-            ? 'danger'
-            : this.selected
-              ? 'active'
-              : 'button',
+        off
+          ? 'button'
+          : this.opts.primary
+            ? 'primary'
+            : this.opts.danger
+              ? 'danger'
+              : this.selected
+                ? 'active'
+                : 'button',
       )
       .setSize(w, h);
     this.box.setPosition(-w / 2, -h / 2);
+    this.hint?.setPosition(w / 2 - 4, -h / 2 + 2);
     this.setSize(w, h);
     return this;
   }

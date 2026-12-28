@@ -1,6 +1,6 @@
 /**
  * The ground war's rooms drawn in the cutaway (M4e): the Drop Bay's tubes, the Weapons Deck's capacitor columns and the
- * Hangar's parked units, over their rooms, from the colony's state (`roomFx.ts`). A drop plays the tube's launch frames
+ * craft and units in each Hangar, over their rooms, from the colony's state (`roomFx.ts`). A drop plays the tube's launch frames
  * once and an orbital strike the gun's fire frames once; a reduced-motion player gets the still frames. The scene owns
  * the layer and calls `sync` when the colony changes and `update` each frame.
  */
@@ -13,9 +13,11 @@ import {
   CHARGE_FRAMES,
   WEAPONS_FIRE_FRAMES,
 } from '../colony/art';
-import { HANGAR_UNIT_H, HANGAR_UNIT_W } from '../colony/art';
+import { ROOM_PAD_TOP } from '../colony/art';
 import { roomArtRect } from '../colony/layout';
-import { DROP_BAY, HANGAR } from '../pixel/ship/groundRooms';
+import { DROP_BAY } from '../pixel/ship/groundRooms';
+import { NUMBER } from '../pixel/ship/tallHangar';
+import { hangarPicture, hangarPictureKey } from './hangarPictures';
 import { dropsInDay } from '../../shared/ground/rules';
 import { fxId, groundRoomFx } from './roomFx';
 import type { GroundRoomFx } from './roomFx';
@@ -23,6 +25,8 @@ import { loopFrame } from '../motion';
 
 const LAUNCH_MS = 120;
 const FIRE_MS = 100;
+/** What the things in a Hangar without Power are dimmed by. */
+export const UNLIT = 0x5c626b;
 
 interface Entry {
   img: Phaser.GameObjects.Image;
@@ -87,6 +91,8 @@ export class GroundRoomFxLayer {
       if (!room) continue;
       const art = roomArtRect(room);
       const key = this.keyOf(fx, 0);
+      const pic = fx.kind === 'craft' || fx.kind === 'fitting' ? hangarPicture(fx) : null;
+      if (pic) pic.register(this.scene);
       if (!this.scene.textures.exists(key)) continue;
       let e = this.entries.get(id);
       if (!e) {
@@ -102,15 +108,24 @@ export class GroundRoomFxLayer {
         e.img.setPosition(art.x + t.cx - DROP_TUBE_W / 2, art.y).setDisplaySize(DROP_TUBE_W, art.h);
       } else if (fx.kind === 'charge') {
         e.img.setPosition(art.x, art.y).setDisplaySize(art.w, art.h);
-      } else {
-        const slot = HANGAR.slots[fx.slot];
-        if (!slot) continue;
+      } else if (fx.kind === 'number') {
         e.img
-          .setPosition(art.x + slot.x - HANGAR_UNIT_W / 2, art.y + slot.y - (HANGAR_UNIT_H - 2))
-          .setDisplaySize(HANGAR_UNIT_W, HANGAR_UNIT_H);
+          .setPosition(art.x + NUMBER.x, art.y + ROOM_PAD_TOP + NUMBER.y)
+          .setDisplaySize(NUMBER.w, NUMBER.h);
+      } else if (pic) {
+        const [x, y] = fx.kind === 'craft' ? [fx.x, fx.y] : [0, 0];
+        e.img
+          .setTexture(key)
+          .setPosition(art.x + x - pic.ax, art.y + ROOM_PAD_TOP + y - pic.ay)
+          .setDisplaySize(pic.w, pic.h);
+      }
+      // a Hangar without Power is dark, and so is what stands in it
+      if (room.type === 'hangar') {
+        if (room.powered) e.img.clearTint();
+        else e.img.setTint(UNLIT);
       }
       e.img.setVisible(true);
-      // slots fill back row first, so later ones draw in front
+      // what holds the craft first, then the number, then the craft
       layer.bringToTop(e.img);
     }
     // a shot's image lives with its room
@@ -128,7 +143,9 @@ export class GroundRoomFxLayer {
       ? colonyKeys.dropTube(fx.state, frame)
       : fx.kind === 'charge'
         ? colonyKeys.weaponsCharge(fx.level, frame)
-        : colonyKeys.hangarUnit(fx.unit);
+        : fx.kind === 'number'
+          ? colonyKeys.hangarNo(fx.n)
+          : hangarPictureKey(fx);
   }
 
   /** Loop the working frames, play the launches and the shots; frame 0 and no plays under reduced motion. */

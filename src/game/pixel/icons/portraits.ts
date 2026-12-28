@@ -728,11 +728,11 @@ export const CAST: readonly CastId[] = ['wren', 'hale', 'okafor_reyes', 'takeda'
 export const CAST_FACES: Readonly<Record<Exclude<CastId, 'wren'>, FaceSpec>> = {
   hale: {
     skin: SOIL,
-    hair: 'buzz',
+    hair: 'bun',
     hairRamp: DUSTER,
-    jaw: 'square',
+    jaw: 'soft',
     iris: GREEN[1] as number,
-    brows: 'thick',
+    brows: 'thin',
     eyes: 'narrow',
     scar: 'brow',
     kit: ['headset'],
@@ -780,11 +780,10 @@ export const CAST_FACES: Readonly<Record<Exclude<CastId, 'wren'>, FaceSpec>> = {
 
 /** Act II's looks (M4g): the same faces, dressed for the frontier. Act I keeps `CAST_FACES`. */
 export const CAST_FACES_ACT_TWO: Readonly<Record<Exclude<CastId, 'wren'>, FaceSpec>> = {
-  // Hale, the first Cinder: out of the headset, into the drop suit; the fall left him another scar
+  // Hale, the first Cinder: out of the headset, into the drop suit; the fall left her another scar
   hale: {
     ...CAST_FACES.hale,
     kit: [],
-    facialHair: 'stubble',
     outfit: { kind: 'cinder', plate: CHARCOAL, suit: GUN, glow: EMBER },
     panel: ORANGE,
   },

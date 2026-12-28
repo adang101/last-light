@@ -11,7 +11,8 @@ import { GROUND_ICON_IDS, groundIcon } from './icons/groundIcons';
 import { PixelBuffer as Buf } from './buffer';
 import { shipRoom, type ShipRoomType } from './ship/rooms';
 import { spaceTile } from './ship/space';
-import { DROP_BAY, HANGAR, capsAtTier, hangarCapacity } from './ship/groundRooms';
+import { DROP_BAY, capsAtTier } from './ship/groundRooms';
+import { fullHangar, tallHangarRoom, type Load } from './ship/tallHangar';
 import {
   CHARGE_FRAMES,
   FIRE_FRAMES,
@@ -130,16 +131,6 @@ const tubesOver =
       if (i < tier) b.blit(dropTube(states[i] ?? 'racked', frame), t.cx - TUBE_W / 2, 0);
     });
 
-const parked =
-  (n: number) =>
-  (b: Buf): void => {
-    const order = ['mule', 'drone', 'bulldog', 'turret_kit', 'turret_kit', 'drone'] as const;
-    HANGAR.slots.slice(0, n).forEach((s, i) => {
-      const u = hangarUnit(order[i] ?? 'drone');
-      b.blit(u, s.x - (u.w >> 1), s.y - u.h + 2);
-    });
-  };
-
 function rooms(): LabSection[] {
   return [
     {
@@ -181,18 +172,30 @@ function rooms(): LabSection[] {
       ],
     },
     {
-      sec: 'hangar: tiers 1-3 with their bays full',
-      items: [1, 2, 3].map((t) => ({
-        name: `t${t}`,
-        buf: room('hangar', t, parked(hangarCapacity(t))),
-      })),
+      sec: 'hangar: tiers 1-3, four long, two decks',
+      items: [1, 2, 3].map((t) => ({ name: `t${t}`, buf: tallHangarRoom(t).base })),
     },
     {
       sec: 'hangar units (2x more)',
       items: HANGAR_UNITS.map((u) => ({ name: u, buf: hangarUnit(u), k: 2 })),
     },
+    {
+      sec: 'hangar: what stands in it, ready and in repair',
+      items: HANGAR_LOADS.map(([name, tier, loads], i) => ({
+        name,
+        buf: fullHangar(String(i + 1), tier, loads),
+      })),
+    },
   ];
 }
+
+const HANGAR_LOADS: readonly (readonly [string, number, readonly Load[]])[] = [
+  ['K-01 ready', 2, [{ kind: 'kindling', n: 1, state: 'whole' }]],
+  ['K-02 in repair, a Lantern', 3, [{ kind: 'kindling', n: 2, state: 'repair' }, { kind: 'lantern' }]], // prettier-ignore
+  ['small craft', 3, [{ kind: 'lantern', repair: true }, { kind: 'lantern' }, { kind: 'flint', repair: true }, { kind: 'flint', look: 1 }]], // prettier-ignore
+  ['units', 2, HANGAR_UNITS.map((kind) => ({ kind }))],
+  ['units in repair', 2, HANGAR_UNITS.map((kind) => ({ kind, repair: true }))],
+];
 
 function icons(): LabSection[] {
   const up = (b: Buf, k: number): Buf => {

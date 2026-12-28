@@ -276,7 +276,8 @@ export class BuildMenu {
     this.items.forEach((item, i) => {
       const c = this.cards[i]!;
       const stepper = item.maxCells > item.minCells;
-      const stepW = stepper ? STEP_W * 2 + COUNT_W : COUNT_W;
+      // as wide as the stepper really stands (its buttons are never under a finger's size)
+      const stepW = stepper ? Math.max(STEP_W, c.less.width) * 2 + COUNT_W : COUNT_W;
       const textW = large ? cw - PAD * 2 : cw - stepW - PAD * 3;
       c.name.setWordWrapWidth(large ? textW : null).setText(t(item.def.nameKey));
       c.info.setWordWrapWidth(textW).setText(buildInfoLine(item.def));
@@ -297,7 +298,9 @@ export class BuildMenu {
         2 +
         (item.reasonKey ? c.reason.height : 0) +
         8;
-      const cardH = large ? Math.max(CARD_H, words + Math.max(MIN_TAP, c.less.height) + 6) : CARD_H;
+      const cardH = large
+        ? Math.max(CARD_H, words + Math.max(MIN_TAP, c.less.height) + 6)
+        : Math.max(CARD_H, words);
       this.tops.push(this.tops[i]! + cardH + CARD_GAP);
     });
     const contentH = heads + this.tops[this.items.length]! + PAD;

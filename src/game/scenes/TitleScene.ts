@@ -22,7 +22,13 @@ import { getArt } from '../art/provider';
 import { renderTitleArt } from '../art/titleArt';
 import { PixelBuffer } from '../pixel/buffer';
 import { toCanvas } from '../pixel/canvas';
-import { TITLE_DEPTH, titleArtScale, titleLayers, type TitleLayerName } from '../pixel/title';
+import {
+  TITLE_DEPTH,
+  TITLE_SHIP_STRIP,
+  titleArtScale,
+  titleLayers,
+  type TitleLayerName,
+} from '../pixel/title';
 import { renderSky } from '../art/envArt';
 import { coverFit } from '../ui/backdrop';
 import { Ambience } from '../battle/Ambience';
@@ -506,10 +512,14 @@ export class TitleScene extends Phaser.Scene {
     const steps = 40;
     if (portrait) {
       const ph = h * 0.62;
+      // the ship flies over the wordmark, in the clear; large text starts at the top and needs the dark there too
+      const clear = pixelTitleWanted() && textScale() <= 1 ? h * TITLE_SHIP_STRIP : 0;
+      const veil = (i: number): number =>
+        (ph * i) / steps < clear ? 0 : 0.82 * (1 - i / steps) ** 1.6;
       for (let i = 0; i < steps; i++) {
         // Exactly adjacent bands (no overlap, so no stacked-alpha seams), each a smooth gradient.
-        const a0 = 0.82 * (1 - i / steps) ** 1.6;
-        const a1 = 0.82 * (1 - (i + 1) / steps) ** 1.6;
+        const a0 = veil(i);
+        const a1 = veil(i + 1);
         g.fillGradientStyle(0x080a0e, 0x080a0e, 0x080a0e, 0x080a0e, a0, a0, a1, a1).fillRect(
           0,
           (ph * i) / steps,

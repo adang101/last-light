@@ -4,12 +4,19 @@
  * the layout of the tab's content and the news line for research, salvage and trust events. `ResearchView` only draws
  * what these say. Words are string keys (or `t()` of them), never literals.
  */
+import { gestureKey } from '../ui/pointer';
 import { t } from '../../i18n';
 import { OFFICERS, OFFICER_TREE } from '../../data/campaign/trust';
 import type { Officer } from '../../data/campaign/trust';
 import { getRoomDef } from '../../data/colony/rooms';
 import { TIER3_SALVAGE } from '../../data/colony/balance';
-import { BREAKTHROUGH_DETECTION, TIER_ACT, TREE_IDS, getNode } from '../../data/research';
+import {
+  BREAKTHROUGH_DETECTION,
+  RESEARCH_NODES,
+  TIER_ACT,
+  TREE_IDS,
+  getNode,
+} from '../../data/research';
 import type { TreeId } from '../../data/research';
 import { canPerform, tier3Cost, upgradeCost } from '../../shared/colony';
 import type { ColonyEvent, ColonyState, Room, StockId } from '../../shared/colony';
@@ -114,7 +121,7 @@ export function lockText(node: Pick<NodeView, 'lock'>): string {
   const lock = node.lock;
   if (!lock) return '';
   return t(lock.key, {
-    n: lock.n ?? 0,
+    n: lockNumber(lock),
     other: lock.other ? t(lock.other) : '',
   });
 }
@@ -232,7 +239,7 @@ export function nodeSheet(state: ColonyState, id: string, armed: boolean): NodeS
     command = node.refusal === null ? 'queue' : 'none';
     actions.push({
       id: confirm ? 'confirm' : 'queue',
-      labelKey: confirm ? 'ui.research.action.confirm' : 'ui.research.action.queue',
+      labelKey: confirm ? gestureKey('ui.research.action.confirm') : 'ui.research.action.queue',
       ...(confirm ? { vars: { other } } : {}),
       enabled: node.refusal === null,
       ...(node.refusal !== null ? lockReason(node) : {}),
@@ -243,11 +250,18 @@ export function nodeSheet(state: ColonyState, id: string, armed: boolean): NodeS
   return { rows, actions, command };
 }
 
+const ACTS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
+/** An act as the story numbers it: "Act II". */
+export const actNumeral = (act: number): string => ACTS[act] ?? String(act);
+/** The number in a lock's words: an act's is a numeral. */
+const lockNumber = (lock: { key: string; n?: number }): string | number =>
+  lock.key === 'research.lock.act' ? actNumeral(lock.n ?? 0) : (lock.n ?? 0);
+
 function lockReason(node: NodeView): Pick<NodeSheetAction, 'reasonKey' | 'reasonVars'> {
   if (node.lock) {
     return {
       reasonKey: node.lock.key,
-      reasonVars: { n: node.lock.n ?? 0, other: node.lock.other ? t(node.lock.other) : '' },
+      reasonVars: { n: lockNumber(node.lock), other: node.lock.other ? t(node.lock.other) : '' },
     };
   }
   return node.refusal ? { reasonKey: node.refusal } : {};
@@ -273,6 +287,8 @@ export interface QueueRowModel {
   glyphKey: string;
   /** 1-based place in the queue (waiting rows). */
   position: number | null;
+  /** The head that holds the rest up: it offers the way to the back. */
+  holds?: boolean;
 }
 
 export interface QueueModel {
@@ -311,11 +327,20 @@ export function queueModel(view: ResearchView): QueueModel {
       id: q.id,
       nameKey: q.nameKey,
       progress: 0,
+      ...(i === 0 && view.queue[1]?.waitingFor === 'behind' ? { holds: true } : {}),
       detailKey:
-        q.waitingFor === 'free_slot'
-          ? 'ui.research.queue.waits_slot'
-          : 'ui.research.queue.waits_cost',
-      detailVars: { data: cost.data, salvage: cost.salvage },
+        q.waitingFor === 'behind'
+          ? 'ui.research.queue.waits_behind'
+          : q.waitingFor === 'free_slot'
+            ? 'ui.research.queue.waits_slot'
+            : view.queue[1]?.waitingFor === 'behind' && i === 0
+              ? 'ui.research.queue.holds'
+              : 'ui.research.queue.waits_cost',
+      detailVars: {
+        data: cost.data,
+        salvage: cost.salvage,
+        name: t(view.queue[0]!.nameKey),
+      },
       recommended: q.recommended,
       frameKey: researchKeys.frame('queued'),
       glyphKey: researchKeys.node(q.id),
@@ -647,7 +672,13 @@ export const MIN_TARGET = 44;
 export interface TreesLayout {
   contentH: number;
   queueHead: Box;
-  queueRows: { id: string; kind: 'active' | 'queued'; box: Box; remove: Box | null }[];
+  queueRows: {
+    id: string;
+    kind: 'active' | 'queued';
+    box: Box;
+    remove: Box | null;
+    later: Box | null;
+  }[];
   queueIdle: Box | null;
   tabs: { tree: TreeId; box: Box }[];
   treeHead: Box;
@@ -673,7 +704,9 @@ export function treesLayout(
   y += 26 * k;
   const queueRows: TreesLayout['queueRows'] = [];
   for (const r of q.rows) {
-    const box: Box = { x: 0, y, w: cw, h: ROW_H * k };
+    // the row that holds the queue up says more, and has a second button
+    const h = ROW_H * k * (r.holds ? 1.5 : 1);
+    const box: Box = { x: 0, y, w: cw, h };
     queueRows.push({
       id: r.id,
       kind: r.kind,
@@ -682,13 +715,16 @@ export function treesLayout(
         r.kind === 'queued'
           ? {
               x: cw - MIN_TARGET - 4,
-              y: y + (ROW_H * k - MIN_TARGET) / 2,
+              y: y + (h - MIN_TARGET) / 2,
               w: MIN_TARGET,
               h: MIN_TARGET,
             }
           : null,
+      later: r.holds
+        ? { x: cw - 2 * MIN_TARGET - 8, y: y + (h - MIN_TARGET) / 2, w: MIN_TARGET, h: MIN_TARGET }
+        : null,
     });
-    y += ROW_H * k + 4;
+    y += h + 4;
   }
   let queueIdle: Box | null = null;
   if (q.rows.length === 0) {
@@ -780,7 +816,13 @@ export function officersLayout(cw: number, notes: readonly boolean[] = [], k = 1
 /** The tab's column width in a viewport `vw` wide. */
 export const columnWidth = (vw: number): number => Math.max(200, Math.min(560, vw - 24));
 
-export const treeActNote = (tier: number, act: number): number | null => {
-  const need = TIER_ACT[tier as 1 | 2 | 3];
-  return need !== undefined && need > act ? need : null;
+export const treeActNote = (tier: number, act: number, tree?: TreeId): number | null => {
+  // a tree's tier opens with the earliest of its nodes: one may open before its tier does (Kindling Refit)
+  const early = RESEARCH_NODES.filter((n) => n.tree === tree && n.tier === tier).flatMap((n) =>
+    n.opensAct === undefined ? [] : [n.opensAct],
+  );
+  const base = TIER_ACT[tier as 1 | 2 | 3];
+  if (base === undefined) return null;
+  const need = Math.min(base, ...early);
+  return need > act ? need : null;
 };

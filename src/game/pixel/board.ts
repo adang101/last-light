@@ -87,6 +87,13 @@ const LOOK: Record<ArtBiome, BiomeLook> = {
   },
 };
 
+/** Surfaces with a direction (furrows, launch rails, painted walkways) and their picture for the odd rotations. */
+const ACROSS: Partial<Record<SurfaceTex, SurfaceTex>> = {
+  field_u: 'field_v',
+  deck_rail: 'deck_rail_v',
+  deck_walk: 'deck_walk_v',
+};
+
 /** The pixel board of one map: its atlases, surfaces and buildings. */
 export class PixelBoard {
   readonly surf: Surface[][];
@@ -301,8 +308,7 @@ export class PixelBoard {
     const inBoard = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < dims.w && y < dims.h;
     const typeAt = (x: number, y: number): TileType | null =>
       inBoard(x, y) ? (tiles[y]?.[x] ?? null) : null;
-    const fieldTex = (t: SurfaceTex): SurfaceTex =>
-      t === 'field_u' && rot % 2 === 1 ? 'field_v' : t;
+    const fieldTex = (t: SurfaceTex): SurfaceTex => (rot % 2 === 1 ? (ACROSS[t] ?? t) : t);
     const hz = new Map<string, PixelBuffer | null>();
     const look = LOOK[this.biome];
 
@@ -477,8 +483,8 @@ export class PixelBoard {
     const faces = {
       hl: face(`f:${look.high.face}:l:${HIGH_PX}`),
       hr: face(`f:${look.high.face}:r:${HIGH_PX}`),
-      sl: face(`f:${look.skirt}:l:${SKIRT_PX}`),
-      sr: face(`f:${look.skirt}:r:${SKIRT_PX}`),
+      sl: this.theme?.edge?.l ?? face(`f:${look.skirt}:l:${SKIRT_PX}`),
+      sr: this.theme?.edge?.r ?? face(`f:${look.skirt}:r:${SKIRT_PX}`),
     };
     const highTop = patch(look.high.top);
     const put = (x: number, y: number, col: number, tile: number): void => {

@@ -460,6 +460,28 @@ export const GEAR_DRAW: Readonly<Record<string, Draw>> = {
     '.siiiiiiiiiiis.',
     '..i.i.i.i.i.i..',
   ]),
+  // The Hangar's small craft from the side, as they stand there: a Flint with its two seats and swept wing, a Lantern
+  // with its lit hold between the engine pods.
+  flint: mid([
+    'ss............',
+    '.sss..........',
+    '..sss.cc.cc...',
+    'gssssssssssss.',
+    'gsssssssssssss',
+    '..aaaagggggg..',
+    '.aaa..........',
+    '....g.....g...',
+  ]),
+  lantern: mid([
+    'ss............',
+    'sss...........',
+    '.gggsssssgggs.',
+    '.gggsssssggccs',
+    'ssssmsmsmsssss',
+    'ssssmsmsmsssss',
+    's.sssssssssss.',
+    '...g......g...',
+  ]),
   turret_kit: all(
     at(
       SYM.turret!.map((r) => r.replace(/a/g, 's')),
@@ -507,6 +529,7 @@ export function gearSlot(kind: string): PixelBuffer {
     utility: GEAR_DRAW.ammo_pouch!,
     attachment: GEAR_DRAW.scope!,
     support: mid(SYM.drone!),
+    craft: GEAR_DRAW.flint!,
   };
   const sk = S();
   (fig[kind] ?? mid(SYM.star!))(sk);

@@ -33,13 +33,14 @@ const room = (s: ReturnType<typeof soldierColony>['s'], type: string) =>
   s.rooms.find((r) => r.type === type)!;
 
 describe('the crafting catalog', () => {
-  it('the Fabricator lists five kinds and the Foundry armor', () => {
+  it('the Fabricator lists six kinds and the Foundry armor', () => {
     expect(CRAFT_KINDS.fabricator).toEqual([
       'weapon',
       'gadget',
       'utility',
       'attachment',
       'support',
+      'craft', // K8: Flints and Lanterns
     ]);
     expect(CRAFT_KINDS.foundry).toEqual(['armor']);
     expect(craftTabs('foundry')).toEqual(['armor']);
@@ -251,7 +252,7 @@ describe('roster rows say tired, resting and training', () => {
       t('ui.squads.status_resting', { time: '2 h' }),
     );
     expect(rowText(rowOf(s, ids[2]!)).status).toBe(t('ui.squads.status_training'));
-    expect(rowText(rowOf(s, ids[3]!)).status).toContain(t('ui.squads.status_pick'));
+    expect(rowText(rowOf(s, ids[3]!)).status).toBe('Ready. New ability to pick.');
     expect(rowOf(s, ids[3]!).picks).toBeGreaterThan(0);
   });
 });

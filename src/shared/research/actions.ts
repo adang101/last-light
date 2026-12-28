@@ -9,10 +9,14 @@ import { officerOfTree } from '../campaign/trust';
 import { queueRefusal, recommendedNode } from './rules';
 import { startQueued } from './step';
 
-export type ResearchAction = Extract<ColonyAction, { type: 'queueResearch' | 'unqueueResearch' }>;
+export type ResearchAction = Extract<
+  ColonyAction,
+  { type: 'queueResearch' | 'unqueueResearch' | 'deferResearch' }
+>;
 export const RESEARCH_ACTION_TYPES: readonly ResearchAction['type'][] = [
   'queueResearch',
   'unqueueResearch',
+  'deferResearch',
 ];
 export const isResearchAction = (a: ColonyAction): a is ResearchAction =>
   (RESEARCH_ACTION_TYPES as readonly string[]).includes(a.type);
@@ -40,6 +44,10 @@ export function performResearch(s: ColonyState, a: ResearchAction, now: number):
   }
   const at = s.research.queue.findIndex((q) => q.id === a.nodeId);
   if (at < 0) return fail('colony.error.research_not_queued');
-  s.research.queue.splice(at, 1);
+  const [entry] = s.research.queue.splice(at, 1);
+  if (a.type === 'deferResearch') {
+    s.research.queue.push(entry!); // as it was, the officer's advice with it
+    startQueued(s, now, events);
+  }
   return { ok: true, events };
 }

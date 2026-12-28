@@ -3,8 +3,10 @@
  * a snapshot taken at the moment of resolution: the fallen leave the colony then, so their names come from the state
  * before. The loot and XP are delivered, and ranks given, when the squad is home (the sheet says so).
  */
+import { gesture } from '../ui/pointer';
 import { nobodyOut } from '../../shared/calls/mission';
 import { t } from '../../i18n';
+import { sheetRows } from '../story/pages';
 import { getSite } from '../../data/campaign/chapters';
 import type { ColonyEvent, ColonyState, Mission } from '../../shared/colony';
 import { isSuccess } from '../../shared/missions/autoresolve';
@@ -41,7 +43,7 @@ const toneOf = (outcome: ResolvedEvent['outcome'], dead: number): Tone =>
 /** What a story mission's win meant, told with the result. */
 function winRows(m: Mission): Row[] {
   const key = m.story && m.result && isSuccess(m.result.outcome) ? getSite(m.story)?.winKey : null;
-  return key ? [{ kind: 'text', text: t(key) }] : [];
+  return key ? sheetRows(t(key)) : [];
 }
 
 /**
@@ -62,7 +64,7 @@ export function afterAction(
   const callFailed = m.callKind !== undefined && nobodyOut({ archetype: m.callKind }, m.result);
   return {
     missionId: m.id,
-    toast: t('ui.squads.after.toast', {
+    toast: gesture('ui.squads.after.toast', {
       kind,
       place,
       outcome: t(

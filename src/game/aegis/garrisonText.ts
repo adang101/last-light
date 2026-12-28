@@ -12,7 +12,7 @@ import { getImprovementDef } from '../../data/eden/improvements';
 import { t } from '../../i18n';
 import type { ColonyState, Colonist, Settlement } from '../../shared/colony';
 import { colonistName } from '../../shared/colony/colonists';
-import { isWounded, soldierStrength } from '../../shared/colony';
+import { fighting, isWounded, soldierStrength } from '../../shared/colony';
 import {
   attackStrength,
   hexGarrison,
@@ -197,8 +197,8 @@ export function stationCandidates(
 ): StationEntry[] {
   const out: StationEntry[] = [];
   for (const c of state.colonists) {
-    const rec = c.soldier;
-    if (!rec?.active) continue;
+    if (!c.soldier?.active) continue;
+    const rec = fighting(c);
     const at = rec.stationedAt ?? null;
     out.push({
       id: c.id,
@@ -227,7 +227,7 @@ export function stationedRows(
   const soldiers: Colonist[] = stationedAt(state, settlement.id);
   if (soldiers.length === 0) return [{ kind: 'dim', text: t('ui.aegis.garrison.nobody') }];
   return soldiers.map((c): Row => {
-    const rec = c.soldier!;
+    const rec = fighting(c);
     const wound = isWounded(rec, minute) ? rec.woundedUntil - minute : 0;
     const walking =
       rec.arrivesAt !== undefined && rec.arrivesAt > minute ? rec.arrivesAt - minute : 0;

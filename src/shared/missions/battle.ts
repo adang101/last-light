@@ -1,4 +1,5 @@
 import { getSite } from '../../data/campaign/chapters';
+import { fighting } from './squad';
 import { BATTLE_MISSION, biomeOf } from '../../data/missions/garrison';
 import {
   BATTLE_MAP_SIZE,
@@ -107,7 +108,8 @@ export interface CallBattle {
 /** The squad of a battle: each soldier with their gear, picks and wounds (missions and defenses alike). */
 export function battleSquad(state: ColonyState, ids: readonly string[]): BattleSpec['squad'] {
   return ids.flatMap((id) => {
-    const rec = state.colonists.find((c) => c.id === id)?.soldier;
+    const c = state.colonists.find((x) => x.id === id);
+    const rec = c?.soldier && fighting(c);
     return rec
       ? [
           {

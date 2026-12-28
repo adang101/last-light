@@ -33,7 +33,7 @@ export const CRAFT_ROOMS: readonly CraftRoom[] = ['fabricator', 'foundry'];
 
 /** The kinds a crafting room lists, in tab order. */
 export const CRAFT_KINDS: Readonly<Record<CraftRoom, readonly GearKind[]>> = {
-  fabricator: ['weapon', 'gadget', 'utility', 'attachment', 'support'],
+  fabricator: ['weapon', 'gadget', 'utility', 'attachment', 'support', 'craft'],
   foundry: ['armor'],
 };
 
@@ -156,6 +156,7 @@ const KIND_ORDER: readonly GearKind[] = [
   'utility',
   'attachment',
   'support',
+  'craft',
 ];
 
 /** What the armory holds, by kind and name. */

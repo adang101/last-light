@@ -229,15 +229,19 @@ function mote(g: Ctx, cx: number, cy: number, k: number, eye: number): void {
 function hull(g: Ctx, cx: number, cy: number, len: number, col: number = K.steel): void {
   const u = len / 40;
   poly(g, [
-    [cx - 20 * u, cy - 3 * u],
-    [cx + 12 * u, cy - 4 * u],
-    [cx + 20 * u, cy],
-    [cx + 12 * u, cy + 4 * u],
+    [cx - 20 * u, cy - 4 * u],
+    [cx + 11 * u, cy - 4 * u],
+    [cx + 12 * u, cy - 2.4 * u],
+    [cx + 16 * u, cy - 2.4 * u],
+    [cx + 17 * u, cy - 1 * u],
+    [cx + 20 * u, cy - 1 * u],
+    [cx + 20 * u, cy + 2 * u],
+    [cx + 13 * u, cy + 4 * u],
     [cx - 20 * u, cy + 4 * u],
   ]);
   solid(g, col, 1.3);
   g.beginPath();
-  g.rect(cx - 10 * u, cy - 7 * u, 7 * u, 4 * u);
+  g.rect(cx - 11 * u, cy - 6 * u, 9 * u, 2.4 * u);
   solid(g, K.steelLight, 1);
 }
 
@@ -995,6 +999,23 @@ const PRECURSOR: Record<string, Glyph> = {
       [42, 18],
     ] as const)
       dot(g, x, y, 1.6, K.seam);
+  },
+  kindling_refit: (g, acc) => {
+    // A Kindling on her trestles under the crane, a plate of her side still off.
+    g.fillStyle = css(acc);
+    g.fillRect(6, 6, 36, 3);
+    g.fillRect(12, 36, 4, 6);
+    g.fillRect(31, 36, 4, 6);
+    g.fillStyle = css(K.steel);
+    g.fillRect(23, 9, 2, 10);
+    g.beginPath();
+    for (const [x, y] of [[6, 24], [9, 24], [7, 15], [12, 15], [17, 22], [32, 22], [42, 29], [40, 33], [9, 35], [6, 32]] as const) g.lineTo(x, y); // prettier-ignore
+    g.closePath();
+    g.fill();
+    g.clearRect(14, 26, 10, 5);
+    g.fillStyle = css(acc);
+    g.fillRect(17, 26, 1.5, 5);
+    g.fillRect(21, 26, 1.5, 5);
   },
   precursor_studies: (g, acc) => {
     // The Vault's door: nested arches round an eye.

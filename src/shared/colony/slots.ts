@@ -20,6 +20,8 @@ export interface SlotSummary {
   resources: Record<ResourceId, number>;
   /** Server time (ms) of the last save, when the store knows it. */
   lastPlayedMs: number | null;
+  /** This colony is past the opening: whoever owns it is offered the skip at once. */
+  flown?: true;
 }
 
 export interface ListResponse {
@@ -63,6 +65,7 @@ export function summarizeRow(row: StoredRow | null | undefined): SlotSummary | n
       rooms: state.rooms.length,
       resources: { ...state.resources },
       lastPlayedMs: typeof row.updatedMs === 'number' ? row.updatedMs : null,
+      ...(state.campaign.flags.includes('prologue_done') ? { flown: true as const } : {}),
     };
   } catch {
     return null;

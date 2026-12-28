@@ -14,8 +14,8 @@
  *   weaponsFire(frame)           an orbital strike leaving: the breech window white, the coil rings lighting one after
  *                                another down the barrel, the shot's flash at the bulkhead (FIRE_FRAMES, played once).
  *   hangarUnit(unit)             a support unit parked in the Hangar (`drone`, `turret_kit`, `mule`, `bulldog`), the
- *                                battle model seen from a little above the deck, HANGAR_UNIT_W x HANGAR_UNIT_H with its ground point at (W / 2, H - 2) on a
- *                                `HANGAR.slots` point. Fill the slots in order, one per unit held.
+ *                                battle model seen from a little above the deck, HANGAR_UNIT_W x HANGAR_UNIT_H with its ground point at (W / 2, H - 2) at a
+ *                                berth (./tallHangar `berthAt`). Fill the slots in order, one per unit held.
  */
 import { PixelBuffer, outline } from '../buffer';
 import {
@@ -277,7 +277,7 @@ const HANGAR_CAM = (() => {
   return makeCam(right, up);
 })();
 
-/** A support unit parked in the Hangar: bottom centre is its ground point (draw it on a `HANGAR.slots` point). */
+/** A support unit parked in the Hangar: bottom centre is its ground point (it is drawn at ./tallHangar `berthAt`). */
 export function hangarUnit(unit: HangarUnit): PixelBuffer {
   const build =
     unit === 'drone'

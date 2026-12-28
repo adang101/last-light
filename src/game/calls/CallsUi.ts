@@ -4,6 +4,7 @@
  * saying that one squad cannot do both. A block's tap opens that call's card on the war table. Words and order come from
  * `./model`; this only places them.
  */
+import { gesture } from '../ui/pointer';
 import Phaser from 'phaser';
 import { t } from '../../i18n';
 import { HUD_DEPTH } from '../colony/ColonyHud';
@@ -375,7 +376,14 @@ export class CallsUi {
     }
     if (this.host.area().h >= SHORT_LIST) {
       cy += 4;
-      const hint = this.text(x + PAD, cy, t('ui.calls.block_open'), COLORS.textDim, inner, 12);
+      const hint = this.text(
+        x + PAD,
+        cy,
+        gesture('ui.calls.block_open'),
+        COLORS.textDim,
+        inner,
+        12,
+      );
       cy += hint.height;
     }
     cy += PAD;

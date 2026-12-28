@@ -3,8 +3,6 @@ import {
   CELL_W,
   HULL_BAYS,
   HULL_BAY_SINK,
-  HULL_TOP_ABOVE,
-  LIFT_W,
   REGION_ICON,
   REGION_ICONS,
   ROOM_H,
@@ -14,7 +12,7 @@ import {
   regionTextures,
 } from '../../src/game/colony/art';
 import { planFx, planHullFx } from '../../src/game/colony/IncidentFx';
-import { layerTop } from '../../src/game/colony/layout';
+import { deckY } from '../../src/game/colony/shipHull';
 import { pixelColonyKey, pixelColonyKeys } from '../../src/game/colony/pixelArt';
 import { placeholderSpecs } from '../../src/game/colony/placeholderArt';
 import { regionPixelArt } from '../../src/game/colony/regionArt';
@@ -203,7 +201,7 @@ describe('M4f the regions: the cutaway', () => {
       else {
         expect([b.w, b.h], t.key).toEqual([t.w, t.h]);
         expect(keys.has(t.key), t.key).toBe(true);
-        expect(pixelColonyKey(t.key, 0)).not.toBeNull();
+        expect(pixelColonyKey(t.key)).not.toBeNull();
       }
     }
     expect(hashes.size).toBe(tex.length);
@@ -218,11 +216,12 @@ describe('M4f the regions: the cutaway', () => {
     expect(items.map((i) => i.id)).toEqual(['hull:cryo', 'hull:shuttle']);
     for (const i of items) {
       expect(i.layer).toBe('hull');
-      expect(i.y + i.h).toBe(layerTop(0) - HULL_TOP_ABOVE + HULL_BAY_SINK);
+      // flat plate under the whole of it
+      for (const x of [i.x + 4, i.x + i.w / 2, i.x + i.w - 4])
+        expect(i.y + i.h).toBe(deckY(x) + HULL_BAY_SINK);
     }
-    const { cryo, shuttle } = HULL_BAYS;
-    expect(cryo.x).toBeGreaterThan(LIFT_W);
-    expect(shuttle.x).toBeGreaterThan(cryo.x + cryo.w);
+    const [cryo, shuttle] = items;
+    expect(cryo!.x).toBeGreaterThan(shuttle!.x + HULL_BAYS.shuttle.w);
   });
 
   it('follows the bays’ tiers, a thaw and a lost shuttle', () => {

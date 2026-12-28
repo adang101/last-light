@@ -56,13 +56,13 @@ const SOURCES: Readonly<Record<string, IconDef>> = {
   ember: {
     ramp: AMBER,
     rows: [
-      '...ssss.......', //
-      '..sssssss.....',
-      'fssssssssssss.',
-      'Ffssbbbbssssss',
-      'fssssssssssss.',
-      '..sssssss.....',
-      '...ssss.......',
+      '....sss.......', //
+      'fsssssssssss..',
+      'Ffssssssssssss',
+      'fssssbbbbbssbb',
+      'Ffssssssssssss',
+      'fsssssssssss..',
+      '....ssssss....',
     ],
   },
   // the Long Convoy on the move: a crawler under its tarp
@@ -217,13 +217,17 @@ const SOURCES: Readonly<Record<string, IconDef>> = {
       'vvvvvvvvvvvvv',
     ],
   },
-  // a located Kindling wreck: a broken wing with its amber beacon
+  // a located Kindling wreck: the frigate broken in two, with her amber beacon
   wreck: {
     ramp: AMBER,
     paint: (sk) => {
       sk.put(['M', 'm'], 11, 1);
       sk.line(11, 3, 11, 7, 's');
-      sk.put(['.....ssss', '...sssss.', '.sssss...', 'ss.ss....', '.....s...', '....ss...'], 1, 6);
+      sk.put(
+        ['..ss.........', '.ssss.....ss.', 'ssssss..sssss', 'ssssss.ssss..', '.ssss...sssss'],
+        1,
+        7,
+      );
       sk.put(['zzzzzzzzzzzzzz'], 1, 12);
     },
   },

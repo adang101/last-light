@@ -14,7 +14,7 @@ import type {
   MissionStatus,
   SoldierRecord,
 } from '../../shared/colony';
-import { isWounded, soldierStrength } from '../../shared/colony';
+import { fighting, isWounded, soldierStrength } from '../../shared/colony';
 import { colonistName, onConvoy } from '../../shared/colony/colonists';
 import type { ClassId, RankId } from '../../shared/types';
 import { t } from '../../i18n';
@@ -98,8 +98,8 @@ export function nextRankOf(xp: number): { rank: RankId; need: number } | null {
 }
 
 export function soldierRow(state: ColonyState, c: Colonist, minute: number): SoldierRow | null {
-  const r: SoldierRecord | undefined = c.soldier;
-  if (!r) return null;
+  if (!c.soldier) return null;
+  const r: SoldierRecord = fighting(c);
   const mission = r.missionId ? state.missions.find((m) => m.id === r.missionId) : undefined;
   const wounded = isWounded(r, minute);
   const maxHp = soldierMaxHp(r.classId);

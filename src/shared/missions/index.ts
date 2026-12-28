@@ -1,7 +1,14 @@
 /** Public API of the mission rules (pure, deterministic; part of the colony bundle). */
 export { alertTier } from './alert';
 export { intelOf } from './intel';
-export { isWounded, promotedRank, rankForXp, soldierStrength, squadStrength } from './squad';
+export {
+  fighting,
+  isWounded,
+  promotedRank,
+  rankForXp,
+  soldierStrength,
+  squadStrength,
+} from './squad';
 export { departureFor, groundMinutes, groundRoute, hexTravelMinutes } from './travel';
 export type { Departure, GroundRoute } from './travel';
 export { casualtyRisk, classifyRoll, isSuccess, missionOdds, rollMission } from './autoresolve';

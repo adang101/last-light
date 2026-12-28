@@ -54,6 +54,9 @@ describe('the four trees as data', () => {
     expect(cost('ballistics_ii')).toEqual({ data: 200, salvage: 0, minutes: 180 });
     expect(cost('precursor_alloys')).toEqual({ data: 200, salvage: 40, minutes: 180 });
     expect(cost('mass_landing')).toEqual({ data: 600, salvage: 100, minutes: 600 });
+    // Kindling Refit has its own salvage; the other tier 3 nodes keep theirs
+    expect(cost('kindling_refit')).toEqual({ data: 600, salvage: 50, minutes: 600 });
+    expect(cost('precursor_studies').salvage).toBe(100);
   });
 });
 

@@ -93,6 +93,7 @@ describe('the shuttle pilot and the free wake', () => {
       (x) => x.settlementId === null && !x.soldier && !s.eden.shuttle.down.includes(x.id),
     )!;
     c.kindling = { id: 'K-01', role: 'pilot', rating: 2 };
+    delete c.injuredUntil; // a pilot who can take the stick is a well one
     return c;
   };
 
